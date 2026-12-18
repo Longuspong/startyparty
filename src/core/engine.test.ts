@@ -3,6 +3,7 @@ import { Engine, type Scheduler } from './engine';
 import { BOARD, distance } from './board';
 import { MG_BY_ID, evaluate } from '../minigames/defs';
 import type { GameState } from './types';
+import { makeRng } from './rng';
 
 /** Virtuelle Uhr: führt Timer der Reihe nach aus, ohne zu warten. */
 function fakeClock() {
@@ -47,13 +48,36 @@ describe('Brett', () => {
 });
 
 describe('Bogen-Duell', () => {
-  it('Ringe: Mitte 10, Rand 1, daneben 0', async () => {
+  it('Ringe: Mitte 10, Rand 1, daneben 0 (Radius 0,75)', async () => {
     const { ringPoints } = await import('../minigames/archery');
-    expect(ringPoints(0, 0)).toBe(10);
-    expect(ringPoints(0.05, 0)).toBe(10);
-    expect(ringPoints(0.55, 0)).toBe(5);
-    expect(ringPoints(0, -0.95)).toBe(1);
-    expect(ringPoints(1.2, 0)).toBe(0);
+    expect(ringPoints(0)).toBe(10);
+    expect(ringPoints(0.05)).toBe(10);
+    expect(ringPoints(-0.4)).toBe(5);
+    expect(ringPoints(0.72)).toBe(1);
+    expect(ringPoints(0.8)).toBe(0);
+  });
+  it('Seitenansicht: jede Entfernung ist bei jedem Wind mit einer 10 treffbar', async () => {
+    const { simulate, DISTS } = await import('../minigames/archery');
+    for (const d of DISTS)
+      for (const w of [-1.6, 0, 1.6]) {
+        let best = 0;
+        for (let a = 0; a < 1.3 && best < 10; a += 0.01) for (let v = 5; v <= 17 && best < 10; v += 0.02) best = Math.max(best, simulate(a, v, d, w).pts);
+        expect(best).toBe(10);
+      }
+    // zu schwach landet im Gras, sehr steil fliegt drüber
+    expect(simulate(0.1, 5, 8, 0).end).toBe('ground');
+    expect(simulate(0.9, 17, 8, 0).end).toBe('ground');
+  });
+  it('Bots treffen genau ihre geplante Punktzahl', async () => {
+    const { aimFor, DISTS } = await import('../minigames/archery');
+    const r = makeRng(3);
+    let bad = 0;
+    for (let k = 0; k < 300; k++) {
+      const pts = r.int(0, 10);
+      const s = aimFor(pts, r.next() < 0.5 ? -1 : 1, r.next(), 0.25 + r.next() * 0.38, DISTS[k % 3], (r.next() - 0.5) * 3.2);
+      if (s.f.pts !== pts) bad++;
+    }
+    expect(bad).toBe(0);
   });
 });
 
