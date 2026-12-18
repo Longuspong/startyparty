@@ -1,0 +1,168 @@
+import type { Difficulty, MgCat } from '../core/types';
+import type { Rng } from '../core/rng';
+
+/**
+ * Reine Spielregeln der Minispiele (ohne Grafik), damit der Host
+ * sie auswerten und Bots simulieren kann.
+ *
+ * Fairness-Prinzip: Jedes Gerät spielt das Minispiel lokal mit demselben
+ * Zufalls-Seed (gleiche Abläufe für alle). Gemessen wird auf dem eigenen
+ * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
+ */
+export interface MinigameDef {
+  id: string;
+  name: string;
+  cat: MgCat;
+  /** Kurze Regel für den Intro-Bildschirm */
+  rules: string;
+  controls: string;
+  /** Spielzeit in ms (ohne 3-2-1-Countdown) */
+  duration: number;
+  higherBetter: boolean;
+  /** Wertung, wenn jemand kein Ergebnis liefert */
+  worst: number;
+  unit: string;
+  /** Live-Spiele schicken während des Spiels Zwischenstände */
+  live?: boolean;
+  /** Nur spielbar bei genau zwei Teams? */
+  needsTwoTeams?: boolean;
+  bot: (diff: Difficulty, rng: Rng) => number;
+  /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
+  botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
+}
+
+const pick = <T>(diff: Difficulty, e: T, m: T, h: T) => (diff === 'easy' ? e : diff === 'medium' ? m : h);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+export const COUNTDOWN_MS = 3000;
+
+export const MINIGAMES: MinigameDef[] = [
+  {
+    id: 'reaction',
+    name: 'Blitzklatscher',
+    cat: 'ffa',
+    rules: 'Warte, bis der Kristall grün leuchtet, und tippe dann so schnell du kannst. Drei Durchgänge. Zu früh getippt gibt eine Strafsekunde!',
+    controls: 'Tippen',
+    duration: 21000,
+    higherBetter: false,
+    worst: 4500,
+    unit: 'ms',
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 440, 340, 285), pick(d, 60, 40, 25)), 200, 900) * 3),
+  },
+  {
+    id: 'catcher',
+    name: 'Konfetti-Kescher',
+    cat: 'ffa',
+    rules: 'Fang mit deinem Kescher möglichst viel Konfetti. Finger weg von den grauen Gewitterwolken: Die kosten 2 Punkte!',
+    controls: 'Finger nach links/rechts ziehen',
+    duration: 20000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 17, 26, 32), 3), 0, 40)),
+  },
+  {
+    id: 'tug',
+    name: 'Seilschaft',
+    cat: '2v2',
+    rules: 'Tauziehen! Tippt so schnell ihr könnt auf ZIEH, um das Seil auf eure Seite zu holen. Euer Team-Schnitt zählt.',
+    controls: 'Schnell tippen',
+    duration: 10000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Züge',
+    live: true,
+    needsTwoTeams: true,
+    bot: (d, r) => Math.round(pick(d, 45, 62, 76) + r.gauss(0, 4)),
+    botTick: (d, r, dt) => (dt / 1000) * pick(d, 4.6, 6.3, 7.7) * (0.75 + r.next() * 0.5),
+  },
+  {
+    id: 'simon',
+    name: 'Kristall-Echo',
+    cat: '2v2',
+    rules: 'Die Kristalle leuchten in einer Reihenfolge auf. Merk sie dir und tippe sie nach. Jede Runde kommt einer dazu.',
+    controls: 'Kristalle antippen',
+    duration: 45000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Kristalle',
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 4, 6.5, 8.5), 1.3), 1, 14)),
+  },
+  {
+    id: 'tower',
+    name: 'Wackelturm',
+    cat: '1v3',
+    rules: 'Ein Block schwebt hin und her. Tippe, um ihn fallen zu lassen. Was übersteht, wird abgeschnitten. Wer stapelt am höchsten?',
+    controls: 'Tippen zum Fallenlassen',
+    duration: 30000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Blöcke',
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 7, 11, 15), 2), 1, 30)),
+  },
+  {
+    id: 'stopwatch',
+    name: 'Punktlandung',
+    cat: '1v3',
+    rules: 'Stoppe die Uhr genau bei der Zielzeit. Nach kurzer Zeit wird die Anzeige unsichtbar: Zähl im Kopf mit! Drei Versuche, die Abweichung wird addiert.',
+    controls: 'Tippen zum Stoppen',
+    duration: 33000,
+    higherBetter: false,
+    worst: 9000,
+    unit: 'ms daneben',
+    bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
+  },
+];
+
+export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries(MINIGAMES.map((m) => [m.id, m]));
+
+export function catOfTeams(teams: string[][], playerCount: number): MgCat {
+  if (teams.length === playerCount) return 'ffa';
+  if (teams.length === 2 && teams[0].length === teams[1].length) return '2v2';
+  return '1v3';
+}
+
+/** Wählt ein passendes Minispiel; vermeidet kürzlich gespielte. */
+export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: string[], rng: Rng): MinigameDef {
+  const ok = (m: MinigameDef) => !m.needsTwoTeams || teams.length === 2;
+  let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat));
+  if (!pool.length) pool = MINIGAMES.filter(ok);
+  const fresh = pool.filter((m) => !recent.includes(m.id));
+  return rng.pick(fresh.length ? fresh : pool);
+}
+
+export interface MgOutcome {
+  winners: string[];
+  rewards: Record<string, number>;
+  /** Platz pro Team (0 = erster) */
+  teamRank: number[];
+  teamScore: number[];
+}
+
+/**
+ * Auswertung: Team-Wert = Durchschnitt der Mitglieder (so ist 1 gegen 3 fair).
+ * Jeder gegen jeden: 10 / 5 / 2 / 0 Konfetti. Teams: Sieger je 10 Konfetti.
+ */
+export function evaluate(def: MinigameDef, teams: string[][], scores: Record<string, number>): MgOutcome {
+  const val = (pid: string) => (pid in scores ? scores[pid] : def.worst);
+  const teamScore = teams.map((t) => t.reduce((s, p) => s + val(p), 0) / t.length);
+  const better = (a: number, b: number) => (def.higherBetter ? a > b : a < b);
+  const teamRank = teamScore.map((s) => teamScore.filter((o) => better(o, s)).length);
+  const rewards: Record<string, number> = {};
+  const winners: string[] = [];
+  const ffa = teams.every((t) => t.length === 1);
+  const prize = ffa ? (teams.length === 2 ? [10, 0] : teams.length === 3 ? [10, 5, 0] : [10, 5, 2, 0]) : [10, 0];
+  teams.forEach((t, i) => {
+    const r = teamRank[i];
+    for (const p of t) {
+      rewards[p] = prize[Math.min(r, prize.length - 1)] ?? 0;
+      if (r === 0) winners.push(p);
+    }
+  });
+  // Wenn alle gleich gut waren, gewinnt niemand
+  if (winners.length === teams.flat().length && teams.length > 1) {
+    for (const p of winners) rewards[p] = 3;
+    winners.length = 0;
+  }
+  return { winners, rewards, teamRank, teamScore };
+}

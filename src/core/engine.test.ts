@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import { Engine, type Scheduler } from './engine';
+import { BOARD, distance } from './board';
+import { MG_BY_ID, evaluate } from '../minigames/defs';
+import type { GameState } from './types';
+
+/** Virtuelle Uhr: führt Timer der Reihe nach aus, ohne zu warten. */
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  const q: { at: number; seq: number; fn: () => void; dead?: boolean }[] = [];
+  const sched: Scheduler = {
+    set(ms, fn) {
+      const t = { at: now + ms, seq: seq++, fn };
+      q.push(t);
+      return t;
+    },
+    clear(h) {
+      (h as { dead?: boolean }).dead = true;
+    },
+  };
+  const run = (until: () => boolean, max = 200000) => {
+    for (let i = 0; i < max && !until(); i++) {
+      q.sort((a, b) => a.at - b.at || a.seq - b.seq);
+      const t = q.shift();
+      if (!t) return;
+      now = t.at;
+      if (!t.dead) t.fn();
+    }
+  };
+  return { sched, run, now: () => now };
+}
+
+function setup(seed: number, mode: 'ffa' | 'teams', humans: string[], total: number) {
+  const clock = fakeClock();
+  const e = new Engine({ code: 'TEST', display: 'tv', seed, scheduler: clock.sched });
+  humans.forEach((h, i) => e.dispatch(h, { t: 'join', name: h, char: (['fox', 'frog', 'bear', 'bunny'] as const)[i] }));
+  e.dispatch(null, { t: 'settings', patch: { mode, total, rounds: 6, botDiff: 'hard' } }, true);
+  return { e, clock };
+}
+
+describe('Brett', () => {
+  it('ist zusammenhängend und jedes Feld führt zurück zum Start', () => {
+    for (const sp of BOARD.spaces) expect(distance(BOARD, sp.id, BOARD.start)).toBeLessThan(Infinity);
+    expect(BOARD.spaces[5].next).toHaveLength(2);
+  });
+});
+
+describe('Minispiel-Wertung', () => {
+  it('jeder gegen jeden: 10/5/2/0', () => {
+    const r = evaluate(MG_BY_ID.catcher, [['a'], ['b'], ['c'], ['d']], { a: 30, b: 20, c: 10, d: 5 });
+    expect(r.rewards).toEqual({ a: 10, b: 5, c: 2, d: 0 });
+    expect(r.winners).toEqual(['a']);
+  });
+  it('1 gegen 3 vergleicht den Durchschnitt', () => {
+    const r = evaluate(MG_BY_ID.reaction, [['a'], ['b', 'c', 'd']], { a: 900, b: 800, c: 1000, d: 1200 });
+    expect(r.winners).toEqual(['a']);
+  });
+  it('fehlende Ergebnisse zählen als schlechtester Wert', () => {
+    const r = evaluate(MG_BY_ID.tower, [['a'], ['b']], { a: 1 });
+    expect(r.winners).toEqual(['a']);
+  });
+});
+
+describe('Engine', () => {
+  for (const [label, mode, humans, total] of [
+    ['1 gegen 1 Bot', 'ffa', ['h1'], 2],
+    ['3 Menschen + 1 Bot', 'ffa', ['h1', 'h2', 'h3'], 4],
+    ['2 Menschen gegen 2 Bots (Team)', 'teams', ['h1', 'h2'], 4],
+    ['1 gegen 1 gegen 1', 'ffa', ['h1'], 3],
+  ] as const) {
+    it(`spielt eine komplette Partie: ${label}`, () => {
+      for (let seed = 1; seed <= 15; seed++) {
+        const { e, clock } = setup(seed, mode, [...humans], total);
+        // Menschen trennen sich -> Bots übernehmen, so läuft das Spiel allein durch
+        e.dispatch(null, { t: 'start' }, true);
+        for (const h of humans) e.setConnected(h, false);
+        const seenGames = new Set<string>();
+        e.onChange((s: GameState) => {
+          if (s.phase.k === 'mgIntro') seenGames.add(s.phase.game);
+          // Invarianten
+          for (const p of Object.values(s.players)) {
+            expect(p.confetti).toBeGreaterThanOrEqual(0);
+            expect(p.items.length).toBeLessThanOrEqual(3);
+            expect(BOARD.spaces[p.pos]).toBeDefined();
+          }
+        });
+        clock.run(() => e.s.phase.k === 'over');
+        expect(e.s.phase.k).toBe('over');
+        expect(Object.keys(e.s.players)).toHaveLength(total);
+        if (mode === 'teams') {
+          expect(Object.values(e.s.players).filter((p) => p.team === 0)).toHaveLength(2);
+        }
+        expect(seenGames.size).toBeGreaterThan(0);
+      }
+    });
+  }
+
+  it('wartet auf menschliche Eingaben und akzeptiert Würfeln/Kaufen', () => {
+    const { e, clock } = setup(7, 'ffa', ['h1'], 2);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'turn' && e.s.phase.pid === 'h1');
+    expect(e.s.phase.k).toBe('turn');
+    e.dispatch('h1', { t: 'roll' });
+    expect(e.s.phase.k).toBe('roll');
+    clock.run(() => e.s.phase.k === 'mgIntro' || (e.s.phase.k === 'turn' && e.s.phase.pid === 'h1'));
+    // Fremde dürfen nicht für jemand anderen würfeln
+    if (e.s.phase.k === 'turn') {
+      e.dispatch('bot1', { t: 'roll' });
+      expect(e.s.phase.k).toBe('turn');
+    }
+  });
+
+  it('menschliche Spieler spielen eine ganze Partie mit Eingaben', () => {
+    const { e, clock } = setup(3, 'ffa', ['h1', 'h2', 'h3', 'h4'], 4);
+    e.dispatch(null, { t: 'start' }, true);
+    const played = new Set<number>();
+    let bought = 0;
+    for (let guard = 0; guard < 5000 && e.s.phase.k !== 'over'; guard++) {
+      const ph = e.s.phase;
+      if (ph.k === 'turn') e.dispatch(ph.pid, { t: 'roll' });
+      else if (ph.k === 'branch') e.dispatch(ph.pid, { t: 'branch', to: ph.options[1] });
+      else if (ph.k === 'trophy' && ph.canBuy) {
+        e.dispatch(ph.pid, { t: 'buy', yes: true });
+        bought++;
+      } else if (ph.k === 'mgIntro') for (const h of ['h1', 'h2', 'h3', 'h4']) e.dispatch(h, { t: 'ready' });
+      else if (ph.k === 'mgPlay') {
+        for (const h of ['h1', 'h2', 'h3', 'h4']) e.dispatch(h, { t: 'score', value: h.charCodeAt(1) * 3 });
+        played.add(ph.seed);
+      }
+      const before = e.s.rev;
+      clock.run(() => e.s.rev !== before);
+    }
+    expect(e.s.phase.k).toBe('over');
+    expect(played.size).toBe(6);
+    const trophies = Object.values(e.s.players).reduce((a, p) => a + p.trophies, 0);
+    expect(trophies).toBeGreaterThanOrEqual(bought);
+  });
+});

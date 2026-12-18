@@ -1,0 +1,143 @@
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export type GameMode = 'ffa' | 'teams';
+export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
+export type ItemId = 'double' | 'mini' | 'magnet';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item';
+export type MgCat = 'ffa' | '2v2' | '1v3';
+export type SpaceColor = 'blue' | 'red' | 'green';
+
+export interface Space {
+  id: number;
+  x: number;
+  y: number;
+  type: SpaceType;
+  next: number[];
+  /** Kann hier ein Pokal auftauchen? */
+  trophy?: boolean;
+  /** Name des Weges, wenn dieses Feld hinter einer Abzweigung liegt */
+  label?: string;
+}
+
+export interface Decor {
+  kind: 'tree' | 'pine' | 'rock' | 'bush';
+  x: number;
+  y: number;
+  s: number;
+}
+
+export interface BoardDef {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  start: number;
+  spaces: Space[];
+  pond: { x: number; y: number; rx: number; ry: number };
+}
+
+export interface PlayerStats {
+  mgWins: number;
+  confettiEarned: number;
+  events: number;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  char: CharId;
+  bot: boolean;
+  diff: Difficulty;
+  connected: boolean;
+  team: 0 | 1;
+  pos: number;
+  confetti: number;
+  trophies: number;
+  items: ItemId[];
+  color: SpaceColor | null;
+  stats: PlayerStats;
+}
+
+export interface Settings {
+  mode: GameMode;
+  rounds: number;
+  /** Gesamtzahl Spieler (Menschen + Bots), 2–4 */
+  total: number;
+  botDiff: Difficulty;
+}
+
+export type Phase =
+  | { k: 'lobby' }
+  | { k: 'roundIntro' }
+  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number }
+  | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }
+  | { k: 'move'; pid: string; left: number }
+  | { k: 'branch'; pid: string; left: number; options: number[] }
+  | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
+  | { k: 'event'; pid: string; text: string; tone: SpaceColor }
+  | { k: 'mgIntro'; game: string; teams: string[][]; ready: string[] }
+  | {
+      k: 'mgPlay';
+      game: string;
+      teams: string[][];
+      seed: number;
+      scores: Record<string, number>;
+      live: Record<string, number>;
+    }
+  | {
+      k: 'mgResult';
+      game: string;
+      teams: string[][];
+      scores: Record<string, number>;
+      winners: string[];
+      rewards: Record<string, number>;
+    }
+  | { k: 'final'; awards: { title: string; text: string; pids: string[] }[] }
+  | { k: 'over'; ranking: string[] };
+
+export type FxKind = 'confetti' | 'trophy' | 'item' | 'info';
+
+export interface Fx {
+  id: number;
+  kind: FxKind;
+  pid: string | null;
+  amount: number;
+  text: string;
+}
+
+export interface GameState {
+  code: string;
+  display: 'tv' | 'player';
+  hostPid: string | null;
+  settings: Settings;
+  round: number;
+  order: string[];
+  turnIdx: number;
+  players: Record<string, Player>;
+  trophyAt: number;
+  phase: Phase;
+  fx: Fx[];
+  lastGames: string[];
+  /** steigt bei jeder Änderung */
+  rev: number;
+}
+
+export type Action =
+  | { t: 'join'; name: string; char: CharId }
+  | { t: 'leave' }
+  | { t: 'setChar'; char: CharId }
+  | { t: 'settings'; patch: Partial<Settings> }
+  | { t: 'setTeam'; pid: string; team: 0 | 1 }
+  | { t: 'start' }
+  | { t: 'roll' }
+  | { t: 'item'; item: ItemId }
+  | { t: 'branch'; to: number }
+  | { t: 'buy'; yes: boolean }
+  | { t: 'ready' }
+  | { t: 'score'; value: number }
+  | { t: 'live'; value: number }
+  | { t: 'skip' }
+  | { t: 'lobby' };
+
+export const TROPHY_PRICE = 20;
+export const START_CONFETTI = 10;
+export const MAX_ITEMS = 3;
