@@ -120,10 +120,10 @@ export const scratch: MgStart = (ctx) => {
     tg.fillStyle = gr;
     tg.fillRect(0, 0, TW, TH);
     tg.fillStyle = 'rgba(80,84,100,0.35)';
-    tg.font = 'bold 26px sans-serif';
+    tg.font = 'bold 22px sans-serif';
     tg.textAlign = 'center';
     tg.textBaseline = 'middle';
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) tg.fillText('RUBBELN', TW * (0.2 + x * 0.3) + (y % 2) * 14, TH * (0.22 + y * 0.28));
+    for (let y = 0; y < 3; y++) for (let x = 0; x < 2; x++) tg.fillText('RUBBELN', TW * (0.28 + x * 0.44) + (y % 2 ? 16 : -16), TH * (0.2 + y * 0.3));
     topTex.needsUpdate = true;
   };
   const newCard = (n: number) => {

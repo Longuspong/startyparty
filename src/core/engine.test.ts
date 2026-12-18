@@ -46,6 +46,17 @@ describe('Brett', () => {
   });
 });
 
+describe('Bogen-Duell', () => {
+  it('Ringe: Mitte 10, Rand 1, daneben 0', async () => {
+    const { ringPoints } = await import('../minigames/archery');
+    expect(ringPoints(0, 0)).toBe(10);
+    expect(ringPoints(0.05, 0)).toBe(10);
+    expect(ringPoints(0.55, 0)).toBe(5);
+    expect(ringPoints(0, -0.95)).toBe(1);
+    expect(ringPoints(1.2, 0)).toBe(0);
+  });
+});
+
 describe('Minispiel-Wertung', () => {
   it('jeder gegen jeden: 10/5/2/0', () => {
     const r = evaluate(MG_BY_ID.catcher, [['a'], ['b'], ['c'], ['d']], { a: 30, b: 20, c: 10, d: 5 });

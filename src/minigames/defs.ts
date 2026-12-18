@@ -12,6 +12,9 @@ import type { RtFactory } from './rt/types';
  * Zufalls-Seed (gleiche Abläufe für alle). Gemessen wird auf dem eigenen
  * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
  */
+/** Bogen-Duell: Pfeile pro Spieler, Zielzeit pro Schuss */
+export const ARCHERY = { arrows: 3, aim: 7000 };
+
 /** Rubbel-Rennen: Spielzeit und Anzahl der Lose */
 export const SCRATCH = { duration: 30000, cards: 3 };
 function scratchFmt(v: number) {
@@ -42,6 +45,12 @@ export interface MinigameDef {
   fmt?: (v: number) => string;
   /** Kurze Anzeige in der Punkteleiste während des Spiels */
   liveFmt?: (v: number) => string;
+  /** Alle sehen dieselbe Szene mit allen Spielern (kein Zuschauen pro Handy nötig) */
+  shared?: boolean;
+  /** Rundenbasiert: man schießt/spielt abwechselnd und schaut sonst zu */
+  turnBased?: boolean;
+  /** Zwischenstand eines Bots nach ms Spielzeit (Standard: gleichmäßig bis zum Endergebnis) */
+  botLive?: (final: number, ms: number) => number;
   bot: (diff: Difficulty, rng: Rng) => number;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
@@ -55,6 +64,7 @@ export const COUNTDOWN_MS = 3000;
 export const MINIGAMES: MinigameDef[] = [
   {
     id: 'reaction',
+    shared: true,
     name: 'Blitzklatscher',
     cat: 'ffa',
     rules: 'Warte, bis der Kristall grün leuchtet, und tippe dann so schnell du kannst. Drei Durchgänge. Zu früh getippt gibt eine Strafsekunde!',
@@ -79,6 +89,7 @@ export const MINIGAMES: MinigameDef[] = [
   },
   {
     id: 'tug',
+    shared: true,
     name: 'Seilschaft',
     cat: '2v2',
     rules: 'Tauziehen! Tippt so schnell ihr könnt auf ZIEH, um das Seil auf eure Seite zu holen. Euer Team-Schnitt zählt.',
@@ -139,6 +150,11 @@ export const MINIGAMES: MinigameDef[] = [
     worst: 0,
     unit: '',
     fmt: scratchFmt,
+    botLive: (v, ms) => {
+      if (v < 300) return (v * Math.min(ms, SCRATCH.duration)) / SCRATCH.duration;
+      const t = SCRATCH.duration - (v - 300) * 100;
+      return ms >= t ? v : Math.min(299.9, (300 * ms) / t);
+    },
     liveFmt: (v) => (v >= 300 ? 'alle frei!' : `Los ${Math.min(3, Math.floor(v / 100) + 1)} · ${Math.round(v % 100)} %`),
     bot: (d, r) => {
       // Zeit für alle drei Lose; leichte Bots schaffen es manchmal nicht
@@ -146,6 +162,21 @@ export const MINIGAMES: MinigameDef[] = [
       if (t >= SCRATCH.duration) return Math.round(clamp(r.gauss(250, 30), 120, 299) * 10) / 10;
       return Math.round((300 + Math.max(0, SCRATCH.duration - Math.max(9000, t)) / 100) * 10) / 10;
     },
+  },
+  {
+    id: 'archery',
+    name: 'Bogen-Duell',
+    cat: 'ffa',
+    rules: 'Ihr schießt abwechselnd je drei Pfeile auf dieselbe Scheibe. Das Fadenkreuz schwankt, und der Wind versetzt den Pfeil: Halte dagegen! Die Mitte gibt 10 Punkte.',
+    controls: 'Tippen zum Schießen, wenn du dran bist',
+    duration: 140000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    shared: true,
+    turnBased: true,
+    liveFmt: (v) => `${Math.round(v)} P.`,
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 14, 19, 24), pick(d, 4.5, 3.5, 2.5)), 0, 30)),
   },
   {
     id: 'ice',
@@ -202,9 +233,12 @@ export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: st
 }
 
 /** Ergebnis lesbar machen */
+const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Kristalle: 'Kristall', Blöcke: 'Block' };
+
 export function fmtScore(def: MinigameDef, v: number | undefined) {
   if (v === undefined) return '–';
-  return def.fmt ? def.fmt(v) : `${v} ${def.unit}`;
+  if (def.fmt) return def.fmt(v);
+  return `${v} ${v === 1 ? (SINGULAR[def.unit] ?? def.unit) : def.unit}`;
 }
 
 export interface MgOutcome {

@@ -27,7 +27,7 @@ export class Stage3D {
     });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'mg3d';
     this.camera = new THREE.PerspectiveCamera(o.fov ?? 45, 1, 0.1, 200);

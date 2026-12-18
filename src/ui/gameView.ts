@@ -807,8 +807,13 @@ export class GameView {
       if (finished || spectator) return;
       finished = true;
       this.v.send({ t: 'score', value: score });
-      const w = el('div', 'waiting', `<div class="banner"><h2>Fertig!</h2><p>${esc(fmtScore(def, score))}</p><p class="muted">Warte auf die anderen…</p></div>`);
-      stage.append(w);
+      // Rundenbasiert: weiter zuschauen, die anderen schießen ja noch
+      if (!def.turnBased) {
+        const w = el('div', 'waiting', `<div class="banner"><h2>Fertig!</h2><p>${esc(fmtScore(def, score))}</p><p class="muted">Warte auf die anderen…</p></div>`);
+        stage.append(w);
+      }
+      // Rundenbasiert: das Spiel läuft weiter, bis alle geschossen haben
+      if (def.turnBased) return;
       timers.push(
         setTimeout(() => {
           game?.stop();
@@ -817,7 +822,7 @@ export class GameView {
           const cur = this.s.phase;
           if (cur.k !== 'mgPlay' || cur.seed !== ph.seed || this.run !== run) return;
           const others = cur.teams.flat().filter((id) => id !== me && !this.s.players[id].bot && !(id in cur.scores));
-          if (others.length && def.id !== 'tug' && def.id !== 'reaction') {
+          if (others.length && !def.shared) {
             this.run = null;
             this.startWatch(this.s, me, false);
           }
@@ -903,7 +908,7 @@ export class GameView {
     const start = MG_UI[ph.game];
     const humans = ph.teams.flat().filter((id) => !s.players[id].bot && id !== exclude);
     // Beim Tauziehen und Blitzklatscher sieht man alle in einer Szene (auch wenn nur Bots spielen)
-    const shared = def.id === 'tug' || def.id === 'reaction';
+    const shared = !!def.shared;
     const cells = shared ? ph.teams.flat().slice(0, 1) : humans;
     if (!exclude) this.playStart = performance.now() + (countdown ? COUNTDOWN_MS : 0);
     this.full.className = 'full';
@@ -981,7 +986,12 @@ export class GameView {
       if (typeof m === 'number') return { v: m, done: false };
       const b = ph.bots?.[id];
       if (b !== undefined && this.playStart) {
-        const f = Math.max(0, Math.min(1, (now - this.playStart) / def.duration));
+        const el = Math.max(0, now - this.playStart);
+        const f = Math.min(1, el / def.duration);
+        if (def.botLive) {
+          const v = def.botLive(b, el);
+          return { v, done: v === b };
+        }
         return { v: b * f, done: f >= 1 };
       }
       return { v: null, done: false };
