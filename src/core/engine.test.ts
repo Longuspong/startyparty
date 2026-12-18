@@ -275,6 +275,27 @@ describe('Engine', () => {
 });
 
 describe('Echtzeit-Spiele', () => {
+  it('Kurbel-Express: Bot-Teams kommen ins Ziel, schwere sind schneller, Team bekommt gleiche Wertung', async () => {
+    const { crankSim } = await import('../minigames/rt/crankSim');
+    const { makeRng } = await import('./rng');
+    const sim = crankSim([['a', 'b'], ['c', 'd']], makeRng(3), { a: 'easy', b: 'easy', c: 'hard', d: 'hard' }, 60000);
+    const bots = new Set(['a', 'b', 'c', 'd']);
+    for (let n = 0; n < 60 * 30 + 5 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+    const sc = sim.scores();
+    expect(sc.a).toBe(sc.b);
+    expect(sc.c).toBe(sc.d);
+    expect(sc.c).toBeGreaterThan(1000);
+    expect(sc.c).toBeGreaterThan(sc.a);
+  });
+  it('Kurbel-Express: Einzelspieler bekommt einen Helfer', async () => {
+    const { crankSim } = await import('../minigames/rt/crankSim');
+    const { makeRng } = await import('./rng');
+    const sim = crankSim([['a'], ['c']], makeRng(5), { a: 'medium', c: 'medium' }, 60000);
+    const bots = new Set(['a', 'c']);
+    for (let n = 0; n < 60 * 30 + 5 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+    expect(Object.keys(sim.snap().p)).toContain('_h0');
+    expect(sim.scores().a).toBeGreaterThan(1000);
+  });
   it('Eisscholle endet und vergibt Überlebenszeiten', async () => {
     const { iceSim } = await import('../minigames/rt/iceSim');
     const { makeRng } = await import('./rng');

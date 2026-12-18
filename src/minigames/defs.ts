@@ -1,5 +1,6 @@
 import type { Difficulty, MgCat } from '../core/types';
 import type { Rng } from '../core/rng';
+import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { iceSim } from './rt/iceSim';
 import type { RtFactory } from './rt/types';
@@ -177,6 +178,20 @@ export const MINIGAMES: MinigameDef[] = [
     turnBased: true,
     liveFmt: (v) => `${Math.round(v)} P.`,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 14, 19, 24), pick(d, 4.5, 3.5, 2.5)), 0, 30)),
+  },
+  {
+    id: 'crank',
+    name: 'Kurbel-Express',
+    cat: '2v2',
+    rules: 'Teamarbeit! Einer kurbelt den Wagen (mit dem Finger im Kreis drehen), der andere läuft voraus: Schneehaufen wegfegen (tippen) und Lücken mit Brettern überbrücken (gedrückt halten). Fährt der Wagen in ein Hindernis, kracht es. Welches Team zuerst im Ziel ist, gewinnt.',
+    controls: 'Kurbler: im Kreis wischen · Bauer: Joystick und Knopf',
+    duration: 60000,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    rt: crankSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((60000 - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geschafft`),
+    bot: () => 0,
   },
   {
     id: 'ice',
