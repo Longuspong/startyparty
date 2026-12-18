@@ -1213,8 +1213,8 @@ input.code {
   color: #fff;
 }
 .joybtn.on {
+  /* nur transform: läuft auf der Grafikkarte, ohne Neuzeichnen über dem 3D-Bild */
   transform: translateY(4px) scale(0.96);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
 /* Ton/Verlassen bleiben bei Vollbild-Ansichten oben rechts erreichbar */
@@ -1393,6 +1393,8 @@ body.fullon .mghead {
   will-change: transform;
 }
 .joybtn {
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1472,4 +1474,40 @@ body.fullon .mghead {
   50% {
     transform: scale(1.06);
   }
+}
+
+/* ---------- Zwischenstände während des Minispiels ---------- */
+.full.play {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+.livestrip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  background: var(--ink);
+}
+.livestrip .wchip {
+  font-size: 13px;
+  padding: 2px 10px 2px 3px;
+}
+.livestrip .wchip svg {
+  width: 22px;
+  height: 22px;
+}
+.wchip.me {
+  background: var(--sun);
+  box-shadow: 0 0 0 3px #fff;
+}
+.wchip.ta {
+  border: 3px solid #3a86ff;
+}
+.wchip.tb {
+  border: 3px solid #ef476f;
+}
+.wvs {
+  align-self: center;
+  color: #fff;
+  font: 400 15px var(--head);
 }

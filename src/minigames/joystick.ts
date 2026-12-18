@@ -56,8 +56,15 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
   };
   zone.addEventListener('pointerup', up);
   zone.addEventListener('pointercancel', up);
+  // Touch-Standardaktionen (Doppeltipp-Zoom, Textauswahl, Klick-Nachbau, Fokus) ganz abschalten:
+  // schnelles Mehrfachtippen löste sonst Browser-Gesten aus, die das Bild kurz einfrieren
+  const noGesture = (e: Event) => e.preventDefault();
+  btn.addEventListener('touchstart', noGesture, { passive: false });
+  btn.addEventListener('touchend', noGesture, { passive: false });
+  zone.addEventListener('touchstart', noGesture, { passive: false });
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (st.b) return;
     st.b = true;
     btn.classList.add('on');
     flush();

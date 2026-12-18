@@ -86,7 +86,7 @@ export const stopwatch: MgStart = (ctx) => {
   const pup = ctx.watch;
   let presses = 0;
   const mir = (force = true) =>
-    ctx.mirror.send({ r: round, run: running ? 1 : 0, el: running ? Math.round(performance.now() - t0) : Math.round(shown), tot: total, m: msg.textContent, u: sub.textContent, p: presses, d: done ? 1 : 0 }, force);
+    ctx.mirror.send({ sc: total, r: round, run: running ? 1 : 0, el: running ? Math.round(performance.now() - t0) : Math.round(shown), tot: total, m: msg.textContent, u: sub.textContent, p: presses, d: done ? 1 : 0 }, force);
   let round = 0;
   let total = 0;
   let running = false;

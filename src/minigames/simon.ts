@@ -58,7 +58,7 @@ export const simon: MgStart = (ctx) => {
   let flashes = 0;
   let wins = 0;
   const mir = (force = true) =>
-    ctx.mirror.send({ t: Math.round(performance.now() - t0), lv: level, b: best, fn: flashes, fi: lastFlash[0], fd: lastFlash[1], m: msg.textContent, u: sub.textContent, w: wins }, force);
+    ctx.mirror.send({ sc: best, t: Math.round(performance.now() - t0), lv: level, b: best, fn: flashes, fi: lastFlash[0], fd: lastFlash[1], m: msg.textContent, u: sub.textContent, w: wins }, force);
   let lastFlash: [number, number] = [0, 0];
   const flash = (i: number, ms = 380) => {
     crystals[i].lit = ms / 1000;

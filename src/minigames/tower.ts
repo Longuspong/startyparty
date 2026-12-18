@@ -59,7 +59,7 @@ export const tower: MgStart = (ctx) => {
   const placed: [number, number, number][] = [];
   let fell = false;
   const mir = (force = false) =>
-    ctx.mirror.send({ t: Math.round(performance.now() - t0), b: placed, cx: Math.round(cur.x), dir: cur.dir, sp: (0.17 + level * 0.012) * speedJitter[level % speedJitter.length], f: fell ? 1 : 0, m: msgT.textContent }, force);
+    ctx.mirror.send({ sc: level, t: Math.round(performance.now() - t0), b: placed, cx: Math.round(cur.x), dir: cur.dir, sp: (0.17 + level * 0.012) * speedJitter[level % speedJitter.length], f: fell ? 1 : 0, m: msgT.textContent }, force);
 
   /** Block fällt daneben: Spiel vorbei */
   const fall = () => {

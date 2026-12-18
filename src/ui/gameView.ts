@@ -39,7 +39,9 @@ export class GameView {
   private lastFx = -1;
   private lastPhase = '';
   private lastPos: Record<string, number> = {};
-  private run: { seed: number; stop: () => void; bar?: HTMLElement } | null = null;
+  private run: { seed: number; stop: () => void } | null = null;
+  /** Wann das aktuelle Minispiel für alle losging (performance.now) */
+  private playStart = 0;
   private rtBuf: { at: number; s: RtSnap }[] = [];
   private introKey = '';
   private wheelTimer: ReturnType<typeof setTimeout> | null = null;
@@ -351,7 +353,6 @@ export class GameView {
         else if (def.rt) this.startRun(s, true);
         else this.startWatch(s, null, true);
       }
-      if (this.run?.bar) this.run.bar.innerHTML = this.watchBar(s);
       return;
     }
     if (ph.k === 'mgIntro') {
@@ -616,8 +617,12 @@ export class GameView {
     const start = MG_UI[ph.game];
     const me = spectator ? '' : this.v.me!;
     this.rtBuf = [];
-    this.full.className = 'full';
-    this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${spectator ? 'Live dabei' : esc(def.controls)}</span></div><div class="mgstage"></div><div></div>`;
+    // Klassische Spiele: oben eine Leiste mit den Zwischenständen aller
+    const strip = !def.rt;
+    this.full.className = strip ? 'full play' : 'full';
+    this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${spectator ? 'Live dabei' : esc(def.controls)}</span></div>${
+      strip ? '<div class="livestrip"></div>' : ''
+    }<div class="mgstage"></div><div></div>`;
     const stage = $('.mgstage', this.full)!;
     const cd = el('div', 'countdown', '3');
     const timers: ReturnType<typeof setTimeout>[] = [];
@@ -637,7 +642,7 @@ export class GameView {
           const cur = this.s.phase;
           if (cur.k !== 'mgPlay' || cur.seed !== ph.seed || this.run !== run) return;
           const others = cur.teams.flat().filter((id) => id !== me && !this.s.players[id].bot && !(id in cur.scores));
-          if (others.length && def.id !== 'tug') {
+          if (others.length && def.id !== 'tug' && def.id !== 'reaction') {
             this.run = null;
             this.startWatch(this.s, me, false);
           }
@@ -645,6 +650,7 @@ export class GameView {
       );
     };
     let lastMir = 0;
+    const self = this;
     const ctx = {
       root: stage,
       seed: ph.seed,
@@ -652,11 +658,17 @@ export class GameView {
       teams: ph.teams,
       players: s.players,
       finish,
+      // Bot-Ergebnisse kommen erst kurz nach dem Spielstart vom Host
+      get bots() {
+        return self.s.phase.k === 'mgPlay' ? self.s.phase.bots : undefined;
+      },
+      start: undefined as number | undefined,
       sendLive: (v: number) => this.v.send({ t: 'live', value: v }),
       live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
       mirror: {
         send: (d: object, force = false) => {
           const now = performance.now();
+          if (!spectator) this.mirrors.set(me, { d, at: now });
           if (spectator || (!force && now - lastMir < 110)) return;
           lastMir = now;
           this.v.mirror(d);
@@ -686,15 +698,20 @@ export class GameView {
         cd.remove();
         sfx.go();
         if (def.rt) return;
+        this.playStart = performance.now();
+        ctx.start = this.playStart;
         game = start(ctx);
         // Sicherheitsnetz, falls ein Spiel nicht von selbst endet
         timers.push(setTimeout(() => game && finish(game.score()), def.duration + 1500));
       }, COUNTDOWN_MS),
     );
+    const stripEl = $('.livestrip', this.full);
+    const iv = stripEl ? setInterval(() => (stripEl.innerHTML = this.liveChips(game ? [game] : [])), 250) : undefined;
     const run = {
       seed: ph.seed,
       stop: () => {
         timers.forEach(clearTimeout);
+        clearInterval(iv);
         game?.stop();
       },
     };
@@ -710,20 +727,23 @@ export class GameView {
     const def = MG_BY_ID[ph.game];
     const start = MG_UI[ph.game];
     const humans = ph.teams.flat().filter((id) => !s.players[id].bot && id !== exclude);
-    // Beim Tauziehen sieht man alle in einer Szene
-    const cells = def.id === 'tug' ? humans.slice(0, 1) : humans;
+    // Beim Tauziehen und Blitzklatscher sieht man alle in einer Szene (auch wenn nur Bots spielen)
+    const shared = def.id === 'tug' || def.id === 'reaction';
+    const cells = shared ? ph.teams.flat().slice(0, 1) : humans;
+    if (!exclude) this.playStart = performance.now() + (countdown ? COUNTDOWN_MS : 0);
     this.full.className = 'full';
     this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${exclude ? 'Die anderen spielen noch' : 'Du schaust zu'}</span></div><div class="watch n${Math.min(4, cells.length)}">${cells
       .map((id) => `<div class="wcell"><div class="wname">${charSvg(s.players[id].char)}${esc(s.players[id].name)}</div><div class="mgstage mini"></div></div>`)
       .join('')}</div><div class="watchbar"></div>`;
     const bar = $('.watchbar', this.full)!;
-    bar.innerHTML = this.watchBar(s);
     const games: MgRun[] = [];
+    bar.innerHTML = this.liveChips(games);
     const timers: ReturnType<typeof setTimeout>[] = [];
     if (!cells.length) {
       // Nur Bots: Liste reicht
       $('.watch', this.full)!.innerHTML = `<div class="banner"><h2>Die Bots spielen…</h2><p class="muted">Ergebnis kommt gleich</p></div>`;
     }
+    const self = this;
     [...this.full.querySelectorAll<HTMLElement>('.wcell .mgstage')].forEach((stage, i) => {
       const pid = cells[i];
       games.push(
@@ -735,6 +755,10 @@ export class GameView {
           teams: ph.teams,
           players: s.players,
           finish: () => undefined,
+          get bots() {
+            return self.s.phase.k === 'mgPlay' ? self.s.phase.bots : undefined;
+          },
+          start: this.playStart,
           sendLive: () => undefined,
           live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
           mirror: { send: () => undefined, get: (id: string) => this.mirrors.get(id) as { d: any; at: number } | undefined },
@@ -749,31 +773,61 @@ export class GameView {
       timers.push(setTimeout(() => (cd.textContent = '1'), 2000));
       timers.push(setTimeout(() => cd.remove(), COUNTDOWN_MS));
     }
+    const iv = setInterval(() => (bar.innerHTML = this.liveChips(games)), 250);
     this.run = {
       seed: ph.seed,
-      bar,
       stop: () => {
         timers.forEach(clearTimeout);
+        clearInterval(iv);
         games.forEach((g) => g.stop());
       },
     };
   }
 
-  /** Leiste unter den Zuschauer-Bildern: wer spielt noch, wer ist fertig */
-  private watchBar(s: GameState) {
+  /**
+   * Zwischenstände aller Teilnehmer als kleine Chips (eigener hervorgehoben).
+   * Quelle: fertige Ergebnisse, Live-Werte, was das Spiel selbst weiß, die Spiegel der anderen
+   * Handys, und bei Bots das feststehende Endergebnis, anteilig über die Spielzeit.
+   */
+  private liveChips(games: MgRun[]) {
+    const s = this.s;
     const ph = s.phase;
     if (ph.k !== 'mgPlay') return '';
     const def = MG_BY_ID[ph.game];
+    const fromGame = games.map((g) => g.live?.()).find(Boolean) ?? {};
+    const now = performance.now();
+    const ms = def.unit.startsWith('ms');
+    const fmt = (v: number) => (ms ? `${Math.round(v)} ms` : `${Math.round(v * 10) / 10}`);
+    const val = (id: string): { v: number | null; done: boolean } => {
+      if (id in ph.scores) return { v: ph.scores[id], done: true };
+      if (def.live) return { v: ph.live[id] ?? 0, done: false };
+      if (fromGame[id] !== undefined) return { v: fromGame[id], done: false };
+      const m = (this.mirrors.get(id)?.d as { sc?: number } | undefined)?.sc;
+      if (typeof m === 'number') return { v: m, done: false };
+      const b = ph.bots?.[id];
+      if (b !== undefined && this.playStart) {
+        const f = Math.max(0, Math.min(1, (now - this.playStart) / def.duration));
+        return { v: b * f, done: f >= 1 };
+      }
+      return { v: null, done: false };
+    };
+    const ffa = ph.teams.every((t) => t.length === 1);
     return ph.teams
-      .flat()
-      .map((id) => {
-        const p = s.players[id];
-        const done = id in ph.scores;
-        const st = done ? esc(fmtScore(def, ph.scores[id])) : p.bot ? 'Bot spielt…' : 'spielt…';
-        return `<span class="wchip ${done ? 'done' : ''}">${charSvg(p.char)}<b>${esc(p.name)}</b><small>${st}</small></span>`;
-      })
-      .join('')
+      .map((t, ti) =>
+        t
+          .map((id) => {
+            const p = s.players[id];
+            const { v, done } = val(id);
+            const team = ffa ? '' : ti === 0 ? 'ta' : 'tb';
+            return `<span class="wchip ${id === this.v.me ? 'me' : ''} ${done ? 'done' : ''} ${team}">${charSvg(p.char)}<b>${id === this.v.me ? 'Du' : esc(p.name)}</b><small>${
+              v === null ? (p.bot ? 'Bot' : 'spielt…') : fmt(v)
+            }</small></span>`;
+          })
+          .join(''),
+      )
+      .join(ffa ? '' : '<span class="wvs">VS</span>');
   }
+
 
   private stopRun() {
     if (!this.run) return;

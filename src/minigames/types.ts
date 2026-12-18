@@ -22,6 +22,10 @@ export interface MgCtx {
   };
   /** Zuschauermodus: diesen Spieler nachzeichnen, keine eigene Eingabe, keine Töne */
   watch?: string;
+  /** Zeitpunkt (performance.now), an dem das Spiel für alle losgeht */
+  start?: number;
+  /** Feststehende Endergebnisse der Bots (damit man sie mitlaufen sehen kann) */
+  bots?: Record<string, number>;
   /** Echtzeit-Spiele: Schnappschüsse vom Host und eigene Steuerung */
   rt: {
     snaps(): { at: number; s: RtSnap }[];
@@ -36,6 +40,8 @@ export interface MgRun {
   stop(): void;
   /** Aktueller Punktestand, falls die Zeit abläuft */
   score(): number;
+  /** Zwischenstände aller, die das Spiel selbst kennt (für die Punkteleiste) */
+  live?(): Record<string, number>;
 }
 
 export type MgStart = (ctx: MgCtx) => MgRun;

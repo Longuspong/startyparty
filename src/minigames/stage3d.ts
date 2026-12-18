@@ -67,7 +67,32 @@ export class Stage3D {
     return Math.max(w / 2 / (tanV * this.camera.aspect), d / 2 / tanV);
   }
 
+  /**
+   * Einmal alles (auch Verstecktes wie Eisblöcke) zeichnen, damit das Handy alle Shader vorab übersetzt.
+   * Sonst ruckelt es in dem Moment, in dem so ein Teil zum ersten Mal auftaucht.
+   */
+  private warm() {
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    const probe = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), new THREE.MeshLambertMaterial());
+    probe.position.set(0, -50, 0);
+    this.scene.add(probe);
+    try {
+      this.renderer.render(this.scene, this.camera);
+    } catch {
+      /* egal */
+    }
+    this.scene.remove(probe);
+    for (const o of hidden) o.visible = false;
+  }
+
   start(fn: (dt: number, t: number) => void) {
+    this.warm();
     let last = performance.now();
     const t0 = last;
     const f = (now: number) => {
@@ -95,10 +120,17 @@ export class Particles {
   group = new THREE.Group();
   private items: { m: THREE.Mesh; v: THREE.Vector3; life: number; spin: THREE.Vector3; g: number }[] = [];
   private geo = new THREE.BoxGeometry(0.12, 0.12, 0.03);
+  /** Materialien je Farbe wiederverwenden: neu anlegen und wegwerfen zwingt das Handy, den Shader neu zu übersetzen (Ruckler) */
+  private mats = new Map<string, THREE.MeshLambertMaterial>();
+  private mat(c: string) {
+    let m = this.mats.get(c);
+    if (!m) this.mats.set(c, (m = new THREE.MeshLambertMaterial({ color: c })));
+    return m;
+  }
 
   burst(at: THREE.Vector3, colors: string[], n = 24, speed = 4, gravity = 9, size = 1) {
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(this.geo, new THREE.MeshLambertMaterial({ color: colors[i % colors.length] }));
+      const m = new THREE.Mesh(this.geo, this.mat(colors[i % colors.length]));
       m.scale.setScalar(size);
       m.position.copy(at);
       const a = Math.random() * Math.PI * 2;
@@ -119,10 +151,9 @@ export class Particles {
       p.m.rotation.y += p.spin.y * dt;
       if (p.life < 0.3) p.m.scale.multiplyScalar(0.9);
     }
-    for (const p of this.items.filter((q) => q.life <= 0)) {
-      this.group.remove(p.m);
-      (p.m.material as THREE.Material).dispose();
+    if (this.items.some((q) => q.life <= 0)) {
+      for (const p of this.items) if (p.life <= 0) this.group.remove(p.m);
+      this.items = this.items.filter((q) => q.life > 0);
     }
-    this.items = this.items.filter((q) => q.life > 0);
   }
 }

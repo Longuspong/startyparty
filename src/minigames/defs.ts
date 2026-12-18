@@ -50,7 +50,7 @@ export const MINIGAMES: MinigameDef[] = [
     cat: 'ffa',
     rules: 'Warte, bis der Kristall grün leuchtet, und tippe dann so schnell du kannst. Drei Durchgänge. Zu früh getippt gibt eine Strafsekunde!',
     controls: 'Tippen',
-    duration: 21000,
+    duration: 22000,
     higherBetter: false,
     worst: 4500,
     unit: 'ms',
