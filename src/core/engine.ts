@@ -53,6 +53,8 @@ export const T = {
   botThink: 2000,
   afkTurn: 35000,
   afkChoice: 20000,
+  /** Notbremse, falls bei Textboxen/Auswertung niemand tippt */
+  afkRead: 90000,
   mgIntroMax: 40000,
   /** Slot-Räder: nur das Spiel-Rad bzw. erst Modus, dann Spiel */
   wheel: 4400,
@@ -287,6 +289,9 @@ export class Engine {
           if (Number.isFinite(v)) ph.live[from] = Math.max(0, Math.min(1000, v));
         }
         return;
+      case 'ok':
+        this.ok(from, isHost);
+        return;
       case 'skip':
         if (!isHost) return;
         if (ph.k === 'mgResult') this.afterMg(ph.duel);
@@ -309,6 +314,7 @@ export class Engine {
     // Ein Bot übernimmt, bis der Spieler zurück ist
     if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'duel') && ph.pid === pid) this.drive();
     if (ph.k === 'mgIntro') this.checkReady();
+    if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
       const def = MG_BY_ID[ph.game];
       if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = def.bot('medium', this.rng);
@@ -433,13 +439,17 @@ export class Engine {
         else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
-        if (!ph.canBuy) this.after(T.trophyInfo, () => this.resolveTrophy(false));
+        if (!ph.canBuy) this.after(this.humansOn().length ? T.afkRead : T.trophyInfo, () => this.resolveTrophy(false));
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveTrophy(botBuy(this.s, ph.pid, this.rng)));
         else this.after(T.afkChoice, () => this.resolveTrophy(true));
         break;
       case 'event':
-        // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug
-        if (ph.stage !== 'announce') this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
+        // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
+        // Mit Menschen am Tisch: weiter erst, wenn getippt wurde (Zeit zum Lesen)
+        if (ph.stage !== 'announce') {
+          if (this.humansOn().length) this.after(T.afkRead, () => this.endTurn());
+          else this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
+        }
         break;
       case 'duel':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.startDuel(ph.pid, botDuel(this.s, ph.pid, ph.options, this.rng)));
@@ -458,7 +468,8 @@ export class Engine {
         this.prepareMg();
         break;
       case 'mgResult':
-        this.after(T.mgResult, () => this.afterMg(ph.duel));
+        if (this.humansOn().length) this.mgFallback();
+        else this.after(T.mgResult, () => this.afterMg(ph.duel));
         break;
       case 'final':
         this.after(T.final, () => this.finishGame());
@@ -979,6 +990,68 @@ export class Engine {
       winners: out.winners,
       rewards,
       duel: ph.duel,
+    });
+  }
+
+  /** Verbundene menschliche Spieler */
+  private humansOn() {
+    return Object.values(this.s.players)
+      .filter((p) => !p.bot && p.connected)
+      .map((p) => p.id);
+  }
+
+  /** Darf `from` die Textbox von `pid` wegtippen? Der Spieler selbst; bei Bots jeder Mensch; der Fernseher immer */
+  private mayOk(pid: string, from: string | null, isHost: boolean) {
+    if (from === null) return isHost;
+    if (from === pid) return true;
+    return this.botLike(pid) && this.humansOn().includes(from);
+  }
+
+  private ok(from: string | null, isHost: boolean) {
+    const ph = this.s.phase;
+    if (ph.k === 'event' && ph.stage !== 'announce') {
+      if (this.mayOk(ph.pid, from, isHost)) this.endTurn();
+    } else if (ph.k === 'trophy' && !ph.canBuy) {
+      if (this.mayOk(ph.pid, from, isHost)) this.resolveTrophy(false);
+    } else if (ph.k === 'mgResult') {
+      if (from === null) {
+        if (isHost) this.mgNext();
+        return;
+      }
+      const ok = (ph.ok ??= []);
+      if (!this.humansOn().includes(from) || ok.includes(from)) return;
+      ok.push(from);
+      this.emit();
+      this.mgCheckOk();
+    }
+  }
+
+  private mgCheckOk() {
+    const ph = this.s.phase;
+    if (ph.k !== 'mgResult') return;
+    const ok = ph.ok ?? [];
+    if (this.humansOn().every((h) => ok.includes(h))) this.mgNext();
+  }
+
+  private mgStepId = 0;
+  /** Ergebnis -> Zwischenstand -> weiter */
+  private mgNext() {
+    const ph = this.s.phase;
+    if (ph.k !== 'mgResult') return;
+    if (ph.step === 'stand') {
+      this.afterMg(ph.duel);
+      return;
+    }
+    ph.step = 'stand';
+    ph.ok = [];
+    this.emit();
+    this.mgFallback();
+  }
+
+  private mgFallback() {
+    const id = ++this.mgStepId;
+    this.after(T.afkRead, () => {
+      if (id === this.mgStepId) this.mgNext();
     });
   }
 

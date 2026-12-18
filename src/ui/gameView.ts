@@ -107,6 +107,7 @@ export class GameView {
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'skip') this.v.send({ t: 'skip' });
+    else if (act === 'ok') this.v.send({ t: 'ok' });
     else if (act === 'lobby') this.v.send({ t: 'lobby' });
     else if (act === 'menu') dispatchEvent(new CustomEvent('sp-menu'));
   }
@@ -144,7 +145,6 @@ export class GameView {
   }
 
   private orderRolls = 0;
-  private standTimer: ReturnType<typeof setTimeout> | null = null;
 
   private name(id: string) {
     return id === this.v.me ? 'Du' : (this.s.players[id]?.name ?? '?');
@@ -199,7 +199,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text : '', s.round, ph.k === 'duel' ? ph.options : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? ph.options : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -252,11 +252,11 @@ export class GameView {
           html =
             status('Pokal kaufen?', `Kostet ${TROPHY_PRICE} Konfetti, du hast ${p!.confetti}`) +
             `<div class="row"><button class="btn big green" data-act="buy" data-yes="1">Kaufen!</button><button class="btn white" data-act="buy" data-yes="0">Nein danke</button></div>`;
-        else if (mine) html = status('Zu wenig Konfetti', `Ein Pokal kostet ${TROPHY_PRICE}`);
-        else html = status(`${esc(this.name(ph.pid))} ist am Pokal`, ph.canBuy ? 'überlegt…' : `hat zu wenig Konfetti`);
+        else if (mine) html = status('Zu wenig Konfetti', `Ein Pokal kostet ${TROPHY_PRICE}`) + OK_BTN;
+        else html = status(`${esc(this.name(ph.pid))} ist am Pokal`, ph.canBuy ? 'überlegt…' : `hat zu wenig Konfetti`) + (!ph.canBuy && this.mayOk(s, ph.pid) ? OK_BTN : '');
         break;
       case 'event':
-        html = status(esc(ph.text));
+        html = status(esc(ph.text)) + (ph.stage !== 'announce' && this.mayOk(s, ph.pid) ? OK_BTN : '');
         break;
       case 'duel':
         html = mine
@@ -271,7 +271,7 @@ export class GameView {
         html = status('Minispiel!');
         break;
       case 'mgResult':
-        html = status('Auswertung');
+        html = status(ph.step === 'stand' ? 'Zwischenstand' : 'Auswertung');
         break;
       default:
         html = status('Finale');
@@ -319,6 +319,8 @@ export class GameView {
     } else if (ph.k === 'trophy') {
       html = `<div class="banner sun"><h2>Pokal!</h2><p>${ph.canBuy ? `${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'kannst' : 'kann'} ihn für ${TROPHY_PRICE} Konfetti kaufen` : 'Leider zu wenig Konfetti'}</p></div>`;
     }
+    const tvOk = !this.v.me && this.v.isHost && ((ph.k === 'event' && ph.stage !== 'announce') || (ph.k === 'trophy' && !ph.canBuy));
+    if (tvOk) html = html.replace(/<\/div>$/, `${OK_BTN}</div>`);
     this.overlay.innerHTML = html;
     this.overlay.classList.toggle('top', !!$('.slim', this.overlay));
   }
@@ -360,18 +362,24 @@ export class GameView {
       this.renderIntro(s);
       return;
     }
-    const key = JSON.stringify([ph.k]);
+    if (ph.k === 'mgResult') this.updateOkBar(s);
+    const key = JSON.stringify([ph.k, ph.k === 'mgResult' ? ph.step : '']);
     if (key === this.keys.full) return;
     this.keys.full = key;
     this.full.className = 'full scroll';
     if (ph.k === 'mgResult') {
-      this.full.innerHTML = this.resultView(s);
-      // Nach einer Weile: Zwischenstand
-      if (this.standTimer) clearTimeout(this.standTimer);
-      this.standTimer = setTimeout(() => {
-        this.standTimer = null;
-        if (this.s.phase.k === 'mgResult') this.full.innerHTML = this.standingsView(this.s);
-      }, 7000);
+      // Erst Ergebnis, dann Zwischenstand; weiter geht es erst, wenn alle getippt haben
+      this.okReadyAt = Infinity;
+      if (ph.step === 'stand') {
+        this.full.innerHTML = this.standingsView(s) + '<div class="okbar"></div>';
+        this.okReadyAt = performance.now() + this.animStandings(s);
+      } else {
+        this.full.innerHTML = this.resultView(s) + '<div class="okbar"></div>';
+        this.okReadyAt = performance.now() + this.animResult();
+      }
+      this.updateOkBar(s);
+      const at = this.okReadyAt;
+      setTimeout(() => this.okReadyAt === at && this.updateOkBar(this.s), Math.max(0, at - performance.now()) + 20);
     }
     else if (ph.k === 'final') this.full.innerHTML = this.finalView(s);
     else if (ph.k === 'over') this.full.innerHTML = this.overView(s);
@@ -522,33 +530,29 @@ export class GameView {
     return `<div class="mgintro">
       <div class="card" style="text-align:center"><span class="cat">${esc(def.name)}</span><h2 style="font-size:clamp(32px,8vw,52px);margin-top:10px">${title}</h2></div>
       <div class="results">${rows}</div>
-      <p class="muted" style="text-align:center;color:#fff">${ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'} Gleich kommt der Zwischenstand…</p>
+      <p class="muted" style="text-align:center;color:#fff">${ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'}</p>
     </div>`;
   }
 
-  /** Zwischenstand nach dem Minispiel: Wer führt insgesamt, wer hat gerade was bekommen */
+  /** Zwischenstand nach dem Minispiel: erst der alte Stand, dann zählt das Konfetti hoch und die Plätze rutschen */
   private standingsView(s: GameState) {
     const ph = s.phase as Extract<GameState['phase'], { k: 'mgResult' }>;
     const teams = s.settings.mode === 'teams';
-    const rank = Object.values(s.players).sort((a, b) => b.trophies - a.trophies || b.confetti - a.confetti);
-    // Gleichstand = gleicher Platz
-    const place = (i: number) => {
-      let k = i;
-      while (k > 0 && rank[k - 1].trophies === rank[i].trophies && rank[k - 1].confetti === rank[i].confetti) k--;
-      return k + 1;
-    };
+    const before = (p: Player) => Math.max(0, p.confetti - (ph.rewards[p.id] ?? 0));
+    const rank = Object.values(s.players).sort((a, b) => b.trophies - a.trophies || before(b) - before(a));
+    const places = placesOf(rank.map((p) => [p.trophies, before(p)]));
     const rows = rank
       .map((p, i) => {
         const r = ph.rewards[p.id] ?? 0;
         const gain = r ? `<span class="gain ${r < 0 ? 'neg' : ''}">${r > 0 ? '+' + r : '−' + -r}</span>` : '<span></span>';
-        return `<div class="res stand ${place(i) === 1 ? 'win' : ''}" style="animation-delay:${i * 0.18}s"><span class="pl">${place(i)}</span>${charSvg(p.char)}<div>${esc(p.name)}${
+        return `<div class="res stand ${places[i] === 1 ? 'win' : ''} ${p.id === this.v.me ? 'meRow' : ''}" data-pid="${p.id}" style="animation-delay:${i * 0.18}s"><span class="pl">${places[i]}</span>${charSvg(p.char)}<div>${esc(p.name)}${
           teams ? ` <span class="tag">Team ${p.team === 0 ? 'Blau' : 'Rot'}</span>` : ''
-        }<div class="nums">${ICON.trophy}${p.trophies}<span style="width:10px"></span>${ICON.confetti}${p.confetti}</div></div>${gain}</div>`;
+        }<div class="nums">${ICON.trophy}${p.trophies}<span style="width:10px"></span>${ICON.confetti}<b class="cf">${before(p)}</b></div></div>${gain}</div>`;
       })
       .join('');
     let head = '';
     if (teams) {
-      const sum = (t: number, k: 'trophies' | 'confetti') => rank.filter((p) => p.team === t).reduce((a, p) => a + p[k], 0);
+      const sum = (t: number, k: 'trophies' | 'confetti') => Object.values(s.players).filter((p) => p.team === t).reduce((a, p) => a + p[k], 0);
       head = `<p class="muted" style="text-align:center;color:#fff">Team Blau: ${sum(0, 'trophies')} Pokale, ${sum(0, 'confetti')} Konfetti · Team Rot: ${sum(1, 'trophies')} Pokale, ${sum(1, 'confetti')} Konfetti</p>`;
     }
     const left = s.settings.rounds - s.round;
@@ -558,10 +562,151 @@ export class GameView {
         ? `Noch ${left} ${left === 1 ? 'Runde' : 'Runden'}`
         : 'Gleich kommt das Finale';
     return `<div class="mgintro">
-      <div class="card" style="text-align:center"><span class="cat">Zwischenstand</span><h2 style="font-size:clamp(28px,7vw,44px);margin-top:10px">${esc(rank[0].name)} ${rank[0].id === this.v.me ? 'führst' : 'führt'}!</h2><p class="muted">${sub}</p></div>
+      <div class="card" style="text-align:center"><span class="cat">Zwischenstand</span><h2 class="leadh" style="font-size:clamp(28px,7vw,44px);margin-top:10px">Vor dem Minispiel…</h2><p class="muted">${sub}</p></div>
       ${head}
       <div class="results">${rows}</div>
     </div>`;
+  }
+
+  /** Konfetti-Knall auf jedem Gewinn im Ergebnis */
+  private animResult(): number {
+    const gains = [...this.full.querySelectorAll<HTMLElement>('.res .gain')].filter((g) => g.textContent?.startsWith('+'));
+    gains.forEach((g, i) => {
+      g.style.opacity = '0';
+      setTimeout(() => {
+        if (!g.isConnected) return;
+        g.style.opacity = '';
+        g.classList.add('pop');
+        confettiBurst(g, 22);
+        sfx.plus();
+      }, 900 + i * 350);
+    });
+    return 1300 + gains.length * 350;
+  }
+
+  private animStandings(s: GameState): number {
+    const ph = s.phase as Extract<GameState['phase'], { k: 'mgResult' }>;
+    const box = this.full.querySelector<HTMLElement>('.results');
+    if (!box) return 0;
+    const rows = [...box.querySelectorAll<HTMLElement>('.res')];
+    const alive = () => box.isConnected;
+    const T_COUNT = 1300;
+    const COUNT_MS = 1400;
+    const T_SORT = T_COUNT + COUNT_MS + rows.length * 120 + 500;
+    // 1) Konfetti fliegt aus dem Gewinn in die Zahl, die Zahl zählt hoch
+    setTimeout(() => {
+      if (!alive()) return;
+      let lastTick = 0;
+      rows.forEach((row, i) => {
+        const p = s.players[row.dataset.pid!];
+        const r = ph.rewards[p.id] ?? 0;
+        if (!r) return;
+        const num = row.querySelector<HTMLElement>('.cf')!;
+        const gain = row.querySelector<HTMLElement>('.gain')!;
+        const from = Math.max(0, p.confetti - r);
+        const to = p.confetti;
+        setTimeout(() => {
+          if (!alive()) return;
+          if (r > 0) confettiBurst(gain, 16, num);
+          gain.classList.add('pop');
+          num.classList.add('counting');
+          const t0 = performance.now();
+          const step = (now: number) => {
+            if (!alive()) return;
+            const k = Math.min(1, (now - t0) / COUNT_MS);
+            const e = 1 - Math.pow(1 - k, 3);
+            const v = Math.round(from + (to - from) * e);
+            if (num.textContent !== String(v)) {
+              num.textContent = String(v);
+              if (now - lastTick > 70) {
+                lastTick = now;
+                sfx.count();
+              }
+            }
+            if (k < 1) requestAnimationFrame(step);
+            else num.classList.remove('counting');
+          };
+          requestAnimationFrame(step);
+        }, i * 120);
+      });
+    }, T_COUNT);
+    // 2) Plätze neu sortieren: Reihen rutschen sichtbar an ihren neuen Platz
+    setTimeout(() => {
+      if (!alive()) return;
+      const rank = Object.values(s.players).sort((a, b) => b.trophies - a.trophies || b.confetti - a.confetti);
+      const places = placesOf(rank.map((p) => [p.trophies, p.confetti]));
+      const first = new Map(rows.map((r) => [r, r.getBoundingClientRect().top]));
+      const byPid = new Map(rows.map((r) => [r.dataset.pid!, r]));
+      let moved = false;
+      rank.forEach((p, i) => {
+        const row = byPid.get(p.id)!;
+        if (rows.indexOf(row) !== i) moved = true;
+        box.append(row);
+        row.querySelector('.pl')!.textContent = String(places[i]);
+        row.classList.toggle('win', places[i] === 1);
+      });
+      for (const row of rows) {
+        const dy = first.get(row)! - row.getBoundingClientRect().top;
+        row.style.animation = 'none';
+        if (!dy) continue;
+        row.style.transition = 'none';
+        row.style.transform = `translateY(${dy}px)`;
+        row.style.zIndex = dy > 0 ? '2' : '1';
+        void row.offsetWidth;
+        row.style.transition = 'transform 0.9s cubic-bezier(.3,1.3,.5,1)';
+        row.style.transform = '';
+        if (dy > 0) row.classList.add('climb');
+      }
+      if (moved) sfx.go();
+      const h = this.full.querySelector<HTMLElement>('.leadh');
+      if (h) {
+        const lead = rank[0];
+        h.textContent = `${lead.name} ${lead.id === this.v.me ? 'führst' : 'führt'}!`;
+        h.classList.add('pop');
+      }
+      setTimeout(() => {
+        if (!alive()) return;
+        const top = byPid.get(rank[0].id);
+        if (top) confettiBurst(top.querySelector('svg') ?? top, 26);
+        sfx.win();
+        for (const r of rows) r.classList.remove('climb');
+      }, 950);
+    }, T_SORT);
+    return T_SORT + 1300;
+  }
+
+  private okReadyAt = Infinity;
+
+  /** Darf ich diese Textbox wegtippen? (gleiche Regel wie im Spiel) */
+  private mayOk(s: GameState, pid: string) {
+    const me = this.v.me;
+    if (!me) return this.v.isHost;
+    if (me === pid) return true;
+    const p = s.players[pid];
+    return !p || p.bot || !p.connected;
+  }
+
+  /** Leiste unten bei der Auswertung: Weiter-Knopf und wer noch liest */
+  private updateOkBar(s: GameState) {
+    const bar = this.full.querySelector<HTMLElement>('.okbar');
+    const ph = s.phase;
+    if (!bar || ph.k !== 'mgResult') return;
+    if (performance.now() < this.okReadyAt) {
+      bar.innerHTML = '';
+      return;
+    }
+    const ok = ph.ok ?? [];
+    const humans = Object.values(s.players).filter((p) => !p.bot && p.connected);
+    const wait = humans.filter((p) => !ok.includes(p.id));
+    const me = this.v.me;
+    const label = ph.step !== 'stand' ? 'Zum Zwischenstand' : s.settings.mgOnly ? 'Nächstes Minispiel' : 'Zurück zum Brett';
+    let html = '';
+    if ((me && !ok.includes(me)) || (!me && this.v.isHost)) html += `<button class="btn big green pop" data-act="ok">${label} ▸</button>`;
+    if (humans.length > 1 || !me) {
+      if (wait.length && (!me || ok.includes(me) || humans.length > 1))
+        html += `<p class="okwait">${me && ok.includes(me) ? 'Warte auf ' : 'Noch nicht fertig: '}${wait.map((p) => esc(p.name)).join(', ')}</p>`;
+    }
+    bar.innerHTML = html;
   }
 
   private finalView(s: GameState) {
@@ -837,3 +982,44 @@ export class GameView {
 }
 
 export { CHAR_BY_ID };
+
+/** Plätze mit Gleichstand (gleiche Werte = gleicher Platz) */
+function placesOf(vals: number[][]) {
+  return vals.map((v, i) => {
+    let k = i;
+    while (k > 0 && vals[k - 1].every((x, j) => x === v[j])) k--;
+    return k + 1;
+  });
+}
+
+/** Bunte Konfetti-Schnipsel aus einem Element; mit target fliegen sie danach dort hinein */
+function confettiBurst(from: Element, n = 18, target?: Element) {
+  const r = from.getBoundingClientRect();
+  const x0 = r.left + r.width / 2;
+  const y0 = r.top + r.height / 2;
+  const t = target?.getBoundingClientRect();
+  const cols = ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5', '#ffffff'];
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('i');
+    d.className = 'cfx';
+    d.style.left = `${x0}px`;
+    d.style.top = `${y0}px`;
+    d.style.background = cols[i % cols.length];
+    document.body.append(d);
+    const a = Math.random() * Math.PI * 2;
+    const sp = 40 + Math.random() * 70;
+    const bx = Math.cos(a) * sp;
+    const by = Math.sin(a) * sp - 40;
+    const rot = (Math.random() - 0.5) * 900;
+    const frames: Keyframe[] = [
+      { transform: 'translate(0,0) rotate(0deg) scale(1)', opacity: 1 },
+      { transform: `translate(${bx}px,${by}px) rotate(${rot / 2}deg) scale(1)`, opacity: 1, offset: t ? 0.45 : 0.6 },
+    ];
+    if (t) frames.push({ transform: `translate(${t.left + t.width / 2 - x0}px,${t.top + t.height / 2 - y0}px) rotate(${rot}deg) scale(0.4)`, opacity: 0.2 });
+    else frames.push({ transform: `translate(${bx * 1.3}px,${by + 90}px) rotate(${rot}deg) scale(0.8)`, opacity: 0 });
+    const anim = d.animate(frames, { duration: 850 + Math.random() * 450, easing: 'cubic-bezier(.2,.7,.4,1)', delay: Math.random() * 80 });
+    anim.onfinish = () => d.remove();
+  }
+}
+
+const OK_BTN = '<div class="row okrow"><button class="btn big green" data-act="ok">Weiter ▸</button></div>';

@@ -196,6 +196,53 @@ describe('Engine', () => {
     }
   });
 
+  it('Auswertung wartet, bis alle Menschen weiter tippen', () => {
+    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    e.dispatch('h1', { t: 'ready' });
+    e.dispatch('h2', { t: 'ready' });
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    e.dispatch('h1', { t: 'score', value: 5 });
+    e.dispatch('h2', { t: 'score', value: 3 });
+    clock.run(() => e.s.phase.k === 'mgResult');
+    // Ohne Tippen passiert lange nichts (erst die Notbremse nach 90 s)
+    const t0 = clock.now();
+    let stepAt = 0;
+    e.onChange((st: GameState) => {
+      if (!stepAt && st.phase.k === 'mgResult' && st.phase.step) stepAt = clock.now() - t0;
+    });
+    const probe = e.s.phase;
+    expect(probe.k === 'mgResult' && !probe.step).toBe(true);
+    let ph = e.s.phase;
+    expect(ph.k === 'mgResult' && !ph.step).toBe(true);
+    e.dispatch('h1', { t: 'ok' });
+    ph = e.s.phase;
+    expect(ph.k === 'mgResult' && !ph.step).toBe(true);
+    e.dispatch('h2', { t: 'ok' });
+    ph = e.s.phase;
+    expect(ph.k === 'mgResult' && ph.step).toBe('stand');
+    e.dispatch('h1', { t: 'ok' });
+    e.dispatch('h2', { t: 'ok' });
+    expect(e.s.phase.k).not.toBe('mgResult');
+    expect(stepAt).toBe(0);
+  });
+
+  it('Auswertung: Notbremse nach 90 s, falls niemand tippt', () => {
+    const { e, clock } = setup(5, 'ffa', ['h1'], 2);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    e.dispatch('h1', { t: 'ready' });
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    e.dispatch('h1', { t: 'score', value: 5 });
+    clock.run(() => e.s.phase.k === 'mgResult');
+    const t0 = clock.now();
+    clock.run(() => e.s.phase.k === 'mgResult' && e.s.phase.step === 'stand');
+    expect(clock.now() - t0).toBeGreaterThanOrEqual(90000);
+  });
+
   it('Duell: Sieger nimmt dem Verlierer den Einsatz ab', () => {
     let found = false;
     for (let seed = 1; seed <= 30 && !found; seed++) {

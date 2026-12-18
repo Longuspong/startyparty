@@ -133,6 +133,10 @@ export type Phase =
       winners: string[];
       rewards: Record<string, number>;
       duel?: number;
+      /** Erst das Ergebnis, dann (step 'stand') der Zwischenstand */
+      step?: 'stand';
+      /** Wer schon auf Weiter getippt hat */
+      ok?: string[];
     }
   | { k: 'final'; awards: { title: string; text: string; pids: string[] }[] }
   | { k: 'over'; ranking: string[] };
@@ -182,6 +186,8 @@ export type Action =
   /** Steuerung in Echtzeit-Spielen: Richtung (-1..1) und Aktionsknopf */
   | { t: 'input'; x: number; y: number; b: boolean }
   | { t: 'skip' }
+  /** Gelesen, weiter (Textboxen, Auswertung) */
+  | { t: 'ok' }
   | { t: 'lobby' };
 
 export const TROPHY_PRICE = 20;

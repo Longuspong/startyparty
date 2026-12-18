@@ -107,6 +107,8 @@ export class BoardView3D {
   private paused = false;
   private overview = false;
   private camLook = new THREE.Vector3(0, 0, 0);
+  /** Nach dem Spendieren: Kamera bleibt beim Beschenkten, bis die Textbox weg ist */
+  private giftHold: THREE.Vector3 | null = null;
   private last = performance.now();
   private time = 0;
   private meId: string | null = null;
@@ -214,6 +216,7 @@ export class BoardView3D {
   // ---------- Zustand übernehmen ----------
 
   update(s: GameState, me: string | null) {
+    if (s.phase.k !== 'event') this.giftHold = null;
     this.meId = me;
     const ph = s.phase;
     const active = 'pid' in ph ? ph.pid : null;
@@ -658,6 +661,7 @@ export class BoardView3D {
         if (u >= 1 && g.visible) {
           g.visible = false;
           this.fx.burst(ev.giftTo, ['#3a86ff', '#ffd166', '#ffffff'], 24, 3, 6);
+          this.giftHold = ev.giftTo.clone();
           sfx.good();
         }
       }
@@ -775,7 +779,9 @@ export class BoardView3D {
 
     // Kamera: beim Pokal-Ereignis auf den Pokal schauen
     const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
-    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : undefined;
+    // Beim Spendieren fliegt die Kamera mit dem Geschenk zum Beschenkten
+    const gift = this.ev?.gift && this.ev.giftTo && this.ev.gift.visible ? this.ev.gift.position : (this.giftHold ?? undefined);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : gift;
     this.updateCamera(dt, act, look);
     this.renderer.render(this.scene, this.camera);
   }
