@@ -120,7 +120,7 @@ export class BoardView3D {
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.pick(e));
     // Für automatische Tests: ?debug macht die Figurenhöhen auslesbar
-    if (location.search.includes('debug')) (window as unknown as { __tokY: () => number[] }).__tokY = () => [...this.tokens.values()].map((t) => t.obj.position.y - t.to.y);
+    if (location.search.includes('debug')) (window as unknown as { __tok: () => unknown[] }).__tok = () => [...this.tokens.entries()].map(([id, t]) => ({ id, y: t.obj.position.y, ground: t.to.y, x: t.obj.position.x, z: t.obj.position.z, t: t.t, h: t.h, dur: t.dur }));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(parent);
     this.resize();
@@ -186,12 +186,13 @@ export class BoardView3D {
           // Ein normaler Zug-Schritt ist immer ein kleiner Hüpfer, egal wie weit die Felder auseinander liegen.
           // Nur Sprünge außerhalb des Laufens (Kanone, Platztausch) werden ein Flugbogen.
           const walking = (ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy') && ph.pid === id;
-          if (dist < 0.8) {
-            tok.dur = 0.25;
-            tok.h = 0.1;
-          } else if (walking) {
+          if (walking && dist > 0.8) {
             tok.dur = 0.42;
             tok.h = 0.4;
+          } else if (dist < 1.6) {
+            // Zusammenrücken auf einem Feld: nur rutschen
+            tok.dur = 0.3;
+            tok.h = 0.05;
           } else {
             tok.dur = Math.min(1.8, 0.8 + dist * 0.07);
             tok.h = Math.min(2.2, 0.6 + dist * 0.12);

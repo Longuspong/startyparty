@@ -2,14 +2,14 @@ import type { BoardDef, Space, SpaceType } from './types';
 
 /**
  * Brett 1: "Konfetti-Insel"
- * Ein Rundkurs (0–19, im Uhrzeigersinn) und eine riskante Abkürzung (20–23)
+ * Ein Rundkurs (0–19, im Uhrzeigersinn) und eine riskante Abkürzung (20–24)
  * quer über die Insel, die bei Feld 5 abzweigt und bei Feld 15 wieder einmündet.
  */
 const MAIN: SpaceType[] = [
   'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'item', 'plus', 'minus',
   'event', 'plus', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'minus', 'plus',
 ];
-const SHORTCUT: SpaceType[] = ['minus', 'event', 'minus', 'item'];
+const SHORTCUT: SpaceType[] = ['minus', 'event', 'minus', 'item', 'minus'];
 const TROPHY_SPOTS = new Set([4, 8, 12, 17, 22, 1]);
 
 function build(): BoardDef {
@@ -35,7 +35,7 @@ function build(): BoardDef {
     spaces.push({
       id,
       x: Math.round(a.x + (b.x - a.x) * t),
-      y: Math.round(a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 120),
+      y: Math.round(a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 90),
       type,
       next: [j === SHORTCUT.length - 1 ? 15 : id + 1],
     });
