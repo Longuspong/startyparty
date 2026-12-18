@@ -47,7 +47,7 @@ Minispiele:
 | Eisscholle | Jeder gegen jeden | Andere von der schrumpfenden Scholle rempeln |
 | Seilschaft | 2 gegen 2 | Tauziehen über den Bach |
 | Kristall-Echo | 2 gegen 2 | Leuchtreihenfolge merken |
-| Frostjagd | 1 gegen 3 | Frostgeist friert ein, die anderen tauen sich gegenseitig auf |
+| Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 
 Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`.
 

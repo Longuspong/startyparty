@@ -3,9 +3,9 @@ import type { Rng } from '../../core/rng';
 import { BOT_SKILL, clampLen, r2, type RtInput, type RtSim, type RtSnap } from './types';
 
 /**
- * Frostjagd (Einer gegen alle): Der Frostgeist friert die anderen per Berührung ein.
+ * Frostjagd (Einer gegen alle): Der Fänger friert die anderen per Berührung ein.
  * Die anderen tauen eingefrorene Freunde wieder auf, indem sie kurz bei ihnen stehen.
- * Sind alle gleichzeitig eingefroren, gewinnt der Frostgeist. Sonst gewinnen die anderen.
+ * Sind alle gleichzeitig eingefroren, gewinnt der Fänger. Sonst gewinnen die anderen.
  */
 
 export const FROST = {
@@ -139,7 +139,7 @@ export function frostSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
         dash = d < 3.2 && rng.chance(1 - sk.noise);
       }
     } else {
-      // Weg vom Frostgeist
+      // Weg vom Fänger
       for (const h of hs) {
         const dx = b.x - h.x;
         const dz = b.z - h.z;
@@ -153,7 +153,7 @@ export function frostSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
         wz += (dx / d) * side * k * 0.6;
         if (d < 1.9) dash = rng.chance(1 - sk.noise);
       }
-      // Eingefrorene Freunde retten, wenn der Frostgeist weit genug weg ist
+      // Eingefrorene Freunde retten, wenn der Fänger weit genug weg ist
       const friend = rs.filter((r) => r.frozen && r !== b).sort((a, c) => dist(a, b) - dist(c, b))[0];
       if (friend) {
         const hd = Math.min(...hs.map((h) => dist(h, friend)));
@@ -299,7 +299,7 @@ export function frostSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       return allFrozen || t >= duration;
     },
     /**
-     * Frostgeist: 3 = alle eingefroren, sonst 0.
+     * Fänger: 3 = alle eingefroren, sonst 0.
      * Die anderen: 2 = am Ende frei, 1 = am Ende eingefroren (Team hat trotzdem gewonnen), 0 = verloren.
      */
     scores() {

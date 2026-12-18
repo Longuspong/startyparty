@@ -241,7 +241,7 @@ describe('Echtzeit-Spiele', () => {
       const sim = frostSim([['h'], ['a', 'b', 'c']], makeRng(seed), { h: 'medium', a: 'medium', b: 'medium', c: 'medium' }, 35000);
       while (!sim.done()) sim.step(1 / 30, {}, new Set(['h', 'a', 'b', 'c']));
       const sc = sim.scores();
-      // Entweder der Frostgeist gewinnt (3, alle anderen 0) oder er bekommt 0 und die anderen 1 oder 2
+      // Entweder der Fänger gewinnt (3, alle anderen 0) oder er bekommt 0 und die anderen 1 oder 2
       if (sc.h === 3) expect([sc.a, sc.b, sc.c]).toEqual([0, 0, 0]);
       else {
         expect(sc.h).toBe(0);

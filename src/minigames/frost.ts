@@ -51,7 +51,7 @@ export const frost: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const iceMat = new THREE.MeshLambertMaterial({ color: '#bfeaff', transparent: true, opacity: 0.55, flatShading: true });
   const auraMat = new THREE.MeshLambertMaterial({ color: '#dff6ff', transparent: true, opacity: 0.35, flatShading: true, emissive: '#3a7aa0' });
-  const figs = new Map<string, { g: THREE.Group; body: THREE.Group; block: THREE.Mesh; thaw: THREE.Mesh; state: number; step: number }>();
+  const figs = new Map<string, { g: THREE.Group; body: THREE.Group; block: THREE.Mesh; thaw: THREE.Mesh; state: number; step: number; thawQ: number }>();
   for (const id of ids) {
     const p = ctx.players[id];
     const g = new THREE.Group();
@@ -64,7 +64,7 @@ export const frost: MgStart = (ctx) => {
     ring.position.y = 0.02;
     g.add(ring);
     if (hunter) {
-      // Frostgeist: eisige Hülle und Krone aus Eiszapfen
+      // Fänger: eisige Hülle und Krone aus Eiszapfen
       const aura = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), auraMat);
       aura.position.y = 0.5;
       aura.scale.set(1, 1.15, 1);
@@ -75,7 +75,7 @@ export const frost: MgStart = (ctx) => {
         sp.position.set(Math.sin(a) * 0.2, 1.08, Math.cos(a) * 0.2);
         g.add(sp);
       }
-      const tag = textSprite('Frostgeist', { bg: '#bfeaff', size: 48, scale: 0.45 });
+      const tag = textSprite('Fänger', { bg: '#bfeaff', size: 48, scale: 0.45 });
       tag.position.y = 1.7;
       g.add(tag);
     }
@@ -94,7 +94,7 @@ export const frost: MgStart = (ctx) => {
     thaw.visible = false;
     g.add(thaw);
     sc.add(g);
-    figs.set(id, { g, body, block, thaw, state: 0, step: 0 });
+    figs.set(id, { g, body, block, thaw, state: 0, step: 0, thawQ: -1 });
   }
 
   const dir = new THREE.Vector3();
@@ -108,7 +108,7 @@ export const frost: MgStart = (ctx) => {
   const amHunter = hunters.has(ctx.me);
   const playing = !!ctx.me && ids.includes(ctx.me);
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>35</span><span class="hudpill" data-frozen></span></div>
-    <div class="hudmsg">${playing ? (amHunter ? 'Du bist der Frostgeist! Friere alle gleichzeitig ein.' : 'Lauf vor dem Frostgeist weg! Stell dich zu eingefrorenen Freunden, um sie aufzutauen.') : 'Frostgeist gegen den Rest'}</div>`;
+    <div class="hudmsg">${playing ? (amHunter ? 'Du bist der Fänger! Friere alle gleichzeitig ein.' : 'Lauf vor dem Fänger weg! Stell dich zu eingefrorenen Freunden, um sie aufzutauen.') : 'Fänger gegen den Rest'}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const frozenEl = st.hud.querySelector<HTMLElement>('[data-frozen]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;
@@ -138,9 +138,12 @@ export const frost: MgStart = (ctx) => {
       f.state = state;
       f.block.visible = state === 2;
       f.thaw.visible = state === 2 && aux > 0.02;
-      if (f.thaw.visible) {
+      // Auftau-Ring nur in Stufen neu bauen, nicht in jedem Bild
+      const q = Math.round(aux * 24);
+      if (f.thaw.visible && q !== f.thawQ) {
+        f.thawQ = q;
         f.thaw.geometry.dispose();
-        f.thaw.geometry = new THREE.RingGeometry(0.55, 0.7, 24, 1, Math.PI / 2, Math.PI * 2 * aux);
+        f.thaw.geometry = new THREE.RingGeometry(0.55, 0.7, 24, 1, Math.PI / 2, (Math.PI * 2 * q) / 24);
       }
       // Laufen: kleine Hüpfer; eingefroren: starr
       if (state !== 2) {

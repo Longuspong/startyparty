@@ -1387,3 +1387,13 @@ body.fullon .mghead {
     transform: translateY(14px);
   }
 }
+
+/* Ladeanzeige im Aktionsknopf als eigene Ebene: billig zu animieren */
+.joybtn i {
+  will-change: transform;
+}
+.joybtn {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

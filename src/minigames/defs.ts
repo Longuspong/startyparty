@@ -137,7 +137,7 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
-    rules: 'Einer ist der Frostgeist und friert die anderen per Berührung ein. Wer eingefroren ist, wird von Freunden wieder aufgetaut (kurz danebenstehen). Sind alle gleichzeitig eingefroren, gewinnt der Frostgeist. Sonst gewinnen die anderen, wer am Ende frei ist, bekommt am meisten.',
+    rules: 'Einer ist der Fänger und friert die anderen per Berührung ein. Wer eingefroren ist, wird von Freunden wieder aufgetaut (kurz danebenstehen). Sind alle gleichzeitig eingefroren, gewinnt der Fänger. Sonst gewinnen die anderen, wer am Ende frei ist, bekommt am meisten.',
     controls: 'Joystick zum Laufen, Knopf zum Sprinten',
     duration: 35000,
     higherBetter: true,

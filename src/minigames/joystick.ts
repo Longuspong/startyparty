@@ -105,12 +105,17 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
     }
   }
   const iv = setInterval(flush, 50);
+  let lastCharge = -1;
 
   return {
     /** Ladezustand des Knopfs (0..1) */
     charge(v: number) {
-      cdFill.style.transform = `scaleY(${Math.max(0, Math.min(1, v))})`;
-      btn.classList.toggle('ready', v >= 1);
+      // Nur bei sichtbarer Änderung neu zeichnen (sonst malt das Handy den Knopf in jedem Bild neu)
+      const q = Math.round(Math.max(0, Math.min(1, v)) * 20) / 20;
+      if (q === lastCharge) return;
+      lastCharge = q;
+      cdFill.style.transform = `scaleY(${q})`;
+      btn.classList.toggle('ready', q >= 1);
     },
     hide() {
       wrap.hidden = true;
