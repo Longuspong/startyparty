@@ -18,6 +18,7 @@ interface Tok {
   from: THREE.Vector3;
   to: THREE.Vector3;
   t: number;
+  start: number;
   dur: number;
   h: number;
   facing: number;
@@ -118,6 +119,8 @@ export class BoardView3D {
     sc.add(this.ring, this.choices);
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.pick(e));
+    // Für automatische Tests: ?debug macht die Figurenhöhen auslesbar
+    if (location.search.includes('debug')) (window as unknown as { __tokY: () => number[] }).__tokY = () => [...this.tokens.values()].map((t) => t.obj.position.y - t.to.y);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(parent);
     this.resize();
@@ -174,21 +177,24 @@ export class BoardView3D {
         const target = base.clone().add(new THREE.Vector3(ox, 0, oz));
         const tok = this.token(id, s);
         if (tok.to.distanceTo(target) > 0.01) {
-          const dist = tok.obj.position.distanceTo(target);
-          tok.from.copy(tok.obj.position);
-          if (tok.t >= 1) tok.from.y = tok.to.y;
+          const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
+          // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
+          tok.from.set(tok.obj.position.x, target.y, tok.obj.position.z);
           tok.to.copy(target);
           tok.t = 0;
-          // normaler Schritt: kleiner Hüpfer; lange Strecke (Kanone, Tausch): ruhiger Flugbogen
-          if (dist > 3.2) {
-            tok.dur = Math.min(2.0, 0.8 + dist * 0.09);
-            tok.h = Math.min(2.6, 0.6 + dist * 0.16);
-          } else if (dist > 0.8) {
-            tok.dur = 0.45;
-            tok.h = 0.4;
-          } else {
+          tok.start = performance.now();
+          // Ein normaler Zug-Schritt ist immer ein kleiner Hüpfer, egal wie weit die Felder auseinander liegen.
+          // Nur Sprünge außerhalb des Laufens (Kanone, Platztausch) werden ein Flugbogen.
+          const walking = (ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy') && ph.pid === id;
+          if (dist < 0.8) {
             tok.dur = 0.25;
             tok.h = 0.1;
+          } else if (walking) {
+            tok.dur = 0.42;
+            tok.h = 0.4;
+          } else {
+            tok.dur = Math.min(1.8, 0.8 + dist * 0.07);
+            tok.h = Math.min(2.2, 0.6 + dist * 0.12);
           }
           if (dist > 0.05) tok.facing = Math.atan2(target.x - tok.from.x, target.z - tok.from.z);
         }
@@ -267,7 +273,7 @@ export class BoardView3D {
     const start = spacePos(p.pos);
     obj.position.copy(start);
     this.scene.add(obj);
-    t = { obj, body, from: start.clone(), to: start.clone(), t: 1, dur: 0.3, h: 0, facing: 0, key };
+    t = { obj, body, from: start.clone(), to: start.clone(), t: 1, start: 0, dur: 0.3, h: 0, facing: 0, key };
     this.tokens.set(id, t);
     return t;
   }
@@ -302,7 +308,8 @@ export class BoardView3D {
     const activeId = this.ring.userData.pid as string | null;
     for (const [id, tk] of this.tokens) {
       if (tk.t < 1) {
-        tk.t = Math.min(1, tk.t + dt / tk.dur);
+        // Echtzeit statt Bild-Takt: auch auf langsamen Handys pünktlich fertig
+        tk.t = Math.min(1, (now - tk.start) / 1000 / tk.dur);
         const e = tk.t;
         tk.obj.position.lerpVectors(tk.from, tk.to, e);
         tk.obj.position.y += Math.sin(Math.PI * e) * tk.h;

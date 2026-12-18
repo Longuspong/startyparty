@@ -20,9 +20,13 @@ function decal(ch: string, y: number) {
     qTex = new THREE.CanvasTexture(c);
     qTex.colorSpace = THREE.SRGBColorSpace;
   }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshLambertMaterial({ map: qTex, transparent: true }));
+  // liegt sichtbar ÜBER der Feldoberfläche (Oberkante bei 0.29), sonst flackert es (Z-Fighting)
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.62, 0.62),
+    new THREE.MeshLambertMaterial({ map: qTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  );
   m.rotation.x = -Math.PI / 2;
-  m.position.y = y - 0.02;
+  m.position.y = y;
   return m;
 }
 
