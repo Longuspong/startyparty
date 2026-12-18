@@ -1,5 +1,6 @@
 import type { Difficulty, MgCat } from '../core/types';
 import type { Rng } from '../core/rng';
+import { CROSS } from './crossCourse';
 import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { iceSim } from './rt/iceSim';
@@ -173,6 +174,31 @@ export const MINIGAMES: MinigameDef[] = [
     },
   },
   {
+    id: 'cross',
+    name: 'Hüpf-Parcours',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Alle hüpfen gleichzeitig los: über Straßen voller Autos und durch den Fluss auf Baumstämmen und Fässern (die tauchen ab und zu unter!). Zurück geht nicht. Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese. Wer zuerst im Ziel ist, gewinnt.',
+    controls: 'Tippen = hüpfen · nach links/rechts wischen = zur Seite',
+    duration: CROSS.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Reihen',
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((CROSS.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} ${v === 1 ? 'Reihe' : 'Reihen'} geschafft`),
+    liveFmt: (v) => (v >= 1000 ? 'im Ziel!' : `Reihe ${Math.floor(v)}`),
+    botLive: (v, ms) => {
+      if (v < 1000) return Math.floor(v * Math.min(1, ms / CROSS.duration));
+      const fin = CROSS.duration - (v - 1000) * 100;
+      return ms >= fin ? v : Math.min(CROSS.rows - 1, Math.floor((CROSS.rows * ms) / fin));
+    },
+    bot: (d, r) => {
+      // Zeit bis ins Ziel; leichte Bots schaffen es manchmal nicht
+      const t = r.gauss(pick(d, 35000, 28500, 23000), pick(d, 4500, 3000, 2000));
+      if (t >= CROSS.duration) return Math.round(clamp(r.gauss(19, 3), 6, CROSS.rows - 1));
+      return 1000 + Math.round((CROSS.duration - Math.max(15000, t)) / 100);
+    },
+  },
+  {
     id: 'archery',
     name: 'Bogen-Duell',
     cat: 'ffa',
@@ -256,7 +282,7 @@ export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: st
 }
 
 /** Ergebnis lesbar machen */
-const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Kristalle: 'Kristall', Blöcke: 'Block' };
+const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Kristalle: 'Kristall', Blöcke: 'Block', Reihen: 'Reihe' };
 
 export function fmtScore(def: MinigameDef, v: number | undefined) {
   if (v === undefined) return '–';

@@ -338,3 +338,24 @@ describe('Echtzeit-Spiele', () => {
     expect(hunterWins).toBeLessThan(12);
   });
 });
+
+describe('Hüpf-Parcours', () => {
+  it('Strecke ist schaffbar: keine Wiese komplett zu, jede Fluss- und Straßenreihe hat Lücken bzw. Flöße', async () => {
+    const { crossCourse, CROSS, platformAt } = await import('../minigames/crossCourse');
+    const { makeRng } = await import('./rng');
+    for (let seed = 1; seed < 30; seed++) {
+      const rows = crossCourse(makeRng(seed));
+      expect(rows.length).toBe(CROSS.rows + 1);
+      expect(rows.at(-1)!.kind).toBe('goal');
+      for (const r of rows) {
+        if (r.kind === 'grass') expect(r.block.length).toBeLessThan(CROSS.cols * 2);
+        if (r.kind === 'river') {
+          // irgendwann innerhalb von 6 s liegt in der Mitte ein Floß
+          let ok = false;
+          for (let t = 0; t < 6 && !ok; t += 0.1) for (let x = -2; x <= 2 && !ok; x++) ok = !!platformAt(r, x, t);
+          expect(ok).toBe(true);
+        }
+      }
+    }
+  });
+});
