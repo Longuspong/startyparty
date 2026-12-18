@@ -429,8 +429,8 @@ export class GameView {
             <p style="font-weight:700;margin:6px 0">${esc(def.rules)}</p>
             <p class="muted">Steuerung: ${esc(def.controls)}</p>
           </div>
-          <div class="introbtns"></div>
         </div>
+        <div class="introbtns" ${spinMode || spinGame ? 'hidden' : ''}></div>
       </div>`;
       const slots = [...this.full.querySelectorAll<HTMLElement>('.slot')];
       const later = (ms: number, fn: () => void) => setTimeout(() => this.introKey === key && fn(), ms);
@@ -459,6 +459,8 @@ export class GameView {
             if (this.introKey !== key) return;
             const r = $<HTMLElement>('.reveal', this.full);
             if (r) r.hidden = false;
+            const b = $<HTMLElement>('.introbtns', this.full);
+            if (b) b.hidden = false;
           },
           spinGame ? tMode + 3700 : tMode + 400,
         );

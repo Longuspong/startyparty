@@ -74,7 +74,15 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: false,
     worst: 4500,
     unit: 'ms',
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 440, 340, 285), pick(d, 60, 40, 25)), 200, 900) * 3),
+    // Drei Durchgänge; auf dem Handy sind ~400 ms schon gut. Bots tippen manchmal zu früh (+1 s).
+    bot: (d, r) => {
+      let sum = 0;
+      for (let k = 0; k < 3; k++) {
+        sum += clamp(r.gauss(pick(d, 590, 480, 400), pick(d, 90, 65, 45)), 260, 1100);
+        if (r.chance(pick(d, 0.14, 0.08, 0.04))) sum += 1000;
+      }
+      return Math.round(sum);
+    },
   },
   {
     id: 'catcher',
@@ -168,8 +176,8 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'archery',
     name: 'Bogen-Duell',
     cat: 'ffa',
-    rules: 'Ihr schießt abwechselnd je drei Pfeile auf dieselbe Scheibe. Spanne den Bogen wie eine Schleuder: Finger auflegen und nach unten ziehen – je weiter, desto höher fliegt der Pfeil. Zur Seite ziehen zielt in die Gegenrichtung. Loslassen schießt. Halte nicht zu lange, sonst zittert der Arm, und denk an den Wind! Die Mitte gibt 10 Punkte.',
-    controls: 'Ziehen zum Spannen und Zielen, loslassen zum Schießen',
+    rules: 'Ihr schießt abwechselnd je drei Pfeile auf dieselbe Scheibe. Fass deine Figur an und zieh nach hinten wie bei einer Schleuder: je weiter, desto kräftiger und höher fliegt der Pfeil. Zur Seite ziehen lenkt in die Gegenrichtung. Die gepunktete Linie zeigt den Anfang der Flugbahn. Loslassen schießt. Halte nicht zu lange, sonst zittert der Arm, und denk an den Wind! Die Mitte gibt 10 Punkte.',
+    controls: 'Figur anfassen, zurückziehen, loslassen',
     duration: 140000,
     higherBetter: true,
     worst: 0,

@@ -1075,6 +1075,17 @@ input.code {
 .introbtns {
   display: grid;
   gap: 10px;
+  /* immer am unteren Rand sichtbar, auch wenn man die Regeln scrollt */
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 0 -12px;
+  padding: 14px 12px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(29, 27, 38, 0), rgba(29, 27, 38, 0.55) 35%);
+}
+.introbtns[hidden],
+.introbtns:empty {
+  display: none;
 }
 
 /* ---------- 3D-Minispiele ---------- */
@@ -2051,4 +2062,32 @@ body.fullon .mghead {
   to {
     transform: translate(-30%, -50%);
   }
+}
+.archgrab {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.archgrab i {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  box-shadow: 0 0 0 3px rgba(29, 27, 38, 0.5);
+  animation: cwpulse 0.6s ease-in-out infinite alternate;
+}
+.archgrab span {
+  font: 800 13px var(--body);
+  color: #fff;
+  background: rgba(29, 27, 38, 0.6);
+  border-radius: 99px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.archgrab.nudge {
+  animation: cwshake 0.25s;
 }
