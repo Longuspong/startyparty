@@ -815,12 +815,39 @@ input.code {
   z-index: 5;
 }
 .waiting {
+  /* deckt alles ab (keine Eingaben mehr), lässt die Szene aber sichtbar */
   position: absolute;
   inset: 0;
   display: grid;
-  place-items: center;
-  background: rgba(29, 27, 38, 0.55);
+  justify-items: center;
+  align-items: end;
+  padding: 10px 10px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(29, 27, 38, 0) 55%, rgba(29, 27, 38, 0.5));
   z-index: 6;
+  animation: waitin 0.4s ease-out;
+}
+.waiting .banner {
+  padding: 10px 18px;
+}
+.waiting .banner h2 {
+  font-size: clamp(24px, 7vw, 34px);
+  margin: 0;
+}
+@keyframes waitin {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+/* Auswertung blendet weich ein statt hart umzuschalten */
+.results {
+  animation: resin 0.45s ease-out;
+}
+@keyframes resin {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
 }
 .mgintro {
   max-width: 640px;

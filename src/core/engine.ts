@@ -60,6 +60,8 @@ export const T = {
   wheel: 4400,
   wheel2: 7400,
   mgGrace: 9000,
+  /** Pause, nachdem der Letzte fertig ist, bevor die Auswertung kommt */
+  mgDoneHold: 1600,
   /** Ergebnis (7 s), danach Zwischenstand */
   mgResult: 15000,
   final: 10000,
@@ -89,6 +91,8 @@ export class Engine {
   private listeners = new Set<(s: GameState) => void>();
   private botScores: Record<string, number> = {};
   private liveElapsed = 0;
+  /** Wann das Minispiel (mit Countdown) losging, nach der echten Uhr */
+  private mgStartAt: number | null = null;
   private wheelDone = false;
   private rt: RtSim | null = null;
   private rtInputs: Record<string, RtInput> = {};
@@ -881,6 +885,7 @@ export class Engine {
     const ids = ph.teams.flat();
     this.botScores = {};
     this.liveElapsed = 0;
+    this.mgStartAt = this.sched.now?.() ?? null;
     this.rt = null;
     this.rtInputs = {};
     if (def.rt) {
@@ -944,7 +949,26 @@ export class Engine {
   private checkMgDone() {
     const ph = this.s.phase;
     if (ph.k !== 'mgPlay' || this.rt) return;
-    if (ph.teams.flat().every((i) => this.botLike(i) || i in ph.scores)) this.after(400, () => this.finishMg());
+    if (!ph.teams.flat().every((i) => this.botLike(i) || i in ph.scores)) return;
+    // Kurz durchatmen, und Bots, die laut Anzeige noch spielen, erst fertig werden lassen
+    let wait = T.mgDoneHold;
+    const def = MG_BY_ID[ph.game];
+    const now = this.sched.now?.();
+    if (def.botLive && now !== undefined && this.mgStartAt !== null) {
+      const el = now - this.mgStartAt - COUNTDOWN_MS;
+      for (const id of ph.teams.flat()) {
+        const b = ph.bots?.[id];
+        if (b === undefined || !this.botLike(id)) continue;
+        let fin = def.duration;
+        for (let ms = 0; ms <= def.duration; ms += 200)
+          if (def.botLive(b, ms) === b) {
+            fin = ms;
+            break;
+          }
+        wait = Math.max(wait, fin - el + 900);
+      }
+    }
+    this.after(Math.min(wait, def.duration), () => this.finishMg());
   }
 
   private finishMg() {

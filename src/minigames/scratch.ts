@@ -92,7 +92,7 @@ export const scratch: MgStart = (ctx) => {
   const pup = ctx.watch;
   const t0 = performance.now();
 
-  const drawUnder = (n: number) => {
+  const drawPrizes = (ug: CanvasRenderingContext2D, n: number) => {
     ug.fillStyle = '#fffaf0';
     ug.fillRect(0, 0, TW, TH);
     ug.strokeStyle = '#2b2340';
@@ -109,8 +109,37 @@ export const scratch: MgStart = (ctx) => {
       ug.font = 'bold 18px sans-serif';
       ug.fillText(p.txt, x, TH * 0.8);
     });
+  };
+  const drawUnder = (n: number) => {
+    drawPrizes(ug, n);
     underTex.needsUpdate = true;
   };
+  // Am Ende: alle drei Lose noch einmal nebeneinander zeigen
+  const gallery: THREE.Group[] = [];
+  const showAll = () => {
+    if (gallery.length) return;
+    card.visible = false;
+    for (let n = 0; n < SCRATCH.cards; n++) {
+      const c = document.createElement('canvas');
+      c.width = TW;
+      c.height = TH;
+      drawPrizes(c.getContext('2d')!, n);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const g = new THREE.Group();
+      const fr = mesh(new THREE.BoxGeometry(CARD_W + 0.3, CARD_H + 0.3, 0.1), '#ef476f');
+      fr.position.z = -0.06;
+      g.add(fr, new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), new THREE.MeshBasicMaterial({ map: tex })));
+      g.scale.setScalar(0.5);
+      g.position.set(0, -2, 0.6);
+      g.userData = { y: 3.75 - n * 1.5, rz: (n - 1) * 0.05, delay: n * 0.15 };
+      sc.add(g);
+      gallery.push(g);
+    }
+    subEl.textContent = 'Deine Lose';
+  };
+  let galleryT = 0;
+  let finishTimer: ReturnType<typeof setTimeout> | null = null;
   const drawTop = () => {
     tg.globalCompositeOperation = 'source-over';
     const gr = tg.createLinearGradient(0, 0, TW, TH);
@@ -208,7 +237,9 @@ export const scratch: MgStart = (ctx) => {
       subEl.textContent = `Fertig in ${(finishedAt / 1000).toFixed(1).replace('.', ',')} s!`;
       hud();
       mir(true);
-      ctx.finish(Math.round(progress() * 10) / 10);
+      // erst kurz alle Lose zeigen, dann melden (die Zeit zählt schon jetzt)
+      setTimeout(showAll, 450);
+      finishTimer = setTimeout(() => ctx.finish(Math.round(progress() * 10) / 10), 2200);
       return;
     }
     swap = 1;
@@ -289,6 +320,7 @@ export const scratch: MgStart = (ctx) => {
       if (!m.d) swap = 1;
     }
     done = !!m.d;
+    if (done && !gallery.length) setTimeout(showAll, 450);
     let changed = false;
     for (let i = 0; i < m.g.length; i++) {
       const v = parseInt(m.g[i], 16);
@@ -318,6 +350,15 @@ export const scratch: MgStart = (ctx) => {
   st.start((dt, t) => {
     fx.update(dt);
     if (pup) follow();
+    if (gallery.length) {
+      galleryT += dt;
+      for (const g of gallery) {
+        const { y, rz, delay } = g.userData as { y: number; rz: number; delay: number };
+        if (galleryT < delay) continue;
+        g.position.y += (y - g.position.y) * Math.min(1, dt * 7);
+        g.rotation.z += (rz - g.rotation.z) * Math.min(1, dt * 7);
+      }
+    }
     // Losewechsel: altes fliegt nach oben weg, neues rutscht von unten herein
     if (swap > 0 && free) {
       card.position.y += dt * 9;
@@ -340,6 +381,7 @@ export const scratch: MgStart = (ctx) => {
       ctx.root.removeEventListener('pointermove', move);
       ctx.root.removeEventListener('pointerup', up);
       ctx.root.removeEventListener('pointercancel', up);
+      if (finishTimer) clearTimeout(finishTimer);
       underTex.dispose();
       topTex.dispose();
       st.stop();

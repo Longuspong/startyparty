@@ -818,13 +818,13 @@ export class GameView {
       if (def.turnBased) return;
       timers.push(
         setTimeout(() => {
-          game?.stop();
-          game = null;
-          // Wer fertig ist, schaut den anderen zu, die noch spielen
+          // Wer fertig ist, schaut den anderen zu, die noch spielen (sonst bleibt die eigene Szene stehen)
           const cur = this.s.phase;
           if (cur.k !== 'mgPlay' || cur.seed !== ph.seed || this.run !== run) return;
           const others = cur.teams.flat().filter((id) => id !== me && !this.s.players[id].bot && !(id in cur.scores));
           if (others.length && !def.shared) {
+            game?.stop();
+            game = null;
             this.run = null;
             this.startWatch(this.s, me, false);
           }
