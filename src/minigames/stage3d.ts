@@ -7,6 +7,7 @@ import * as THREE from 'three';
 export class Stage3D {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
+  private stopped = false;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
   hud: HTMLElement;
@@ -20,6 +21,10 @@ export class Stage3D {
     o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number } = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (!this.stopped) dispatchEvent(new Event('sp-gl-lost'));
+    });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -109,6 +114,7 @@ export class Stage3D {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.renderer.dispose();
+    this.stopped = true;
     this.renderer.forceContextLoss();
     this.canvas.remove();
     this.hud.remove();

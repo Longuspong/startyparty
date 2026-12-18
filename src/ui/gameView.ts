@@ -489,26 +489,56 @@ export class GameView {
       for (let c = 0; c < 5; c++) list.push(...[...items].sort(() => Math.random() - 0.5));
       list.push(chosen);
     }
-    return `<div class="slot ${spin ? '' : 'done'}"><span class="slotlbl">${esc(label)}</span><div class="slotwin"><div class="strip">${list
-      .map((x) => `<div class="sitem">${esc(x)}</div>`)
+    // Nur drei kleine Felder, die beim Drehen neu beschriftet werden (ein langer Streifen
+    // überfordert ältere Handys: dann bleibt der Bildschirm darunter leer)
+    return `<div class="slot ${spin ? '' : 'done'}" data-items="${esc(JSON.stringify(list))}"><span class="slotlbl">${esc(label)}</span><div class="slotwin"><div class="strip">${[-1, 0, 1]
+      .map((j) => `<div class="sitem" style="transform:translateY(${j * 100}%)">${j === 0 ? esc(list[0]) : ''}</div>`)
       .join('')}</div></div></div>`;
   }
 
-  /** Rad anwerfen: Streifen nach oben ziehen, Klackern wird immer langsamer */
+  /** Rad anwerfen: die Einträge laufen durch, das Klackern wird immer langsamer */
   private spinSlot(slot: HTMLElement, ms: number, key: string, delay: number) {
-    const strip = $<HTMLElement>('.strip', slot)!;
-    const n = strip.children.length;
+    const list = JSON.parse(slot.dataset.items ?? '[]') as string[];
+    const cells = [...slot.querySelectorAll<HTMLElement>('.sitem')];
+    const n = list.length;
+    let shown = [-2, -2, -2];
+    const draw = (pos: number) => {
+      const base = Math.floor(pos);
+      const frac = pos - base;
+      cells.forEach((c, i) => {
+        const idx = base + i - 1;
+        if (shown[i] !== idx) {
+          shown[i] = idx;
+          c.textContent = list[idx] ?? '';
+        }
+        c.style.transform = `translateY(${(i - 1 - frac) * 100}%)`;
+      });
+    };
     setTimeout(() => {
       if (this.introKey !== key) return;
       slot.classList.add('spinning');
-      strip.style.transition = `transform ${ms}ms cubic-bezier(0.15, 0.7, 0.2, 1)`;
-      strip.style.transform = `translateY(calc(${-(n - 1)} * var(--sh)))`;
-      let t = 0;
-      for (let i = 0; i < 16; i++) {
-        t += 45 + i * i * 2.2;
-        if (t < ms) setTimeout(() => this.introKey === key && sfx.tap(), t);
-      }
-      setTimeout(() => slot.classList.remove('spinning'), ms);
+      const t0 = performance.now();
+      let lastIdx = 0;
+      let lastTick = 0;
+      const step = (now: number) => {
+        if (this.introKey !== key || !slot.isConnected) return;
+        const k = Math.min(1, (now - t0) / ms);
+        const e = 1 - Math.pow(1 - k, 3.2);
+        const pos = e * (n - 1);
+        draw(pos);
+        const idx = Math.floor(pos);
+        if (idx !== lastIdx && now - lastTick > 45) {
+          lastTick = now;
+          sfx.tap();
+        }
+        lastIdx = idx;
+        if (k < 1) requestAnimationFrame(step);
+        else {
+          draw(n - 1);
+          slot.classList.remove('spinning');
+        }
+      };
+      requestAnimationFrame(step);
     }, delay);
   }
 

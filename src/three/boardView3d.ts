@@ -105,6 +105,7 @@ export class BoardView3D {
   private raf = 0;
   private ro: ResizeObserver;
   private paused = false;
+  private glStopped = false;
   private overview = false;
   private camLook = new THREE.Vector3(0, 0, 0);
   /** Nach dem Spendieren: Kamera bleibt beim Beschenkten, bis die Textbox weg ist */
@@ -119,6 +120,10 @@ export class BoardView3D {
   constructor(parent: HTMLElement) {
     this.wrap = parent;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (!this.glStopped) dispatchEvent(new Event('sp-gl-lost'));
+    });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -195,6 +200,7 @@ export class BoardView3D {
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
     this.renderer.dispose();
+    this.glStopped = true;
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.mapBtn.remove();
