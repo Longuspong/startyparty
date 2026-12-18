@@ -3,7 +3,8 @@ import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
 import { DUEL_STAKE, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
-import type { RtSnap } from '../minigames/rt/types';
+import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
+import { makeRng } from '../core/rng';
 import { MG_UI } from '../minigames';
 import type { MgRun } from '../minigames/types';
 import { BoardView3D } from '../three/boardView3d';
@@ -106,6 +107,7 @@ export class GameView {
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
     else if (act === 'ready') this.v.send({ t: 'ready' });
+    else if (act === 'practice') this.startPractice();
     else if (act === 'skip') this.v.send({ t: 'skip' });
     else if (act === 'ok') this.v.send({ t: 'ok' });
     else if (act === 'lobby') this.v.send({ t: 'lobby' });
@@ -114,6 +116,8 @@ export class GameView {
 
   update(s: GameState) {
     this.s = s;
+    // Übung endet, sobald es wirklich losgeht
+    if (this.practice && s.phase.k !== 'mgIntro') this.stopPractice();
     const ph = s.phase;
     const me = this.v.me;
     const n = s.order.length;
@@ -385,14 +389,14 @@ export class GameView {
     else if (ph.k === 'over') this.full.innerHTML = this.overView(s);
   }
 
-  private teamsHtml(s: GameState, teams: string[][], ready?: string[]) {
+  private teamsHtml(s: GameState, teams: string[][], ready?: string[], practicing?: string[]) {
     const ffa = teams.every((t) => t.length === 1);
     const cls = (i: number) => (ffa ? '' : i === 0 ? 'a' : 'b');
     return `<div class="teams">${teams
       .map(
         (t, i) =>
           `<div class="team ${cls(i)}">${t
-            .map((id) => `<span class="rd ${ready?.includes(id) ? 'ok' : ''}" title="${esc(s.players[id].name)}">${charSvg(s.players[id].char)}</span>`)
+            .map((id) => `<span class="rd ${ready?.includes(id) ? 'ok' : ''} ${practicing?.includes(id) ? 'pr' : ''}" title="${esc(s.players[id].name)}">${charSvg(s.players[id].char)}</span>`)
             .join('')}</div>`,
       )
       .join('<span class="vs">VS</span>')}</div>`;
@@ -473,9 +477,11 @@ export class GameView {
         ? '<div class="status" style="color:#fff">Warte auf die anderen…</div>'
         : '<button class="btn big green" data-act="ready">Bereit!</button>'
       : '';
-    const hostBtn = this.v.isHost && (!inGame || ready) ? '<button class="btn white" data-act="skip">Sofort starten</button>' : '';
+    const practiceBtn = inGame ? '<button class="btn white" data-act="practice">Üben</button>' : '';
+    const hostBtn =
+      (this.v.isHost && (!inGame || ready) ? '<button class="btn white" data-act="skip">Sofort starten</button>' : '') + practiceBtn;
     const teams = $('.introteams', this.full);
-    if (teams) teams.innerHTML = this.teamsHtml(s, ph.teams, ph.ready);
+    if (teams) teams.innerHTML = this.teamsHtml(s, ph.teams, ph.ready, ph.practicing);
     const btns = $('.introbtns', this.full);
     if (btns && btns.dataset.k !== btn + hostBtn) {
       btns.dataset.k = btn + hostBtn;
@@ -784,6 +790,157 @@ export class GameView {
       <div class="results">${list}</div>
       <div class="row">${this.v.isHost ? '<button class="btn big green" data-act="lobby">Nochmal spielen</button>' : ''}<button class="btn white" data-act="menu">Hauptmenü</button></div>
     </div>`;
+  }
+
+  // ---------- Üben (zählt nicht) ----------
+
+  private practice: { stop(): void } | null = null;
+
+  /**
+   * Übungsrunde vor dem Minispiel: läuft nur auf diesem Gerät, die anderen spielen als Bots mit,
+   * Echtzeit-Spiele rechnen ihre Physik dabei selbst. Nichts davon geht ans Netz.
+   */
+  private startPractice() {
+    const ph = this.s.phase;
+    const me = this.v.me;
+    if (ph.k !== 'mgIntro' || !me) return;
+    this.stopPractice();
+    this.v.send({ t: 'practice', on: true });
+    const def = MG_BY_ID[ph.game];
+    const start = MG_UI[ph.game];
+    const ids = ph.teams.flat();
+    const rng = makeRng((Math.random() * 2 ** 31) >>> 0);
+    const seed = rng.int(1, 2 ** 30);
+    // Alle anderen sind in der Übung Bots
+    const players = Object.fromEntries(Object.entries(this.s.players).map(([id, p]) => [id, id === me ? p : { ...p, bot: true }]));
+    const others = ids.filter((id) => id !== me);
+    const bots = def.live || def.rt ? undefined : Object.fromEntries(others.map((id) => [id, def.bot('medium', rng)]));
+    const liveVals: Record<string, number> = {};
+    const strip = !def.rt;
+    const wrap = el(
+      'div',
+      `full practice ${strip ? 'play' : ''}`,
+      `<div class="mghead"><span>Üben: ${esc(def.name)}</span><span>${esc(def.controls)}</span></div>${
+        strip ? '<div class="pracbar"><span>Übung – zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div>' : ''
+      }<div class="mgstage"></div><div>${strip ? '' : '<div class="pracbar"><span>Übung – zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div>'}</div>`,
+    );
+    this.root.append(wrap);
+    const stage = $('.mgstage', wrap)!;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const intervals: ReturnType<typeof setInterval>[] = [];
+    let game: MgRun | null = null;
+    let done = false;
+    const finish = (score: number) => {
+      if (done) return;
+      done = true;
+      const w = el(
+        'div',
+        'waiting',
+        `<div class="banner"><h2>Übung vorbei!</h2><p>${esc(fmtScore(def, score))}</p><div class="row" style="justify-content:center;gap:10px;margin-top:8px"><button class="btn green" data-pr="again">Nochmal</button><button class="btn white" data-pr="quit">Zurück</button></div></div>`,
+      );
+      // Rundenbasiert: kurz weiterschauen lassen, dann die Karte
+      timers.push(setTimeout(() => stage.append(w), def.turnBased ? 1200 : 300));
+    };
+    // Echtzeit: Simulation läuft hier auf dem Handy
+    const buf: { at: number; s: RtSnap }[] = [];
+    const inputs: Record<string, RtInput> = {};
+    const ctx = {
+      root: stage,
+      seed,
+      me,
+      teams: ph.teams,
+      players,
+      finish,
+      bots,
+      start: undefined as number | undefined,
+      sendLive: (v: number) => (liveVals[me] = v),
+      live: () => liveVals,
+      mirror: { send: () => undefined, get: () => undefined },
+      rt: { snaps: () => buf, input: (i: RtInput) => (inputs[me] = cleanInput(i)), delay: 45 },
+    };
+    if (def.rt) {
+      const sim = def.rt(ph.teams, makeRng(seed), Object.fromEntries(ids.map((id) => [id, 'medium' as const])), def.duration);
+      const botSet = new Set(others);
+      buf.push({ at: performance.now(), s: sim.snap() });
+      game = start(ctx);
+      timers.push(
+        setTimeout(() => {
+          let last = performance.now();
+          let acc = 0;
+          const dtMs = 1000 / RT_HZ;
+          intervals.push(
+            setInterval(() => {
+              const now = performance.now();
+              acc += Math.min(1000, now - last);
+              last = now;
+              while (acc >= dtMs && !sim.done()) {
+                sim.step(dtMs / 1000, inputs, botSet);
+                acc -= dtMs;
+              }
+              buf.push({ at: now, s: sim.snap() });
+              if (buf.length > 40) buf.shift();
+              if (sim.done()) {
+                intervals.forEach(clearInterval);
+                finish(sim.scores()[me] ?? 0);
+              }
+            }, dtMs),
+          );
+        }, COUNTDOWN_MS),
+      );
+      // Sicherheitsnetz, falls der Takt auf langsamen Geräten hinterherhinkt
+      timers.push(setTimeout(() => game && finish(sim.scores()[me] ?? 0), COUNTDOWN_MS + def.duration + 2500));
+    }
+    const cd = el('div', 'countdown', '3');
+    stage.append(cd);
+    sfx.count();
+    for (const [i, t] of [[1, '2'], [2, '1']] as const)
+      timers.push(
+        setTimeout(() => {
+          cd.textContent = t;
+          sfx.count();
+        }, i * 1000),
+      );
+    timers.push(
+      setTimeout(() => {
+        cd.remove();
+        sfx.go();
+        if (def.rt) return;
+        ctx.start = performance.now();
+        game = start(ctx);
+        // Live-Spiele (z. B. Tauziehen): Bots legen hier selbst zu
+        if (def.live && def.botTick)
+          intervals.push(
+            setInterval(() => {
+              for (const id of others) liveVals[id] = (liveVals[id] ?? 0) + def.botTick!('medium', rng, 250);
+            }, 250),
+          );
+        timers.push(setTimeout(() => game && finish(game.score()), def.duration + 1500));
+      }, COUNTDOWN_MS),
+    );
+    const onClick = (e: Event) => {
+      const b = (e.target as Element).closest('[data-pr]') as HTMLElement | null;
+      if (!b) return;
+      sfx.tap();
+      if (b.dataset.pr === 'again') this.startPractice();
+      else this.stopPractice();
+    };
+    wrap.addEventListener('click', onClick);
+    this.practice = {
+      stop: () => {
+        timers.forEach(clearTimeout);
+        intervals.forEach(clearInterval);
+        game?.stop();
+        wrap.remove();
+      },
+    };
+  }
+
+  private stopPractice() {
+    const p = this.practice;
+    this.practice = null;
+    if (!p) return;
+    p.stop();
+    if (this.s.phase.k === 'mgIntro') this.v.send({ t: 'practice', on: false });
   }
 
   // ---------- Minispiel ausführen ----------

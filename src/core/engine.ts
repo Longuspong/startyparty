@@ -56,6 +56,8 @@ export const T = {
   /** Notbremse, falls bei Textboxen/Auswertung niemand tippt */
   afkRead: 90000,
   mgIntroMax: 40000,
+  /** Länger wird höchstens auf Übende gewartet */
+  mgPracticeMax: 180000,
   /** Slot-Räder: nur das Spiel-Rad bzw. erst Modus, dann Spiel */
   wheel: 4400,
   wheel2: 7400,
@@ -272,6 +274,14 @@ export class Engine {
       case 'input':
         if (ph.k === 'mgPlay' && from && this.rt && ph.teams.flat().includes(from)) this.rtInputs[from] = cleanInput(a);
         return;
+      case 'practice':
+        if (ph.k === 'mgIntro' && from && ph.teams.flat().includes(from)) {
+          const list = (ph.practicing ?? []).filter((i) => i !== from);
+          if (a.on) list.push(from);
+          ph.practicing = list;
+          this.emit();
+        }
+        return;
       case 'ready':
         if (ph.k === 'mgIntro' && from && !ph.ready.includes(from)) {
           ph.ready.push(from);
@@ -462,7 +472,18 @@ export class Engine {
       case 'mgIntro':
         // Erst dreht das Glücksrad, dann darf gestartet werden
         this.wheelDone = false;
-        this.after(T.mgIntroMax, () => this.startMg());
+        {
+          // Wer nicht reagiert, hält nicht ewig auf; wer gerade übt, darf fertig üben (höchstens 3 Minuten)
+          let waited = T.mgIntroMax;
+          const auto = () => {
+            const cur = this.s.phase;
+            if (cur.k === 'mgIntro' && cur.practicing?.length && waited < T.mgPracticeMax) {
+              waited += 5000;
+              this.after(5000, auto);
+            } else this.startMg();
+          };
+          this.after(T.mgIntroMax, auto);
+        }
         this.after((ph.modes?.length ?? 0) > 1 ? T.wheel2 : ph.pool.length > 1 ? T.wheel : 0, () => {
           this.wheelDone = true;
           this.checkReady();

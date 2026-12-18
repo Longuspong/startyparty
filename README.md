@@ -12,6 +12,8 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 
 **Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen, auf Wunsch immer dasselbe.
 
+**Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen, und das Spiel wartet mit dem automatischen Start (höchstens 3 Minuten).
+
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
 ## Regeln in Kürze

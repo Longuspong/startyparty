@@ -359,3 +359,26 @@ describe('Hüpf-Parcours', () => {
     }
   });
 });
+
+describe('Übungsmodus', () => {
+  const toIntro = (practice: boolean) => {
+    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    if (practice) e.dispatch('h1', { t: 'practice', on: true });
+    const t0 = clock.now();
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    return { e, waited: clock.now() - t0 };
+  };
+  it('startet ohne Übende nach dem normalen Autostart', () => {
+    const { waited } = toIntro(false);
+    expect(waited).toBeLessThan(45000);
+  });
+  it('wartet auf Übende, aber höchstens 3 Minuten', () => {
+    const { waited, e } = toIntro(true);
+    expect(waited).toBeGreaterThanOrEqual(180000);
+    expect(waited).toBeLessThan(190000);
+    expect(e.s.phase.k).toBe('mgPlay');
+  });
+});

@@ -113,6 +113,8 @@ export type Phase =
       mode?: string;
       /** Einsatz, falls es ein Duell ist */
       duel?: number;
+      /** Wer gerade übt (dann startet das Spiel nicht automatisch) */
+      practicing?: string[];
     }
   | {
       k: 'mgPlay';
@@ -180,6 +182,8 @@ export type Action =
   | { t: 'branch'; to: number }
   | { t: 'buy'; yes: boolean }
   | { t: 'ready' }
+  /** Übungsrunde vor dem Minispiel an/aus */
+  | { t: 'practice'; on: boolean }
   | { t: 'score'; value: number }
   | { t: 'live'; value: number }
   | { t: 'duel'; pid: string }
