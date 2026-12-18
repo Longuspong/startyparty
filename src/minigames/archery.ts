@@ -31,8 +31,9 @@ type Shot = { x: number; y: number; pts: number };
 
 /**
  * Bogen-Duell: Alle schießen reihum je drei Pfeile auf dieselbe Scheibe.
- * Das Fadenkreuz schwankt, der Wind versetzt den Pfeil. Wer dran ist, tippt zum Schießen,
- * alle anderen schauen live zu.
+ * Wer dran ist, spannt den Bogen per Ziehen (wie eine Schleuder: runter = Kraft/Höhe,
+ * seitlich = Richtung) und schießt beim Loslassen. Der Wind versetzt den Pfeil,
+ * zu langes Halten lässt den Arm zittern. Alle anderen schauen live zu.
  */
 export const archery: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
@@ -47,16 +48,23 @@ export const archery: MgStart = (ctx) => {
     f: [1.1 + rng.next() * 0.9, 2.3 + rng.next() * 1.4, 0.9 + rng.next() * 0.8, 2.1 + rng.next() * 1.3],
     p: [rng.next() * 6.3, rng.next() * 6.3, rng.next() * 6.3, rng.next() * 6.3],
   }));
-  const reticle = (k: number, t: number) => {
+  /** Zittern des Arms (Amplitude in Scheiben-Radien) */
+  const shake = (k: number, t: number, amp: number) => {
     const { f, p } = plan[k];
     return {
-      x: R * 0.8 * (0.7 * Math.sin(f[0] * t + p[0]) + 0.3 * Math.sin(f[1] * t + p[1])),
-      y: R * 0.65 * (0.7 * Math.sin(f[2] * t + p[2]) + 0.3 * Math.sin(f[3] * t + p[3])),
+      x: amp * R * (0.7 * Math.sin(f[0] * 1.6 * t + p[0]) + 0.3 * Math.sin(f[1] * 2.2 * t + p[1])),
+      y: amp * R * (0.7 * Math.sin(f[2] * 1.6 * t + p[2]) + 0.3 * Math.sin(f[3] * 2.2 * t + p[3])),
     };
   };
+  /** Ungespannt zeigt der Pfeil weit unter die Scheibe */
+  const LOW = -2.4 * R;
+  /** Spannung p (0..1) → Höhe; bei p = 0.8 trifft man ohne Wind genau die Mitte */
+  const aimY = (pw: number) => (pw - 0.8) * 3 * R;
+  /** Je länger voll gespannt, desto stärker zittert der Arm */
+  const shakeAmp = (pw: number, holdMs: number) => 0.03 + pw * 0.04 + Math.max(0, Math.min(1, (holdMs - 1500) / 3000)) * 0.3;
 
   // Bots: Gesamtpunkte stehen vorab fest und werden auf die Pfeile verteilt
-  const botPlan: Record<string, { pts: number[]; at: number[]; ang: number[]; rad: number[] }> = {};
+  const botPlan: Record<string, { pts: number[]; at: number[]; ox: number[]; ang: number[]; rad: number[] }> = {};
   const def = MG_BY_ID.archery;
   const planBot = (id: string) => {
     if (botPlan[id]) return botPlan[id];
@@ -81,7 +89,8 @@ export const archery: MgStart = (ctx) => {
     }
     botPlan[id] = {
       pts,
-      at: pts.map(() => 1800 + r.next() * 3200),
+      at: pts.map(() => 2600 + r.next() * 3400),
+      ox: pts.map(() => (r.next() - 0.5) * 1.6 * R),
       ang: pts.map(() => r.next() * Math.PI * 2),
       rad: pts.map(() => r.next()),
     };
@@ -160,7 +169,7 @@ export const archery: MgStart = (ctx) => {
 
   // Figuren an der Schießlinie
   const SHOOT = new THREE.Vector3(0, 0, 3.5);
-  const figs = new Map<string, { g: THREE.Group; home: THREE.Vector3; bow: THREE.Group }>();
+  const figs = new Map<string, { g: THREE.Group; home: THREE.Vector3; bow: THREE.Group; string: THREE.Mesh }>();
   ids.forEach((id, i) => {
     const f = figure(ctx.players[id]?.char ?? 'fox', 0.85);
     const bow = new THREE.Group();
@@ -178,7 +187,7 @@ export const archery: MgStart = (ctx) => {
     const tag = textSprite(id === me ? 'DU' : (ctx.players[id]?.name ?? '?'), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: 0.28 });
     tag.position.set(0, 1.55, 0);
     f.g.add(tag);
-    figs.set(id, { g: f.g, home, bow });
+    figs.set(id, { g: f.g, home, bow, string });
   });
 
   // Kamera: Totale hinter der Schießlinie oder Blick durchs Zielfernrohr
@@ -193,13 +202,28 @@ export const archery: MgStart = (ctx) => {
   });
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-items:flex-start;align-self:start;margin-top:6px"><span class="hudpill" data-wind></span><span class="hudpill" data-time></span></div><div class="hudbottom"><div class="hudbig" data-msg style="font-size:clamp(24px,6.5vw,38px)"></div><div class="hudsub" data-sub></div></div>`;
+  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-items:flex-start;align-self:start;margin-top:6px"><span class="hudpill" data-wind></span><span class="hudpill" data-time></span></div><div class="hudbottom"><div class="archpow" data-pow><i></i></div><div class="hudbig" data-msg style="font-size:clamp(24px,6.5vw,38px)"></div><div class="hudsub" data-sub></div></div>`;
   const q = (k: string) => st.hud.querySelector<HTMLElement>(`[data-${k}]`)!;
   const titleEl = q('title');
   const windEl = q('wind');
   const timeEl = q('time');
   const msgEl = q('msg');
   const subEl = q('sub');
+  const powEl = q('pow');
+  const powBar = powEl.firstElementChild as HTMLElement;
+  powEl.style.visibility = 'hidden';
+  // Ziehen sichtbar machen: Ankerpunkt, Sehne und Finger
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'archdrag');
+  const sLine = document.createElementNS(NS, 'line');
+  const sAnchor = document.createElementNS(NS, 'circle');
+  const sDot = document.createElementNS(NS, 'circle');
+  sAnchor.setAttribute('r', '18');
+  sDot.setAttribute('r', '12');
+  svg.append(sLine, sAnchor, sDot);
+  svg.style.display = 'none';
+  ctx.root.appendChild(svg);
 
   // ---------- Ablauf ----------
   const res: Record<string, Shot[]> = Object.fromEntries(ids.map((id) => [id, []]));
@@ -208,7 +232,11 @@ export const archery: MgStart = (ctx) => {
   let i = 0;
   let phase: 'wait' | 'intro' | 'aim' | 'fly' | 'show' | 'over' = 'wait';
   let t0 = ctx.start ?? performance.now();
-  let tapped = false;
+  /** Mein Zug: Finger-Position beim Spannen */
+  const drag = { on: false, pid: -1, sx: 0, sy: 0, cx: 0, cy: 0, hold: 0, pw: 0, ax: 0 };
+  /** Fadenkreuz (ohne Wind), weich nachgeführt */
+  const ret = { x: 0, y: LOW };
+  let tries = 0;
   let finished = false;
   let fly: { obj: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; shot: Shot; id: string } | null = null;
   const popups: { sp: THREE.Sprite; t: number }[] = [];
@@ -273,7 +301,10 @@ export const archery: MgStart = (ctx) => {
     phase = 'intro';
     camMode = 'wide';
     t0 = performance.now();
-    tapped = false;
+    drag.on = false;
+    svg.style.display = 'none';
+    ret.x = 0;
+    ret.y = LOW;
     titleEl.textContent = `Pfeil ${r + 1} von ${ARROWS}`;
     windEl.textContent = '';
     timeEl.textContent = '';
@@ -285,11 +316,73 @@ export const archery: MgStart = (ctx) => {
     }
   };
 
-  const onTap = (e: PointerEvent) => {
-    e.preventDefault();
-    if (phase === 'aim' && slots[i]?.id === me) tapped = true;
+  const myTurn = () => phase === 'aim' && slots[i]?.id === me;
+  const W = () => ctx.root.clientWidth || window.innerWidth;
+  const H = () => ctx.root.clientHeight || window.innerHeight;
+  const drawSvg = () => {
+    const box = ctx.root.getBoundingClientRect();
+    const sx = drag.sx - box.left, sy = drag.sy - box.top, cx = drag.cx - box.left, cy = drag.cy - box.top;
+    sAnchor.setAttribute('cx', `${sx}`);
+    sAnchor.setAttribute('cy', `${sy}`);
+    sDot.setAttribute('cx', `${cx}`);
+    sDot.setAttribute('cy', `${cy}`);
+    sLine.setAttribute('x1', `${sx}`);
+    sLine.setAttribute('y1', `${sy}`);
+    sLine.setAttribute('x2', `${cx}`);
+    sLine.setAttribute('y2', `${cy}`);
   };
-  if (!pup) ctx.root.addEventListener('pointerdown', onTap);
+  const updDrag = () => {
+    drag.pw = Math.max(0, Math.min(1, (drag.cy - drag.sy) / (0.28 * H())));
+    // wie bei einer Schleuder: nach links ziehen zielt nach rechts
+    drag.ax = Math.max(-1.6, Math.min(1.6, -(drag.cx - drag.sx) / (0.35 * W()))) * R;
+    drawSvg();
+  };
+  const onDown = (e: PointerEvent) => {
+    if (!myTurn() || drag.on) return;
+    e.preventDefault();
+    drag.on = true;
+    drag.pid = e.pointerId;
+    drag.sx = drag.cx = e.clientX;
+    drag.sy = drag.cy = e.clientY;
+    drag.hold = 0;
+    try {
+      ctx.root.setPointerCapture(e.pointerId);
+    } catch {
+      /* egal */
+    }
+    updDrag();
+    svg.style.display = '';
+    vibrate(10);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag.on || e.pointerId !== drag.pid) return;
+    e.preventDefault();
+    drag.cx = e.clientX;
+    drag.cy = e.clientY;
+    updDrag();
+  };
+  let release = false;
+  const onUp = (e: PointerEvent) => {
+    if (!drag.on || e.pointerId !== drag.pid) return;
+    drag.cx = e.clientX;
+    drag.cy = e.clientY;
+    updDrag();
+    release = true;
+  };
+  const prevTouch = ctx.root.style.touchAction;
+  if (!pup) {
+    ctx.root.style.touchAction = 'none';
+    ctx.root.addEventListener('pointerdown', onDown);
+    ctx.root.addEventListener('pointermove', onMove);
+    ctx.root.addEventListener('pointerup', onUp);
+    ctx.root.addEventListener('pointercancel', onUp);
+  }
+  const hint = () => {
+    msgEl.textContent = 'Spann den Bogen!';
+    subEl.textContent = tries === 0 && res[me].length === 0
+      ? 'Finger auflegen und nach unten ziehen: je weiter, desto höher. Zur Seite ziehen zum Zielen. Loslassen = Schuss.'
+      : 'Ziehen · zielen · loslassen';
+  };
 
   /** Schüsse der anderen Menschen kommen über den Spiegel */
   const remoteShot = (id: string, r: number): Shot | null => {
@@ -318,30 +411,95 @@ export const archery: MgStart = (ctx) => {
         ringM.color.set(col).lerp(new THREE.Color('#ffffff'), 0.25);
         windEl.textContent = windText(i);
         const id = slots[i].id;
-        msgEl.textContent = id === me ? 'Tippe zum Schießen!' : `${name(id)} zielt…`;
-        subEl.textContent = id === me ? 'Achte auf den Wind und halte dagegen' : '';
+        if (id === me) {
+          tries = 0;
+          hint();
+          powEl.style.visibility = '';
+          powBar.style.width = '0%';
+        } else {
+          msgEl.textContent = `${name(id)} zielt…`;
+          subEl.textContent = '';
+        }
       }
     } else if (phase === 'aim') {
       const { id, r } = slots[i];
       const sec = el / 1000;
-      let p = reticle(i, sec);
+      let want = { x: 0, y: LOW };
+      let pw = 0;
       timeEl.textContent = `${Math.max(0, Math.ceil((AIM - el) / 1000))} s`;
       if (id === me) {
-        if (tapped || el >= AIM) shoot(id, { x: p.x + plan[i].wx, y: p.y + plan[i].wy, pts: ringPoints(p.x + plan[i].wx, p.y + plan[i].wy) });
+        if (drag.on) {
+          pw = drag.pw;
+          drag.hold = pw > 0.6 ? drag.hold + dt * 1000 : Math.max(0, drag.hold - dt * 2000);
+          const sh = shake(i, sec, shakeAmp(pw, drag.hold));
+          want = { x: drag.ax + sh.x, y: aimY(pw) + sh.y };
+          powBar.style.width = `${Math.round(pw * 100)}%`;
+          powEl.classList.toggle('hot', drag.hold > 1500);
+          if (!release) {
+            msgEl.textContent = pw < 0.2 ? 'Weiter nach unten ziehen' : drag.hold > 1500 ? 'Der Arm zittert – los!' : 'Loslassen zum Schießen!';
+            subEl.textContent = pw < 0.2 ? '' : 'Wind beachten: dagegenhalten';
+          }
+          // keine weiche Nachführung: das Fadenkreuz zeigt genau den Treffpunkt ohne Wind
+          ret.x = want.x;
+          ret.y = want.y;
+          ctx.mirror.send({ sc: total(me), s: myShots, a: [r, Math.round(ret.x * 100) / 100, Math.round(ret.y * 100) / 100, Math.round(pw * 100) / 100] });
+        }
+        const timeout = el >= AIM;
+        if (release || timeout) {
+          const fire = drag.on && drag.pw >= 0.2;
+          release = false;
+          drag.on = false;
+          svg.style.display = 'none';
+          if (fire) {
+            const hx = ret.x + plan[i].wx;
+            const hy = ret.y + plan[i].wy;
+            powEl.style.visibility = 'hidden';
+            shoot(id, { x: hx, y: hy, pts: ringPoints(hx, hy) });
+          } else if (timeout) {
+            powEl.style.visibility = 'hidden';
+            shoot(id, { x: 0.3 * R, y: -1.9 * R, pts: 0 });
+            subEl.textContent = 'Zu spät!';
+          } else {
+            tries++;
+            msgEl.textContent = 'Zu wenig gespannt';
+            subEl.textContent = 'Weiter nach unten ziehen, dann loslassen';
+            powBar.style.width = '0%';
+            ret.x = 0;
+            ret.y = LOW;
+          }
+        }
       } else if (isBot(id)) {
         const b = planBot(id);
         const shot = botShot(id, r);
-        // kurz vor dem Schuss wandert das Fadenkreuz dorthin, wo der Bot hinzielt
-        const lead = Math.max(0, Math.min(1, 1 - (b.at[r] - el) / 700));
-        p = { x: p.x + (shot.x - plan[i].wx - p.x) * lead, y: p.y + (shot.y - plan[i].wy - p.y) * lead };
+        // Bot spannt sichtbar: das Fadenkreuz steigt von unten zum Ziel
+        const u = Math.max(0, Math.min(1, (el - 500) / Math.max(1, b.at[r] - 900)));
+        const e = 1 - Math.pow(1 - u, 3);
+        pw = e * 0.8;
+        const sh = shake(i, sec, 0.03 + 0.05 * e * (1 - u * 0.6));
+        const tx = shot.x - plan[i].wx;
+        const ty = shot.y - plan[i].wy;
+        want = { x: b.ox[r] + (tx - b.ox[r]) * e + sh.x * (1 - u), y: LOW + (ty - LOW) * e + sh.y * (1 - u) };
         if (el >= b.at[r]) shoot(id, shot);
       } else {
         const shot = remoteShot(id, r);
+        const m = ctx.mirror.get(id)?.d as { a?: [number, number, number, number] } | undefined;
+        if (m?.a && m.a[0] === r) {
+          want = { x: m.a[1], y: m.a[2] };
+          pw = m.a[3];
+        }
         if (shot) shoot(id, shot);
-        else if (el > REMOTE_WAIT) shoot(id, { x: 2 * R, y: 0, pts: 0 });
+        else if (el > REMOTE_WAIT) shoot(id, { x: 0.3 * R, y: -1.9 * R, pts: 0 });
         else if (el > AIM) msgEl.textContent = `Warte auf ${name(id)}…`;
       }
-      if (phase === 'aim') cross.position.set(p.x, TY + p.y, TZ + 0.3);
+      if (phase === 'aim') {
+        if (id !== me) {
+          const kk = 1 - Math.exp(-dt * 14);
+          ret.x += (want.x - ret.x) * kk;
+          ret.y += (want.y - ret.y) * kk;
+        }
+        cross.position.set(ret.x, TY + ret.y, TZ + 0.3);
+        figs.get(id)!.string.position.x = -pw * 0.3;
+      }
     } else if (phase === 'fly' && fly) {
       const k = Math.min(1, el / FLY);
       fly.obj.position.lerpVectors(fly.from, fly.to, k);
@@ -392,6 +550,7 @@ export const archery: MgStart = (ctx) => {
       const active = phase !== 'over' && slots[i]?.id === id && phase !== 'wait';
       if (!active) f.g.position.lerp(f.home, 1 - Math.exp(-dt * 4));
       f.bow.rotation.z = active && phase === 'aim' ? -0.2 : 0;
+      if (!(active && phase === 'aim')) f.string.position.x *= 0.7;
       f.g.position.y = active && phase === 'show' && fly === null && (res[id].at(-1)?.pts ?? 0) >= 9 ? Math.abs(Math.sin(t * 10)) * 0.25 : 0;
     }
     flag.rotation.z = (plan[Math.min(i, plan.length - 1)].wx > 0 ? -1 : 1) * Math.PI / 2 + Math.sin(t * 8) * 0.12;
@@ -413,10 +572,16 @@ export const archery: MgStart = (ctx) => {
 
   return {
     stop() {
-      ctx.root.removeEventListener('pointerdown', onTap);
+      ctx.root.removeEventListener('pointerdown', onDown);
+      ctx.root.removeEventListener('pointermove', onMove);
+      ctx.root.removeEventListener('pointerup', onUp);
+      ctx.root.removeEventListener('pointercancel', onUp);
+      ctx.root.style.touchAction = prevTouch;
+      svg.remove();
       st.stop();
     },
     score: () => total(me),
-    live: () => Object.fromEntries(ids.map((id) => [id, total(id)])),
+    // erst zählen, wenn der Pfeil steckt
+    live: () => Object.fromEntries(ids.map((id) => [id, total(id) - (fly && fly.id === id ? fly.shot.pts : 0)])),
   };
 };

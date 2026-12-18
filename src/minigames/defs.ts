@@ -14,7 +14,7 @@ import type { RtFactory } from './rt/types';
  * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
  */
 /** Bogen-Duell: Pfeile pro Spieler, Zielzeit pro Schuss */
-export const ARCHERY = { arrows: 3, aim: 7000 };
+export const ARCHERY = { arrows: 3, aim: 10000 };
 
 /** Rubbel-Rennen: Spielzeit und Anzahl der Lose */
 export const SCRATCH = { duration: 30000, cards: 3 };
@@ -168,8 +168,8 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'archery',
     name: 'Bogen-Duell',
     cat: 'ffa',
-    rules: 'Ihr schießt abwechselnd je drei Pfeile auf dieselbe Scheibe. Das Fadenkreuz schwankt, und der Wind versetzt den Pfeil: Halte dagegen! Die Mitte gibt 10 Punkte.',
-    controls: 'Tippen zum Schießen, wenn du dran bist',
+    rules: 'Ihr schießt abwechselnd je drei Pfeile auf dieselbe Scheibe. Spanne den Bogen wie eine Schleuder: Finger auflegen und nach unten ziehen – je weiter, desto höher fliegt der Pfeil. Zur Seite ziehen zielt in die Gegenrichtung. Loslassen schießt. Halte nicht zu lange, sonst zittert der Arm, und denk an den Wind! Die Mitte gibt 10 Punkte.',
+    controls: 'Ziehen zum Spannen und Zielen, loslassen zum Schießen',
     duration: 140000,
     higherBetter: true,
     worst: 0,
