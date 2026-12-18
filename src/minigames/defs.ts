@@ -86,7 +86,7 @@ export const MINIGAMES: MinigameDef[] = [
   {
     id: 'simon',
     name: 'Kristall-Echo',
-    cat: '2v2',
+    cat: 'ffa',
     rules: 'Die Kristalle leuchten in einer Reihenfolge auf. Merk sie dir und tippe sie nach. Jede Runde kommt einer dazu.',
     controls: 'Kristalle antippen',
     duration: 45000,

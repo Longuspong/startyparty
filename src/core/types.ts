@@ -106,8 +106,11 @@ export type Phase =
       game: string;
       teams: string[][];
       ready: string[];
-      /** Spiele auf dem Glücksrad */
+      /** Spiele auf dem zweiten Slot-Rad */
       pool: string[];
+      /** Modi auf dem ersten Slot-Rad und der gezogene Modus */
+      modes?: string[];
+      mode?: string;
       /** Einsatz, falls es ein Duell ist */
       duel?: number;
     }
@@ -118,6 +121,8 @@ export type Phase =
       seed: number;
       scores: Record<string, number>;
       live: Record<string, number>;
+      /** Endergebnisse der Bots (stehen vorab fest), damit man sie im Spiel mitlaufen sehen kann */
+      bots?: Record<string, number>;
       duel?: number;
     }
   | {

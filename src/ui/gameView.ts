@@ -398,18 +398,23 @@ export class GameView {
     if (key !== this.introKey) {
       this.introKey = key;
       if (this.wheelTimer) clearTimeout(this.wheelTimer);
-      const cat = ph.duel
+      const sub = ph.duel
         ? `${esc(this.name(ph.teams[0][0]))} gegen ${esc(this.name(ph.teams[1][0]))} · Einsatz ${ph.duel} Konfetti`
-        : s.settings.mode === 'teams'
-          ? '2 gegen 2'
-          : CAT_LABEL[catOfTeams(ph.teams, ph.teams.flat().length)];
-      const spin = ph.pool.length > 1;
+        : 'Erst der Modus, dann das Spiel';
+      const modes = ph.modes?.length ? ph.modes : [CAT_LABEL[catOfTeams(ph.teams, ph.teams.flat().length)]];
+      const mode = ph.mode ?? modes[0];
+      const spinMode = modes.length > 1;
+      // Steht der Modus noch nicht fest, bleibt auch das Spiel offen (sonst wäre es schon verraten)
+      const spinGame = ph.pool.length > 1 || spinMode;
       this.full.className = 'full scroll';
       this.full.innerHTML = `<div class="mgintro">
-        <div class="banner ${ph.duel ? 'red' : 'sun'} slim" style="justify-self:center"><h2>${ph.duel ? 'Duell!' : 'Minispiel!'}</h2><p>${cat}</p></div>
-        <div class="introteams"></div>
-        ${this.wheelHtml(ph.pool, ph.game)}
-        <div class="reveal" ${spin ? 'hidden' : ''}>
+        <div class="banner ${ph.duel ? 'red' : 'sun'} slim" style="justify-self:center"><h2>${ph.duel ? 'Duell!' : 'Minispiel!'}</h2><p>${sub}</p></div>
+        <div class="slots">
+          ${this.slotHtml('Modus', modes, mode, spinMode)}
+          ${this.slotHtml('Spiel', ph.pool.map((id) => MG_BY_ID[id].name), def.name, spinGame)}
+        </div>
+        <div class="introteams" ${spinMode ? 'hidden' : ''}></div>
+        <div class="reveal" ${spinMode || spinGame ? 'hidden' : ''}>
           <div class="card" style="text-align:center">
             <h2 style="font-size:clamp(32px,9vw,54px);margin:0 0 4px">${esc(def.name)}</h2>
             <p style="font-weight:700;margin:6px 0">${esc(def.rules)}</p>
@@ -418,27 +423,36 @@ export class GameView {
           <div class="introbtns"></div>
         </div>
       </div>`;
-      if (spin) {
-        const wheel = $<HTMLElement>('.wheel .spin', this.full)!;
-        const n = ph.pool.length;
-        const k = ph.pool.indexOf(ph.game);
-        const seg = 360 / n;
-        const final = 360 * 6 - (k + 0.5) * seg + (Math.random() - 0.5) * seg * 0.5;
-        requestAnimationFrame(() => requestAnimationFrame(() => (wheel.style.transform = `rotate(${final}deg)`)));
-        // Klackern wie bei einem echten Glücksrad, immer langsamer
-        let t = 0;
-        for (let i = 0; i < 18; i++) {
-          t += 60 + i * i * 2.4;
-          setTimeout(() => this.introKey === key && sfx.tap(), t);
-        }
-        this.wheelTimer = setTimeout(() => {
-          if (this.introKey !== key) return;
-          $('.wheel', this.full)?.classList.add('done');
+      const slots = [...this.full.querySelectorAll<HTMLElement>('.slot')];
+      const later = (ms: number, fn: () => void) => setTimeout(() => this.introKey === key && fn(), ms);
+      // Erstes Rad: Modus
+      const tMode = spinMode ? 3000 : 0;
+      if (spinMode) {
+        this.spinSlot(slots[0], 2800, key, 150);
+        later(tMode, () => {
+          slots[0].classList.add('done');
           sfx.go();
-          const r = $<HTMLElement>('.reveal', this.full);
-          if (r) r.hidden = false;
-        }, 3900);
+          const t = $<HTMLElement>('.introteams', this.full);
+          if (t) t.hidden = false;
+        });
       }
+      // Zweites Rad: Spiel
+      if (spinGame) {
+        this.spinSlot(slots[1], 3000, key, tMode + 400);
+        later(tMode + 3400, () => {
+          slots[1].classList.add('done');
+          sfx.go();
+        });
+      }
+      if (spinMode || spinGame)
+        this.wheelTimer = setTimeout(
+          () => {
+            if (this.introKey !== key) return;
+            const r = $<HTMLElement>('.reveal', this.full);
+            if (r) r.hidden = false;
+          },
+          spinGame ? tMode + 3700 : tMode + 400,
+        );
     }
     // Bereit-Anzeige und Knöpfe aktualisieren, ohne das Rad anzufassen
     const inGame = me && ph.teams.flat().includes(me);
@@ -458,27 +472,35 @@ export class GameView {
     }
   }
 
-  private wheelHtml(pool: string[], chosen: string) {
-    const n = pool.length;
-    if (n < 2) return `<div class="wheel single"><div class="spin"><span>${esc(MG_BY_ID[chosen].name)}</span></div></div>`;
-    const cols = ['#ffd166', '#3a86ff', '#ef476f', '#2bb673', '#9b5de5', '#ff9f1c', '#43c6db'];
-    const R = 100;
-    const pt = (a: number, r = R) => `${(Math.sin((a * Math.PI) / 180) * r).toFixed(2)},${(-Math.cos((a * Math.PI) / 180) * r).toFixed(2)}`;
-    const seg = 360 / n;
-    const parts = pool
-      .map((id, i) => {
-        const a0 = i * seg;
-        const a1 = (i + 1) * seg;
-        const mid = a0 + seg / 2;
-        const name = MG_BY_ID[id].name;
-        const fs = Math.min(13, 150 / name.length);
-        const col = cols[i % cols.length];
-        const dark = col === '#ffd166' || col === '#43c6db';
-        return `<path d="M0,0 L${pt(a0)} A${R},${R} 0 0 1 ${pt(a1)} Z" fill="${col}" stroke="#2b2340" stroke-width="2.5"/>
-          <text transform="rotate(${mid - 90}) translate(${R * 0.56},0)" text-anchor="middle" dominant-baseline="middle" font-size="${fs.toFixed(1)}" fill="${dark ? '#2b2340' : '#fff'}">${esc(name)}</text>`;
-      })
-      .join('');
-    return `<div class="wheel"><div class="pointer"></div><div class="spin"><svg viewBox="-106 -106 212 212">${parts}<circle r="104" fill="none" stroke="#2b2340" stroke-width="5"/><circle r="13" fill="#fff" stroke="#2b2340" stroke-width="4"/></svg></div></div>`;
+  /** Slot-Rad mit einem Fenster: Namen rollen durch und bleiben beim gezogenen stehen */
+  private slotHtml(label: string, items: string[], chosen: string, spin: boolean) {
+    let list = [chosen];
+    if (spin) {
+      list = ['?'];
+      for (let c = 0; c < 5; c++) list.push(...[...items].sort(() => Math.random() - 0.5));
+      list.push(chosen);
+    }
+    return `<div class="slot ${spin ? '' : 'done'}"><span class="slotlbl">${esc(label)}</span><div class="slotwin"><div class="strip">${list
+      .map((x) => `<div class="sitem">${esc(x)}</div>`)
+      .join('')}</div></div></div>`;
+  }
+
+  /** Rad anwerfen: Streifen nach oben ziehen, Klackern wird immer langsamer */
+  private spinSlot(slot: HTMLElement, ms: number, key: string, delay: number) {
+    const strip = $<HTMLElement>('.strip', slot)!;
+    const n = strip.children.length;
+    setTimeout(() => {
+      if (this.introKey !== key) return;
+      slot.classList.add('spinning');
+      strip.style.transition = `transform ${ms}ms cubic-bezier(0.15, 0.7, 0.2, 1)`;
+      strip.style.transform = `translateY(calc(${-(n - 1)} * var(--sh)))`;
+      let t = 0;
+      for (let i = 0; i < 16; i++) {
+        t += 45 + i * i * 2.2;
+        if (t < ms) setTimeout(() => this.introKey === key && sfx.tap(), t);
+      }
+      setTimeout(() => slot.classList.remove('spinning'), ms);
+    }, delay);
   }
 
   private resultView(s: GameState) {

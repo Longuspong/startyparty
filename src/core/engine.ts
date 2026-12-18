@@ -16,9 +16,10 @@ import {
   type ItemId,
   type Phase,
   type Player,
+  type MgCat,
   type Settings,
 } from './types';
-import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, type MinigameDef } from '../minigames/defs';
+import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, chooseMinigame, evaluate, minigamePool, type MinigameDef } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
 export interface Scheduler {
@@ -53,8 +54,9 @@ export const T = {
   afkTurn: 35000,
   afkChoice: 20000,
   mgIntroMax: 40000,
-  /** So lange dreht das Glücksrad */
-  wheel: 4200,
+  /** Slot-Räder: nur das Spiel-Rad bzw. erst Modus, dann Spiel */
+  wheel: 4400,
+  wheel2: 7400,
   mgGrace: 9000,
   /** Ergebnis (7 s), danach Zwischenstand */
   mgResult: 15000,
@@ -447,7 +449,7 @@ export class Engine {
         // Erst dreht das Glücksrad, dann darf gestartet werden
         this.wheelDone = false;
         this.after(T.mgIntroMax, () => this.startMg());
-        this.after(ph.pool.length > 1 ? T.wheel : 0, () => {
+        this.after((ph.modes?.length ?? 0) > 1 ? T.wheel2 : ph.pool.length > 1 ? T.wheel : 0, () => {
           this.wheelDone = true;
           this.checkReady();
         });
@@ -749,36 +751,79 @@ export class Engine {
     let teams: string[][];
     let def: MinigameDef;
     let pool: MinigameDef[];
+    let modes: string[];
+    let mode: string;
     if (s.settings.mgOnly) {
       // Testmodus: gewähltes Spiel oder alle der Reihe nach
       const list = MINIGAMES.filter((m) => !m.needsTwoTeams || ids.length >= 2);
       def = (s.settings.mgPick && MG_BY_ID[s.settings.mgPick]) || list[(s.round - 1) % list.length];
       teams = this.teamsFor(def);
       pool = s.settings.mgPick ? [def] : list;
+      modes = [modeLabel(def.cat, ids.length, s.settings.mode === 'teams')];
+      mode = modes[0];
+    } else if (s.settings.mode === 'teams') {
+      // Team-Modus: immer Team gegen Team
+      teams = [ids.filter((i) => s.players[i].team === 0), ids.filter((i) => s.players[i].team === 1)];
+      def = chooseMinigame('any', teams, s.lastGames, this.rng);
+      pool = minigamePool('any', teams);
+      modes = ['Team gegen Team'];
+      mode = modes[0];
     } else {
-      let cat: 'ffa' | '2v2' | '1v3' | 'any';
-      if (s.settings.mode === 'teams') {
-        teams = [ids.filter((i) => s.players[i].team === 0), ids.filter((i) => s.players[i].team === 1)];
-        cat = 'any';
-      } else {
-        const blue: string[] = [];
-        const red: string[] = [];
-        for (const id of ids) {
-          const c = s.players[id].color;
-          if (c === 'blue') blue.push(id);
-          else if (c === 'red') red.push(id);
-          else (this.rng.chance(0.5) ? blue : red).push(id);
+      // Erstes Slot-Rad: der Modus. Mögliche Modi hängen von der Spielerzahl ab.
+      const n = ids.length;
+      const cats: { cat: MgCat; w: number }[] =
+        n >= 4
+          ? [
+              { cat: 'ffa', w: 0.45 },
+              { cat: '2v2', w: 0.3 },
+              { cat: '1v3', w: 0.25 },
+            ]
+          : n === 3
+            ? [
+                { cat: 'ffa', w: 0.6 },
+                { cat: '1v3', w: 0.4 },
+              ]
+            : [{ cat: 'ffa', w: 1 }];
+      let r = this.rng.next() * cats.reduce((a, c) => a + c.w, 0);
+      let cat = cats[cats.length - 1].cat;
+      for (const c of cats) {
+        if (r < c.w) {
+          cat = c.cat;
+          break;
         }
-        if (ids.length === 2 || !blue.length || !red.length) teams = ids.map((i) => [i]);
-        else teams = blue.length <= red.length ? [blue, red] : [red, blue];
-        cat = catOfTeams(teams, ids.length);
+        r -= c.w;
       }
+      teams = this.splitTeams(cat);
       def = chooseMinigame(cat, teams, s.lastGames, this.rng);
       pool = minigamePool(cat, teams);
+      modes = cats.map((c) => modeLabel(c.cat, n, false));
+      mode = modeLabel(cat, n, false);
     }
     s.lastGames = [def.id, ...s.lastGames].slice(0, 3);
     const ready = teams.flat().filter((i) => this.botLike(i));
-    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng) });
+    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes, mode });
+  }
+
+  /**
+   * Teams zum gezogenen Modus. Die Feldfarben (blau/rot) entscheiden mit, wenn sie passen:
+   * Bei 1 gegen 3 spielt bevorzugt allein, wer als Einziger auf seiner Farbe steht.
+   */
+  private splitTeams(cat: MgCat): string[][] {
+    const s = this.s;
+    const ids = [...s.order];
+    if (cat === 'ffa') return ids.map((i) => [i]);
+    const blue = ids.filter((i) => s.players[i].color === 'blue');
+    const red = ids.filter((i) => s.players[i].color === 'red');
+    const colored = blue.length + red.length === ids.length;
+    if (cat === '2v2') {
+      if (colored && blue.length === 2) return [blue, red];
+      const sh = this.rng.shuffle(ids);
+      return [sh.slice(0, 2), sh.slice(2)];
+    }
+    // 1 gegen den Rest
+    if (colored && (blue.length === 1 || red.length === 1)) return blue.length === 1 ? [blue, red] : [red, blue];
+    const solo = this.rng.pick(ids);
+    return [[solo], ids.filter((i) => i !== solo)];
   }
 
   private startDuel(pid: string, opp: string) {
@@ -789,7 +834,7 @@ export class Engine {
     const fresh = pool.filter((m) => !this.s.lastGames.includes(m.id));
     const def = this.rng.pick(fresh.length ? fresh : pool);
     const ready = teams.flat().filter((i) => this.botLike(i));
-    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), duel: DUEL_STAKE });
+    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes: ['Duell'], mode: 'Duell', duel: DUEL_STAKE });
   }
 
   private checkReady() {
@@ -864,6 +909,8 @@ export class Engine {
     for (const id of ids) {
       if (this.botLike(id) && !def.live) this.botScores[id] = def.bot(this.diffOf(id), this.rng);
     }
+    ph.bots = { ...this.botScores };
+    this.emit();
     const total = COUNTDOWN_MS + def.duration;
     if (def.live) {
       const tick = () => {
@@ -1021,3 +1068,11 @@ function itemName(i: ItemId) {
 }
 
 export { TROPHY_PRICE };
+
+/** Anzeige-Name eines Modus auf dem Slot-Rad */
+export function modeLabel(cat: MgCat, players: number, teams: boolean) {
+  if (teams) return 'Team gegen Team';
+  if (cat === 'ffa') return players === 2 ? '1 gegen 1' : 'Jeder gegen jeden';
+  if (cat === '2v2') return '2 gegen 2';
+  return players === 3 ? '1 gegen 2' : '1 gegen 3';
+}
