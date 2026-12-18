@@ -2,7 +2,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
 export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel';
+export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
 
@@ -63,6 +64,10 @@ export interface Settings {
   /** Gesamtzahl Spieler (Menschen + Bots), 2–4 */
   total: number;
   botDiff: Difficulty;
+  /** Testmodus: kein Brett, nur Minispiele hintereinander */
+  mgOnly: boolean;
+  /** Im Testmodus: nur dieses Minispiel ('' = alle der Reihe nach) */
+  mgPick: string;
 }
 
 export type Phase =
@@ -73,8 +78,29 @@ export type Phase =
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[] }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
-  | { k: 'event'; pid: string; text: string; tone: SpaceColor; title?: string; stage?: 'announce' | 'result' }
-  | { k: 'mgIntro'; game: string; teams: string[][]; ready: string[] }
+  | {
+      k: 'event';
+      pid: string;
+      text: string;
+      tone: SpaceColor;
+      title?: string;
+      stage?: 'announce' | 'result';
+      /** Welche Animation das Brett zeigt */
+      kind?: EventKind;
+      /** Zweiter beteiligter Spieler (Platztausch, Geschenk) */
+      other?: string;
+    }
+  | { k: 'duel'; pid: string; options: string[] }
+  | {
+      k: 'mgIntro';
+      game: string;
+      teams: string[][];
+      ready: string[];
+      /** Spiele auf dem Glücksrad */
+      pool: string[];
+      /** Einsatz, falls es ein Duell ist */
+      duel?: number;
+    }
   | {
       k: 'mgPlay';
       game: string;
@@ -82,6 +108,7 @@ export type Phase =
       seed: number;
       scores: Record<string, number>;
       live: Record<string, number>;
+      duel?: number;
     }
   | {
       k: 'mgResult';
@@ -90,6 +117,7 @@ export type Phase =
       scores: Record<string, number>;
       winners: string[];
       rewards: Record<string, number>;
+      duel?: number;
     }
   | { k: 'final'; awards: { title: string; text: string; pids: string[] }[] }
   | { k: 'over'; ranking: string[] };
@@ -135,9 +163,13 @@ export type Action =
   | { t: 'ready' }
   | { t: 'score'; value: number }
   | { t: 'live'; value: number }
+  | { t: 'duel'; pid: string }
+  /** Steuerung in Echtzeit-Spielen: Richtung (-1..1) und Aktionsknopf */
+  | { t: 'input'; x: number; y: number; b: boolean }
   | { t: 'skip' }
   | { t: 'lobby' };
 
 export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;
 export const MAX_ITEMS = 3;
+export const DUEL_STAKE = 10;

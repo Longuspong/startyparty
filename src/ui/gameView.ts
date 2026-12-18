@@ -1,8 +1,9 @@
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
-import { COUNTDOWN_MS, MG_BY_ID, catOfTeams } from '../minigames/defs';
+import { DUEL_STAKE, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
+import type { RtSnap } from '../minigames/rt/types';
 import { MG_UI } from '../minigames';
 import type { MgRun } from '../minigames/types';
 import { BoardView3D } from '../three/boardView3d';
@@ -37,6 +38,9 @@ export class GameView {
   private lastPhase = '';
   private lastPos: Record<string, number> = {};
   private run: { seed: number; stop: () => void } | null = null;
+  private rtBuf: { at: number; s: RtSnap }[] = [];
+  private introKey = '';
+  private wheelTimer: ReturnType<typeof setTimeout> | null = null;
   private diceTimer: ReturnType<typeof setInterval> | null = null;
   private s!: GameState;
 
@@ -64,8 +68,16 @@ export class GameView {
     this.full.addEventListener('click', (e) => this.onClick(e));
   }
 
+  /** Echtzeit-Schnappschuss vom Host */
+  onRt(snap: RtSnap) {
+    this.rtBuf.push({ at: performance.now(), s: snap });
+    if (this.rtBuf.length > 40) this.rtBuf.shift();
+  }
+
   destroy() {
+    document.body.classList.remove('fullon');
     this.stopRun();
+    if (this.wheelTimer) clearTimeout(this.wheelTimer);
     if (this.diceTimer) clearInterval(this.diceTimer);
     this.board.destroy();
     this.root.remove();
@@ -82,6 +94,7 @@ export class GameView {
     else if (act === 'item') this.v.send({ t: 'item', item: b.dataset.item as ItemId });
     else if (act === 'branch') this.v.send({ t: 'branch', to: Number(b.dataset.to) });
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
+    else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'skip') this.v.send({ t: 'skip' });
     else if (act === 'lobby') this.v.send({ t: 'lobby' });
@@ -168,7 +181,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text : '', s.round]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text : '', s.round, ph.k === 'duel' ? ph.options : 0]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -217,6 +230,14 @@ export class GameView {
       case 'event':
         html = status(esc(ph.text));
         break;
+      case 'duel':
+        html = mine
+          ? status('Duell! Wen forderst du heraus?', `Wer gewinnt, bekommt bis zu ${DUEL_STAKE} Konfetti vom anderen`) +
+            `<div class="row">${ph.options
+              .map((o) => `<button class="btn pink" data-act="duel" data-pid="${o}">${esc(s.players[o].name)} <small>(${s.players[o].confetti})</small></button>`)
+              .join('')}</div>`
+          : status(`${esc(this.name(ph.pid))} fordert jemanden zum Duell…`);
+        break;
       case 'mgIntro':
       case 'mgPlay':
         html = status('Minispiel!');
@@ -255,13 +276,17 @@ export class GameView {
       }</div>`;
     } else if (ph.k === 'event') {
       const cls = ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
+      // Ereignisse mit Animation: Banner oben, damit man das Brett sieht
       html = ph.title
-        ? `<div class="banner ${cls}"><h2 style="font-size:clamp(26px,7vw,44px)">${esc(ph.title)}</h2><p>${esc(ph.text)}</p></div>`
+        ? `<div class="banner ${cls} slim"><h2>${esc(ph.title)}</h2><p>${esc(ph.text)}</p></div>`
         : `<div class="banner ${cls}"><h2 style="font-size:clamp(24px,6vw,40px)">${esc(ph.text)}</h2><p>${esc(this.name(ph.pid))}</p></div>`;
+    } else if (ph.k === 'duel') {
+      html = `<div class="banner red slim"><h2>Duell!</h2><p>${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'darfst' : 'darf'} jemanden herausfordern. Einsatz: ${DUEL_STAKE} Konfetti</p></div>`;
     } else if (ph.k === 'trophy') {
       html = `<div class="banner sun"><h2>Pokal!</h2><p>${ph.canBuy ? `${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'kannst' : 'kann'} ihn für ${TROPHY_PRICE} Konfetti kaufen` : 'Leider zu wenig Konfetti'}</p></div>`;
     }
     this.overlay.innerHTML = html;
+    this.overlay.classList.toggle('top', !!$('.slim', this.overlay));
   }
 
   // ---------- Vollbild: Minispiele und Ende ----------
@@ -270,8 +295,13 @@ export class GameView {
     const ph = s.phase;
     const show = ['mgIntro', 'mgPlay', 'mgResult', 'final', 'over'].includes(ph.k);
     this.full.hidden = !show;
+    document.body.classList.toggle('fullon', show);
     this.board.setPaused(show);
     if (ph.k !== 'mgPlay' || (this.run && this.run.seed !== ph.seed)) this.stopRun();
+    if (ph.k !== 'mgIntro') {
+      this.introKey = '';
+      if (this.wheelTimer) clearTimeout(this.wheelTimer);
+    }
     if (!show) {
       this.keys.full = '';
       this.full.innerHTML = '';
@@ -279,21 +309,28 @@ export class GameView {
     }
     const me = this.v.me;
     if (ph.k === 'mgPlay') {
-      const playing = me && ph.teams.flat().includes(me) && !this.v.isTv;
-      if (playing) {
-        if (!this.run) this.startRun(s);
+      this.keys.full = '';
+      const def = MG_BY_ID[ph.game];
+      const playing = !!me && ph.teams.flat().includes(me) && !this.v.isTv;
+      // Echtzeit-Spiele kann man auch als Zuschauer (z. B. am Fernseher) live verfolgen
+      if (playing || def.rt) {
+        if (!this.run) this.startRun(s, !playing);
         return;
       }
       this.full.className = 'full scroll';
       this.full.innerHTML = this.liveView(s);
       return;
     }
-    const key = JSON.stringify([ph.k, ph.k === 'mgIntro' ? ph.ready : 0, ph.k === 'mgIntro' ? ph.game : 0]);
+    if (ph.k === 'mgIntro') {
+      this.keys.full = '';
+      this.renderIntro(s);
+      return;
+    }
+    const key = JSON.stringify([ph.k]);
     if (key === this.keys.full) return;
     this.keys.full = key;
     this.full.className = 'full scroll';
-    if (ph.k === 'mgIntro') this.full.innerHTML = this.introView(s);
-    else if (ph.k === 'mgResult') this.full.innerHTML = this.resultView(s);
+    if (ph.k === 'mgResult') this.full.innerHTML = this.resultView(s);
     else if (ph.k === 'final') this.full.innerHTML = this.finalView(s);
     else if (ph.k === 'over') this.full.innerHTML = this.overView(s);
   }
@@ -311,29 +348,96 @@ export class GameView {
       .join('<span class="vs">VS</span>')}</div>`;
   }
 
-  private introView(s: GameState) {
+  /** Minispiel-Ankündigung mit Glücksrad. Das Rad wird nur einmal aufgebaut, damit es nicht neu startet. */
+  private renderIntro(s: GameState) {
     const ph = s.phase as Extract<GameState['phase'], { k: 'mgIntro' }>;
     const def = MG_BY_ID[ph.game];
-    const cat = s.settings.mode === 'teams' ? '2 gegen 2' : CAT_LABEL[catOfTeams(ph.teams, s.order.length)];
     const me = this.v.me;
+    const key = JSON.stringify([ph.game, ph.teams, ph.duel, ph.pool]);
+    if (key !== this.introKey) {
+      this.introKey = key;
+      if (this.wheelTimer) clearTimeout(this.wheelTimer);
+      const cat = ph.duel
+        ? `${esc(this.name(ph.teams[0][0]))} gegen ${esc(this.name(ph.teams[1][0]))} · Einsatz ${ph.duel} Konfetti`
+        : s.settings.mode === 'teams'
+          ? '2 gegen 2'
+          : CAT_LABEL[catOfTeams(ph.teams, ph.teams.flat().length)];
+      const spin = ph.pool.length > 1;
+      this.full.className = 'full scroll';
+      this.full.innerHTML = `<div class="mgintro">
+        <div class="banner ${ph.duel ? 'red' : 'sun'} slim" style="justify-self:center"><h2>${ph.duel ? 'Duell!' : 'Minispiel!'}</h2><p>${cat}</p></div>
+        <div class="introteams"></div>
+        ${this.wheelHtml(ph.pool, ph.game)}
+        <div class="reveal" ${spin ? 'hidden' : ''}>
+          <div class="card" style="text-align:center">
+            <h2 style="font-size:clamp(32px,9vw,54px);margin:0 0 4px">${esc(def.name)}</h2>
+            <p style="font-weight:700;margin:6px 0">${esc(def.rules)}</p>
+            <p class="muted">Steuerung: ${esc(def.controls)}</p>
+          </div>
+          <div class="introbtns"></div>
+        </div>
+      </div>`;
+      if (spin) {
+        const wheel = $<HTMLElement>('.wheel .spin', this.full)!;
+        const n = ph.pool.length;
+        const k = ph.pool.indexOf(ph.game);
+        const seg = 360 / n;
+        const final = 360 * 6 - (k + 0.5) * seg + (Math.random() - 0.5) * seg * 0.5;
+        requestAnimationFrame(() => requestAnimationFrame(() => (wheel.style.transform = `rotate(${final}deg)`)));
+        // Klackern wie bei einem echten Glücksrad, immer langsamer
+        let t = 0;
+        for (let i = 0; i < 18; i++) {
+          t += 60 + i * i * 2.4;
+          setTimeout(() => this.introKey === key && sfx.tap(), t);
+        }
+        this.wheelTimer = setTimeout(() => {
+          if (this.introKey !== key) return;
+          $('.wheel', this.full)?.classList.add('done');
+          sfx.go();
+          const r = $<HTMLElement>('.reveal', this.full);
+          if (r) r.hidden = false;
+        }, 3900);
+      }
+    }
+    // Bereit-Anzeige und Knöpfe aktualisieren, ohne das Rad anzufassen
     const inGame = me && ph.teams.flat().includes(me);
     const ready = me && ph.ready.includes(me);
     const btn = inGame
       ? ready
-        ? '<div class="status">Warte auf die anderen…</div>'
+        ? '<div class="status" style="color:#fff">Warte auf die anderen…</div>'
         : '<button class="btn big green" data-act="ready">Bereit!</button>'
       : '';
     const hostBtn = this.v.isHost && (!inGame || ready) ? '<button class="btn white" data-act="skip">Sofort starten</button>' : '';
-    return `<div class="mgintro">
-      <div class="card" style="text-align:center">
-        <span class="cat">${cat}</span>
-        <h2 style="font-size:clamp(34px,9vw,56px);margin:10px 0 4px">${esc(def.name)}</h2>
-        <p style="font-weight:700;margin:6px 0">${esc(def.rules)}</p>
-        <p class="muted">Steuerung: ${esc(def.controls)}</p>
-      </div>
-      ${this.teamsHtml(s, ph.teams, ph.ready)}
-      ${btn}${hostBtn}
-    </div>`;
+    const teams = $('.introteams', this.full);
+    if (teams) teams.innerHTML = this.teamsHtml(s, ph.teams, ph.ready);
+    const btns = $('.introbtns', this.full);
+    if (btns && btns.dataset.k !== btn + hostBtn) {
+      btns.dataset.k = btn + hostBtn;
+      btns.innerHTML = btn + hostBtn;
+    }
+  }
+
+  private wheelHtml(pool: string[], chosen: string) {
+    const n = pool.length;
+    if (n < 2) return `<div class="wheel single"><div class="spin"><span>${esc(MG_BY_ID[chosen].name)}</span></div></div>`;
+    const cols = ['#ffd166', '#3a86ff', '#ef476f', '#2bb673', '#9b5de5', '#ff9f1c', '#43c6db'];
+    const R = 100;
+    const pt = (a: number, r = R) => `${(Math.sin((a * Math.PI) / 180) * r).toFixed(2)},${(-Math.cos((a * Math.PI) / 180) * r).toFixed(2)}`;
+    const seg = 360 / n;
+    const parts = pool
+      .map((id, i) => {
+        const a0 = i * seg;
+        const a1 = (i + 1) * seg;
+        const mid = a0 + seg / 2;
+        const name = MG_BY_ID[id].name;
+        const fs = Math.min(13, 150 / name.length);
+        const col = cols[i % cols.length];
+        const dark = col === '#ffd166' || col === '#43c6db';
+        return `<path d="M0,0 L${pt(a0)} A${R},${R} 0 0 1 ${pt(a1)} Z" fill="${col}" stroke="#2b2340" stroke-width="2.5"/>
+          <text transform="rotate(${mid - 90}) translate(${R * 0.56},0)" text-anchor="middle" dominant-baseline="middle" font-size="${fs.toFixed(1)}" fill="${dark ? '#2b2340' : '#fff'}">${esc(name)}</text>`;
+      })
+      .join('');
+    return `<div class="wheel"><div class="pointer"></div><div class="spin"><svg viewBox="-106 -106 212 212">${parts}<circle r="104" fill="none" stroke="#2b2340" stroke-width="5"/><circle r="13" fill="#fff" stroke="#2b2340" stroke-width="4"/></svg></div></div>`;
   }
 
   private liveView(s: GameState) {
@@ -361,15 +465,15 @@ export class GameView {
       .map((id, i) => {
         const p = s.players[id];
         const r = ph.rewards[id] ?? 0;
-        return `<div class="res ${ph.winners.includes(id) ? 'win' : ''}"><span class="pl">${i + 1}</span>${charSvg(p.char)}<div>${esc(p.name)}<div class="muted">${ph.scores[id] ?? '–'} ${esc(def.unit)}</div></div><span class="gain">${r ? '+' + r : ''}</span></div>`;
+        return `<div class="res ${ph.winners.includes(id) ? 'win' : ''}"><span class="pl">${i + 1}</span>${charSvg(p.char)}<div>${esc(p.name)}<div class="muted">${esc(fmtScore(def, ph.scores[id]))}</div></div><span class="gain ${r < 0 ? 'neg' : ''}">${r > 0 ? '+' + r : r < 0 ? '−' + -r : ''}</span></div>`;
       })
       .join('');
     const meWon = this.v.me && ph.winners.includes(this.v.me);
-    const title = !ph.winners.length ? 'Unentschieden!' : meWon ? 'Gewonnen!' : `${ph.winners.map((w) => esc(s.players[w].name)).join(' & ')} gewinnt!`;
+    const title = !ph.winners.length ? 'Unentschieden!' : meWon ? 'Gewonnen!' : `${ph.winners.map((w) => esc(s.players[w].name)).join(' & ')} ${ph.winners.length > 1 ? 'gewinnen' : 'gewinnt'}!`;
     return `<div class="mgintro">
       <div class="card" style="text-align:center"><span class="cat">${esc(def.name)}</span><h2 style="font-size:clamp(32px,8vw,52px);margin-top:10px">${title}</h2></div>
       <div class="results">${rows}</div>
-      <p class="muted" style="text-align:center;color:#fff">Belohnung in Konfetti. Weiter geht's gleich…</p>
+      <p class="muted" style="text-align:center;color:#fff">${ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'} Weiter geht's gleich…</p>
       ${this.v.isHost ? '<button class="btn white" data-act="skip">Weiter</button>' : ''}
     </div>`;
   }
@@ -421,27 +525,46 @@ export class GameView {
 
   // ---------- Minispiel ausführen ----------
 
-  private startRun(s: GameState) {
+  private startRun(s: GameState, spectator = false) {
     const ph = s.phase as Extract<GameState['phase'], { k: 'mgPlay' }>;
     const def = MG_BY_ID[ph.game];
     const start = MG_UI[ph.game];
-    const me = this.v.me!;
+    const me = spectator ? '' : this.v.me!;
+    this.rtBuf = [];
     this.full.className = 'full';
-    this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${esc(def.controls)}</span></div><div class="mgstage"></div><div></div>`;
+    this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${spectator ? 'Live dabei' : esc(def.controls)}</span></div><div class="mgstage"></div><div></div>`;
     const stage = $('.mgstage', this.full)!;
     const cd = el('div', 'countdown', '3');
-    stage.append(cd);
     const timers: ReturnType<typeof setTimeout>[] = [];
     let game: MgRun | null = null;
     let finished = false;
     const finish = (score: number) => {
-      if (finished) return;
+      if (finished || spectator) return;
       finished = true;
       this.v.send({ t: 'score', value: score });
-      const w = el('div', 'waiting', `<div class="banner"><h2>Fertig!</h2><p>${score} ${esc(def.unit)}</p><p class="muted">Warte auf die anderen…</p></div>`);
+      const w = el('div', 'waiting', `<div class="banner"><h2>Fertig!</h2><p>${esc(fmtScore(def, score))}</p><p class="muted">Warte auf die anderen…</p></div>`);
       stage.append(w);
       timers.push(setTimeout(() => game?.stop(), 1200));
     };
+    const ctx = {
+      root: stage,
+      seed: ph.seed,
+      me,
+      teams: ph.teams,
+      players: s.players,
+      finish,
+      sendLive: (v: number) => this.v.send({ t: 'live', value: v }),
+      live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
+      rt: {
+        snaps: () => this.rtBuf,
+        input: (i: { x: number; y: number; b: boolean }) => !spectator && this.v.send({ t: 'input', ...i }),
+        // Auf dem Host kommen Schnappschüsse ohne Netz-Verzögerung an
+        delay: this.v.isHost ? 45 : 110,
+      },
+    };
+    // Echtzeit-Spiele bauen ihre 3D-Szene schon während des Countdowns auf
+    if (def.rt) game = start(ctx);
+    stage.append(cd);
     sfx.count();
     for (const [i, t] of [[1, '2'], [2, '1']] as const)
       timers.push(
@@ -454,16 +577,8 @@ export class GameView {
       setTimeout(() => {
         cd.remove();
         sfx.go();
-        game = start({
-          root: stage,
-          seed: ph.seed,
-          me,
-          teams: ph.teams,
-          players: s.players,
-          finish,
-          sendLive: (v) => this.v.send({ t: 'live', value: v }),
-          live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
-        });
+        if (def.rt) return;
+        game = start(ctx);
         // Sicherheitsnetz, falls ein Spiel nicht von selbst endet
         timers.push(setTimeout(() => game && finish(game.score()), def.duration + 1500));
       }, COUNTDOWN_MS),

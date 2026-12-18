@@ -1,5 +1,8 @@
 import type { Difficulty, MgCat } from '../core/types';
 import type { Rng } from '../core/rng';
+import { frostSim } from './rt/frostSim';
+import { iceSim } from './rt/iceSim';
+import type { RtFactory } from './rt/types';
 
 /**
  * Reine Spielregeln der Minispiele (ohne Grafik), damit der Host
@@ -26,6 +29,10 @@ export interface MinigameDef {
   live?: boolean;
   /** Nur spielbar bei genau zwei Teams? */
   needsTwoTeams?: boolean;
+  /** Echtzeit-Spiel: der Host rechnet die Physik */
+  rt?: RtFactory;
+  /** Anzeige eines Ergebnisses (Standard: Zahl + Einheit) */
+  fmt?: (v: number) => string;
   bot: (diff: Difficulty, rng: Rng) => number;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
@@ -91,7 +98,7 @@ export const MINIGAMES: MinigameDef[] = [
   {
     id: 'tower',
     name: 'Wackelturm',
-    cat: '1v3',
+    cat: 'ffa',
     rules: 'Ein Block schwebt hin und her. Tippe, um ihn fallen zu lassen. Was übersteht, wird abgeschnitten. Wer stapelt am höchsten?',
     controls: 'Tippen zum Fallenlassen',
     duration: 30000,
@@ -103,7 +110,7 @@ export const MINIGAMES: MinigameDef[] = [
   {
     id: 'stopwatch',
     name: 'Punktlandung',
-    cat: '1v3',
+    cat: 'ffa',
     rules: 'Stoppe die Uhr genau bei der Zielzeit. Nach kurzer Zeit wird die Anzeige unsichtbar: Zähl im Kopf mit! Drei Versuche, die Abweichung wird addiert.',
     controls: 'Tippen zum Stoppen',
     duration: 36000,
@@ -111,6 +118,35 @@ export const MINIGAMES: MinigameDef[] = [
     worst: 9000,
     unit: 'ms daneben',
     bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
+  },
+  {
+    id: 'ice',
+    name: 'Eisscholle',
+    cat: 'ffa',
+    rules: 'Rutschpartie auf einer schrumpfenden Eisscholle! Rempel die anderen ins Wasser und halte dich selbst oben. Wer am längsten durchhält, gewinnt.',
+    controls: 'Joystick zum Rutschen, Knopf zum Rempeln',
+    duration: 45000,
+    higherBetter: true,
+    worst: 0,
+    unit: 's',
+    rt: iceSim,
+    fmt: (v) => `${v.toFixed(1).replace('.', ',')} s auf dem Eis`,
+    bot: () => 0,
+  },
+  {
+    id: 'frost',
+    name: 'Frostjagd',
+    cat: '1v3',
+    rules: 'Einer ist der Frostgeist und friert die anderen per Berührung ein. Wer eingefroren ist, wird von Freunden wieder aufgetaut (kurz danebenstehen). Sind alle gleichzeitig eingefroren, gewinnt der Frostgeist. Sonst gewinnen die anderen.',
+    controls: 'Joystick zum Laufen, Knopf zum Sprinten',
+    duration: 35000,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: frostSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 1 ? 'Ziel erreicht' : 'verloren'),
+    bot: () => 0,
   },
 ];
 
@@ -122,13 +158,25 @@ export function catOfTeams(teams: string[][], playerCount: number): MgCat {
   return '1v3';
 }
 
-/** Wählt ein passendes Minispiel; vermeidet kürzlich gespielte. */
-export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: string[], rng: Rng): MinigameDef {
+/** Alle Minispiele, die zu dieser Aufstellung passen (für das Glücksrad). */
+export function minigamePool(cat: MgCat | 'any', teams: string[][]): MinigameDef[] {
   const ok = (m: MinigameDef) => !m.needsTwoTeams || teams.length === 2;
   let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat));
   if (!pool.length) pool = MINIGAMES.filter(ok);
+  return pool;
+}
+
+/** Wählt ein passendes Minispiel; vermeidet kürzlich gespielte. */
+export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: string[], rng: Rng): MinigameDef {
+  const pool = minigamePool(cat, teams);
   const fresh = pool.filter((m) => !recent.includes(m.id));
   return rng.pick(fresh.length ? fresh : pool);
+}
+
+/** Ergebnis lesbar machen */
+export function fmtScore(def: MinigameDef, v: number | undefined) {
+  if (v === undefined) return '–';
+  return def.fmt ? def.fmt(v) : `${v} ${def.unit}`;
 }
 
 export interface MgOutcome {

@@ -7,7 +7,7 @@ import type { BoardDef, Space, SpaceType } from './types';
  */
 const MAIN: SpaceType[] = [
   'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'item', 'plus', 'minus',
-  'event', 'plus', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'minus', 'plus',
+  'event', 'duel', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'plus',
 ];
 const SHORTCUT: SpaceType[] = ['minus', 'event', 'minus', 'item', 'minus'];
 const TROPHY_SPOTS = new Set([4, 8, 12, 17, 22, 1]);

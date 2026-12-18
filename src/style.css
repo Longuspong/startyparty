@@ -758,6 +758,12 @@ input.code {
 .full:not(.scroll) {
   z-index: 55;
 }
+.mghead span + span {
+  font: 800 14px var(--body);
+  text-align: right;
+  align-self: center;
+  opacity: 0.85;
+}
 .mghead {
   background: var(--ink);
   color: #fff;
@@ -983,4 +989,244 @@ input.code {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ---------- Ereignis-Banner oben (Brett bleibt sichtbar) ---------- */
+.overlay.top {
+  align-items: start;
+  padding-top: 64px;
+}
+.banner.slim {
+  padding: 10px 20px;
+}
+.banner.slim h2 {
+  font-size: clamp(24px, 6.5vw, 40px);
+}
+.banner.slim p {
+  font-size: 16px;
+  margin-top: 4px;
+}
+.gain.neg {
+  color: var(--pink);
+}
+
+/* ---------- Glücksrad ---------- */
+.wheel {
+  position: relative;
+  width: min(74vw, 320px, 42vh);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  transition: width 0.5s ease;
+}
+.wheel .spin {
+  width: 100%;
+  height: 100%;
+  transition: transform 3.6s cubic-bezier(0.12, 0.8, 0.2, 1);
+  filter: drop-shadow(0 6px 0 rgba(0, 0, 0, 0.3));
+}
+.wheel svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  font-family: var(--head);
+}
+.wheel .pointer {
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 16px solid transparent;
+  border-right: 16px solid transparent;
+  border-top: 30px solid var(--ink);
+  z-index: 2;
+}
+.wheel .pointer::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  top: -27px;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-top: 19px solid var(--sun);
+}
+.wheel.done {
+  width: min(44vw, 190px, 26vh);
+}
+.wheel.single .spin {
+  display: grid;
+  place-items: center;
+  background: var(--sun);
+  border: 5px solid var(--ink);
+  border-radius: 50%;
+  font: 400 clamp(22px, 6vw, 30px) var(--head);
+  text-align: center;
+  padding: 10px;
+}
+.reveal {
+  display: grid;
+  gap: 14px;
+  animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.reveal[hidden] {
+  display: none;
+}
+.introbtns {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- 3D-Minispiele ---------- */
+.mgstage canvas.mg3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mghud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  justify-items: center;
+  padding: 10px;
+  font-family: var(--head);
+}
+.hudrow {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.hudpill {
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  padding: 2px 14px;
+  font-size: 22px;
+  min-width: 48px;
+  text-align: center;
+}
+.hudpill:empty {
+  visibility: hidden;
+}
+.hudmsg {
+  align-self: start;
+  margin-top: 10px;
+  background: rgba(29, 27, 38, 0.82);
+  color: #fff;
+  border-radius: 14px;
+  padding: 8px 14px;
+  font: 800 16px var(--body);
+  text-align: center;
+  max-width: 420px;
+}
+.hudbig {
+  align-self: center;
+  font-size: clamp(40px, 12vw, 80px);
+  color: #fff;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+}
+
+/* ---------- Joystick ---------- */
+.joy {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.joyzone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 62%;
+  height: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.joyhint {
+  position: absolute;
+  left: 22px;
+  bottom: 30px;
+  background: rgba(29, 27, 38, 0.55);
+  color: #fff;
+  border-radius: 99px;
+  padding: 6px 12px;
+  font: 800 14px var(--body);
+}
+.joybase {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  border: 3px solid rgba(29, 27, 38, 0.6);
+}
+.joyknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--ink);
+}
+.joybtn {
+  position: absolute;
+  right: 18px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  background: #c9c4d6;
+  pointer-events: auto;
+  touch-action: none;
+  overflow: hidden;
+  font: 400 19px var(--head);
+  color: var(--ink);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.joybtn span {
+  position: relative;
+  z-index: 1;
+}
+.joybtn i {
+  position: absolute;
+  inset: 0;
+  background: var(--sun);
+  transform-origin: bottom;
+  transform: scaleY(1);
+}
+.joybtn.ready i {
+  background: var(--pink);
+}
+.joybtn.ready span {
+  color: #fff;
+}
+.joybtn.on {
+  transform: translateY(4px) scale(0.96);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Ton/Verlassen bleiben bei Vollbild-Ansichten oben rechts erreichbar */
+body.fullon .boardwrap .topbar {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  z-index: 60;
+}
+body.fullon .mghead {
+  padding-right: 112px;
+}
+.wheel.single {
+  width: min(52vw, 210px, 30vh);
 }

@@ -1,13 +1,16 @@
 import { BOARD } from './board';
-import { botBranch, botBuy, botItem } from './bots';
+import { botBranch, botBuy, botDuel, botItem } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
+  DUEL_STAKE,
   MAX_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
   type Action,
   type CharId,
+  type Difficulty,
+  type EventKind,
   type FxKind,
   type GameState,
   type ItemId,
@@ -15,16 +18,20 @@ import {
   type Player,
   type Settings,
 } from './types';
-import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, chooseMinigame, evaluate } from '../minigames/defs';
+import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, type MinigameDef } from '../minigames/defs';
+import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
 export interface Scheduler {
   set(ms: number, fn: () => void): unknown;
   clear(h: unknown): void;
+  /** Echte Uhr (ms). Fehlt sie (Tests), läuft die Physik im festen Takt. */
+  now?(): number;
 }
 
 export const realScheduler: Scheduler = {
   set: (ms, fn) => setTimeout(fn, ms),
   clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  now: () => performance.now(),
 };
 
 export const T = {
@@ -34,13 +41,17 @@ export const T = {
   step: 650,
   landPause: 700,
   eventShort: 2200,
-  eventAnnounce: 2600,
+  eventAnnounce: 2800,
+  eventCannon: 5200,
+  eventSwap: 3400,
   eventLong: 3400,
   trophyInfo: 2600,
   botThink: 1500,
   afkTurn: 35000,
   afkChoice: 20000,
-  mgIntroMax: 35000,
+  mgIntroMax: 40000,
+  /** So lange dreht das Glücksrad */
+  wheel: 4200,
   mgGrace: 9000,
   mgResult: 7500,
   final: 8000,
@@ -68,6 +79,10 @@ export class Engine {
   private listeners = new Set<(s: GameState) => void>();
   private botScores: Record<string, number> = {};
   private liveElapsed = 0;
+  private wheelDone = false;
+  private rt: RtSim | null = null;
+  private rtInputs: Record<string, RtInput> = {};
+  private rtListeners = new Set<(s: RtSnap) => void>();
 
   constructor(o: EngineOpts, restore?: GameState) {
     this.rng = makeRng(o.seed ?? randomSeed());
@@ -77,7 +92,7 @@ export class Engine {
       code: o.code,
       display: o.display,
       hostPid: null,
-      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium' },
+      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '' },
       round: 0,
       order: [],
       turnIdx: 0,
@@ -96,6 +111,12 @@ export class Engine {
   onChange(cb: (s: GameState) => void) {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
+  }
+
+  /** Schnappschüsse der Echtzeit-Minispiele (30 pro Sekunde) */
+  onRt(cb: (s: RtSnap) => void) {
+    this.rtListeners.add(cb);
+    return () => this.rtListeners.delete(cb);
   }
 
   private emit() {
@@ -126,6 +147,7 @@ export class Engine {
     for (const h of this.timers) this.sched.clear(h);
     this.timers.clear();
     this.listeners.clear();
+    this.rtListeners.clear();
   }
 
   private fx(kind: FxKind, pid: string | null, amount: number, text: string) {
@@ -200,6 +222,8 @@ export class Engine {
         st.total = clampInt(st.total, Math.max(2, this.humans.length), 4);
         if (st.mode === 'teams') st.total = 4;
         if (!['easy', 'medium', 'hard'].includes(st.botDiff)) st.botDiff = 'medium';
+        st.mgOnly = !!st.mgOnly;
+        if (typeof st.mgPick !== 'string' || (st.mgPick && !MG_BY_ID[st.mgPick])) st.mgPick = '';
         s.settings = st;
         this.emit();
         return;
@@ -225,6 +249,12 @@ export class Engine {
       case 'buy':
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
+      case 'duel':
+        if (ph.k === 'duel' && ph.pid === from && ph.options.includes(a.pid)) this.startDuel(ph.pid, a.pid);
+        return;
+      case 'input':
+        if (ph.k === 'mgPlay' && from && this.rt && ph.teams.flat().includes(from)) this.rtInputs[from] = cleanInput(a);
+        return;
       case 'ready':
         if (ph.k === 'mgIntro' && from && !ph.ready.includes(from)) {
           ph.ready.push(from);
@@ -248,7 +278,7 @@ export class Engine {
         return;
       case 'skip':
         if (!isHost) return;
-        if (ph.k === 'mgResult') this.nextRound();
+        if (ph.k === 'mgResult') this.afterMg(ph.duel);
         else if (ph.k === 'mgIntro') this.startMg();
         else if (ph.k === 'final') this.finishGame();
         return;
@@ -266,11 +296,11 @@ export class Engine {
     if (c) return;
     const ph = this.s.phase;
     // Ein Bot übernimmt, bis der Spieler zurück ist
-    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy') && ph.pid === pid) this.drive();
+    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'duel') && ph.pid === pid) this.drive();
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgPlay') {
       const def = MG_BY_ID[ph.game];
-      if (!def.live && !(pid in this.botScores)) this.botScores[pid] = def.bot('medium', this.rng);
+      if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = def.bot('medium', this.rng);
       this.checkMgDone();
     }
   }
@@ -329,7 +359,8 @@ export class Engine {
     s.fx = [];
     s.lastGames = [];
     s.trophyAt = this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
-    this.setPhase({ k: 'roundIntro' });
+    if (s.settings.mgOnly) this.startMgIntro();
+    else this.setPhase({ k: 'roundIntro' });
   }
 
   private backToLobby() {
@@ -381,15 +412,24 @@ export class Engine {
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug
         if (ph.stage !== 'announce') this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
         break;
+      case 'duel':
+        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.startDuel(ph.pid, botDuel(this.s, ph.pid, ph.options, this.rng)));
+        else this.after(T.afkChoice, () => this.startDuel(ph.pid, this.rng.pick(ph.options)));
+        break;
       case 'mgIntro':
+        // Erst dreht das Glücksrad, dann darf gestartet werden
+        this.wheelDone = false;
         this.after(T.mgIntroMax, () => this.startMg());
-        this.checkReady();
+        this.after(ph.pool.length > 1 ? T.wheel : 0, () => {
+          this.wheelDone = true;
+          this.checkReady();
+        });
         break;
       case 'mgPlay':
         this.prepareMg();
         break;
       case 'mgResult':
-        this.after(T.mgResult, () => this.nextRound());
+        this.after(T.mgResult, () => this.afterMg(ph.duel));
         break;
       case 'final':
         this.after(T.final, () => this.finishGame());
@@ -406,7 +446,7 @@ export class Engine {
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
     } else if (ph.k === 'mgPlay') {
-      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [] });
+      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [], pool: [ph.game], duel: ph.duel });
     } else if (ph.k !== 'lobby' && ph.k !== 'over') {
       this.setPhase(ph);
     }
@@ -537,12 +577,26 @@ export class Engine {
         p.stats.events++;
         p.color = 'green';
         const ev = this.randomEvent(p);
-        this.setPhase({ k: 'event', pid, title: ev.title, text: ev.announce, tone: 'green', stage: 'announce' });
-        this.after(T.eventAnnounce, () => {
+        const base = { k: 'event', pid, title: ev.title, tone: 'green', kind: ev.kind, other: ev.other } as const;
+        this.setPhase({ ...base, text: ev.announce, stage: 'announce' });
+        const wait = ev.kind === 'cannon' ? T.eventCannon : ev.kind === 'swap' ? T.eventSwap : T.eventAnnounce;
+        this.after(wait, () => {
           const result = ev.apply();
-          this.setPhase({ k: 'event', pid, title: ev.title, text: result, tone: 'green', stage: 'result' });
+          this.setPhase({ ...base, text: result, stage: 'result' });
         });
         return;
+      }
+      case 'duel': {
+        const options = Object.values(this.s.players)
+          .filter((o) => o.id !== pid && (this.s.settings.mode === 'ffa' || o.team !== p.team))
+          .map((o) => o.id);
+        p.color = 'green';
+        if (options.length) {
+          this.setPhase({ k: 'duel', pid, options });
+          return;
+        }
+        text = 'Niemand zum Duellieren da.';
+        break;
       }
     }
     p.color = tone;
@@ -550,12 +604,13 @@ export class Engine {
   }
 
   /** Ereignis auswählen; der Effekt passiert erst in apply() (nach der Ankündigung). */
-  private randomEvent(p: Player): { title: string; announce: string; apply: () => string } {
+  private randomEvent(p: Player): { title: string; announce: string; kind: EventKind; other?: string; apply: () => string } {
     const others = Object.values(this.s.players).filter((o) => o.id !== p.id);
     const roll = this.rng.int(0, 4);
     if (roll === 0)
       return {
         title: 'Konfetti-Regen!',
+        kind: 'rain',
         announce: `Über ${p.name} ziehen bunte Wolken auf…`,
         apply: () => {
           this.gain(p, 6);
@@ -566,6 +621,8 @@ export class Engine {
       const o = this.rng.pick(others);
       return {
         title: 'Wirbelwind!',
+        kind: 'swap',
+        other: o.id,
         announce: `Ein Wirbelwind erfasst ${p.name}…`,
         apply: () => {
           [p.pos, o.pos] = [o.pos, p.pos];
@@ -577,6 +634,7 @@ export class Engine {
     if (roll === 2)
       return {
         title: 'Pokal-Wanderung!',
+        kind: 'trophy',
         announce: 'Der Pokal wird unruhig…',
         apply: () => {
           this.moveTrophy();
@@ -588,6 +646,8 @@ export class Engine {
       const poorest = [...others].sort((a, b) => a.confetti - b.confetti)[0];
       return {
         title: 'Spendierlaune!',
+        kind: 'donate',
+        other: poorest.id,
         announce: `${p.name} fühlt sich heute großzügig…`,
         apply: () => {
           const n = -this.gain(p, -4);
@@ -598,7 +658,8 @@ export class Engine {
     }
     return {
       title: 'Konfetti-Kanone!',
-      announce: `Eine Kanone zielt auf ${p.name}… 3… 2… 1…`,
+      kind: 'cannon',
+      announce: `Eine Konfetti-Kanone fährt aus dem Boden. ${p.name} klettert hinein…`,
       apply: () => {
         const spots = BOARD.spaces.filter((sp) => sp.id !== p.pos);
         p.pos = this.rng.pick(spots).id;
@@ -616,38 +677,71 @@ export class Engine {
 
   // ---------- Minispiele ----------
 
+  /** Teams für eine Kategorie bilden (Testmodus und Duell) */
+  private teamsFor(def: MinigameDef): string[][] {
+    const ids = [...this.s.order];
+    if (this.s.settings.mode === 'teams' && def.cat !== 'ffa')
+      return [ids.filter((i) => this.s.players[i].team === 0), ids.filter((i) => this.s.players[i].team === 1)];
+    const sh = this.rng.shuffle(ids);
+    if (def.cat === 'ffa' || ids.length < 2) return sh.map((i) => [i]);
+    if (def.cat === '2v2' && ids.length === 4) return [sh.slice(0, 2), sh.slice(2)];
+    if (ids.length === 2) return [[sh[0]], [sh[1]]];
+    return [[sh[0]], sh.slice(1)];
+  }
+
   private startMgIntro() {
     const s = this.s;
     const ids = s.order;
     let teams: string[][];
-    let cat: 'ffa' | '2v2' | '1v3' | 'any';
-    if (s.settings.mode === 'teams') {
-      teams = [ids.filter((i) => s.players[i].team === 0), ids.filter((i) => s.players[i].team === 1)];
-      cat = 'any';
+    let def: MinigameDef;
+    let pool: MinigameDef[];
+    if (s.settings.mgOnly) {
+      // Testmodus: gewähltes Spiel oder alle der Reihe nach
+      const list = MINIGAMES.filter((m) => !m.needsTwoTeams || ids.length >= 2);
+      def = (s.settings.mgPick && MG_BY_ID[s.settings.mgPick]) || list[(s.round - 1) % list.length];
+      teams = this.teamsFor(def);
+      pool = s.settings.mgPick ? [def] : list;
     } else {
-      const blue: string[] = [];
-      const red: string[] = [];
-      for (const id of ids) {
-        const c = s.players[id].color;
-        if (c === 'blue') blue.push(id);
-        else if (c === 'red') red.push(id);
-        else (this.rng.chance(0.5) ? blue : red).push(id);
+      let cat: 'ffa' | '2v2' | '1v3' | 'any';
+      if (s.settings.mode === 'teams') {
+        teams = [ids.filter((i) => s.players[i].team === 0), ids.filter((i) => s.players[i].team === 1)];
+        cat = 'any';
+      } else {
+        const blue: string[] = [];
+        const red: string[] = [];
+        for (const id of ids) {
+          const c = s.players[id].color;
+          if (c === 'blue') blue.push(id);
+          else if (c === 'red') red.push(id);
+          else (this.rng.chance(0.5) ? blue : red).push(id);
+        }
+        if (ids.length === 2 || !blue.length || !red.length) teams = ids.map((i) => [i]);
+        else teams = blue.length <= red.length ? [blue, red] : [red, blue];
+        cat = catOfTeams(teams, ids.length);
       }
-      if (ids.length === 2 || !blue.length || !red.length) teams = ids.map((i) => [i]);
-      else teams = blue.length <= red.length ? [blue, red] : [red, blue];
-      cat = catOfTeams(teams, ids.length);
+      def = chooseMinigame(cat, teams, s.lastGames, this.rng);
+      pool = minigamePool(cat, teams);
     }
-    const def = chooseMinigame(cat, teams, s.lastGames, this.rng);
-    // Teams mit nur einem Mitglied, aber "jeder gegen jeden"-Spiel: alle einzeln
     s.lastGames = [def.id, ...s.lastGames].slice(0, 3);
-    const ready = ids.filter((i) => this.botLike(i));
-    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready });
+    const ready = teams.flat().filter((i) => this.botLike(i));
+    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng) });
+  }
+
+  private startDuel(pid: string, opp: string) {
+    const ph = this.s.phase;
+    if (ph.k !== 'duel' || ph.pid !== pid || !this.s.players[opp]) return;
+    const teams = [[pid], [opp]];
+    const pool = minigamePool('ffa', teams);
+    const fresh = pool.filter((m) => !this.s.lastGames.includes(m.id));
+    const def = this.rng.pick(fresh.length ? fresh : pool);
+    const ready = teams.flat().filter((i) => this.botLike(i));
+    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), duel: DUEL_STAKE });
   }
 
   private checkReady() {
     const ph = this.s.phase;
-    if (ph.k !== 'mgIntro') return;
-    const all = this.s.order.every((i) => ph.ready.includes(i) || this.botLike(i));
+    if (ph.k !== 'mgIntro' || !this.wheelDone) return;
+    const all = ph.teams.flat().every((i) => ph.ready.includes(i) || this.botLike(i));
     if (all) this.after(600, () => this.startMg());
   }
 
@@ -661,28 +755,69 @@ export class Engine {
       seed: this.rng.int(1, 2 ** 31),
       scores: {},
       live: {},
+      duel: ph.duel,
     });
+  }
+
+  private diffOf(id: string): Difficulty {
+    const p = this.s.players[id];
+    return p?.bot ? p.diff : 'medium';
   }
 
   private prepareMg() {
     const ph = this.s.phase;
     if (ph.k !== 'mgPlay') return;
     const def = MG_BY_ID[ph.game];
+    const ids = ph.teams.flat();
     this.botScores = {};
     this.liveElapsed = 0;
-    for (const id of this.s.order) {
-      const p = this.s.players[id];
-      if (this.botLike(id) && !def.live) this.botScores[id] = def.bot(p.bot ? p.diff : 'medium', this.rng);
+    this.rt = null;
+    this.rtInputs = {};
+    if (def.rt) {
+      // Echtzeit: der Host rechnet die Physik und schickt Schnappschüsse
+      const diffs = Object.fromEntries(ids.map((i) => [i, this.diffOf(i)]));
+      const sim = def.rt(ph.teams, makeRng(ph.seed), diffs, def.duration);
+      const dtMs = 1000 / RT_HZ;
+      const clock = this.sched.now?.bind(this.sched);
+      let acc = 0;
+      let last = clock?.() ?? 0;
+      const tick = () => {
+        if (this.rt !== sim) return;
+        const bots = new Set(ids.filter((i) => this.botLike(i)));
+        // Auch wenn das Gerät mal hängt, läuft die Spielzeit richtig weiter (feste Physik-Schritte)
+        let steps = 1;
+        if (clock) {
+          const now = clock();
+          acc += Math.min(250, now - last);
+          last = now;
+          steps = Math.min(6, Math.floor(acc / dtMs));
+          acc -= steps * dtMs;
+        }
+        for (let i = 0; i < steps && !sim.done(); i++) sim.step(dtMs / 1000, this.rtInputs, bots);
+        const snap = sim.snap();
+        for (const l of this.rtListeners) l(snap);
+        if (sim.done()) this.after(1200, () => this.finishMg());
+        else this.after(dtMs, tick);
+      };
+      this.after(COUNTDOWN_MS, () => {
+        this.rt = sim;
+        last = clock?.() ?? 0;
+        for (const l of this.rtListeners) l(sim.snap());
+        this.after(dtMs, tick);
+      });
+      return;
+    }
+    for (const id of ids) {
+      if (this.botLike(id) && !def.live) this.botScores[id] = def.bot(this.diffOf(id), this.rng);
     }
     const total = COUNTDOWN_MS + def.duration;
     if (def.live) {
       const tick = () => {
         this.liveElapsed += T.liveTick;
         if (this.liveElapsed > COUNTDOWN_MS) {
-          for (const id of this.s.order) {
+          for (const id of ids) {
             if (!this.botLike(id)) continue;
-            const p = this.s.players[id];
-            ph.live[id] = (ph.live[id] ?? 0) + def.botTick!(p.bot ? p.diff : 'medium', this.rng, T.liveTick);
+            ph.live[id] = (ph.live[id] ?? 0) + def.botTick!(this.diffOf(id), this.rng, T.liveTick);
           }
         }
         this.emit();
@@ -690,35 +825,50 @@ export class Engine {
       };
       this.after(T.liveTick, tick);
     }
-    const noHumans = this.s.order.every((i) => this.botLike(i));
+    const noHumans = ids.every((i) => this.botLike(i));
     this.after(noHumans ? total : total + T.mgGrace, () => this.finishMg());
   }
 
   private checkMgDone() {
     const ph = this.s.phase;
-    if (ph.k !== 'mgPlay') return;
-    if (this.s.order.every((i) => this.botLike(i) || i in ph.scores)) this.after(400, () => this.finishMg());
+    if (ph.k !== 'mgPlay' || this.rt) return;
+    if (ph.teams.flat().every((i) => this.botLike(i) || i in ph.scores)) this.after(400, () => this.finishMg());
   }
 
   private finishMg() {
     const ph = this.s.phase;
     if (ph.k !== 'mgPlay') return;
     const def = MG_BY_ID[ph.game];
-    const scores = { ...ph.scores };
+    let scores = { ...ph.scores };
     const total = COUNTDOWN_MS + def.duration;
-    for (const id of this.s.order) {
+    if (def.rt) {
+      scores = this.rt ? this.rt.scores() : {};
+      this.rt = null;
+    }
+    for (const id of ph.teams.flat()) {
       if (id in scores) continue;
       if (!this.botLike(id)) continue; // fehlt -> schlechteste Wertung
       if (def.live) {
-        const p = this.s.players[id];
         const rest = Math.max(0, total - Math.max(COUNTDOWN_MS, this.liveElapsed));
         let v = ph.live[id] ?? 0;
-        if (rest > 0) v += def.botTick!(p.bot ? p.diff : 'medium', this.rng, rest);
+        if (rest > 0) v += def.botTick!(this.diffOf(id), this.rng, rest);
         scores[id] = Math.round(v);
       } else scores[id] = this.botScores[id] ?? def.worst;
     }
     const out = evaluate(def, ph.teams, scores);
-    for (const [pid, n] of Object.entries(out.rewards)) if (n) this.gain(this.s.players[pid], n);
+    let rewards = out.rewards;
+    if (ph.duel) {
+      // Duell: Der Sieger nimmt dem Verlierer den Einsatz ab
+      rewards = {};
+      if (out.winners.length === 1) {
+        const w = this.s.players[out.winners[0]];
+        const l = this.s.players[ph.teams.flat().find((i) => i !== w.id)!];
+        const n = -this.gain(l, -ph.duel);
+        this.gain(w, n);
+        rewards[w.id] = n;
+        rewards[l.id] = -n;
+      }
+    } else for (const [pid, n] of Object.entries(rewards)) if (n) this.gain(this.s.players[pid], n);
     for (const pid of out.winners) this.s.players[pid].stats.mgWins++;
     this.setPhase({
       k: 'mgResult',
@@ -726,13 +876,20 @@ export class Engine {
       teams: ph.teams,
       scores,
       winners: out.winners,
-      rewards: out.rewards,
+      rewards,
+      duel: ph.duel,
     });
+  }
+
+  private afterMg(duel?: number) {
+    if (duel) this.endTurn();
+    else this.nextRound();
   }
 
   private nextRound() {
     this.s.round++;
     if (this.s.round > this.s.settings.rounds) this.startFinal();
+    else if (this.s.settings.mgOnly) this.startMgIntro();
     else this.setPhase({ k: 'roundIntro' });
   }
 
@@ -769,6 +926,12 @@ export function ranking(s: GameState): string[] {
     return ps.sort((a, b) => team[b.team] - team[a.team] || key(b) - key(a)).map((p) => p.id);
   }
   return ps.sort((a, b) => key(b) - key(a)).map((p) => p.id);
+}
+
+/** Spiele fürs Glücksrad: das gewählte plus bis zu 5 weitere, gemischt */
+function wheelPool(pool: MinigameDef[], def: MinigameDef, rng: Rng): string[] {
+  const others = rng.shuffle(pool.filter((m) => m.id !== def.id)).slice(0, 5);
+  return rng.shuffle([def, ...others]).map((m) => m.id);
 }
 
 function newPlayer(id: string, name: string, char: CharId, bot: boolean, team: 0 | 1): Player {

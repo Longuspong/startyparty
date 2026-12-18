@@ -116,24 +116,112 @@ describe('Engine', () => {
     e.dispatch(null, { t: 'start' }, true);
     const played = new Set<number>();
     let bought = 0;
+    let duels = 0;
     for (let guard = 0; guard < 5000 && e.s.phase.k !== 'over'; guard++) {
       const ph = e.s.phase;
       if (ph.k === 'turn') e.dispatch(ph.pid, { t: 'roll' });
       else if (ph.k === 'branch') e.dispatch(ph.pid, { t: 'branch', to: ph.options[1] });
+      else if (ph.k === 'duel') {
+        e.dispatch(ph.pid, { t: 'duel', pid: ph.options[0] });
+        duels++;
+      }
       else if (ph.k === 'trophy' && ph.canBuy) {
         e.dispatch(ph.pid, { t: 'buy', yes: true });
         bought++;
       } else if (ph.k === 'mgIntro') for (const h of ['h1', 'h2', 'h3', 'h4']) e.dispatch(h, { t: 'ready' });
       else if (ph.k === 'mgPlay') {
         for (const h of ['h1', 'h2', 'h3', 'h4']) e.dispatch(h, { t: 'score', value: h.charCodeAt(1) * 3 });
-        played.add(ph.seed);
+        if (!ph.duel) played.add(ph.seed);
       }
       const before = e.s.rev;
       clock.run(() => e.s.rev !== before);
     }
     expect(e.s.phase.k).toBe('over');
     expect(played.size).toBe(6);
+    expect(duels).toBeGreaterThanOrEqual(0);
     const trophies = Object.values(e.s.players).reduce((a, p) => a + p.trophies, 0);
     expect(trophies).toBeGreaterThanOrEqual(bought);
+  });
+
+  it('Nur-Minispiele-Modus spielt jede Runde ein Minispiel, ohne Brett', () => {
+    const { e, clock } = setup(5, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, rounds: 8 } }, true);
+    const games: string[] = [];
+    e.onChange((s: GameState) => {
+      expect(['turn', 'roll', 'move', 'roundIntro']).not.toContain(s.phase.k);
+      if (s.phase.k === 'mgIntro' && games.at(-1) !== s.phase.game) games.push(s.phase.game);
+    });
+    e.dispatch(null, { t: 'start' }, true);
+    e.setConnected('h1', false);
+    clock.run(() => e.s.phase.k === 'over');
+    expect(e.s.phase.k).toBe('over');
+    expect(new Set(games).size).toBe(8);
+  });
+
+  it('Testmodus mit gewähltem Spiel spielt nur dieses', () => {
+    for (const pick of ['ice', 'frost', 'tug']) {
+      const { e, clock } = setup(9, 'ffa', ['h1'], 3);
+      e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: pick, rounds: 3 } }, true);
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      const seen = new Set<string>();
+      e.onChange((s: GameState) => s.phase.k === 'mgResult' && seen.add(s.phase.game));
+      clock.run(() => e.s.phase.k === 'over');
+      expect([...seen]).toEqual([pick]);
+    }
+  });
+
+  it('Duell: Sieger nimmt dem Verlierer den Einsatz ab', () => {
+    let found = false;
+    for (let seed = 1; seed <= 30 && !found; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 3);
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      e.onChange((s: GameState) => {
+        if (s.phase.k === 'mgResult' && s.phase.duel) {
+          found = true;
+          const sum = Object.values(s.phase.rewards).reduce((a, b) => a + b, 0);
+          expect(sum).toBe(0);
+          expect(s.phase.teams).toHaveLength(2);
+        }
+      });
+      clock.run(() => e.s.phase.k === 'over');
+    }
+    expect(found).toBe(true);
+  });
+});
+
+describe('Echtzeit-Spiele', () => {
+  it('Eisscholle endet und vergibt Überlebenszeiten', async () => {
+    const { iceSim } = await import('../minigames/rt/iceSim');
+    const { makeRng } = await import('./rng');
+    const ids = ['a', 'b', 'c', 'd'];
+    const sim = iceSim(ids.map((i) => [i]), makeRng(4), { a: 'hard', b: 'hard', c: 'easy', d: 'medium' }, 45000);
+    let n = 0;
+    while (!sim.done() && n < 45 * 30 + 5) {
+      sim.step(1 / 30, {}, new Set(ids));
+      n++;
+    }
+    const sc = sim.scores();
+    expect(Object.keys(sc)).toHaveLength(4);
+    // Die Bots sollen sich tatsächlich gegenseitig herunterschubsen
+    expect(Object.values(sc).filter((v) => v < 45).length).toBeGreaterThan(0);
+  });
+
+  it('Frostjagd: Ergebnis ist eindeutig (Jäger gegen Läufer)', async () => {
+    const { frostSim } = await import('../minigames/rt/frostSim');
+    const { makeRng } = await import('./rng');
+    let hunterWins = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const sim = frostSim([['h'], ['a', 'b', 'c']], makeRng(seed), { h: 'medium', a: 'medium', b: 'medium', c: 'medium' }, 35000);
+      while (!sim.done()) sim.step(1 / 30, {}, new Set(['h', 'a', 'b', 'c']));
+      const sc = sim.scores();
+      expect(sc.h + sc.a).toBe(1);
+      expect(sc.a).toBe(sc.b);
+      hunterWins += sc.h;
+    }
+    // ausgeglichen: weder Jäger noch Läufer gewinnen immer
+    expect(hunterWins).toBeGreaterThan(0);
+    expect(hunterWins).toBeLessThan(12);
   });
 });

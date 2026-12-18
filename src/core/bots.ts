@@ -51,3 +51,9 @@ export function botBranch(s: GameState, pid: string, options: number[], rng: Rng
 export function botBuy(s: GameState, pid: string, rng: Rng): boolean {
   return diffOf(s, pid) === 'easy' ? rng.chance(0.85) : true;
 }
+
+/** Wen fordert der Bot zum Duell? Am liebsten jemanden mit viel Konfetti. */
+export function botDuel(s: GameState, pid: string, options: string[], rng: Rng): string {
+  if (diffOf(s, pid) === 'easy') return rng.pick(options);
+  return [...options].sort((a, b) => s.players[b].confetti - s.players[a].confetti)[0];
+}

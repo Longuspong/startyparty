@@ -1,5 +1,6 @@
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
 import type { Action, CharId, GameState } from '../core/types';
+import type { RtSnap } from '../minigames/rt/types';
 
 /**
  * Netzwerk ohne eigenen Server: Die Geräte verbinden sich direkt per WebRTC.
@@ -12,7 +13,7 @@ export type ClientMsg =
   | { t: 'act'; a: Action }
   | { t: 'ping' };
 
-export type HostMsg = { t: 'state'; s: GameState } | { t: 'pong' } | { t: 'err'; msg: string };
+export type HostMsg = { t: 'state'; s: GameState } | { t: 'rt'; s: RtSnap } | { t: 'pong' } | { t: 'err'; msg: string };
 
 const PREFIX = 'startyparty-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -135,6 +136,11 @@ export class NetHost {
     for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'state', s });
   }
 
+  /** Echtzeit-Schnappschuss (nur Positionen, sehr klein) */
+  broadcastRt(s: RtSnap) {
+    for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'rt', s });
+  }
+
   get connectedPids() {
     return [...this.conns.values()].map((i) => i.pid).filter(Boolean) as string[];
   }
@@ -161,6 +167,7 @@ export class NetClient {
     private hello: () => { pid: string; name: string; char: CharId },
     private onState: (s: GameState) => void,
     private onStatus: (st: ClientStatus, msg?: string) => void,
+    private onRt: (s: RtSnap) => void = () => {},
   ) {}
 
   start() {
@@ -197,6 +204,7 @@ export class NetClient {
       this.lastMsg = Date.now();
       const m = raw as HostMsg;
       if (m?.t === 'state') this.onState(m.s);
+      else if (m?.t === 'rt') this.onRt(m.s);
     });
     conn.on('close', () => {
       if (this.conn === conn && !this.closed) {

@@ -8,6 +8,7 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   minus: ['#ef476f', '#bf2f52'],
   event: ['#2bb673', '#1d8a55'],
   item: ['#9b5de5', '#7139b8'],
+  duel: ['#ff9f1c', '#d07a0a'],
 };
 
 const R = 30;

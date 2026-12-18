@@ -1,4 +1,5 @@
 import type { Player } from '../core/types';
+import type { RtInput, RtSnap } from './rt/types';
 
 export interface MgCtx {
   root: HTMLElement;
@@ -12,6 +13,13 @@ export interface MgCtx {
   sendLive(v: number): void;
   /** Letzte Live-Stände aller Spieler vom Host */
   live(): Record<string, number>;
+  /** Echtzeit-Spiele: Schnappschüsse vom Host und eigene Steuerung */
+  rt: {
+    snaps(): { at: number; s: RtSnap }[];
+    input(i: RtInput): void;
+    /** Wie weit die Darstellung hinter dem neuesten Schnappschuss liegt (ms) */
+    delay: number;
+  };
 }
 
 export interface MgRun {
