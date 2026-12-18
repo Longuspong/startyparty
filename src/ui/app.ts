@@ -174,7 +174,10 @@ async function leave(ask: boolean) {
 }
 
 function startSolo(settings: Partial<Settings>) {
-  const e = new Engine({ code: 'SOLO', display: 'player' });
+  // Zum Ausprobieren: ?feld=event&ereignis=cannon
+  const q = new URLSearchParams(location.search);
+  const debug = q.has('feld') || q.has('ereignis') ? { space: q.get('feld') ?? undefined, event: q.get('ereignis') ?? undefined } : undefined;
+  const e = new Engine({ code: 'SOLO', display: 'player', debug });
   sess = { role: 'solo', me: myId, engine: e };
   attachEngine(e);
   e.addLocalPlayer(myId, profile.name, profile.char);

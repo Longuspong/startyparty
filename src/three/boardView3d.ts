@@ -1,8 +1,23 @@
 import * as THREE from 'three';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID } from '../core/chars';
-import type { GameState } from '../core/types';
-import { buildChar, buildDie, buildSpace, buildStone, buildTrophy, dieFaceNormal } from './pieces';
+import type { EventKind, GameState } from '../core/types';
+import { Particles } from '../minigames/stage3d';
+import { sfx } from '../ui/sfx';
+import {
+  animTornado,
+  buildCannon,
+  buildChar,
+  buildDie,
+  buildGift,
+  buildRainCloud,
+  buildSack,
+  buildSpace,
+  buildStone,
+  buildTornado,
+  buildTrophy,
+  dieFaceNormal,
+} from './pieces';
 import { PLATEAU, Water, buildDecor, buildPond, buildTerrain, mesh, textSprite, wx, wz } from './world';
 
 const OFFS: [number, number][][] = [
@@ -15,6 +30,10 @@ const OFFS: [number, number][][] = [
 interface Tok {
   obj: THREE.Group;
   body: THREE.Group;
+  sack: THREE.Group;
+  sackOn: boolean;
+  /** Sprungart: Sackhüpfer, Rutschen oder Flugbogen */
+  mode: 'hop' | 'slide' | 'fly';
   from: THREE.Vector3;
   to: THREE.Vector3;
   t: number;
@@ -23,7 +42,34 @@ interface Tok {
   h: number;
   facing: number;
   key: string;
+  /** Wirbelt beim Fliegen um die eigene Achse */
+  spin: boolean;
+  /** Eine Ereignis-Animation steuert die Figur gerade selbst */
+  hold: ((now: number) => THREE.Vector3 | null) | null;
+  /** Nächster Flug startet hier (z. B. oben aus der Kanone) */
+  launch: THREE.Vector3 | null;
 }
+
+/** Laufende Ereignis-Animation auf dem Brett */
+interface BoardEvent {
+  kind: EventKind;
+  pid: string;
+  other?: string;
+  start: number;
+  resultAt: number;
+  at: THREE.Vector3;
+  objs: THREE.Object3D[];
+  sprites: THREE.Sprite[];
+  cannon?: THREE.Group;
+  tornado?: THREE.Group;
+  cloud?: THREE.Group;
+  gift?: THREE.Group;
+  giftTo?: THREE.Vector3;
+  count: number;
+}
+
+const easeOutBack = (x: number) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 const spacePos = (id: number) => new THREE.Vector3(wx(BOARD.spaces[id].x), PLATEAU + 0.3, wz(BOARD.spaces[id].y));
 const CAM_DIR = new THREE.Vector3(0, 1.3, 1).normalize();
@@ -37,6 +83,13 @@ export class BoardView3D {
   private tokens = new Map<string, Tok>();
   private trophy: THREE.Group;
   private trophyTo = new THREE.Vector3();
+  private trophyAt = -1;
+  /** Pokal fliegt (Pokal-Wanderung) oder wird eingesammelt und taucht neu auf */
+  private trophyAnim: { mode: 'fly' | 'collect'; from: THREE.Vector3; via?: THREE.Vector3; start: number; dur: number } | null = null;
+  private trophyShake = false;
+  private ev: BoardEvent | null = null;
+  private evKey = '';
+  private fx = new Particles();
   private ring: THREE.Mesh;
   private dice: THREE.Mesh[] = [];
   private diceMax = 6;
@@ -116,7 +169,7 @@ export class BoardView3D {
     sc.add(this.trophy);
     this.ring = mesh(new THREE.TorusGeometry(0.62, 0.06, 4, 16), '#ffd166', false, { emissive: '#7a5a00' });
     this.ring.rotation.x = -Math.PI / 2;
-    sc.add(this.ring, this.choices);
+    sc.add(this.ring, this.choices, this.fx.group);
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.pick(e));
     // Für automatische Tests: ?debug macht die Figurenhöhen auslesbar
@@ -159,9 +212,25 @@ export class BoardView3D {
     this.meId = me;
     const ph = s.phase;
     const active = 'pid' in ph ? ph.pid : null;
+    const now = performance.now();
 
-    this.trophyTo.copy(spacePos(s.trophyAt));
-    if (this.trophy.position.lengthSq() === 0) this.trophy.position.copy(this.trophyTo);
+    // Ereignis-Animationen zuerst: sie bestimmen, wie die Figuren gleich losfliegen
+    this.updateEvent(s, now);
+
+    // Pokal: wandert nur beim Ereignis; nach dem Kauf wird er eingesammelt und taucht woanders neu auf
+    if (s.trophyAt !== this.trophyAt) {
+      const first = this.trophyAt < 0;
+      this.trophyAt = s.trophyAt;
+      const to = spacePos(s.trophyAt);
+      if (first) this.trophy.position.copy(to);
+      else if (ph.k === 'event' && ph.kind === 'trophy') this.trophyAnim = { mode: 'fly', from: this.trophy.position.clone(), start: now, dur: 2.6 };
+      else {
+        const tk = active ? this.tokens.get(active) : undefined;
+        this.trophyAnim = { mode: 'collect', from: this.trophy.position.clone(), via: (tk ? tk.obj.position : to).clone(), start: now, dur: 2.4 };
+      }
+      this.trophyTo.copy(to);
+    }
+    this.trophyShake = ph.k === 'event' && ph.kind === 'trophy' && ph.stage === 'announce';
 
     // Figuren
     const bySpace = new Map<number, string[]>();
@@ -170,30 +239,50 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy';
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
         const [ox, oz] = ids.length > 1 ? OFFS[Math.min(3, ids.length - 1)][i] : [0, 0];
         const target = base.clone().add(new THREE.Vector3(ox, 0, oz));
         const tok = this.token(id, s);
+        tok.sackOn = walkPhase && ph.pid === id;
         if (tok.to.distanceTo(target) > 0.01) {
           const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
           // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
           tok.from.set(tok.obj.position.x, target.y, tok.obj.position.z);
           tok.to.copy(target);
           tok.t = 0;
-          tok.start = performance.now();
-          // Ein normaler Zug-Schritt ist immer ein kleiner Hüpfer, egal wie weit die Felder auseinander liegen.
-          // Nur Sprünge außerhalb des Laufens (Kanone, Platztausch) werden ein Flugbogen.
-          const walking = (ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy') && ph.pid === id;
-          if (walking && dist > 0.8) {
-            tok.dur = 0.42;
-            tok.h = 0.4;
+          tok.start = now;
+          tok.spin = ph.k === 'event' && ph.kind === 'swap';
+          const walking = walkPhase && ph.pid === id;
+          if (tok.launch) {
+            // Aus der Kanone geschossen: hoher Bogen quer über die Insel
+            tok.from.copy(tok.launch);
+            tok.launch = null;
+            tok.hold = null;
+            tok.mode = 'fly';
+            tok.dur = Math.min(2.2, 1.2 + dist * 0.07);
+            tok.h = 4 + dist * 0.12;
+          } else if (tok.hold) {
+            // vom Wirbelwind in der Luft gehalten: von dort aus weiterfliegen
+            tok.from.copy(tok.obj.position);
+            tok.hold = null;
+            tok.mode = 'fly';
+            tok.dur = Math.min(2, 1.1 + dist * 0.06);
+            tok.h = 1.6;
+          } else if (walking && dist > 0.8) {
+            // Ein Zug-Schritt ist immer ein Sackhüpfer, egal wie weit die Felder auseinander liegen
+            tok.mode = 'hop';
+            tok.dur = 0.56;
+            tok.h = 0.55;
           } else if (dist < 1.6) {
             // Zusammenrücken auf einem Feld: nur rutschen
+            tok.mode = 'slide';
             tok.dur = 0.3;
             tok.h = 0.05;
           } else {
+            tok.mode = 'fly';
             tok.dur = Math.min(1.8, 0.8 + dist * 0.07);
             tok.h = Math.min(2.2, 0.6 + dist * 0.12);
           }
@@ -201,12 +290,24 @@ export class BoardView3D {
         }
       });
     }
+    // Wurde jemand vom Ereignis festgehalten, ohne das Feld zu wechseln: sanft absetzen
+    if (this.ev && this.ev.resultAt > 0)
+      for (const tk of this.tokens.values())
+        if (tk.hold && this.ev.kind !== 'cannon') {
+          tk.hold = null;
+          tk.from.copy(tk.obj.position);
+          tk.t = 0;
+          tk.start = now;
+          tk.mode = 'fly';
+          tk.dur = 0.7;
+          tk.h = 0.3;
+        }
     for (const [id, t] of this.tokens)
       if (!s.players[id]) {
         this.scene.remove(t.obj);
         this.tokens.delete(id);
       }
-    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'event'].includes(ph.k);
+    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
     // Würfel
@@ -270,11 +371,31 @@ export class BoardView3D {
     base.position.y = 0.04;
     const body = buildChar(p.char);
     body.scale.setScalar(0.85);
+    const sack = buildSack();
+    sack.scale.setScalar(0.001);
+    body.add(sack);
     obj.add(base, body);
     const start = spacePos(p.pos);
     obj.position.copy(start);
     this.scene.add(obj);
-    t = { obj, body, from: start.clone(), to: start.clone(), t: 1, start: 0, dur: 0.3, h: 0, facing: 0, key };
+    t = {
+      obj,
+      body,
+      sack,
+      sackOn: false,
+      mode: 'slide',
+      from: start.clone(),
+      to: start.clone(),
+      t: 1,
+      start: 0,
+      dur: 0.3,
+      h: 0,
+      facing: 0,
+      key,
+      spin: false,
+      hold: null,
+      launch: null,
+    };
     this.tokens.set(id, t);
     return t;
   }
@@ -287,6 +408,207 @@ export class BoardView3D {
     this.dice.forEach((d) => this.scene.add(d));
   }
 
+  // ---------- Ereignisse ----------
+
+  private updateEvent(s: GameState, now: number) {
+    const ph = s.phase;
+    const key = ph.k === 'event' && ph.kind ? `${ph.kind}|${ph.pid}|${ph.stage}` : '';
+    if (key === this.evKey) return;
+    this.evKey = key;
+    if (ph.k !== 'event' || !ph.kind) return; // Ende: Animationen laufen selbst aus
+    if (ph.stage === 'announce' || !this.ev || this.ev.pid !== ph.pid || this.ev.kind !== ph.kind) {
+      this.clearEvent();
+      this.startEvent(ph.kind, ph.pid, ph.other, s, now);
+    }
+    if (ph.stage === 'result' && this.ev && !this.ev.resultAt) this.eventResult(s, now);
+  }
+
+  private clearEvent() {
+    if (!this.ev) return;
+    for (const o of [...this.ev.objs, ...this.ev.sprites]) this.scene.remove(o);
+    const tk = this.tokens.get(this.ev.pid);
+    if (tk) tk.hold = null;
+    this.ev = null;
+  }
+
+  private startEvent(kind: EventKind, pid: string, other: string | undefined, s: GameState, now: number) {
+    const tk = this.token(pid, s);
+    const at = tk.to.clone();
+    const ev: BoardEvent = { kind, pid, other, start: now, resultAt: 0, at, objs: [], sprites: [], count: 0 };
+    this.ev = ev;
+    const add = (o: THREE.Object3D) => {
+      ev.objs.push(o);
+      this.scene.add(o);
+    };
+    if (kind === 'cannon') {
+      const c = buildCannon();
+      c.position.set(at.x, at.y - 2, at.z);
+      ev.cannon = c;
+      add(c);
+      const side = at.clone().add(new THREE.Vector3(0.15, 0, 0.9));
+      const top = at.clone().add(new THREE.Vector3(0, 1.15, 0));
+      tk.hold = (n) => {
+        const e = (n - ev.start) / 1000;
+        if (e < 0.45) {
+          // zur Seite hüpfen, damit die Kanone Platz hat
+          const u = e / 0.45;
+          return at.clone().lerp(side, u).setY(at.y + Math.sin(Math.PI * u) * 0.45);
+        }
+        if (e < 1.5) return side.clone();
+        if (e < 2.2) {
+          // hinauf auf den Rand der Kanone
+          const u = (e - 1.5) / 0.7;
+          const p = side.clone().lerp(top, u);
+          p.y = side.y + (top.y + 0.25 - side.y) * u + Math.sin(Math.PI * u) * 0.9;
+          return p;
+        }
+        // und hinein
+        const u = clamp01((e - 2.2) / 0.4);
+        return top.clone().setY(top.y + 0.25 - u * 1.25);
+      };
+    } else if (kind === 'swap') {
+      const tor = buildTornado();
+      tor.position.copy(at);
+      tor.scale.setScalar(0.01);
+      ev.tornado = tor;
+      add(tor);
+      tk.spin = true;
+      tk.hold = (n) => {
+        const e = (n - ev.start) / 1000;
+        if (e < 0.9) return null;
+        const u = clamp01((e - 0.9) / 1.6);
+        return new THREE.Vector3(at.x + Math.sin(e * 7) * 0.3 * u, at.y + 1.7 * u + Math.sin(e * 5) * 0.08, at.z + Math.cos(e * 7) * 0.3 * u);
+      };
+    } else if (kind === 'rain') {
+      const c = buildRainCloud();
+      c.position.copy(at).add(new THREE.Vector3(0, 2.5, 0));
+      c.scale.setScalar(0.01);
+      ev.cloud = c;
+      add(c);
+    } else if (kind === 'donate') {
+      const g = buildGift();
+      g.position.copy(at).add(new THREE.Vector3(0, 1.9, 0));
+      g.scale.setScalar(0.01);
+      ev.gift = g;
+      add(g);
+    }
+  }
+
+  private eventResult(s: GameState, now: number) {
+    const ev = this.ev!;
+    ev.resultAt = now;
+    if (ev.kind === 'cannon' && ev.cannon) {
+      const rim = ev.cannon.position.clone().add(new THREE.Vector3(0, 1.45, 0));
+      const tk = this.tokens.get(ev.pid);
+      if (tk) tk.launch = rim.clone();
+      this.fx.burst(rim, ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5'], 60, 7, 7);
+      this.showSprite(ev, 'WUMMS!', rim.clone().add(new THREE.Vector3(0, 1, 0)), '#ff5d8f');
+      sfx.trophy();
+    } else if (ev.kind === 'rain') {
+      this.fx.burst(ev.at.clone().add(new THREE.Vector3(0, 1.2, 0)), ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f'], 40, 4, 6);
+    } else if (ev.kind === 'donate' && ev.other) {
+      const o = this.tokens.get(ev.other);
+      ev.giftTo = (o ? o.to : spacePos(s.players[ev.other].pos)).clone().add(new THREE.Vector3(0, 0.9, 0));
+    } else if (ev.kind === 'swap' && ev.other) {
+      const o = this.tokens.get(ev.other);
+      if (o) o.spin = true;
+    }
+  }
+
+  private showSprite(ev: BoardEvent, text: string, at: THREE.Vector3, bg = '#ffd166') {
+    for (const sp of ev.sprites) this.scene.remove(sp);
+    ev.sprites = [];
+    const sp = textSprite(text, { bg, size: 90, scale: text.length > 2 ? 1.1 : 1.2, color: bg === '#ffd166' ? '#1d1b26' : '#ffffff' });
+    sp.position.copy(at);
+    sp.userData.born = performance.now();
+    ev.sprites.push(sp);
+    this.scene.add(sp);
+  }
+
+  private animEvent(now: number, dt: number, t: number) {
+    const ev = this.ev;
+    if (!ev) return;
+    const e = (now - ev.start) / 1000;
+    const r = ev.resultAt ? (now - ev.resultAt) / 1000 : -1;
+    for (const sp of ev.sprites) {
+      const a = (now - sp.userData.born) / 1000;
+      const k = a < 0.15 ? a / 0.15 : 1;
+      const img = sp.material.map!.image as HTMLCanvasElement;
+      sp.scale.set((img.width / img.height) * 1.2 * k, 1.2 * k, 1);
+      sp.position.y += dt * 0.3;
+    }
+    let done = r > 2.5 || e > 16;
+    if (ev.cannon) {
+      const c = ev.cannon;
+      const outY = ev.at.y - 0.3;
+      if (r < 0) {
+        const u = clamp01((e - 0.5) / 0.9);
+        c.position.y = ev.at.y - 2 + (outY - (ev.at.y - 2)) * easeOutBack(u);
+        // Countdown 3-2-1, die Kanone bebt immer stärker
+        const n = e > 4.3 ? 1 : e > 3.4 ? 2 : e > 2.5 ? 3 : 0;
+        if (n && n !== ev.count) {
+          ev.count = n;
+          this.showSprite(ev, String(n), ev.at.clone().add(new THREE.Vector3(0, 2.6, 0)));
+          sfx.count();
+        }
+        const shake = n ? (4 - n) * 0.02 : 0;
+        c.position.x = ev.at.x + Math.sin(t * 40) * shake;
+        c.scale.set(1, 1 - (n ? Math.abs(Math.sin(t * 9)) * 0.06 : 0), 1);
+      } else {
+        // Rückstoß, dann wieder im Boden verschwinden
+        c.position.x = ev.at.x;
+        c.scale.set(1 + Math.max(0, 0.25 - r) * 0.8, 1 - Math.max(0, 0.25 - r) * 1.2, 1 + Math.max(0, 0.25 - r) * 0.8);
+        if (r > 1.4) c.position.y = outY - (r - 1.4) * 2.4;
+        done = r > 2.4;
+      }
+    }
+    if (ev.tornado) {
+      const tor = ev.tornado;
+      animTornado(tor, t);
+      const grow = clamp01(e / 0.8);
+      const fade = r > 1.6 ? clamp01(1 - (r - 1.6) / 0.6) : 1;
+      tor.scale.setScalar(Math.max(0.01, grow * fade));
+      const tk = this.tokens.get(ev.pid);
+      if (tk && r > 0) tor.position.set(tk.obj.position.x, ev.at.y, tk.obj.position.z);
+    }
+    if (ev.cloud) {
+      const c = ev.cloud;
+      const grow = clamp01(e / 0.6);
+      const fade = r > 0.4 ? clamp01(1 - (r - 0.4) / 0.6) : 1;
+      c.scale.setScalar(Math.max(0.01, grow * fade));
+      c.position.y = ev.at.y + 2.5 + Math.sin(t * 2) * 0.1;
+      c.rotation.y = t * 0.4;
+      // bunter Niesel aus der Wolke
+      if (r < 0.4 && e > 0.5 && Math.random() < dt * 25) {
+        const p = c.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, -0.4, (Math.random() - 0.5) * 0.8));
+        this.fx.burst(p, [['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f'][Math.floor(Math.random() * 4)]], 1, 0.3, 3);
+      }
+    }
+    if (ev.gift) {
+      const g = ev.gift;
+      g.rotation.y = t * 2;
+      if (r < 0 || !ev.giftTo) {
+        g.scale.setScalar(clamp01(e / 0.4));
+        g.position.y = ev.at.y + 1.9 + Math.sin(t * 4) * 0.12;
+      } else {
+        const u = clamp01(r / 1.1);
+        const from = ev.at.clone().add(new THREE.Vector3(0, 1.9, 0));
+        g.position.lerpVectors(from, ev.giftTo, u);
+        g.position.y += Math.sin(Math.PI * u) * 1.6;
+        if (u >= 1 && g.visible) {
+          g.visible = false;
+          this.fx.burst(ev.giftTo, ['#3a86ff', '#ffd166', '#ffffff'], 24, 3, 6);
+          sfx.good();
+        }
+      }
+    }
+    if (done) {
+      for (const o of [...ev.objs, ...ev.sprites]) this.scene.remove(o);
+      for (const tk of this.tokens.values()) tk.spin = false;
+      this.ev = null;
+    }
+  }
+
   // ---------- Animation ----------
 
   private frame() {
@@ -297,38 +619,68 @@ export class BoardView3D {
     if (this.paused) return;
     const t = this.time;
     this.water.update(t);
+    this.fx.update(dt);
     for (const c of this.clouds) {
       c.position.x += dt * c.userData.cloud;
       if (c.position.x > 24) c.position.x = -24;
     }
-    // Pokal schwebt zum Ziel
-    this.trophy.position.lerp(this.trophyTo, 1 - Math.exp(-dt * 3));
-    this.trophy.position.y = this.trophyTo.y + 0.35 + Math.sin(t * 2) * 0.12;
-    this.trophy.rotation.y += dt * 1.2;
+    this.animTrophy(now, dt, t);
+    this.animEvent(now, dt, t);
 
     const activeId = this.ring.userData.pid as string | null;
     for (const [id, tk] of this.tokens) {
-      if (tk.t < 1) {
+      const held = tk.hold?.(now);
+      const sc = 0.85;
+      if (held) {
+        tk.obj.position.copy(held);
+        tk.body.scale.setScalar(sc);
+      } else if (tk.t < 1) {
         // Echtzeit statt Bild-Takt: auch auf langsamen Handys pünktlich fertig
         tk.t = Math.min(1, (now - tk.start) / 1000 / tk.dur);
         const e = tk.t;
-        tk.obj.position.lerpVectors(tk.from, tk.to, e);
-        tk.obj.position.y += Math.sin(Math.PI * e) * tk.h;
-        tk.body.scale.set(0.85, 0.85 * (1 + Math.sin(Math.PI * e) * 0.15), 0.85);
+        if (tk.mode === 'hop') {
+          // Sackhüpfen: in die Knie gehen, hochschnellen, platt landen
+          const A = 0.2;
+          const L = 0.84;
+          const u = clamp01((e - A) / (L - A));
+          const ease = u * u * (3 - 2 * u);
+          tk.obj.position.lerpVectors(tk.from, tk.to, ease);
+          tk.obj.position.y = tk.to.y + Math.sin(Math.PI * u) * tk.h;
+          let sy = 1;
+          if (e < A) sy = 1 - Math.sin((e / A) * Math.PI * 0.5) * 0.24;
+          else if (e < L) sy = 1 + Math.sin(u * Math.PI) * 0.16;
+          else sy = 1 - Math.sin(((e - L) / (1 - L)) * Math.PI) * 0.2;
+          tk.body.scale.set(sc * (1 + (1 - sy) * 0.6), sc * sy, sc * (1 + (1 - sy) * 0.6));
+          tk.body.rotation.x = e > A && e < L ? Math.sin(u * Math.PI * 2) * 0.12 : 0;
+        } else {
+          tk.obj.position.lerpVectors(tk.from, tk.to, e);
+          tk.obj.position.y += Math.sin(Math.PI * e) * tk.h;
+          tk.body.scale.set(sc, sc * (1 + Math.sin(Math.PI * e) * 0.15), sc);
+          tk.body.rotation.x = 0;
+        }
       } else {
-        const bob = id === activeId ? Math.abs(Math.sin(t * 4)) * 0.12 : 0;
+        // Im Sack wartet man nicht still, sondern wippt
+        const bob = tk.sackOn ? Math.abs(Math.sin(t * 6)) * 0.08 : id === activeId ? Math.abs(Math.sin(t * 4)) * 0.12 : 0;
         tk.obj.position.y = tk.to.y + bob;
-        tk.body.scale.set(0.85, 0.85, 0.85);
+        tk.body.scale.setScalar(sc);
+        tk.body.rotation.x = 0;
       }
-      // Blick: beim Laufen in Laufrichtung, sonst leicht zur Kamera
-      const want = tk.t < 1 ? tk.facing : Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z);
-      let d = want - tk.obj.rotation.y;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      tk.obj.rotation.y += d * Math.min(1, dt * 10);
+      // Sack ein-/ausblenden
+      const sw = tk.sack.scale.x + ((tk.sackOn ? 1 : 0.001) - tk.sack.scale.x) * Math.min(1, dt * 12);
+      tk.sack.scale.setScalar(sw);
+      tk.sack.visible = sw > 0.02;
+      // Blick: beim Laufen in Laufrichtung, sonst leicht zur Kamera; im Wirbelwind dreht man sich
+      if (tk.spin && (tk.t < 1 || held)) tk.obj.rotation.y += dt * 14;
+      else {
+        const want = tk.t < 1 ? tk.facing : Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z);
+        let d = want - tk.obj.rotation.y;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        tk.obj.rotation.y += d * Math.min(1, dt * 10);
+      }
     }
     const act = activeId ? this.tokens.get(activeId) : undefined;
     if (act) {
-      this.ring.position.set(act.obj.position.x, act.to.y + 0.02, act.obj.position.z);
+      this.ring.position.set(act.to.x, act.to.y + 0.02, act.to.z);
       this.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.06);
     }
     // Würfel über dem Kopf
@@ -346,11 +698,54 @@ export class BoardView3D {
     if (this.stepSprite && act) this.stepSprite.position.set(act.obj.position.x, act.obj.position.y + 2.0, act.obj.position.z);
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 
-    this.updateCamera(dt, act);
+    // Kamera: beim Pokal-Ereignis auf den Pokal schauen
+    const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
+    this.updateCamera(dt, act, watchTrophy ? this.trophy.position : undefined);
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateCamera(dt: number, act?: Tok) {
+  private animTrophy(now: number, dt: number, t: number) {
+    const tr = this.trophy;
+    const hover = (p: THREE.Vector3) => p.y + 0.35 + Math.sin(t * 2) * 0.12;
+    const a = this.trophyAnim;
+    tr.rotation.z = this.trophyShake ? Math.sin(t * 30) * 0.12 : 0;
+    if (!a) {
+      tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
+      tr.rotation.y += dt * 1.2;
+      tr.scale.setScalar(1);
+      return;
+    }
+    const e = (now - a.start) / 1000 / a.dur;
+    if (a.mode === 'fly') {
+      // Pokal-Wanderung: hoher Bogen zum neuen Platz
+      const u = clamp01(e);
+      const ease = u * u * (3 - 2 * u);
+      tr.position.lerpVectors(a.from, this.trophyTo, ease);
+      tr.position.y = a.from.y + (hover(this.trophyTo) - a.from.y) * ease + Math.sin(Math.PI * u) * 4.5;
+      tr.rotation.y += dt * 8;
+    } else {
+      // Eingesammelt: schrumpft in die Figur, ein neuer Pokal wächst woanders aus dem Boden
+      const u1 = clamp01(e / 0.3);
+      if (e < 0.3) {
+        tr.position.lerpVectors(a.from, a.via!.clone().setY(a.via!.y + 0.8), u1);
+        tr.scale.setScalar(1 - u1 * 0.9);
+      } else if (e < 0.55) {
+        tr.scale.setScalar(0.001);
+      } else {
+        if (tr.scale.x < 0.01) this.fx.burst(this.trophyTo.clone().setY(this.trophyTo.y + 0.6), ['#ffd166', '#fff3b0', '#ffffff'], 30, 3.5, 5);
+        const u = clamp01((e - 0.55) / 0.45);
+        tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
+        tr.scale.setScalar(Math.max(0.011, easeOutBack(u)));
+      }
+      tr.rotation.y += dt * 6;
+    }
+    if (e >= 1) {
+      this.trophyAnim = null;
+      tr.scale.setScalar(1);
+    }
+  }
+
+  private updateCamera(dt: number, act?: Tok, look?: THREE.Vector3) {
     const aspect = this.camera.aspect;
     const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const wide = aspect >= 1.15 || this.wrap.clientWidth >= 700;
@@ -358,16 +753,17 @@ export class BoardView3D {
     let dist: number;
     const me = this.meId ? this.tokens.get(this.meId) : undefined;
     const focus = act ?? me;
-    if (wide || this.overview || !focus) {
+    const pos = look ?? focus?.obj.position;
+    if (wide || this.overview || !pos) {
       target = new THREE.Vector3(0, 0, 0.8);
-      if (focus) target.lerp(focus.obj.position, 0.25);
+      if (pos) target.lerp(pos, 0.25);
       dist = Math.max(10.8 / (tanH * Math.min(aspect, 1.6)), 9.8 / tanH) * 0.98;
     } else {
-      target = focus.obj.position.clone();
+      target = pos.clone();
       dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));
     }
     target.y = PLATEAU;
-    const moving = !!focus && focus.t < 1;
+    const moving = !!look || (!!focus && focus.t < 1);
     const k = 1 - Math.exp(-dt * (moving ? 7 : 3));
     this.camLook.lerp(target, k);
     const want = this.camLook.clone().addScaledVector(CAM_DIR, dist);

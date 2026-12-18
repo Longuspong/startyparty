@@ -5,25 +5,27 @@ import { mesh } from './world';
 
 // ---------- Felder ----------
 
-let qTex: THREE.CanvasTexture | null = null;
+const decalTex = new Map<string, THREE.CanvasTexture>();
 /** Flaches weißes Zeichen, das oben auf dem Feld liegt */
-function decal(ch: string, y: number) {
-  if (!qTex) {
+function decal(ch: string, y: number, size = 0.62) {
+  let tex = decalTex.get(ch);
+  if (!tex) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 110px "Lilita One", "Arial Black", sans-serif';
+    ctx.font = `900 ${ch.length > 1 ? 70 : 110}px "Lilita One", "Arial Black", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(ch, 64, 70);
-    qTex = new THREE.CanvasTexture(c);
-    qTex.colorSpace = THREE.SRGBColorSpace;
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    decalTex.set(ch, tex);
   }
   // liegt sichtbar ÜBER der Feldoberfläche (Oberkante bei 0.29), sonst flackert es (Z-Fighting)
   const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.62, 0.62),
-    new THREE.MeshLambertMaterial({ map: qTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    new THREE.PlaneGeometry(size, size),
+    new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   );
   m.rotation.x = -Math.PI / 2;
   m.position.y = y;
@@ -51,6 +53,8 @@ export function buildSpace(type: SpaceType) {
     g.add(a);
   } else if (type === 'event') {
     g.add(decal('?', y));
+  } else if (type === 'duel') {
+    g.add(decal('VS', y, 0.8));
   } else if (type === 'item') {
     const box = mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), W, false);
     box.position.y = 0.38;
@@ -264,6 +268,119 @@ export function buildChar(id: CharId): THREE.Group {
       eyePair(g, 1.0, 0.3, 0.12);
       break;
     }
+  }
+  return g;
+}
+
+// ---------- Requisiten für Ereignisse ----------
+
+/** Hüpfsack fürs Laufen (Figuren-Maßstab) */
+export function buildSack() {
+  const g = new THREE.Group();
+  const sack = mesh(new THREE.CylinderGeometry(0.42, 0.37, 0.56, 8), '#c99b5e');
+  sack.position.y = 0.28;
+  const rim = mesh(new THREE.TorusGeometry(0.41, 0.06, 4, 8), '#a2763d');
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.56;
+  const patch = mesh(new THREE.BoxGeometry(0.18, 0.16, 0.03), '#8f6a3a', false);
+  patch.position.set(0.12, 0.25, 0.39);
+  patch.rotation.y = 0.2;
+  g.add(sack, rim, patch);
+  return g;
+}
+
+/** Konfetti-Kanone, die wie eine Röhre aus dem Feld fährt. Öffnung oben bei y = 1.4 */
+export function buildCannon() {
+  const g = new THREE.Group();
+  const tube = mesh(new THREE.CylinderGeometry(0.46, 0.5, 1.4, 10, 1, true), '#ff5d8f');
+  tube.position.y = 0.7;
+  (tube.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
+  const inner = mesh(new THREE.CircleGeometry(0.44, 10), '#2b1630', false);
+  inner.rotation.x = -Math.PI / 2;
+  inner.position.y = 1.0;
+  g.add(tube, inner);
+  for (const [y, c] of [[0.35, '#ffd166'], [0.9, '#3a86ff']] as const) {
+    const band = mesh(new THREE.CylinderGeometry(0.515, 0.52, 0.14, 10), c);
+    band.position.y = y;
+    g.add(band);
+  }
+  const lip = mesh(new THREE.TorusGeometry(0.5, 0.1, 5, 10), '#ffd166');
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = 1.4;
+  g.add(lip);
+  // Sterne als Deko
+  for (let i = 0; i < 4; i++) {
+    const st = mesh(new THREE.OctahedronGeometry(0.08), '#ffffff', false);
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    st.position.set(Math.sin(a) * 0.5, 0.62, Math.cos(a) * 0.5);
+    g.add(st);
+  }
+  return g;
+}
+
+/** Wirbelwind aus drehenden, durchscheinenden Ringen */
+export function buildTornado() {
+  const g = new THREE.Group();
+  const matA = new THREE.MeshLambertMaterial({ color: '#f2f6ff', transparent: true, opacity: 0.55, flatShading: true, side: THREE.DoubleSide, depthWrite: false });
+  const matB = new THREE.MeshLambertMaterial({ color: '#c9d6ea', transparent: true, opacity: 0.5, flatShading: true, side: THREE.DoubleSide, depthWrite: false });
+  for (let i = 0; i < 7; i++) {
+    const r0 = 0.18 + i * 0.16;
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(r0 + 0.16, r0, 0.42, 9, 1, true), i % 2 ? matA : matB);
+    ring.position.y = 0.21 + i * 0.4;
+    ring.userData.spin = (i % 2 ? 1 : 1.4) * (5 + i * 0.6);
+    ring.userData.wob = i * 0.9;
+    g.add(ring);
+  }
+  // herumwirbelnde Blätter
+  for (let i = 0; i < 10; i++) {
+    const leaf = mesh(new THREE.BoxGeometry(0.12, 0.03, 0.08), i % 2 ? '#7cc35a' : '#e9b84a', false);
+    leaf.userData.leaf = { a: (i / 10) * Math.PI * 2, y: 0.3 + (i % 5) * 0.5, r: 0.5 + (i % 3) * 0.3 };
+    g.add(leaf);
+  }
+  return g;
+}
+
+export function animTornado(g: THREE.Group, t: number) {
+  for (const c of g.children) {
+    if (c.userData.spin) {
+      c.rotation.y = t * c.userData.spin;
+      c.position.x = Math.sin(t * 3 + c.userData.wob) * 0.06 * c.userData.wob;
+    } else if (c.userData.leaf) {
+      const l = c.userData.leaf;
+      const a = l.a + t * 6;
+      c.position.set(Math.sin(a) * l.r, l.y + Math.sin(t * 2 + l.a) * 0.2, Math.cos(a) * l.r);
+      c.rotation.set(t * 5, a, t * 3);
+    }
+  }
+}
+
+/** Kleines Geschenk (Spendierlaune) */
+export function buildGift() {
+  const g = new THREE.Group();
+  const box = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), '#3a86ff');
+  const r1 = mesh(new THREE.BoxGeometry(0.42, 0.31, 0.1), '#ffd166');
+  const r2 = mesh(new THREE.BoxGeometry(0.1, 0.31, 0.42), '#ffd166');
+  const bow = mesh(new THREE.OctahedronGeometry(0.12), '#ffd166');
+  bow.position.y = 0.2;
+  bow.scale.set(1.6, 0.7, 0.8);
+  g.add(box, r1, r2, bow);
+  return g;
+}
+
+/** Bunte Regenwolke (Konfetti-Regen) */
+export function buildRainCloud() {
+  const g = new THREE.Group();
+  const parts: [number, number, number, number][] = [
+    [0, 0, 0, 0.55],
+    [0.5, -0.05, 0.1, 0.42],
+    [-0.5, -0.05, -0.05, 0.45],
+    [0.15, 0.25, -0.1, 0.4],
+  ];
+  const cols = ['#f3eefc', '#ffd1e4', '#d6e8ff', '#fff1b8'];
+  for (const [i, [x, y, z, r]] of parts.entries()) {
+    const m = mesh(new THREE.IcosahedronGeometry(r, 0), cols[i], false);
+    m.position.set(x, y, z);
+    g.add(m);
   }
   return g;
 }

@@ -67,6 +67,8 @@ export interface EngineOpts {
   scheduler?: Scheduler;
   /** Faktor für alle Wartezeiten (Tests: 0) */
   timeScale?: number;
+  /** Nur zum Ausprobieren: jedes Feld wirkt wie dieses, Ereignis fest vorgegeben */
+  debug?: { space?: string; event?: string };
 }
 
 export class Engine {
@@ -83,11 +85,13 @@ export class Engine {
   private rt: RtSim | null = null;
   private rtInputs: Record<string, RtInput> = {};
   private rtListeners = new Set<(s: RtSnap) => void>();
+  private debug: EngineOpts['debug'];
 
   constructor(o: EngineOpts, restore?: GameState) {
     this.rng = makeRng(o.seed ?? randomSeed());
     this.sched = o.scheduler ?? realScheduler;
     this.scale = o.timeScale ?? 1;
+    this.debug = o.debug;
     this.s = restore ?? {
       code: o.code,
       display: o.display,
@@ -549,7 +553,7 @@ export class Engine {
     const mult = this.finale ? 2 : 1;
     let text = '';
     let tone: 'blue' | 'red' | 'green' = 'green';
-    switch (sp.type) {
+    switch ((this.debug?.space as typeof sp.type | undefined) ?? sp.type) {
       case 'start':
       case 'plus':
         this.gain(p, 3 * mult);
@@ -606,7 +610,8 @@ export class Engine {
   /** Ereignis auswählen; der Effekt passiert erst in apply() (nach der Ankündigung). */
   private randomEvent(p: Player): { title: string; announce: string; kind: EventKind; other?: string; apply: () => string } {
     const others = Object.values(this.s.players).filter((o) => o.id !== p.id);
-    const roll = this.rng.int(0, 4);
+    const forced = ['rain', 'swap', 'trophy', 'donate', 'cannon'].indexOf(this.debug?.event ?? '');
+    const roll = forced >= 0 ? forced : this.rng.int(0, 4);
     if (roll === 0)
       return {
         title: 'Konfetti-Regen!',
@@ -663,8 +668,8 @@ export class Engine {
       apply: () => {
         const spots = BOARD.spaces.filter((sp) => sp.id !== p.pos);
         p.pos = this.rng.pick(spots).id;
-        this.fx('info', p.id, 0, 'BUMM!');
-        return `BUMM! ${p.name} fliegt quer über die Insel.`;
+        this.fx('info', p.id, 0, 'WUMMS!');
+        return `WUMMS! ${p.name} fliegt quer über die Insel.`;
       },
     };
   }

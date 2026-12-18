@@ -994,7 +994,7 @@ input.code {
 /* ---------- Ereignis-Banner oben (Brett bleibt sichtbar) ---------- */
 .overlay.top {
   align-items: start;
-  padding-top: 64px;
+  padding-top: 112px;
 }
 .banner.slim {
   padding: 10px 20px;
