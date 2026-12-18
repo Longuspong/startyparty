@@ -45,7 +45,7 @@ export const ice: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const teamOf = (id: string) => ctx.teams.findIndex((t) => t.includes(id));
   const ffa = ctx.teams.every((t) => t.length === 1);
-  const figs = new Map<string, { g: THREE.Group; body: THREE.Group; fallT: number; state: number; trail: THREE.Mesh; tag?: THREE.Sprite }>();
+  const figs = new Map<string, { g: THREE.Group; body: THREE.Group; fallT: number; state: number; shove: number; trail: THREE.Mesh; tag?: THREE.Sprite }>();
   for (const id of ids) {
     const p = ctx.players[id];
     const g = new THREE.Group();
@@ -67,7 +67,7 @@ export const ice: MgStart = (ctx) => {
       g.add(tag);
     }
     sc.add(g);
-    figs.set(id, { g, body, fallT: -1, state: 0, trail, tag });
+    figs.set(id, { g, body, fallT: -1, state: 0, shove: 1, trail, tag });
   }
 
   // Kamera von vorne oben; "oben" auf dem Bildschirm ist hinten auf der Scholle
@@ -141,7 +141,12 @@ export const ice: MgStart = (ctx) => {
         sfx.minus();
         if (id === ctx.me) vibrate([80, 40, 120]);
       }
-      if (state === 1 && f.state === 0 && id === ctx.me) sfx.tap();
+      if (state === 1 && f.state !== 1) {
+        // Schubser: kleiner Luftstoß vor der Figur
+        f.shove = 0;
+        fx.burst(new THREE.Vector3(x + Math.sin(face) * 0.7, 0.6, z + Math.cos(face) * 0.7), ['#ffffff', '#dff2ff'], 8, 2.2, 2);
+        if (id === ctx.me) sfx.tap();
+      }
       if (state === 3 && f.state !== 3) {
         // Rumms! Getroffen
         fx.burst(new THREE.Vector3(x, 0.6, z), ['#ffffff', '#ffd166'], 12, 3, 6);
@@ -157,10 +162,14 @@ export const ice: MgStart = (ctx) => {
         if (f.tag) f.tag.visible = f.fallT < 1.2;
       } else {
         // Leichtes Wackeln beim Rutschen, Vorbeugen beim Rempeln
-        f.body.rotation.x = state === 1 ? 0.5 : state === 3 ? -0.45 : Math.sin(t * 8 + x) * 0.05;
+        // Schubser: kurz nach vorne werfen und wieder aufrichten
+        f.shove = Math.min(1, f.shove + dt / 0.35);
+        const lean = Math.sin(f.shove * Math.PI) * 0.75;
+        f.body.position.z = Math.sin(f.shove * Math.PI) * 0.25;
+        f.body.rotation.x = lean > 0.01 ? lean : state === 3 ? -0.45 : Math.sin(t * 8 + x) * 0.05;
         f.body.rotation.z = state === 3 ? Math.sin(t * 30) * 0.35 : Math.sin(t * 6 + z) * 0.06;
       }
-      f.trail.visible = state === 1;
+      f.trail.visible = false;
       f.g.rotation.y = face;
       if (id === ctx.me) joy?.charge(aux);
     }

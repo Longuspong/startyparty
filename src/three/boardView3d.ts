@@ -31,6 +31,8 @@ interface Tok {
   body: THREE.Group;
   /** Ist gerade am Hüpfen (eigener Zug) */
   hopping: boolean;
+  /** Wie lange die Figur schon steht (s); erst nach einer Weile dreht sie sich zur Kamera */
+  still: number;
   /** Sprungart: Sackhüpfer, Rutschen oder Flugbogen */
   mode: 'hop' | 'slide' | 'fly';
   from: THREE.Vector3;
@@ -389,6 +391,7 @@ export class BoardView3D {
       obj,
       body,
       hopping: false,
+      still: 0,
       mode: 'slide',
       from: start.clone(),
       to: start.clone(),
@@ -710,10 +713,13 @@ export class BoardView3D {
       // Blick: beim Laufen in Laufrichtung, sonst leicht zur Kamera; im Wirbelwind dreht man sich
       if (tk.spin && (tk.t < 1 || held)) tk.obj.rotation.y += dt * 14;
       else {
-        const want = tk.t < 1 ? tk.facing : Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z);
+        // Zwischen zwei Hüpfern weiter in Laufrichtung schauen, erst nach einer Pause zur Kamera drehen
+        tk.still = tk.t < 1 || tk.hopping ? 0 : tk.still + dt;
+        const toCam = tk.still > 1.2;
+        const want = toCam ? Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z) : tk.facing;
         let d = want - tk.obj.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
-        tk.obj.rotation.y += d * Math.min(1, dt * 10);
+        tk.obj.rotation.y += d * Math.min(1, dt * (toCam ? 4 : 10));
       }
     }
     const act = activeId ? this.tokens.get(activeId) : undefined;

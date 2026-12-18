@@ -22,7 +22,9 @@ export const reaction: MgStart = (ctx) => {
   ped.position.set(0, 0, -0.6);
   const crystal = new Crystal(0.95, COL.idle);
   crystal.group.position.set(0, 2.3, -0.6);
-  const me = ctx.players[ctx.me];
+  // Zuschauer zeichnen den Spieler nach, den sie beobachten
+  const pup = ctx.watch;
+  const me = ctx.players[pup ?? ctx.me];
   const fig = figure(me?.char ?? 'fox', 1);
   fig.g.position.set(1.5, 0, 0.9);
   fig.g.rotation.y = -2.3;
@@ -47,12 +49,16 @@ export const reaction: MgStart = (ctx) => {
   let look: 'idle' | 'wait' | 'go' = 'idle';
   let shake = 0;
   let jump = -1;
+  let hits = 0;
+  let early = 0;
+  const mir = () => ctx.mirror.send({ r: round, s: state, m: msg.textContent, u: sub.textContent, h: hits, e: early }, true);
 
   const next = () => {
     if (round >= ROUNDS) {
       state = 'done';
       msg.textContent = `${total} ms`;
-      sub.textContent = 'Summe deiner Reaktionszeiten';
+      sub.textContent = 'Summe der Reaktionszeiten';
+      mir();
       ctx.finish(total);
       return;
     }
@@ -61,12 +67,14 @@ export const reaction: MgStart = (ctx) => {
     look = 'wait';
     msg.textContent = 'Warte…';
     sub.textContent = 'Noch nicht tippen!';
+    mir();
     timer = setTimeout(() => {
       state = 'go';
       look = 'go';
       msg.textContent = 'JETZT!';
       sub.textContent = '';
       t0 = performance.now();
+      mir();
       sfx.go();
       timer = setTimeout(() => end(MISS, 'Zu langsam!'), MISS);
     }, delays[round]);
@@ -80,6 +88,7 @@ export const reaction: MgStart = (ctx) => {
     look = 'idle';
     msg.textContent = text;
     sub.textContent = `Bisher: ${total} ms`;
+    mir();
     timer = setTimeout(next, 1100);
   };
 
@@ -89,20 +98,45 @@ export const reaction: MgStart = (ctx) => {
       sfx.bad();
       vibrate(120);
       shake = 0.5;
+      early++;
       end(EARLY, 'Zu früh! +1000 ms');
     } else if (state === 'go') {
       const ms = performance.now() - t0;
       sfx.good();
       vibrate(20);
       jump = 0;
+      hits++;
       fx.burst(crystal.group.position.clone(), ['#2bd46f', '#ffd166', '#ffffff'], 30, 4, 5);
       end(ms, `${Math.round(ms)} ms`);
     }
   };
-  ctx.root.addEventListener('pointerdown', onTap);
-  timer = setTimeout(next, 400);
+  if (!pup) {
+    ctx.root.addEventListener('pointerdown', onTap);
+    timer = setTimeout(next, 400);
+  } else msg.textContent = '';
+
+  /** Zuschauer: Stand des Spielers übernehmen */
+  const follow = () => {
+    const m = ctx.mirror.get(pup!)?.d as { r: number; s: typeof state; m: string; u: string; h: number; e: number } | undefined;
+    if (!m) return;
+    if (m.h !== hits) {
+      hits = m.h;
+      jump = 0;
+      fx.burst(crystal.group.position.clone(), ['#2bd46f', '#ffd166', '#ffffff'], 30, 4, 5);
+    }
+    if (m.e !== early) {
+      early = m.e;
+      shake = 0.5;
+    }
+    state = m.s;
+    look = m.s === 'go' ? 'go' : m.s === 'wait' ? 'wait' : 'idle';
+    title.textContent = `Durchgang ${Math.min(ROUNDS, m.r + 1)}/${ROUNDS}`;
+    msg.textContent = m.m;
+    sub.textContent = m.u;
+  };
 
   st.start((dt, t) => {
+    if (pup) follow();
     fx.update(dt);
     crystal.set(COL[look], look === 'go' ? 0.55 + Math.sin(t * 20) * 0.15 : look === 'wait' ? 0.15 : 0);
     crystal.gem.rotation.y += dt * (look === 'go' ? 4 : 0.8);

@@ -35,29 +35,30 @@ export const realScheduler: Scheduler = {
 };
 
 export const T = {
-  roundIntro: 3200,
+  roundIntro: 4200,
   /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
   orderReveal: 1400,
-  orderShow: 3800,
+  orderShow: 4600,
   rollSpin: 1500,
-  rollShow: 1300,
+  rollShow: 1700,
   step: 650,
-  landPause: 700,
-  eventShort: 2200,
+  landPause: 1000,
+  eventShort: 3000,
   eventAnnounce: 2800,
   eventCannon: 5200,
   eventSwap: 3400,
-  eventLong: 3400,
-  trophyInfo: 2600,
-  botThink: 1500,
+  eventLong: 4200,
+  trophyInfo: 3400,
+  botThink: 2000,
   afkTurn: 35000,
   afkChoice: 20000,
   mgIntroMax: 40000,
   /** So lange dreht das Glücksrad */
   wheel: 4200,
   mgGrace: 9000,
-  mgResult: 7500,
-  final: 8000,
+  /** Ergebnis (7 s), danach Zwischenstand */
+  mgResult: 15000,
+  final: 10000,
   liveTick: 200,
 };
 

@@ -27,7 +27,9 @@ export const tower: MgStart = (ctx) => {
   sc.add(ground);
   const fx = new Particles();
   sc.add(fx.group);
-  const me = ctx.players[ctx.me];
+  // Zuschauer zeichnen den beobachteten Spieler nach
+  const pup = ctx.watch;
+  const me = ctx.players[pup ?? ctx.me];
   const fig = figure(me?.char ?? 'fox', 0.75);
   sc.add(fig.g);
 
@@ -53,35 +55,30 @@ export const tower: MgStart = (ctx) => {
   const timeT = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const msgT = st.hud.querySelector<HTMLElement>('[data-msg]')!;
 
-  const drop = () => {
-    if (ended) return;
-    const l = Math.max(cur.x, below.x);
-    const r = Math.min(cur.x + cur.w, below.x + below.w);
-    if (r - l <= 2) {
-      ended = true;
-      sfx.bad();
-      vibrate(160);
-      msgT.textContent = 'Runtergefallen!';
-      sc.remove(moving);
-      falling.push({ m: moving, v: new THREE.Vector3(cur.dir * 2, 0, 0), spin: cur.dir * 2, life: 3 });
-      sc.add(moving);
-      ctx.finish(level);
-      return;
-    }
-    let nx = l;
-    let nw = r - l;
-    if (Math.abs(cur.x - below.x) < 5) {
-      nx = below.x;
-      nw = below.w;
+  /** Gesetzte Blöcke: x, Breite und wo der pendelnde Block beim Tippen war (für Zuschauer) */
+  const placed: [number, number, number][] = [];
+  let fell = false;
+  const mir = (force = false) =>
+    ctx.mirror.send({ t: Math.round(performance.now() - t0), b: placed, cx: Math.round(cur.x), dir: cur.dir, sp: (0.17 + level * 0.012) * speedJitter[level % speedJitter.length], f: fell ? 1 : 0, m: msgT.textContent }, force);
+
+  /** Block fällt daneben: Spiel vorbei */
+  const fall = () => {
+    ended = true;
+    fell = true;
+    msgT.textContent = 'Runtergefallen!';
+    falling.push({ m: moving, v: new THREE.Vector3(cur.dir * 2, 0, 0), spin: cur.dir * 2, life: 3 });
+  };
+
+  /** Block landet bei nx mit Breite nw; Überstand bricht ab */
+  const land = (nx: number, nw: number) => {
+    const perfect = nx === below.x && nw === below.w;
+    if (perfect) {
       msgT.textContent = 'Perfekt!';
-      sfx.good();
       fx.burst(new THREE.Vector3((nx + nw / 2 - 200) * U, (level + 1.6) * H * U, DEPTH / 2), ['#ffd166', '#ffffff', '#2bd46f'], 20, 3, 6);
     } else {
-      sfx.tap();
       msgT.textContent = '';
-      // Überstand bricht ab und fällt herunter
-      const cutL = cur.x < below.x ? [cur.x, below.x - cur.x] : null;
-      const cutR = cur.x + cur.w > below.x + below.w ? [below.x + below.w, cur.x + cur.w - (below.x + below.w)] : null;
+      const cutL = cur.x < nx ? [cur.x, nx - cur.x] : null;
+      const cutR = cur.x + cur.w > nx + nw ? [nx + nw, cur.x + cur.w - (nx + nw)] : null;
       for (const c of [cutL, cutR]) {
         if (!c || c[1] < 1) continue;
         const piece = blockMesh(c[0], c[1], level + 1, level + 1);
@@ -89,7 +86,7 @@ export const tower: MgStart = (ctx) => {
         falling.push({ m: piece, v: new THREE.Vector3(c === cutL ? -1.2 : 1.2, 0.5, 0), spin: c === cutL ? 1.5 : -1.5, life: 2.5 });
       }
     }
-    vibrate(15);
+    placed.push([Math.round(nx), Math.round(nw), Math.round(cur.x)]);
     level++;
     sc.remove(moving);
     sc.add(blockMesh(nx, nw, level, level));
@@ -100,7 +97,53 @@ export const tower: MgStart = (ctx) => {
     sc.add(moving);
     scoreT.textContent = String(level);
     figHop = 0;
+    return perfect;
   };
+
+  const drop = () => {
+    if (ended) return;
+    const l = Math.max(cur.x, below.x);
+    const r = Math.min(cur.x + cur.w, below.x + below.w);
+    if (r - l <= 2) {
+      fall();
+      sfx.bad();
+      vibrate(160);
+      mir(true);
+      ctx.finish(level);
+      return;
+    }
+    // Fast genau getroffen zählt als perfekt
+    const snap = Math.abs(cur.x - below.x) < 5;
+    if (land(snap ? below.x : l, snap ? below.w : r - l)) sfx.good();
+    else sfx.tap();
+    vibrate(15);
+    mir(true);
+  };
+
+  /** Zuschauer: neue Blöcke vom Spieler nachbauen, pendelnden Block weiterlaufen lassen */
+  const follow = () => {
+    const got = ctx.mirror.get(pup!);
+    const m = got?.d as { t: number; b: [number, number, number][]; cx: number; dir: number; sp: number; f: number; m: string } | undefined;
+    if (!m) return;
+    while (placed.length < m.b.length) {
+      const [nx, nw, cx] = m.b[placed.length];
+      cur.x = cx;
+      land(nx, nw);
+    }
+    if (m.f && !fell) {
+      cur.x = m.cx;
+      moving.position.x = (cur.x + cur.w / 2 - 200) * U;
+      fall();
+    }
+    if (!fell) {
+      const x = m.cx + m.dir * m.sp * (performance.now() - got!.at);
+      cur.x = Math.max(-40, Math.min(400 - cur.w + 40, x));
+      moving.position.x = (cur.x + cur.w / 2 - 200) * U;
+    }
+    if (m.m) msgT.textContent = m.m;
+    timeT.textContent = String(Math.max(0, Math.ceil((DURATION - m.t - (performance.now() - got!.at)) / 1000)));
+  };
+
   const onTap = (e: PointerEvent) => {
     e.preventDefault();
     drop();
@@ -108,23 +151,29 @@ export const tower: MgStart = (ctx) => {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === ' ' || e.key === 'Enter') drop();
   };
-  ctx.root.addEventListener('pointerdown', onTap);
-  addEventListener('keydown', onKey);
+  if (!pup) {
+    ctx.root.addEventListener('pointerdown', onTap);
+    addEventListener('keydown', onKey);
+  } else msgT.textContent = '';
 
   const t0 = performance.now();
   st.start((dt, t) => {
     fx.update(dt);
     const el = performance.now() - t0;
-    if (!ended) {
+    if (pup) {
+      follow();
+    } else if (!ended) {
       const speed = (0.17 + level * 0.012) * speedJitter[level % speedJitter.length];
       cur.x += cur.dir * speed * dt * 1000;
       if (cur.x > 400 - cur.w + 40) cur.dir = -1;
       if (cur.x < -40) cur.dir = 1;
       moving.position.x = (cur.x + cur.w / 2 - 200) * U;
       timeT.textContent = String(Math.max(0, Math.ceil((DURATION - el) / 1000)));
+      mir();
       if (el >= DURATION) {
         ended = true;
         msgT.textContent = 'Zeit um!';
+        mir(true);
         ctx.finish(level);
       }
     }

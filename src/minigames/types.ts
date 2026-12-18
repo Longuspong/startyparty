@@ -13,6 +13,15 @@ export interface MgCtx {
   sendLive(v: number): void;
   /** Letzte Live-Stände aller Spieler vom Host */
   live(): Record<string, number>;
+  /** Zuschauen: Spiegel der Spielstände (klassische Spiele laufen ja nur auf dem eigenen Handy) */
+  mirror: {
+    /** Eigenen Stand schicken. Wird gedrosselt, force = sofort (z. B. bei einem Treffer) */
+    send(d: object, force?: boolean): void;
+    /** Letzter Stand eines Spielers und wann er ankam (performance.now) */
+    get(pid: string): { d: any; at: number } | undefined;
+  };
+  /** Zuschauermodus: diesen Spieler nachzeichnen, keine eigene Eingabe, keine Töne */
+  watch?: string;
   /** Echtzeit-Spiele: Schnappschüsse vom Host und eigene Steuerung */
   rt: {
     snaps(): { at: number; s: RtSnap }[];

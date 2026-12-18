@@ -241,9 +241,18 @@ describe('Echtzeit-Spiele', () => {
       const sim = frostSim([['h'], ['a', 'b', 'c']], makeRng(seed), { h: 'medium', a: 'medium', b: 'medium', c: 'medium' }, 35000);
       while (!sim.done()) sim.step(1 / 30, {}, new Set(['h', 'a', 'b', 'c']));
       const sc = sim.scores();
-      expect(sc.h + sc.a).toBe(1);
-      expect(sc.a).toBe(sc.b);
-      hunterWins += sc.h;
+      // Entweder der Frostgeist gewinnt (3, alle anderen 0) oder er bekommt 0 und die anderen 1 oder 2
+      if (sc.h === 3) expect([sc.a, sc.b, sc.c]).toEqual([0, 0, 0]);
+      else {
+        expect(sc.h).toBe(0);
+        expect([sc.a, sc.b, sc.c].every((v) => v === 1 || v === 2)).toBe(true);
+        expect([sc.a, sc.b, sc.c].some((v) => v === 2)).toBe(true);
+        const ev = evaluate(MG_BY_ID.frost, [['h'], ['a', 'b', 'c']], sc);
+        expect(ev.rewards.h).toBe(0);
+        for (const id of ['a', 'b', 'c']) expect(ev.rewards[id]).toBe(sc[id] === 2 ? 10 : 4);
+        expect(ev.winners.sort()).toEqual(['a', 'b', 'c'].filter((id) => sc[id] === 2));
+      }
+      if (sc.h === 3) hunterWins++;
     }
     // ausgeglichen: weder Jäger noch Läufer gewinnen immer
     expect(hunterWins).toBeGreaterThan(0);

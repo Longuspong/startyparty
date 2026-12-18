@@ -11,9 +11,25 @@ import type { RtSnap } from '../minigames/rt/types';
 export type ClientMsg =
   | { t: 'hello'; pid: string; name: string; char: CharId }
   | { t: 'act'; a: Action }
+  /** Spiegel des eigenen Minispiel-Stands für Zuschauer */
+  | { t: 'mir'; d: unknown }
   | { t: 'ping' };
 
-export type HostMsg = { t: 'state'; s: GameState } | { t: 'rt'; s: RtSnap } | { t: 'pong' } | { t: 'err'; msg: string };
+export type HostMsg =
+  | { t: 'state'; s: GameState }
+  | { t: 'rt'; s: RtSnap }
+  | { t: 'mir'; p: string; d: unknown }
+  | { t: 'pong' }
+  | { t: 'err'; msg: string };
+
+/** Spiegel-Nachrichten dürfen nicht riesig sein */
+const mirOk = (d: unknown) => {
+  try {
+    return d !== null && typeof d === 'object' && JSON.stringify(d).length < 6000;
+  } catch {
+    return false;
+  }
+};
 
 const PREFIX = 'startyparty-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -39,6 +55,8 @@ export class NetHost {
   private hb: ReturnType<typeof setInterval> | null = null;
   private last: GameState | null = null;
   code = '';
+  /** Spiegel-Stand eines Mitspielers ist angekommen */
+  onMirror: (pid: string, d: unknown) => void = () => {};
 
   constructor(
     private onAction: (pid: string, a: Action | { t: 'hello'; name: string; char: CharId }) => void,
@@ -97,6 +115,10 @@ export class NetHost {
         if (this.last) this.send(conn, { t: 'state', s: this.last });
       } else if (m.t === 'act' && info.pid) {
         this.onAction(info.pid, m.a);
+      } else if (m.t === 'mir' && info.pid) {
+        if (!mirOk(m.d)) return;
+        this.onMirror(info.pid, m.d);
+        this.broadcastMirror(info.pid, m.d);
       } else if (m.t === 'ping') {
         this.send(conn, { t: 'pong' });
       }
@@ -141,6 +163,11 @@ export class NetHost {
     for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'rt', s });
   }
 
+  /** Spiegel an alle anderen weitergeben */
+  broadcastMirror(pid: string, d: unknown) {
+    for (const [c, i] of this.conns) if (i.pid && i.pid !== pid) this.send(c, { t: 'mir', p: pid, d });
+  }
+
   get connectedPids() {
     return [...this.conns.values()].map((i) => i.pid).filter(Boolean) as string[];
   }
@@ -161,6 +188,7 @@ export class NetClient {
   private timer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
   private failures = 0;
+  onMirror: (pid: string, d: unknown) => void = () => {};
 
   constructor(
     private code: string,
@@ -205,6 +233,7 @@ export class NetClient {
       const m = raw as HostMsg;
       if (m?.t === 'state') this.onState(m.s);
       else if (m?.t === 'rt') this.onRt(m.s);
+      else if (m?.t === 'mir' && typeof m.p === 'string') this.onMirror(m.p, m.d);
     });
     conn.on('close', () => {
       if (this.conn === conn && !this.closed) {
@@ -234,6 +263,16 @@ export class NetClient {
         this.conn.send({ t: 'act', a } satisfies ClientMsg);
       } catch {
         /* geht beim nächsten Mal */
+      }
+    }
+  }
+
+  mirror(d: unknown) {
+    if (this.conn?.open) {
+      try {
+        this.conn.send({ t: 'mir', d } satisfies ClientMsg);
+      } catch {
+        /* nicht schlimm */
       }
     }
   }

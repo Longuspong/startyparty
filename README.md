@@ -22,6 +22,9 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 - Duell: Man fordert jemanden heraus, ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt bis zu 10 Konfetti vom anderen.
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.
 - Vor jedem Minispiel dreht das Glücksrad mit allen Spielen, die zur Aufstellung passen.
+- Nach jedem Minispiel: erst das Ergebnis, dann der Zwischenstand (Pokale und Konfetti aller).
+- Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
+- Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
 - Am Ende gibt es Bonus-Pokale für die meisten Minispiel-Siege und das meiste gesammelte Konfetti.
 - Es gewinnt, wer die meisten Pokale hat (bei Gleichstand: mehr Konfetti).

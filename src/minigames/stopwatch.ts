@@ -83,6 +83,10 @@ export const stopwatch: MgStart = (ctx) => {
   const clock = q('clock');
   const msg = q('msg');
   const sub = q('sub');
+  const pup = ctx.watch;
+  let presses = 0;
+  const mir = (force = true) =>
+    ctx.mirror.send({ r: round, run: running ? 1 : 0, el: running ? Math.round(performance.now() - t0) : Math.round(shown), tot: total, m: msg.textContent, u: sub.textContent, p: presses, d: done ? 1 : 0 }, force);
   let round = 0;
   let total = 0;
   let running = false;
@@ -98,6 +102,7 @@ export const stopwatch: MgStart = (ctx) => {
       done = true;
       msg.textContent = `${total} ms daneben`;
       sub.textContent = 'Summe aller Versuche';
+      mir();
       ctx.finish(total);
       return;
     }
@@ -108,12 +113,14 @@ export const stopwatch: MgStart = (ctx) => {
     shown = 0;
     msg.textContent = 'Gleich geht’s los…';
     sub.textContent = 'Der grüne Strich zeigt das Ziel';
+    mir();
     timer = setTimeout(() => {
       sfx.go();
       msg.textContent = 'Tippe zum Stoppen!';
       sub.textContent = '';
       running = true;
       t0 = performance.now();
+      mir();
     }, 1200);
   };
 
@@ -122,6 +129,7 @@ export const stopwatch: MgStart = (ctx) => {
     running = false;
     fogOn = false;
     press = 0.25;
+    presses++;
     const el = Math.min(performance.now() - t0, targets[round] + MAXOVER);
     shown = el;
     const dev = Math.round(Math.abs(el - targets[round]));
@@ -133,6 +141,7 @@ export const stopwatch: MgStart = (ctx) => {
     else sfx.tap();
     vibrate(25);
     round++;
+    mir();
     timer = setTimeout(begin, 1700);
   };
 
@@ -140,11 +149,34 @@ export const stopwatch: MgStart = (ctx) => {
     e.preventDefault();
     if (!done) stopIt();
   };
-  ctx.root.addEventListener('pointerdown', onTap);
-  begin();
+  /** Zuschauer: Zuschauer sehen die echte Zeit, der Spieler nur den Nebel */
+  const follow = () => {
+    const got = ctx.mirror.get(pup!);
+    const m = got?.d as { r: number; run: number; el: number; tot: number; m: string; u: string; p: number; d: number } | undefined;
+    if (!m) return;
+    const r = Math.min(ROUNDS - 1, m.r);
+    roundT.textContent = m.d ? 'Fertig' : `Versuch ${r + 1}/${ROUNDS}`;
+    targetT.textContent = `Ziel: ${fmt(targets[r])} s`;
+    targetPivot.rotation.z = -(targets[r] / LAP) * Math.PI * 2;
+    shown = m.run ? Math.min(m.el + (performance.now() - got!.at), targets[r] + MAXOVER) : m.el;
+    clock.textContent = fmt(shown);
+    if (m.p !== presses) {
+      presses = m.p;
+      press = 0.25;
+    }
+    msg.textContent = m.m === 'Tippe zum Stoppen!' ? 'Die Uhr läuft…' : m.m;
+    sub.textContent = m.run && shown >= VISIBLE ? 'Nur ihr Zuschauer seht die Zeit!' : m.u;
+  };
+
+  if (pup) msg.textContent = '';
+  else {
+    ctx.root.addEventListener('pointerdown', onTap);
+    begin();
+  }
 
   st.start((dt, t) => {
-    if (running) {
+    if (pup) follow();
+    else if (running) {
       const el = performance.now() - t0;
       shown = el;
       fogOn = el >= VISIBLE;

@@ -298,10 +298,14 @@ export function frostSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     done() {
       return allFrozen || t >= duration;
     },
+    /**
+     * Frostgeist: 3 = alle eingefroren, sonst 0.
+     * Die anderen: 2 = am Ende frei, 1 = am Ende eingefroren (Team hat trotzdem gewonnen), 0 = verloren.
+     */
     scores() {
       const out: Record<string, number> = {};
-      for (const h of hs) out[h.id] = allFrozen ? 1 : 0;
-      for (const r of rs) out[r.id] = allFrozen ? 0 : 1;
+      for (const h of hs) out[h.id] = allFrozen ? 3 : 0;
+      for (const r of rs) out[r.id] = allFrozen ? 0 : r.frozen ? 1 : 2;
       return out;
     },
   };

@@ -57,7 +57,9 @@ export const catcher: MgStart = (ctx) => {
   const fx = new Particles();
   sc.add(fx.group);
   // Figur mit Kescher über dem Kopf
-  const me = ctx.players[ctx.me];
+  // Zuschauer zeichnen den beobachteten Spieler nach
+  const pup = ctx.watch;
+  const me = ctx.players[pup ?? ctx.me];
   const fig = figure(me?.char ?? 'fox', 1);
   const net = new THREE.Group();
   const pole = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 5), '#7a4a2a');
@@ -114,14 +116,59 @@ export const catcher: MgStart = (ctx) => {
     if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = down;
     if (e.key === 'ArrowRight' || e.key === 'd') keys.r = down;
   };
-  ctx.root.addEventListener('pointerdown', onMove);
-  ctx.root.addEventListener('pointermove', onMove);
-  addEventListener('keydown', onKey);
-  addEventListener('keyup', onKey);
+  if (!pup) {
+    ctx.root.addEventListener('pointerdown', onMove);
+    ctx.root.addEventListener('pointermove', onMove);
+    addEventListener('keydown', onKey);
+    addEventListener('keyup', onKey);
+  }
+  const caught: number[] = [];
+  const mir = (force = false) => ctx.mirror.send({ t: Math.round(performance.now() - t0), x: Math.round(bx), sc: score, g: caught }, force);
+
+  /** Zuschauer: Zeit, Position und gefangene Teile vom Spieler übernehmen, Tropfen fallen nach Seed */
+  let shownT = 0;
+  const follow = (dts: number, tt: number) => {
+    const got = ctx.mirror.get(pup!);
+    const m = got?.d as { t: number; x: number; sc: number; g: number[] } | undefined;
+    if (!m) return;
+    const t = Math.min(DURATION, m.t + (performance.now() - got!.at));
+    shownT = Math.max(shownT, t);
+    const prev = bx;
+    bx += (m.x - bx) * Math.min(1, dts * 12);
+    fig.g.position.set(X(bx), 0, 0.3);
+    fig.g.rotation.z = THREE.MathUtils.clamp((prev - bx) * 0.02, -0.25, 0.25);
+    fig.body.position.y = Math.abs(Math.sin(tt * 8)) * (Math.abs(prev - bx) > 0.5 ? 0.1 : 0);
+    const gotSet = new Set(m.g);
+    drops.forEach((d, i) => {
+      if (d.done || shownT < d.at) return;
+      if (!d.m) {
+        d.m = d.bad ? stormCloud() : new THREE.Mesh(confettiGeo, confettiMats.get(d.color));
+        sc.add(d.m);
+      }
+      d.y = -30 + (d.v * (shownT - d.at)) / 1000;
+      d.m.position.set(X(d.x), Y(Math.min(d.y, 560)), 0.3);
+      if (!d.bad) d.m.rotation.set(d.spin + d.y * 0.03, d.y * 0.02, d.spin);
+      if (gotSet.has(i)) {
+        d.done = true;
+        sc.remove(d.m);
+        if (d.bad) fx.burst(d.m.position.clone(), ['#6b7080', '#ffe14d'], 14, 3, 6);
+        else fx.burst(d.m.position.clone(), [d.color, '#ffffff'], 8, 2.5, 6);
+      } else if (d.y > 640) {
+        d.done = true;
+        sc.remove(d.m);
+      }
+    });
+    scoreT.textContent = String(m.sc);
+    timeT.textContent = String(Math.max(0, Math.ceil((DURATION - shownT) / 1000)));
+  };
 
   const t0 = performance.now();
   st.start((dts, tt) => {
     fx.update(dts);
+    if (pup) {
+      follow(dts, tt);
+      return;
+    }
     if (ended) return;
     const dt = dts * 1000;
     const t = performance.now() - t0;
@@ -132,7 +179,7 @@ export const catcher: MgStart = (ctx) => {
     fig.g.position.set(X(bx), 0, 0.3);
     fig.g.rotation.z = THREE.MathUtils.clamp((prev - bx) * 0.02, -0.25, 0.25);
     fig.body.position.y = Math.abs(Math.sin(tt * 8)) * (Math.abs(prev - bx) > 0.5 ? 0.1 : 0);
-    for (const d of drops) {
+    for (const [i, d] of drops.entries()) {
       if (d.done || t < d.at) continue;
       if (!d.m) {
         d.m = d.bad ? stormCloud() : new THREE.Mesh(confettiGeo, confettiMats.get(d.color));
@@ -144,6 +191,8 @@ export const catcher: MgStart = (ctx) => {
       if (d.y > 535 && d.y < 575 && Math.abs(d.x - bx) < 50) {
         d.done = true;
         sc.remove(d.m);
+        caught.push(i);
+        mir(true);
         if (d.bad) {
           score = Math.max(0, score - 2);
           sfx.bad();
@@ -161,8 +210,10 @@ export const catcher: MgStart = (ctx) => {
       }
     }
     timeT.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
+    mir();
     if (t >= DURATION) {
       ended = true;
+      mir(true);
       ctx.finish(score);
     }
   });

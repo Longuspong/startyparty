@@ -47,6 +47,7 @@ export const simon: MgStart = (ctx) => {
   const time = q('time');
   const lenEl = q('len');
 
+  const pup = ctx.watch;
   let level = 1;
   let best = 0;
   let pos = 0;
@@ -54,8 +55,16 @@ export const simon: MgStart = (ctx) => {
   const timers: ReturnType<typeof setTimeout>[] = [];
   const t0 = performance.now();
   const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
+  let flashes = 0;
+  let wins = 0;
+  const mir = (force = true) =>
+    ctx.mirror.send({ t: Math.round(performance.now() - t0), lv: level, b: best, fn: flashes, fi: lastFlash[0], fd: lastFlash[1], m: msg.textContent, u: sub.textContent, w: wins }, force);
+  let lastFlash: [number, number] = [0, 0];
   const flash = (i: number, ms = 380) => {
     crystals[i].lit = ms / 1000;
+    flashes++;
+    lastFlash = [i, ms];
+    mir();
   };
 
   const show = () => {
@@ -72,14 +81,17 @@ export const simon: MgStart = (ctx) => {
     later(500 + level * speed, () => {
       mode = 'input';
       pos = 0;
-      msg.textContent = 'Du bist dran!';
+      msg.textContent = pup ? 'Jetzt nachtippen!' : 'Du bist dran!';
+      mir();
     });
+    mir();
   };
   const end = () => {
     if (mode === 'done') return;
     mode = 'done';
     msg.textContent = `${best} geschafft`;
     sub.textContent = 'Warte auf die anderen…';
+    mir();
     ctx.finish(best);
   };
 
@@ -99,9 +111,11 @@ export const simon: MgStart = (ctx) => {
       if (pos >= level) {
         best = level;
         level++;
+        wins++;
         sfx.good();
         fx.burst(new THREE.Vector3(0, 1.5, 0), GEMS.map((g) => g.c), 30, 4, 6);
         msg.textContent = 'Richtig!';
+        mir();
         mode = 'show';
         later(700, show);
       }
@@ -112,13 +126,38 @@ export const simon: MgStart = (ctx) => {
       end();
     }
   };
-  ctx.root.addEventListener('pointerdown', onTap);
-  show();
+  /** Zuschauer: Aufleuchten und Texte vom Spieler übernehmen */
+  const follow = () => {
+    const got = ctx.mirror.get(pup!);
+    const m = got?.d as { t: number; lv: number; b: number; fn: number; fi: number; fd: number; m: string; u: string; w: number } | undefined;
+    if (!m) return;
+    if (m.fn !== flashes) {
+      flashes = m.fn;
+      crystals[m.fi].lit = m.fd / 1000;
+    }
+    if (m.w !== wins) {
+      wins = m.w;
+      fx.burst(new THREE.Vector3(0, 1.5, 0), GEMS.map((g) => g.c), 30, 4, 6);
+    }
+    msg.textContent = m.m === 'Du bist dran!' ? 'Tippt nach…' : m.m;
+    sub.textContent = m.u;
+    lenEl.textContent = `Länge ${m.lv}`;
+    time.textContent = String(Math.max(0, Math.ceil((DURATION - m.t - (performance.now() - got!.at)) / 1000)));
+  };
+
+  if (pup) msg.textContent = '';
+  else {
+    ctx.root.addEventListener('pointerdown', onTap);
+    show();
+  }
 
   st.start((dt, t) => {
-    const left = DURATION - (performance.now() - t0);
-    time.textContent = String(Math.max(0, Math.ceil(left / 1000)));
-    if (left <= 0) end();
+    if (pup) follow();
+    else {
+      const left = DURATION - (performance.now() - t0);
+      time.textContent = String(Math.max(0, Math.ceil(left / 1000)));
+      if (left <= 0) end();
+    }
     crystals.forEach((c, i) => {
       c.lit = Math.max(0, c.lit - dt);
       const on = c.lit > 0;

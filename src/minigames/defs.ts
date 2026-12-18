@@ -137,7 +137,7 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
-    rules: 'Einer ist der Frostgeist und friert die anderen per Berührung ein. Wer eingefroren ist, wird von Freunden wieder aufgetaut (kurz danebenstehen). Sind alle gleichzeitig eingefroren, gewinnt der Frostgeist. Sonst gewinnen die anderen.',
+    rules: 'Einer ist der Frostgeist und friert die anderen per Berührung ein. Wer eingefroren ist, wird von Freunden wieder aufgetaut (kurz danebenstehen). Sind alle gleichzeitig eingefroren, gewinnt der Frostgeist. Sonst gewinnen die anderen, wer am Ende frei ist, bekommt am meisten.',
     controls: 'Joystick zum Laufen, Knopf zum Sprinten',
     duration: 35000,
     higherBetter: true,
@@ -145,7 +145,7 @@ export const MINIGAMES: MinigameDef[] = [
     unit: '',
     rt: frostSim,
     needsTwoTeams: true,
-    fmt: (v) => (v >= 1 ? 'Ziel erreicht' : 'verloren'),
+    fmt: (v) => (v >= 3 ? 'Alle eingefroren!' : v >= 2 ? 'Am Ende frei' : v >= 1 ? 'Eingefroren, Team gewinnt' : 'verloren'),
     bot: () => 0,
   },
 ];
@@ -187,9 +187,14 @@ export interface MgOutcome {
   teamScore: number[];
 }
 
+/** Konfetti bei 1 gegen 3 */
+export const SOLO_PRIZE = { solo: 15, best: 10, rest: 4 };
+
 /**
  * Auswertung: Team-Wert = Durchschnitt der Mitglieder (so ist 1 gegen 3 fair).
- * Jeder gegen jeden: 10 / 5 / 2 / 0 Konfetti. Teams: Sieger je 10 Konfetti.
+ * Jeder gegen jeden: 10 / 5 / 2 / 0 Konfetti. 2 gegen 2: Sieger je 10 Konfetti.
+ * 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen
+ * die Besten darin 10 und die anderen aus dem Team 4. Wer verliert, bekommt nichts.
  */
 export function evaluate(def: MinigameDef, teams: string[][], scores: Record<string, number>): MgOutcome {
   const val = (pid: string) => (pid in scores ? scores[pid] : def.worst);
@@ -211,6 +216,21 @@ export function evaluate(def: MinigameDef, teams: string[][], scores: Record<str
   if (winners.length === teams.flat().length && teams.length > 1) {
     for (const p of winners) rewards[p] = 3;
     winners.length = 0;
+  }
+  // 1 gegen 3: Im Siegerteam bekommen nur die Besten den vollen Preis
+  const uneven = teams.length === 2 && teams[0].length !== teams[1].length;
+  if (uneven && winners.length) {
+    const wt = teams[teamRank.indexOf(0)];
+    if (wt.length === 1) rewards[wt[0]] = SOLO_PRIZE.solo;
+    else {
+      const best = wt.reduce((b, p) => (better(val(p), b) ? val(p) : b), val(wt[0]));
+      winners.length = 0;
+      for (const p of wt) {
+        const top = val(p) === best;
+        rewards[p] = top ? SOLO_PRIZE.best : SOLO_PRIZE.rest;
+        if (top) winners.push(p);
+      }
+    }
   }
   return { winners, rewards, teamRank, teamScore };
 }

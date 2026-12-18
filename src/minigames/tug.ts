@@ -11,7 +11,10 @@ const DURATION = 10000;
 
 /** Seilschaft: Tauziehen über einen Bach, Team-Schnitt zählt */
 export const tug: MgStart = (ctx) => {
-  const myTeam = ctx.teams.findIndex((t) => t.includes(ctx.me));
+  // Zuschauer sehen die Szene aus Sicht des beobachteten Spielers
+  const pup = ctx.watch;
+  const who = pup ?? ctx.me;
+  const myTeam = ctx.teams.findIndex((t) => t.includes(who));
   // Eigenes Team immer links
   const left = ctx.teams[myTeam] ?? ctx.teams[0];
   const right = ctx.teams.find((t) => t !== left) ?? [];
@@ -58,10 +61,10 @@ export const tug: MgStart = (ctx) => {
     st.camera.position.set(0, 3.6, d);
     st.camera.lookAt(0, 0.6, 0);
   });
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-mine>0</span><span class="hudpill" data-time>10</span></div><div class="hudsub" style="align-self:start;margin-top:8px">Euer Team ist links</div><div class="hudbottom"><button class="hudbtn" data-btn>ZIEH!</button></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-mine>0</span><span class="hudpill" data-time>10</span></div><div class="hudsub" style="align-self:start;margin-top:8px">${pup ? `Team ${ctx.teams[myTeam]?.map((id) => ctx.players[id].name).join(' & ')} ist links` : 'Euer Team ist links'}</div><div class="hudbottom">${pup ? '' : '<button class="hudbtn" data-btn>ZIEH!</button>'}</div>`;
   const mine = st.hud.querySelector<HTMLElement>('[data-mine]')!;
   const time = st.hud.querySelector<HTMLElement>('[data-time]')!;
-  const btn = st.hud.querySelector<HTMLElement>('[data-btn]')!;
+  const btn = st.hud.querySelector<HTMLElement>('[data-btn]');
   let taps = 0;
   let ended = false;
   let lastSent = 0;
@@ -76,13 +79,13 @@ export const tug: MgStart = (ctx) => {
     mine.textContent = String(taps);
     sfx.tap();
     vibrate(8);
-    btn.classList.add('on');
-    setTimeout(() => btn.classList.remove('on'), 60);
+    btn?.classList.add('on');
+    setTimeout(() => btn?.classList.toggle('on', false), 60);
   };
-  ctx.root.addEventListener('pointerdown', onTap);
+  if (!pup) ctx.root.addEventListener('pointerdown', onTap);
 
   const avg = (ids: string[], live: Record<string, number>) =>
-    ids.reduce((s, id) => s + (id === ctx.me ? taps : (live[id] ?? 0)), 0) / Math.max(1, ids.length);
+    ids.reduce((s, id) => s + (id === ctx.me && !pup ? taps : (live[id] ?? 0)), 0) / Math.max(1, ids.length);
 
   const t0 = performance.now();
   st.start((dt, tt) => {
@@ -90,8 +93,15 @@ export const tug: MgStart = (ctx) => {
     fx.update(dt);
     const t = performance.now() - t0;
     jerk = Math.max(0, jerk - dt);
+    if (pup) {
+      // Zuschauer: Züge des Beobachteten aus den Live-Ständen, Ruck bei jedem neuen Zug
+      const v = ctx.live()[pup] ?? 0;
+      if (v > taps) jerk = 0.12;
+      taps = v;
+      mine.textContent = String(Math.round(taps));
+    }
     if (!ended) {
-      if (t - lastSent > 150) {
+      if (!pup && t - lastSent > 150) {
         lastSent = t;
         ctx.sendLive(taps);
       }
@@ -104,14 +114,16 @@ export const tug: MgStart = (ctx) => {
       time.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
       if (t >= DURATION) {
         ended = true;
-        ctx.sendLive(taps);
-        ctx.finish(taps);
+        if (!pup) {
+          ctx.sendLive(taps);
+          ctx.finish(taps);
+        }
         fx.burst(new THREE.Vector3(shown, 1.3, 0), ['#ef476f', '#ffd166', '#3a86ff'], 30, 4, 6);
       }
     }
     // Zurücklehnen und ruckartig ziehen
     for (const f of figs) {
-      const pull = f.id === ctx.me ? jerk * 2.5 : Math.abs(Math.sin(tt * 9 + f.g.position.x)) * 0.12;
+      const pull = f.id === who ? jerk * 2.5 : Math.abs(Math.sin(tt * 9 + f.g.position.x)) * 0.12;
       f.body.rotation.x = -0.35 - pull;
       f.body.position.y = Math.abs(Math.sin(tt * 10 + f.g.position.x)) * 0.05;
     }

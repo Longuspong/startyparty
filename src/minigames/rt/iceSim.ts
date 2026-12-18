@@ -18,17 +18,24 @@ export const ICE = {
   accel: 8.5,
   drag: 1.3,
   maxSpeed: 4.3,
-  dash: 6.5,
-  dashCd: 1.6,
-  /** Rückstoß beim Rempeln: Grundwert + Anteil der Aufprallgeschwindigkeit */
-  knock: 2.2,
-  knockK: 0.35,
-  knockMax: 5.8,
+  /** Rempler: kurzer Schubser nach vorne (kein Sprint) */
+  shove: {
+    /** kleiner Ausfallschritt */
+    lunge: 2.4,
+    /** so lange ist der Schubser "scharf" (s) */
+    dur: 0.2,
+    /** Reichweite (Abstand der Mittelpunkte) und Kegel nach vorne */
+    reach: 1.45,
+    cone: 0.95,
+    /** Rückstoß für den Getroffenen */
+    knock: 4.0,
+    cd: 1.1,
+  },
   /** So lange schlittert der Getroffene fast hilflos */
-  stun: 0.35,
-  /** Zielhilfe: Rempler biegt sich zu einem Gegner in diesem Winkel */
-  aimDist: 3.4,
-  aimAngle: 0.7,
+  stun: 0.4,
+  /** Zielhilfe: Rempler dreht sich zu einem Gegner in der Nähe */
+  aimDist: 2.4,
+  aimAngle: 0.8,
 };
 
 interface Body {
@@ -92,7 +99,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
     const sk = BOT_SKILL[diffs[b.id] ?? 'medium'];
     b.think -= dt;
     if (b.think > 0) return;
-    b.think = sk.react * (0.6 + rng.next() * 0.8);
+    b.think = sk.react * 0.65 * (0.6 + rng.next() * 0.8);
     const R = radiusAt(t);
     const d = Math.hypot(b.x, b.z);
     const foes = alive().filter((o) => o !== b && (teams.length === ids.length || o.team !== b.team));
@@ -114,7 +121,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
       }
       // Rempeln, wenn das Ziel nah ist und eher am Rand steht, oder wenn es selbst angerutscht kommt
       const coming = (tg.vx * -dx + tg.vz * -dz) / dist > 1.5 && rng.chance(1 - sk.noise * 2);
-      dash = dist < 2.7 && (tgEdge > d - 0.4 || coming) && rng.chance(1 - sk.noise * 1.2);
+      dash = dist < 1.5 && (tgEdge > d - 0.4 || coming) && rng.chance(1 - sk.noise * 0.8);
     }
     // Ausweichen: rempelt jemand auf mich zu, seitlich wegrutschen (gute Bots öfter)
     for (const o of foes) {
@@ -195,10 +202,10 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
             }
           }
           if (best) b.face = Math.atan2(best.x - b.x, best.z - b.z);
-          b.vx += Math.sin(b.face) * ICE.dash;
-          b.vz += Math.cos(b.face) * ICE.dash;
-          b.cd = ICE.dashCd;
-          b.dashT = 0.3;
+          b.vx += Math.sin(b.face) * ICE.shove.lunge;
+          b.vz += Math.cos(b.face) * ICE.shove.lunge;
+          b.cd = ICE.shove.cd;
+          b.dashT = ICE.shove.dur;
         }
         const ctl = b.hit > 0 ? 0.2 : 1;
         b.vx += ix * ICE.accel * ctl * dt;
@@ -207,7 +214,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
         b.vx *= drag;
         b.vz *= drag;
         const sp = Math.hypot(b.vx, b.vz);
-        const cap = b.dashT > 0 || b.hit > 0 ? ICE.maxSpeed + ICE.dash : ICE.maxSpeed;
+        const cap = b.dashT > 0 || b.hit > 0 ? ICE.maxSpeed + ICE.shove.knock : ICE.maxSpeed;
         if (sp > cap) {
           b.vx *= cap / sp;
           b.vz *= cap / sp;
@@ -240,34 +247,45 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
             c.vx += j2 * nx;
             c.vz += j2 * nz;
           }
-          // Wer rempelt, schleudert den anderen weg; der Getroffene schlittert kurz hilflos
-          const knock = (from: Body, to: Body, sx: number, sz: number) => {
-            const close = Math.max(0, (from.vx - to.vx) * sx + (from.vz - to.vz) * sz);
-            const k = Math.min(ICE.knockMax, ICE.knock + close * ICE.knockK);
-            const along = to.vx * sx + to.vz * sz;
-            if (along < k) {
-              to.vx += sx * (k - along);
-              to.vz += sz * (k - along);
-            }
-            to.hit = ICE.stun;
-            to.dashT = 0;
-            from.dashT = 0;
-            from.vx *= 0.35;
-            from.vz *= 0.35;
-          };
-          if (a.dashT > 0 && c.dashT > 0) {
-            // Frontal: beide prallen ab
-            knock(a, c, nx, nz);
-            knock(c, a, -nx, -nz);
-          } else if (a.dashT > 0) knock(a, c, nx, nz);
-          else if (c.dashT > 0) knock(c, a, -nx, -nz);
         }
+      // Schubser: wer in Reichweite direkt vor einem steht, fliegt weg und schlittert kurz hilflos
+      for (const a of al) {
+        if (a.dashT <= 0) continue;
+        let hitAny = false;
+        for (const c of al) {
+          if (c === a || (teams.length < ids.length && c.team === a.team)) continue;
+          const dx = c.x - a.x;
+          const dz = c.z - a.z;
+          const d = Math.hypot(dx, dz);
+          if (d > ICE.shove.reach || d === 0) continue;
+          let da = Math.atan2(dx, dz) - a.face;
+          da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+          if (da > ICE.shove.cone) continue;
+          const nx = dx / d;
+          const nz = dz / d;
+          // etwas Schwung des Schubsers geht mit
+          const own = Math.max(0, a.vx * nx + a.vz * nz);
+          const k = ICE.shove.knock + own * 0.25;
+          const along = c.vx * nx + c.vz * nz;
+          if (along < k) {
+            c.vx += nx * (k - along);
+            c.vz += nz * (k - along);
+          }
+          c.hit = ICE.stun;
+          hitAny = true;
+        }
+        if (hitAny) {
+          a.dashT = 0;
+          a.vx *= 0.3;
+          a.vz *= 0.3;
+        }
+      }
       for (const b of al) if (Math.hypot(b.x, b.z) > R + 0.15) b.fell = t;
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
       for (const b of bodies)
-        p[b.id] = [r2(b.x), r2(b.z), r2(b.face), b.fell !== null ? 2 : b.dashT > 0 ? 1 : b.hit > 0 ? 3 : 0, r2(1 - b.cd / ICE.dashCd)];
+        p[b.id] = [r2(b.x), r2(b.z), r2(b.face), b.fell !== null ? 2 : b.dashT > 0 ? 1 : b.hit > 0 ? 3 : 0, r2(1 - b.cd / ICE.shove.cd)];
       const k = Math.floor(t / ICE.shrinkEvery);
       const nextAt = (k + 1) * ICE.shrinkEvery;
       const warn = nextAt - t < ICE.warn && ICE.startRadius - (k + 1) * ICE.shrinkBy >= ICE.minRadius - 0.01 ? 1 : 0;

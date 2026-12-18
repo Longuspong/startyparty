@@ -203,6 +203,7 @@ async function startHost(tv: boolean, restore?: Save) {
         renderWarn();
       },
     );
+    h.onMirror = (pid, d) => view?.onMirror(pid, d);
     sess.host = h;
     go('wait', 'Raum wird geöffnet…');
     try {
@@ -243,6 +244,7 @@ function startClient(code: string) {
     },
     (snap) => view?.onRt(snap),
   );
+  c.onMirror = (pid, d) => view?.onMirror(pid, d);
   sess = { role: 'client', me: myId, client: c };
   void keepAwake();
   go('wait', 'Verbinde mit Raum ' + code + '…');
@@ -284,6 +286,10 @@ function render(force = false) {
         isTv,
         controller: sess.role === 'client' && state.display === 'tv',
         send,
+        mirror: (d) => {
+          if (sess?.client) sess.client.mirror(d);
+          else if (sess?.host && sess.me) sess.host.broadcastMirror(sess.me, d);
+        },
         toast,
       });
     }

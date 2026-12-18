@@ -20,6 +20,8 @@ export interface ViewCtx {
   /** Handy als reiner Controller (TV-Modus beim Mitspieler) */
   controller: boolean;
   send: (a: Action) => void;
+  /** Eigenen Minispiel-Stand an Zuschauer schicken */
+  mirror: (d: unknown) => void;
   toast: (t: string) => void;
 }
 
@@ -37,7 +39,7 @@ export class GameView {
   private lastFx = -1;
   private lastPhase = '';
   private lastPos: Record<string, number> = {};
-  private run: { seed: number; stop: () => void } | null = null;
+  private run: { seed: number; stop: () => void; bar?: HTMLElement } | null = null;
   private rtBuf: { at: number; s: RtSnap }[] = [];
   private introKey = '';
   private wheelTimer: ReturnType<typeof setTimeout> | null = null;
@@ -69,6 +71,12 @@ export class GameView {
   }
 
   /** Echtzeit-Schnappschuss vom Host */
+  /** Spiegel-Stände der Mitspieler (zum Zuschauen) */
+  private mirrors = new Map<string, { d: unknown; at: number }>();
+  onMirror(pid: string, d: unknown) {
+    this.mirrors.set(pid, { d, at: performance.now() });
+  }
+
   onRt(snap: RtSnap) {
     this.rtBuf.push({ at: performance.now(), s: snap });
     if (this.rtBuf.length > 40) this.rtBuf.shift();
@@ -134,6 +142,7 @@ export class GameView {
   }
 
   private orderRolls = 0;
+  private standTimer: ReturnType<typeof setTimeout> | null = null;
 
   private name(id: string) {
     return id === this.v.me ? 'Du' : (this.s.players[id]?.name ?? '?');
@@ -321,6 +330,7 @@ export class GameView {
     document.body.classList.toggle('fullon', show);
     this.board.setPaused(show);
     if (ph.k !== 'mgPlay' || (this.run && this.run.seed !== ph.seed)) this.stopRun();
+    if (ph.k === 'mgIntro') this.mirrors.clear();
     if (ph.k !== 'mgIntro') {
       this.introKey = '';
       if (this.wheelTimer) clearTimeout(this.wheelTimer);
@@ -335,13 +345,13 @@ export class GameView {
       this.keys.full = '';
       const def = MG_BY_ID[ph.game];
       const playing = !!me && ph.teams.flat().includes(me) && !this.v.isTv;
-      // Echtzeit-Spiele kann man auch als Zuschauer (z. B. am Fernseher) live verfolgen
-      if (playing || def.rt) {
-        if (!this.run) this.startRun(s, !playing);
-        return;
+      // Wer nicht mitspielt (oder der Fernseher), schaut live zu
+      if (!this.run) {
+        if (playing) this.startRun(s);
+        else if (def.rt) this.startRun(s, true);
+        else this.startWatch(s, null, true);
       }
-      this.full.className = 'full scroll';
-      this.full.innerHTML = this.liveView(s);
+      if (this.run?.bar) this.run.bar.innerHTML = this.watchBar(s);
       return;
     }
     if (ph.k === 'mgIntro') {
@@ -353,7 +363,15 @@ export class GameView {
     if (key === this.keys.full) return;
     this.keys.full = key;
     this.full.className = 'full scroll';
-    if (ph.k === 'mgResult') this.full.innerHTML = this.resultView(s);
+    if (ph.k === 'mgResult') {
+      this.full.innerHTML = this.resultView(s);
+      // Nach einer Weile: Zwischenstand
+      if (this.standTimer) clearTimeout(this.standTimer);
+      this.standTimer = setTimeout(() => {
+        this.standTimer = null;
+        if (this.s.phase.k === 'mgResult') this.full.innerHTML = this.standingsView(this.s);
+      }, 7000);
+    }
     else if (ph.k === 'final') this.full.innerHTML = this.finalView(s);
     else if (ph.k === 'over') this.full.innerHTML = this.overView(s);
   }
@@ -463,21 +481,6 @@ export class GameView {
     return `<div class="wheel"><div class="pointer"></div><div class="spin"><svg viewBox="-106 -106 212 212">${parts}<circle r="104" fill="none" stroke="#2b2340" stroke-width="5"/><circle r="13" fill="#fff" stroke="#2b2340" stroke-width="4"/></svg></div></div>`;
   }
 
-  private liveView(s: GameState) {
-    const ph = s.phase as Extract<GameState['phase'], { k: 'mgPlay' }>;
-    const def = MG_BY_ID[ph.game];
-    const max = Math.max(10, ...Object.values(ph.live));
-    const rows = s.order
-      .map((id) => {
-        const p = s.players[id];
-        const done = id in ph.scores;
-        const bar = def.live ? `<div class="livebar"><i style="width:${(((ph.live[id] ?? 0) / max) * 100).toFixed(0)}%"></i></div>` : '';
-        return `<div class="res">${'<span></span>'}${charSvg(p.char)}<div>${esc(p.name)}${bar}</div><span class="tag">${done || p.bot ? (p.bot && !done ? 'Bot' : 'fertig') : 'spielt…'}</span></div>`;
-      })
-      .join('');
-    return `<div class="mgintro"><div class="card" style="text-align:center"><h2>${esc(def.name)}</h2><p class="muted">Läuft gerade auf den Handys…</p></div>${this.teamsHtml(s, ph.teams)}<div class="results">${rows}</div></div>`;
-  }
-
   private resultView(s: GameState) {
     const ph = s.phase as Extract<GameState['phase'], { k: 'mgResult' }>;
     const def = MG_BY_ID[ph.game];
@@ -496,8 +499,45 @@ export class GameView {
     return `<div class="mgintro">
       <div class="card" style="text-align:center"><span class="cat">${esc(def.name)}</span><h2 style="font-size:clamp(32px,8vw,52px);margin-top:10px">${title}</h2></div>
       <div class="results">${rows}</div>
-      <p class="muted" style="text-align:center;color:#fff">${ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'} Weiter geht's gleich…</p>
-      ${this.v.isHost ? '<button class="btn white" data-act="skip">Weiter</button>' : ''}
+      <p class="muted" style="text-align:center;color:#fff">${ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'} Gleich kommt der Zwischenstand…</p>
+    </div>`;
+  }
+
+  /** Zwischenstand nach dem Minispiel: Wer führt insgesamt, wer hat gerade was bekommen */
+  private standingsView(s: GameState) {
+    const ph = s.phase as Extract<GameState['phase'], { k: 'mgResult' }>;
+    const teams = s.settings.mode === 'teams';
+    const rank = Object.values(s.players).sort((a, b) => b.trophies - a.trophies || b.confetti - a.confetti);
+    // Gleichstand = gleicher Platz
+    const place = (i: number) => {
+      let k = i;
+      while (k > 0 && rank[k - 1].trophies === rank[i].trophies && rank[k - 1].confetti === rank[i].confetti) k--;
+      return k + 1;
+    };
+    const rows = rank
+      .map((p, i) => {
+        const r = ph.rewards[p.id] ?? 0;
+        const gain = r ? `<span class="gain ${r < 0 ? 'neg' : ''}">${r > 0 ? '+' + r : '−' + -r}</span>` : '<span></span>';
+        return `<div class="res stand ${place(i) === 1 ? 'win' : ''}" style="animation-delay:${i * 0.18}s"><span class="pl">${place(i)}</span>${charSvg(p.char)}<div>${esc(p.name)}${
+          teams ? ` <span class="tag">Team ${p.team === 0 ? 'Blau' : 'Rot'}</span>` : ''
+        }<div class="nums">${ICON.trophy}${p.trophies}<span style="width:10px"></span>${ICON.confetti}${p.confetti}</div></div>${gain}</div>`;
+      })
+      .join('');
+    let head = '';
+    if (teams) {
+      const sum = (t: number, k: 'trophies' | 'confetti') => rank.filter((p) => p.team === t).reduce((a, p) => a + p[k], 0);
+      head = `<p class="muted" style="text-align:center;color:#fff">Team Blau: ${sum(0, 'trophies')} Pokale, ${sum(0, 'confetti')} Konfetti · Team Rot: ${sum(1, 'trophies')} Pokale, ${sum(1, 'confetti')} Konfetti</p>`;
+    }
+    const left = s.settings.rounds - s.round;
+    const sub = s.settings.mgOnly
+      ? 'Testmodus: nur Minispiele'
+      : left > 0
+        ? `Noch ${left} ${left === 1 ? 'Runde' : 'Runden'}`
+        : 'Gleich kommt das Finale';
+    return `<div class="mgintro">
+      <div class="card" style="text-align:center"><span class="cat">Zwischenstand</span><h2 style="font-size:clamp(28px,7vw,44px);margin-top:10px">${esc(rank[0].name)} ${rank[0].id === this.v.me ? 'führst' : 'führt'}!</h2><p class="muted">${sub}</p></div>
+      ${head}
+      <div class="results">${rows}</div>
     </div>`;
   }
 
@@ -567,8 +607,22 @@ export class GameView {
       this.v.send({ t: 'score', value: score });
       const w = el('div', 'waiting', `<div class="banner"><h2>Fertig!</h2><p>${esc(fmtScore(def, score))}</p><p class="muted">Warte auf die anderen…</p></div>`);
       stage.append(w);
-      timers.push(setTimeout(() => game?.stop(), 1200));
+      timers.push(
+        setTimeout(() => {
+          game?.stop();
+          game = null;
+          // Wer fertig ist, schaut den anderen zu, die noch spielen
+          const cur = this.s.phase;
+          if (cur.k !== 'mgPlay' || cur.seed !== ph.seed || this.run !== run) return;
+          const others = cur.teams.flat().filter((id) => id !== me && !this.s.players[id].bot && !(id in cur.scores));
+          if (others.length && def.id !== 'tug') {
+            this.run = null;
+            this.startWatch(this.s, me, false);
+          }
+        }, 1500),
+      );
     };
+    let lastMir = 0;
     const ctx = {
       root: stage,
       seed: ph.seed,
@@ -578,6 +632,15 @@ export class GameView {
       finish,
       sendLive: (v: number) => this.v.send({ t: 'live', value: v }),
       live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
+      mirror: {
+        send: (d: object, force = false) => {
+          const now = performance.now();
+          if (spectator || (!force && now - lastMir < 110)) return;
+          lastMir = now;
+          this.v.mirror(d);
+        },
+        get: (pid: string) => this.mirrors.get(pid) as { d: any; at: number } | undefined,
+      },
       rt: {
         snaps: () => this.rtBuf,
         input: (i: { x: number; y: number; b: boolean }) => !spectator && this.v.send({ t: 'input', ...i }),
@@ -606,13 +669,88 @@ export class GameView {
         timers.push(setTimeout(() => game && finish(game.score()), def.duration + 1500));
       }, COUNTDOWN_MS),
     );
-    this.run = {
+    const run = {
       seed: ph.seed,
       stop: () => {
         timers.forEach(clearTimeout);
         game?.stop();
       },
     };
+    this.run = run;
+  }
+
+  /**
+   * Zuschauen bei klassischen Minispielen: Jedes spielende Handy schickt seinen Stand,
+   * hier wird für jeden Menschen dieselbe 3D-Szene nachgezeichnet. Bots stehen unten in der Liste.
+   */
+  private startWatch(s: GameState, exclude: string | null, countdown: boolean) {
+    const ph = s.phase as Extract<GameState['phase'], { k: 'mgPlay' }>;
+    const def = MG_BY_ID[ph.game];
+    const start = MG_UI[ph.game];
+    const humans = ph.teams.flat().filter((id) => !s.players[id].bot && id !== exclude);
+    // Beim Tauziehen sieht man alle in einer Szene
+    const cells = def.id === 'tug' ? humans.slice(0, 1) : humans;
+    this.full.className = 'full';
+    this.full.innerHTML = `<div class="mghead"><span>${esc(def.name)}</span><span>${exclude ? 'Die anderen spielen noch' : 'Du schaust zu'}</span></div><div class="watch n${Math.min(4, cells.length)}">${cells
+      .map((id) => `<div class="wcell"><div class="wname">${charSvg(s.players[id].char)}${esc(s.players[id].name)}</div><div class="mgstage mini"></div></div>`)
+      .join('')}</div><div class="watchbar"></div>`;
+    const bar = $('.watchbar', this.full)!;
+    bar.innerHTML = this.watchBar(s);
+    const games: MgRun[] = [];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    if (!cells.length) {
+      // Nur Bots: Liste reicht
+      $('.watch', this.full)!.innerHTML = `<div class="banner"><h2>Die Bots spielen…</h2><p class="muted">Ergebnis kommt gleich</p></div>`;
+    }
+    [...this.full.querySelectorAll<HTMLElement>('.wcell .mgstage')].forEach((stage, i) => {
+      const pid = cells[i];
+      games.push(
+        start({
+          root: stage,
+          seed: ph.seed,
+          me: '',
+          watch: pid,
+          teams: ph.teams,
+          players: s.players,
+          finish: () => undefined,
+          sendLive: () => undefined,
+          live: () => (this.s.phase.k === 'mgPlay' ? this.s.phase.live : {}),
+          mirror: { send: () => undefined, get: (id: string) => this.mirrors.get(id) as { d: any; at: number } | undefined },
+          rt: { snaps: () => [], input: () => undefined, delay: 0 },
+        }),
+      );
+    });
+    if (countdown) {
+      const cd = el('div', 'countdown', '3');
+      $('.watch', this.full)!.append(cd);
+      timers.push(setTimeout(() => (cd.textContent = '2'), 1000));
+      timers.push(setTimeout(() => (cd.textContent = '1'), 2000));
+      timers.push(setTimeout(() => cd.remove(), COUNTDOWN_MS));
+    }
+    this.run = {
+      seed: ph.seed,
+      bar,
+      stop: () => {
+        timers.forEach(clearTimeout);
+        games.forEach((g) => g.stop());
+      },
+    };
+  }
+
+  /** Leiste unter den Zuschauer-Bildern: wer spielt noch, wer ist fertig */
+  private watchBar(s: GameState) {
+    const ph = s.phase;
+    if (ph.k !== 'mgPlay') return '';
+    const def = MG_BY_ID[ph.game];
+    return ph.teams
+      .flat()
+      .map((id) => {
+        const p = s.players[id];
+        const done = id in ph.scores;
+        const st = done ? esc(fmtScore(def, ph.scores[id])) : p.bot ? 'Bot spielt…' : 'spielt…';
+        return `<span class="wchip ${done ? 'done' : ''}">${charSvg(p.char)}<b>${esc(p.name)}</b><small>${st}</small></span>`;
+      })
+      .join('')
   }
 
   private stopRun() {

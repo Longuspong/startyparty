@@ -1278,3 +1278,112 @@ body.fullon .mghead {
 .mghead span + span {
   min-width: 0;
 }
+
+/* ---------- Zuschauen bei Minispielen ---------- */
+.watch {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-height: 0;
+  background: var(--ink);
+}
+.watch.n2 {
+  grid-template-rows: 1fr 1fr;
+}
+.watch.n3,
+.watch.n4 {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+}
+@media (min-aspect-ratio: 5/4) {
+  .watch.n2 {
+    grid-template-rows: 1fr;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.watch > .banner {
+  align-self: center;
+  justify-self: center;
+}
+.wcell {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.wcell .mgstage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.wname {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 99px;
+  padding: 3px 12px 3px 4px;
+  font: 400 16px var(--head);
+}
+.wname svg {
+  width: 26px;
+  height: 26px;
+}
+.watch.n2 .mghud,
+.watch.n3 .mghud,
+.watch.n4 .mghud {
+  zoom: 0.62;
+}
+.watchbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  background: var(--ink);
+}
+.wchip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border-radius: 99px;
+  padding: 3px 12px 3px 4px;
+  font-size: 14px;
+}
+.wchip svg {
+  width: 26px;
+  height: 26px;
+}
+.wchip small {
+  opacity: 0.7;
+}
+.wchip.done {
+  background: #d8f8e4;
+}
+
+/* Zwischenstand: Zeilen gleiten nacheinander herein */
+.res.stand {
+  animation: standIn 0.45s both;
+}
+.res.stand .nums {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+.res.stand .nums svg {
+  width: 18px;
+  height: 18px;
+}
+@keyframes standIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
