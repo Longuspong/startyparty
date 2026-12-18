@@ -406,3 +406,33 @@ describe('Übungsmodus', () => {
     expect(e.s.phase.k).toBe('mgPlay');
   });
 });
+
+describe('Minigolf', () => {
+  it('jede Bahn ist mit guten Schlägen in höchstens 2 Schlägen schaffbar', async () => {
+    const { HOLES, simShot } = await import('../minigames/golfCourse');
+    for (const h of HOLES) {
+      const dist = (p: { x: number; z: number }) => Math.hypot(p.x - h.cup[0], p.z - h.cup[1]);
+      let front = [{ x: h.tee[0], z: h.tee[1], t: 0 }];
+      let best = 0;
+      for (let s = 1; s <= 2 && !best; s++) {
+        const next: { x: number; z: number; t: number }[] = [];
+        for (const p of front)
+          for (let a = 0; a < 90; a++)
+            for (let k = 1; k <= 10; k++) {
+              const r = simShot(h, p.x, p.z, (a / 90) * Math.PI * 2, k / 10, p.t);
+              if (r.ev === 'sink') best = best || s;
+              else if (r.ev !== 'water') next.push({ x: r.b.x, z: r.b.z, t: p.t + r.t + 2 });
+            }
+        front = next.sort((a, b) => dist(a) - dist(b)).slice(0, 5);
+      }
+      expect(best, h.name).toBeGreaterThan(0);
+    }
+  });
+  it('Wertung: offene Löcher zählen 7, Bots verteilen ihre Schläge', async () => {
+    const { golfScore, splitStrokes } = await import('../minigames/golfCourse');
+    expect(golfScore([2, 3], 2)).toBe(12);
+    expect(golfScore([], 0)).toBe(21);
+    expect(splitStrokes(10)).toEqual([4, 3, 3]);
+    expect(splitStrokes(21)).toEqual([7, 7, 7]);
+  });
+});

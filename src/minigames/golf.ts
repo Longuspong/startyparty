@@ -1,0 +1,577 @@
+import * as THREE from 'three';
+import { makeRng } from '../core/rng';
+import { CHAR_BY_ID } from '../core/chars';
+import type { CharId } from '../core/types';
+import { buildChar } from '../three/pieces';
+import { mesh, textSprite } from '../three/world';
+import { sfx } from '../ui/sfx';
+import { vibrate } from '../ui/dom';
+import { MG_BY_ID } from './defs';
+import {
+  BALL_R,
+  CUP_R,
+  GOLF,
+  V_MAX,
+  golfCourse,
+  golfScore,
+  holeWalls,
+  routeAt,
+  spinnerEnds,
+  splitStrokes,
+  stepBall,
+  type Ball,
+  type Hole,
+} from './golfCourse';
+import { Particles, Stage3D } from './stage3d';
+import type { MgStart } from './types';
+
+/** Abstand der Bahnen in der Welt (nebeneinander) */
+const GAP = 14;
+const SINK_SHOW = 1.7;
+
+const holeText = (s: number, par: number) => {
+  if (s === 1) return 'Ass! Mit einem Schlag!';
+  const d = s - par;
+  return d <= -2 ? 'Super! Zwei unter Par!' : d === -1 ? 'Birdie! Einer unter Par' : d === 0 ? 'Par – sauber!' : d === 1 ? 'Bogey – einer über Par' : `${s} Schläge`;
+};
+
+/**
+ * Minigolf (Draufsicht): Alle spielen gleichzeitig dieselben drei Bahnen.
+ * Ziehen wie eine Schleuder: Richtung und Stärke, loslassen = Schlag.
+ * Die Bälle der anderen rollen sichtbar mit (keine Zusammenstöße).
+ */
+export const golf: MgStart = (ctx) => {
+  const holes = golfCourse(makeRng(ctx.seed));
+  const ids = ctx.teams.flat();
+  const pup = ctx.watch;
+  const me = pup ? '' : ctx.me;
+  const def = MG_BY_ID.golf;
+  const wallsOf = holes.map(holeWalls);
+  const OX = (k: number) => k * GAP;
+
+  const st = new Stage3D(ctx.root, { bg: '#a8dcf7', shadow: 9, fov: 40 });
+  const sc = st.scene;
+  const fx = new Particles();
+  sc.add(fx.group);
+
+  // ---------- Bahnen ----------
+  const ground = mesh(new THREE.BoxGeometry(GAP * holes.length + 30, 0.2, 40), '#6fb95a', false);
+  ground.position.set((GAP * (holes.length - 1)) / 2, -0.2, 0);
+  ground.receiveShadow = true;
+  sc.add(ground);
+  const spinners: { obj: THREE.Group; h: Hole }[] = [];
+  const flags: THREE.Group[] = [];
+  holes.forEach((h, k) => {
+    const g = new THREE.Group();
+    g.position.x = OX(k);
+    // Filz: Form der Bahn als flacher Körper
+    const shape = new THREE.Shape(h.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const base = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: k % 2 ? '#3fae5b' : '#37a352' }));
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = -0.12;
+    base.receiveShadow = true;
+    g.add(base);
+    // Wände aus Holz
+    for (const [x0, z0, x1, z1] of wallsOf[k]) {
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      const w = mesh(new THREE.BoxGeometry(len + 0.12, 0.22, 0.12), '#a8743f');
+      w.position.set((x0 + x1) / 2, 0.11, (z0 + z1) / 2);
+      w.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+      const cap = mesh(new THREE.BoxGeometry(len + 0.14, 0.04, 0.16), '#d9a066', false);
+      cap.position.copy(w.position).setY(0.23);
+      cap.rotation.y = w.rotation.y;
+      g.add(w, cap);
+    }
+    for (const [x, z, r] of h.bumpers) {
+      const stem = mesh(new THREE.CylinderGeometry(r * 0.95, r, 0.2, 14), '#f3eee2');
+      stem.position.set(x, 0.1, z);
+      const cap = mesh(new THREE.SphereGeometry(r * 1.05, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#ef476f');
+      cap.position.set(x, 0.18, z);
+      cap.scale.y = 0.7;
+      g.add(stem, cap);
+      for (let d = 0; d < 3; d++) {
+        const dot = mesh(new THREE.SphereGeometry(r * 0.18, 6, 4), '#ffffff', false);
+        const a = d * 2.1;
+        dot.position.set(x + Math.cos(a) * r * 0.55, 0.36, z + Math.sin(a) * r * 0.55);
+        g.add(dot);
+      }
+    }
+    for (const [x0, z0, x1, z1] of h.sand) {
+      const s = mesh(new THREE.BoxGeometry(x1 - x0, 0.02, z1 - z0), '#ecd38a', false);
+      s.position.set((x0 + x1) / 2, 0.005, (z0 + z1) / 2);
+      g.add(s);
+    }
+    for (const [x0, z0, x1, z1] of h.water) {
+      const wtr = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.03, z1 - z0), new THREE.MeshLambertMaterial({ color: '#3f8fd0', transparent: true, opacity: 0.92 }));
+      wtr.position.set((x0 + x1) / 2, 0.006, (z0 + z1) / 2);
+      g.add(wtr);
+      // Ente
+      const duck = new THREE.Group();
+      const body = mesh(new THREE.SphereGeometry(0.16, 8, 6), '#ffd166');
+      body.scale.set(1.3, 0.8, 1);
+      const head = mesh(new THREE.SphereGeometry(0.09, 8, 6), '#ffd166');
+      head.position.set(0.15, 0.13, 0);
+      const beak = mesh(new THREE.ConeGeometry(0.035, 0.08, 5), '#ff9f1c', false);
+      beak.rotation.z = -Math.PI / 2;
+      beak.position.set(0.25, 0.12, 0);
+      duck.add(body, head, beak);
+      duck.position.set((x0 + x1) / 2, 0.08, (z0 + z1) / 2);
+      g.add(duck);
+    }
+    if (h.spinner) {
+      const s = h.spinner;
+      const post = mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.5, 8), '#5b4a8a');
+      post.position.set(s.x, 0.25, s.z);
+      const arm = new THREE.Group();
+      const plank = mesh(new THREE.BoxGeometry(s.len * 2, 0.14, 0.12), '#9b5de5');
+      plank.position.y = 0.12;
+      const knob = mesh(new THREE.SphereGeometry(0.11, 8, 6), '#ffd166');
+      knob.position.y = 0.52;
+      arm.add(plank);
+      arm.position.set(s.x, 0, s.z);
+      g.add(post, arm, knob);
+      knob.position.x = s.x;
+      knob.position.z = s.z;
+      spinners.push({ obj: arm, h });
+    }
+    // Abschlag und Loch mit Fahne
+    const tee = mesh(new THREE.BoxGeometry(0.5, 0.01, 0.3), '#e8f6ff', false);
+    tee.position.set(h.tee[0], 0.004, h.tee[1]);
+    const cup = mesh(new THREE.CylinderGeometry(CUP_R, CUP_R, 0.012, 20), '#1d1b26', false);
+    cup.position.set(h.cup[0], 0.004, h.cup[1]);
+    const flag = new THREE.Group();
+    const pole = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 6), '#ffffff');
+    pole.position.y = 0.55;
+    const cloth = mesh(new THREE.BoxGeometry(0.36, 0.22, 0.02), '#ef476f', false);
+    cloth.position.set(0.19, 0.98, 0);
+    flag.add(pole, cloth);
+    flag.position.set(h.cup[0], 0, h.cup[1]);
+    flags.push(flag);
+    g.add(tee, cup, flag);
+    // ein paar Büsche drumherum
+    const xs = h.poly.map((p) => p[0]);
+    const zs = h.poly.map((p) => p[1]);
+    const r = makeRng(k * 77 + 5);
+    for (let i = 0; i < 6; i++) {
+      const bush = mesh(new THREE.IcosahedronGeometry(0.35 + r.next() * 0.25, 0), i % 2 ? '#2f7d5a' : '#3a9468');
+      const side = i % 2 ? Math.max(...xs) + 0.8 + r.next() * 0.8 : Math.min(...xs) - 0.8 - r.next() * 0.8;
+      bush.position.set(side, 0.2, Math.min(...zs) + r.next() * (Math.max(...zs) - Math.min(...zs)));
+      g.add(bush);
+    }
+    const sign = textSprite(`${k + 1}`, { size: 64, bg: '#ffd166', scale: 0.4 });
+    sign.position.set(h.tee[0] - 0.9, 0.5, h.tee[1] + 0.6);
+    g.add(sign);
+    sc.add(g);
+  });
+
+  // ---------- Bälle ----------
+  type Other = { ball: THREE.Mesh; tag: THREE.Sprite; x: number; z: number; h: number; vis: boolean };
+  const colOf = (id: string) => CHAR_BY_ID[(ctx.players[id]?.char ?? 'fox') as CharId]?.color ?? '#ffffff';
+  const others = new Map<string, Other>();
+  for (const id of ids) {
+    if (id === me) continue;
+    const ball = mesh(new THREE.SphereGeometry(BALL_R, 12, 8), colOf(id));
+    const tag = textSprite(ctx.players[id]?.name ?? '?', { size: 44, bg: id === pup ? '#ffd166' : '#ffffff', scale: 0.22 });
+    tag.position.y = 0.42;
+    ball.add(tag);
+    ball.scale.setScalar(1.3);
+    if (id === pup) {
+      const rg = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 1.6, BALL_R * 2.2, 20), new THREE.MeshBasicMaterial({ color: '#ffd166' }));
+      rg.rotation.x = -Math.PI / 2;
+      rg.position.y = -BALL_R + 0.01;
+      ball.add(rg);
+    }
+    sc.add(ball);
+    others.set(id, { ball, tag, x: 0, z: 0, h: 0, vis: true });
+  }
+  const myBall = mesh(new THREE.SphereGeometry(BALL_R, 14, 10), '#ffffff');
+  const ring = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 1.6, BALL_R * 2.1, 20), new THREE.MeshBasicMaterial({ color: me ? colOf(me) : '#ffffff', transparent: true, opacity: 0.85 }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -BALL_R + 0.01;
+  myBall.add(ring);
+  const hero = new THREE.Group();
+  if (me) {
+    const body = buildChar((ctx.players[me]?.char as CharId) ?? 'fox');
+    body.scale.setScalar(0.46);
+    hero.add(body);
+    // Schläger
+    const club = new THREE.Group();
+    const shaft = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), '#9aa0b5', false);
+    shaft.position.y = 0.25;
+    const head = mesh(new THREE.BoxGeometry(0.12, 0.04, 0.05), '#5b5f73', false);
+    club.add(shaft, head);
+    club.position.set(0.12, 0, 0.18);
+    club.rotation.x = 0.4;
+    hero.add(club);
+    sc.add(myBall, hero);
+  }
+  // Ziel-Vorschau: Punkte in Schlagrichtung, Länge = Stärke
+  const DOTS = 10;
+  const dotM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthTest: false });
+  const dots = Array.from({ length: DOTS }, () => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), dotM);
+    d.renderOrder = 20;
+    d.visible = false;
+    sc.add(d);
+    return d;
+  });
+
+  // ---------- HUD ----------
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-hole></span><span class="hudpill" data-strokes></span></div><div class="hudmsg" data-msg></div><div class="hudbottom"><div class="archpow" data-pow><i></i></div></div>`;
+  const q = (k: string) => st.hud.querySelector<HTMLElement>(`[data-${k}]`)!;
+  const timeEl = q('time');
+  const holeEl = q('hole');
+  const strokesEl = q('strokes');
+  const msgEl = q('msg');
+  const powEl = q('pow');
+  const powBar = powEl.firstElementChild as HTMLElement;
+  powEl.style.visibility = 'hidden';
+  let msgUntil = 0;
+  const flash = (t: string, ms = 1400) => {
+    msgEl.textContent = t;
+    msgEl.hidden = false;
+    msgUntil = performance.now() + ms;
+  };
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'archdrag');
+  const sLine = document.createElementNS(NS, 'line');
+  const sAnchor = document.createElementNS(NS, 'circle');
+  const sDot = document.createElementNS(NS, 'circle');
+  sAnchor.setAttribute('r', '18');
+  sDot.setAttribute('r', '12');
+  svg.append(sLine, sAnchor, sDot);
+  svg.style.display = 'none';
+  ctx.root.appendChild(svg);
+
+  // ---------- Eigenes Spiel ----------
+  const t0 = ctx.start ?? performance.now();
+  const gtime = () => (performance.now() - t0) / 1000;
+  const S = {
+    h: 0,
+    s: 0,
+    strokes: [] as number[],
+    ball: { x: holes[0].tee[0], z: holes[0].tee[1], vx: 0, vz: 0 } as Ball,
+    last: [holes[0].tee[0], holes[0].tee[1]] as [number, number],
+    /** Pause nach Loch/Wasser: bis dahin keine Eingabe */
+    wait: 0,
+    after: null as null | (() => void),
+    sinkT: -1,
+    hide: false,
+    done: false,
+  };
+  const liveStrokes = () => S.strokes.reduce((a, b) => a + b, 0) + (S.strokes.length > S.h ? 0 : S.s);
+  const score = () => golfScore(S.strokes, S.strokes.length);
+  const moving = () => S.ball.vx !== 0 || S.ball.vz !== 0;
+  const send = (force: boolean) => {
+    if (!me) return;
+    ctx.mirror.send({ sc: liveStrokes(), h: S.h, x: Math.round(S.ball.x * 100) / 100, z: Math.round(S.ball.z * 100) / 100, d: S.done ? 1 : 0, k: S.sinkT >= 0 ? 1 : 0 }, force);
+  };
+  const startHole = () => {
+    const h = holes[S.h];
+    S.s = 0;
+    S.ball = { x: h.tee[0], z: h.tee[1], vx: 0, vz: 0 };
+    S.last = [h.tee[0], h.tee[1]];
+    S.sinkT = -1;
+    if (me) flash(`Loch ${S.h + 1} von ${holes.length}: ${h.name} · Par ${h.par}`, 2200);
+    send(true);
+  };
+  const endHole = (n: number) => {
+    S.strokes.push(n);
+    S.wait = SINK_SHOW;
+    S.after = () => {
+      if (S.h + 1 < holes.length) {
+        S.h++;
+        startHole();
+      } else {
+        S.done = true;
+        const tot = score();
+        const par = holes.reduce((a, h) => a + h.par, 0);
+        flash(`Geschafft! ${tot} Schläge (Par ${par})`, 99999);
+        sfx.win();
+        send(true);
+        ctx.finish(tot);
+      }
+    };
+    send(true);
+  };
+  const over = () => gtime() * 1000 > def.duration;
+
+  // Eingabe: irgendwo hinfassen und zurückziehen
+  const drag = { on: false, pid: -1, sx: 0, sy: 0, cx: 0, cy: 0, pw: 0, ang: 0 };
+  const canShoot = () => !!me && !S.done && !moving() && S.wait <= 0 && S.sinkT < 0 && gtime() >= 0 && !over();
+  const Smin = () => Math.min(ctx.root.clientWidth || innerWidth, ctx.root.clientHeight || innerHeight);
+  const drawSvg = () => {
+    const box = ctx.root.getBoundingClientRect();
+    const [sx, sy, cx, cy] = [drag.sx - box.left, drag.sy - box.top, drag.cx - box.left, drag.cy - box.top];
+    sAnchor.setAttribute('cx', `${sx}`);
+    sAnchor.setAttribute('cy', `${sy}`);
+    sDot.setAttribute('cx', `${cx}`);
+    sDot.setAttribute('cy', `${cy}`);
+    sLine.setAttribute('x1', `${sx}`);
+    sLine.setAttribute('y1', `${sy}`);
+    sLine.setAttribute('x2', `${cx}`);
+    sLine.setAttribute('y2', `${cy}`);
+  };
+  const updDrag = () => {
+    const dx = drag.sx - drag.cx;
+    const dz = drag.sy - drag.cy;
+    const len = Math.hypot(dx, dz);
+    drag.pw = Math.max(0, Math.min(1, len / (0.4 * Smin())));
+    if (len > 6) drag.ang = Math.atan2(dz, dx);
+    drawSvg();
+  };
+  const onDown = (e: PointerEvent) => {
+    if (!canShoot() || drag.on) return;
+    if ((e.target as Element).closest?.('button')) return;
+    e.preventDefault();
+    drag.on = true;
+    drag.pid = e.pointerId;
+    drag.sx = drag.cx = e.clientX;
+    drag.sy = drag.cy = e.clientY;
+    drag.pw = 0;
+    try {
+      ctx.root.setPointerCapture(e.pointerId);
+    } catch {
+      /* egal */
+    }
+    updDrag();
+    svg.style.display = '';
+    powEl.style.visibility = '';
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!drag.on || e.pointerId !== drag.pid) return;
+    e.preventDefault();
+    drag.cx = e.clientX;
+    drag.cy = e.clientY;
+    updDrag();
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!drag.on || e.pointerId !== drag.pid) return;
+    drag.on = false;
+    svg.style.display = 'none';
+    powEl.style.visibility = 'hidden';
+    dots.forEach((d) => (d.visible = false));
+    if (!canShoot()) return;
+    if (drag.pw < 0.06) {
+      flash('Weiter ziehen für einen Schlag', 1200);
+      return;
+    }
+    S.s++;
+    S.last = [S.ball.x, S.ball.z];
+    const v = drag.pw * V_MAX;
+    S.ball.vx = Math.cos(drag.ang) * v;
+    S.ball.vz = Math.sin(drag.ang) * v;
+    sfx.tap();
+    vibrate(15);
+    send(true);
+  };
+  const prevTouch = ctx.root.style.touchAction;
+  if (me) {
+    ctx.root.style.touchAction = 'none';
+    ctx.root.addEventListener('pointerdown', onDown);
+    ctx.root.addEventListener('pointermove', onMove);
+    ctx.root.addEventListener('pointerup', onUp);
+    ctx.root.addEventListener('pointercancel', onUp);
+    flash('Irgendwo hinfassen, zurückziehen, loslassen', 4000);
+  }
+
+  // Andere: Menschen über den Spiegel, Bots nach ihrem feststehenden Ergebnis
+  const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
+  const botState = (id: string, ms: number) => {
+    const total = ctx.bots?.[id] ?? 12;
+    const split = splitStrokes(total);
+    const n = Math.min(total, Math.floor(ms / GOLF.step));
+    const u = (ms % GOLF.step) / GOLF.step;
+    // in welchem Loch, wie viele Schläge darin
+    let rest = n;
+    let h = 0;
+    while (h < split.length - 1 && rest >= split[h]) {
+      rest -= split[h];
+      h++;
+    }
+    if (n >= total) return { h: split.length - 1, x: 0, z: 0, sc: total, vis: false };
+    const nh = split[h];
+    const real = nh >= GOLF.giveUp ? GOLF.maxStrokes : nh;
+    const frac = (j: number) => (j <= 0 ? 0 : j >= real ? (nh >= GOLF.giveUp ? 0.9 : 1) : (j / real) * 0.92);
+    const roll = Math.min(1, u / 0.45);
+    const e = 1 - Math.pow(1 - roll, 3);
+    const f = rest < real ? frac(rest) + (frac(rest + 1) - frac(rest)) * e : frac(real);
+    const [x, z] = routeAt(holes[h].route, f);
+    return { h, x, z, sc: n, vis: !(rest >= real && nh < GOLF.giveUp && roll >= 1) };
+  };
+  const otherState = (id: string, ms: number) => {
+    if (isBot(id)) return botState(id, ms);
+    const m = ctx.mirror.get(id)?.d as { sc?: number; h?: number; x?: number; z?: number; d?: number; k?: number } | undefined;
+    const h = m?.h ?? 0;
+    return { h, x: m?.x ?? holes[h].tee[0], z: m?.z ?? holes[h].tee[1], sc: m?.sc ?? 0, vis: !(m?.d || m?.k) };
+  };
+
+  // Kamera: ganze Bahn im Bild
+  let aspect = 0.5;
+  st.fit((a) => {
+    aspect = a;
+  });
+  const bounds = holes.map((h) => {
+    const xs = h.poly.map((p) => p[0]);
+    const zs = h.poly.map((p) => p[1]);
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  });
+  const camAt = (k: number) => {
+    const b = bounds[k];
+    const th = Math.tan(THREE.MathUtils.degToRad(st.camera.fov) / 2);
+    const w = b.x1 - b.x0 + 0.8;
+    const l = b.z1 - b.z0 + 1.2;
+    // Hochformat: oben Platz für die Anzeigen lassen
+    const hgt = Math.max(w / (2 * th * aspect), (l * 0.98) / (2 * th)) * (aspect < 1 ? 1.12 : 1.02);
+    const cx = OX(k) + (b.x0 + b.x1) / 2;
+    const cz = (b.z0 + b.z1) / 2 - (aspect < 1 ? 0.35 : 0);
+    return { pos: new THREE.Vector3(cx, hgt, cz + hgt * 0.36), look: new THREE.Vector3(cx, 0, cz) };
+  };
+  const camPos = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  {
+    const c = camAt(0);
+    camPos.copy(c.pos);
+    camLook.copy(c.look);
+  }
+
+  st.start((dt) => {
+    fx.update(dt);
+    const t = gtime();
+    const tw = Math.max(0, t);
+    for (const s of spinners) {
+      const [ax, az, bx, bz] = spinnerEnds(s.h.spinner!, tw);
+      s.obj.rotation.y = -Math.atan2(bz - az, bx - ax);
+    }
+    // eigener Ball
+    if (me) {
+      const h = holes[S.h];
+      if (S.wait > 0) {
+        S.wait -= dt;
+        if (S.wait <= 0 && S.after) {
+          const f = S.after;
+          S.after = null;
+          f();
+        }
+      } else if (moving() && S.sinkT < 0) {
+        const ev = stepBall(h, wallsOf[S.h], S.ball, dt, tw);
+        if (ev === 'wall') sfx.step();
+        else if (ev === 'bump') {
+          sfx.plus();
+          vibrate(10);
+        } else if (ev === 'water') {
+          S.s++;
+          fx.burst(new THREE.Vector3(OX(S.h) + S.ball.x, 0.1, S.ball.z), ['#bfe6ff', '#ffffff', '#3f8fd0'], 16, 2.5, 6);
+          sfx.bad();
+          vibrate(60);
+          flash('Platsch! +1 Strafschlag', 1400);
+          S.wait = 0.9;
+          S.after = () => {
+            S.ball = { x: S.last[0], z: S.last[1], vx: 0, vz: 0 };
+            S.hide = false;
+            if (S.s >= GOLF.maxStrokes) {
+              flash('Aufgehoben – zählt 7', 1600);
+              endHole(GOLF.giveUp);
+            }
+          };
+          S.hide = true;
+          send(true);
+        } else if (ev === 'sink') {
+          S.sinkT = 0;
+          sfx.good();
+          vibrate([30, 30, 90]);
+          fx.burst(new THREE.Vector3(OX(S.h) + h.cup[0], 0.3, h.cup[1]), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 30, 3.5, 6);
+          flash(holeText(S.s, h.par), 1700);
+          endHole(S.s);
+        }
+        if (!moving() && S.sinkT < 0 && S.wait <= 0 && S.s >= GOLF.maxStrokes) {
+          flash('Aufgehoben – zählt 7', 1600);
+          sfx.minus();
+          endHole(GOLF.giveUp);
+        }
+        send(false);
+      }
+      myBall.visible = !S.done && !S.hide;
+      if (S.wait <= 0 && S.sinkT >= 0 && S.after === null) S.sinkT = -1;
+      // Ball fällt ins Loch
+      let y = BALL_R;
+      if (S.sinkT >= 0) {
+        S.sinkT += dt;
+        y = BALL_R - Math.min(1, S.sinkT * 4) * BALL_R * 2.2;
+      }
+      myBall.position.set(OX(S.h) + S.ball.x, y, S.ball.z);
+      myBall.rotation.x += S.ball.vz * dt * 6;
+      myBall.rotation.z -= S.ball.vx * dt * 6;
+      ring.visible = !moving() && S.sinkT < 0 && !S.done;
+      // Figur steht hinter dem Ball, schaut in Schlagrichtung
+      const ang = drag.on ? drag.ang : Math.atan2(h.cup[1] - S.ball.z, h.cup[0] - S.ball.x);
+      const want = new THREE.Vector3(OX(S.h) + S.ball.x - Math.cos(ang) * 0.32 + Math.sin(ang) * 0.18, 0, S.ball.z - Math.sin(ang) * 0.32 - Math.cos(ang) * 0.18);
+      hero.visible = !moving() && S.sinkT < 0 && !S.done;
+      if (hero.visible) {
+        hero.position.lerp(want, Math.min(1, dt * 10));
+        hero.rotation.y = -ang + Math.PI / 2;
+      }
+      // Vorschau
+      if (drag.on) {
+        powBar.style.width = `${Math.round(drag.pw * 100)}%`;
+        const len = 0.25 + drag.pw * 2.6;
+        dots.forEach((d, i) => {
+          const f = (i + 1) / DOTS;
+          d.visible = drag.pw > 0.03;
+          d.position.set(OX(S.h) + S.ball.x + Math.cos(drag.ang) * len * f, 0.06, S.ball.z + Math.sin(drag.ang) * len * f);
+        });
+        dotM.color.set(drag.pw > 0.8 ? '#ff8f5a' : '#ffffff');
+      }
+      if (!S.done) send(false);
+    }
+    // andere Bälle
+    const ms = Math.max(0, t * 1000);
+    for (const [id, o] of others) {
+      const s = otherState(id, ms);
+      if (s.h !== o.h) {
+        o.h = s.h;
+        o.x = s.x;
+        o.z = s.z;
+      }
+      o.x += (s.x - o.x) * Math.min(1, dt * 12);
+      o.z += (s.z - o.z) * Math.min(1, dt * 12);
+      o.ball.visible = s.vis;
+      o.ball.position.set(OX(o.h) + o.x, BALL_R * 1.3, o.z);
+    }
+    // Fahnen wehen
+    for (const f of flags) f.rotation.y = Math.sin(tw * 2 + f.position.x) * 0.25;
+    // HUD
+    timeEl.textContent = `${Math.max(0, Math.ceil(def.duration / 1000 - tw))} s`;
+    const viewH = me ? S.h : pup ? otherState(pup, ms).h : 0;
+    holeEl.textContent = `Loch ${viewH + 1}/${holes.length} · Par ${holes[viewH].par}`;
+    strokesEl.textContent = me ? `${S.done ? score() : S.s} ${(S.done ? score() : S.s) === 1 ? 'Schlag' : 'Schläge'}` : '';
+    strokesEl.hidden = !me;
+    if (me && over() && !S.done && performance.now() > msgUntil) flash('Zeit um!', 99999);
+    if (performance.now() > msgUntil) msgEl.hidden = true;
+    // Kamera
+    const c = camAt(viewH);
+    const kk = Math.min(1, dt * 3);
+    camPos.lerp(c.pos, kk);
+    camLook.lerp(c.look, kk);
+    st.camera.position.copy(camPos);
+    st.camera.lookAt(camLook);
+  });
+
+  return {
+    stop() {
+      ctx.root.removeEventListener('pointerdown', onDown);
+      ctx.root.removeEventListener('pointermove', onMove);
+      ctx.root.removeEventListener('pointerup', onUp);
+      ctx.root.removeEventListener('pointercancel', onUp);
+      ctx.root.style.touchAction = prevTouch;
+      svg.remove();
+      st.stop();
+    },
+    score,
+    live: () => {
+      const ms = Math.max(0, gtime() * 1000);
+      return Object.fromEntries(ids.map((id) => [id, id === me ? liveStrokes() : otherState(id, ms).sc]));
+    },
+  };
+};

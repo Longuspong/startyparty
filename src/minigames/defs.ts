@@ -1,6 +1,7 @@
 import type { Difficulty, MgCat } from '../core/types';
 import type { Rng } from '../core/rng';
 import { CROSS } from './crossCourse';
+import { GOLF } from './golfCourse';
 import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { iceSim } from './rt/iceSim';
@@ -200,6 +201,23 @@ export const MINIGAMES: MinigameDef[] = [
       if (t >= CROSS.duration) return Math.round(clamp(r.gauss(19, 3), 6, CROSS.rows - 1));
       return 1000 + Math.round((CROSS.duration - Math.max(15000, t)) / 100);
     },
+  },
+  {
+    id: 'golf',
+    name: 'Minigolf',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Alle spielen gleichzeitig drei Minigolf-Bahnen, von oben gesehen. Fass irgendwo auf den Bildschirm und zieh zurück wie bei einer Schleuder: Richtung und Stärke siehst du an den Punkten, loslassen = Schlag. Pilze federn, Sand bremst, Wasser kostet einen Strafschlag, und die Drehmühle steht oft im Weg. Höchstens 6 Schläge pro Loch, sonst zählt es 7. Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
+    controls: 'Zurückziehen wie eine Schleuder, loslassen',
+    duration: GOLF.duration,
+    higherBetter: false,
+    worst: GOLF.holes * GOLF.giveUp,
+    unit: 'Schläge',
+    fmt: (v) => `${v} ${v === 1 ? 'Schlag' : 'Schläge'}`,
+    liveFmt: (v) => `${Math.round(v)} Schl.`,
+    // Bots schlagen in festem Takt; ihr Stand = Schläge bisher
+    botLive: (v, ms) => Math.min(v, Math.floor(ms / GOLF.step)),
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 12.5, 10.5, 9), pick(d, 1.8, 1.4, 1.1)), 5, GOLF.holes * GOLF.giveUp)),
   },
   {
     id: 'climb',
