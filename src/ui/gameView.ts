@@ -138,7 +138,7 @@ export class GameView {
         } else this.v.toast(`${s.players[ph.pid].name} ist dran`);
       }
       if (ph.k === 'roll') sfx.dice();
-      if (ph.k === 'event') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
+      if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
     }
@@ -193,10 +193,10 @@ export class GameView {
         } else html = status(`${esc(this.name(ph.pid))} ist dran`, 'überlegt…');
         break;
       case 'roll':
-        html = status(`${esc(this.name(ph.pid))} würfelt…`);
+        html = status(ph.pid === this.v.me ? 'Du würfelst…' : `${esc(this.name(ph.pid))} würfelt…`);
         break;
       case 'move':
-        html = status(`${esc(this.name(ph.pid))} läuft`, `noch ${ph.left} ${ph.left === 1 ? 'Feld' : 'Felder'}`);
+        html = ph.left > 0 ? status(ph.pid === this.v.me ? 'Du läufst' : `${esc(this.name(ph.pid))} läuft`, `noch ${ph.left} ${ph.left === 1 ? 'Feld' : 'Felder'}`) : status(`${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'landest' : 'landet'}…`);
         break;
       case 'branch':
         html = mine
@@ -255,7 +255,9 @@ export class GameView {
       }</div>`;
     } else if (ph.k === 'event') {
       const cls = ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
-      html = `<div class="banner ${cls}"><h2 style="font-size:clamp(24px,6vw,40px)">${esc(ph.text)}</h2><p>${esc(this.name(ph.pid))}</p></div>`;
+      html = ph.title
+        ? `<div class="banner ${cls}"><h2 style="font-size:clamp(26px,7vw,44px)">${esc(ph.title)}</h2><p>${esc(ph.text)}</p></div>`
+        : `<div class="banner ${cls}"><h2 style="font-size:clamp(24px,6vw,40px)">${esc(ph.text)}</h2><p>${esc(this.name(ph.pid))}</p></div>`;
     } else if (ph.k === 'trophy') {
       html = `<div class="banner sun"><h2>Pokal!</h2><p>${ph.canBuy ? `${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'kannst' : 'kann'} ihn für ${TROPHY_PRICE} Konfetti kaufen` : 'Leider zu wenig Konfetti'}</p></div>`;
     }

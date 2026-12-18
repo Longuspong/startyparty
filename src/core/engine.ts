@@ -28,13 +28,16 @@ export const realScheduler: Scheduler = {
 };
 
 export const T = {
-  roundIntro: 2600,
-  rollSpin: 900,
-  rollShow: 700,
-  step: 360,
-  eventShort: 1300,
-  eventLong: 2600,
-  botThink: 850,
+  roundIntro: 3200,
+  rollSpin: 1500,
+  rollShow: 1300,
+  step: 650,
+  landPause: 700,
+  eventShort: 2200,
+  eventAnnounce: 2600,
+  eventLong: 3400,
+  trophyInfo: 2600,
+  botThink: 1500,
   afkTurn: 35000,
   afkChoice: 20000,
   mgIntroMax: 35000,
@@ -361,7 +364,8 @@ export class Engine {
         } else this.after(T.afkTurn, () => this.doRoll());
         break;
       case 'move':
-        this.after(T.step, () => this.step());
+        if (ph.left <= 0) this.after(T.landPause, () => this.land(ph.pid));
+        else this.after(T.step, () => this.step());
         break;
       case 'branch':
         if (this.botLike(ph.pid))
@@ -369,12 +373,13 @@ export class Engine {
         else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
-        if (!ph.canBuy) this.after(1700, () => this.resolveTrophy(false));
+        if (!ph.canBuy) this.after(T.trophyInfo, () => this.resolveTrophy(false));
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveTrophy(botBuy(this.s, ph.pid, this.rng)));
         else this.after(T.afkChoice, () => this.resolveTrophy(true));
         break;
       case 'event':
-        this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
+        // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug
+        if (ph.stage !== 'announce') this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
         break;
       case 'mgIntro':
         this.after(T.mgIntroMax, () => this.startMg());
@@ -398,7 +403,7 @@ export class Engine {
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
     if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'event') {
       const pid = this.s.order[this.s.turnIdx];
-      if (ph.k === 'event') this.setPhase(ph);
+      if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
     } else if (ph.k === 'mgPlay') {
       this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [] });
@@ -451,7 +456,7 @@ export class Engine {
 
   private step() {
     const ph = this.s.phase;
-    if (ph.k !== 'move') return;
+    if (ph.k !== 'move' || ph.left <= 0) return;
     const p = this.s.players[ph.pid];
     const sp = BOARD.spaces[p.pos];
     if (sp.next.length > 1) this.setPhase({ k: 'branch', pid: ph.pid, left: ph.left, options: sp.next });
@@ -463,8 +468,7 @@ export class Engine {
     p.pos = to;
     left -= 1;
     if (to === this.s.trophyAt) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
-    else if (left <= 0) this.land(pid);
-    else this.setPhase({ k: 'move', pid, left });
+    else this.setPhase({ k: 'move', pid, left: Math.max(0, left) });
   }
 
   private moveTrophy() {
@@ -529,43 +533,79 @@ export class Engine {
           text = 'Tasche voll: +3 Konfetti';
         }
         break;
-      case 'event':
+      case 'event': {
         p.stats.events++;
-        text = this.randomEvent(p);
-        break;
+        p.color = 'green';
+        const ev = this.randomEvent(p);
+        this.setPhase({ k: 'event', pid, title: ev.title, text: ev.announce, tone: 'green', stage: 'announce' });
+        this.after(T.eventAnnounce, () => {
+          const result = ev.apply();
+          this.setPhase({ k: 'event', pid, title: ev.title, text: result, tone: 'green', stage: 'result' });
+        });
+        return;
+      }
     }
     p.color = tone;
     this.setPhase({ k: 'event', pid, text, tone });
   }
 
-  private randomEvent(p: Player): string {
+  /** Ereignis auswählen; der Effekt passiert erst in apply() (nach der Ankündigung). */
+  private randomEvent(p: Player): { title: string; announce: string; apply: () => string } {
     const others = Object.values(this.s.players).filter((o) => o.id !== p.id);
     const roll = this.rng.int(0, 4);
-    if (roll === 0) {
-      this.gain(p, 6);
-      return 'Konfetti-Regen! +6 Konfetti';
-    }
+    if (roll === 0)
+      return {
+        title: 'Konfetti-Regen!',
+        announce: `Über ${p.name} ziehen bunte Wolken auf…`,
+        apply: () => {
+          this.gain(p, 6);
+          return `+6 Konfetti für ${p.name}!`;
+        },
+      };
     if (roll === 1) {
       const o = this.rng.pick(others);
-      [p.pos, o.pos] = [o.pos, p.pos];
-      this.fx('info', p.id, 0, 'Platztausch!');
-      return `Wirbelwind! ${p.name} tauscht den Platz mit ${o.name}.`;
+      return {
+        title: 'Wirbelwind!',
+        announce: `Ein Wirbelwind erfasst ${p.name}…`,
+        apply: () => {
+          [p.pos, o.pos] = [o.pos, p.pos];
+          this.fx('info', p.id, 0, 'Platztausch!');
+          return `${p.name} tauscht den Platz mit ${o.name}.`;
+        },
+      };
     }
-    if (roll === 2) {
-      this.moveTrophy();
-      this.fx('info', null, 0, 'Der Pokal zieht um');
-      return 'Pokal-Wanderung! Der Pokal zieht an einen neuen Ort.';
-    }
+    if (roll === 2)
+      return {
+        title: 'Pokal-Wanderung!',
+        announce: 'Der Pokal wird unruhig…',
+        apply: () => {
+          this.moveTrophy();
+          this.fx('info', null, 0, 'Der Pokal zieht um');
+          return 'Der Pokal fliegt an einen neuen Ort.';
+        },
+      };
     if (roll === 3) {
-      const poorest = others.sort((a, b) => a.confetti - b.confetti)[0];
-      const n = -this.gain(p, -4);
-      this.gain(poorest, n);
-      return `Spendierlaune! ${p.name} schenkt ${poorest.name} ${n} Konfetti.`;
+      const poorest = [...others].sort((a, b) => a.confetti - b.confetti)[0];
+      return {
+        title: 'Spendierlaune!',
+        announce: `${p.name} fühlt sich heute großzügig…`,
+        apply: () => {
+          const n = -this.gain(p, -4);
+          this.gain(poorest, n);
+          return `${p.name} schenkt ${poorest.name} ${n} Konfetti.`;
+        },
+      };
     }
-    const spots = BOARD.spaces.filter((sp) => sp.id !== p.pos);
-    p.pos = this.rng.pick(spots).id;
-    this.fx('info', p.id, 0, 'Teleport!');
-    return 'Konfetti-Kanone! Du wirst über die Insel geschossen.';
+    return {
+      title: 'Konfetti-Kanone!',
+      announce: `Eine Kanone zielt auf ${p.name}… 3… 2… 1…`,
+      apply: () => {
+        const spots = BOARD.spaces.filter((sp) => sp.id !== p.pos);
+        p.pos = this.rng.pick(spots).id;
+        this.fx('info', p.id, 0, 'BUMM!');
+        return `BUMM! ${p.name} fliegt quer über die Insel.`;
+      },
+    };
   }
 
   private endTurn() {

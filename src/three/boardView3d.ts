@@ -176,10 +176,20 @@ export class BoardView3D {
         if (tok.to.distanceTo(target) > 0.01) {
           const dist = tok.obj.position.distanceTo(target);
           tok.from.copy(tok.obj.position);
+          if (tok.t >= 1) tok.from.y = tok.to.y;
           tok.to.copy(target);
           tok.t = 0;
-          tok.dur = dist > 3 ? 0.75 : dist > 0.8 ? 0.3 : 0.2;
-          tok.h = dist > 3 ? 3.5 : dist > 0.8 ? 0.6 : 0.15;
+          // normaler Schritt: kleiner Hüpfer; lange Strecke (Kanone, Tausch): ruhiger Flugbogen
+          if (dist > 3.2) {
+            tok.dur = Math.min(2.0, 0.8 + dist * 0.09);
+            tok.h = Math.min(2.6, 0.6 + dist * 0.16);
+          } else if (dist > 0.8) {
+            tok.dur = 0.45;
+            tok.h = 0.4;
+          } else {
+            tok.dur = 0.25;
+            tok.h = 0.1;
+          }
           if (dist > 0.05) tok.facing = Math.atan2(target.x - tok.from.x, target.z - tok.from.z);
         }
       });

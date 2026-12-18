@@ -73,7 +73,7 @@ export type Phase =
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[] }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
-  | { k: 'event'; pid: string; text: string; tone: SpaceColor }
+  | { k: 'event'; pid: string; text: string; tone: SpaceColor; title?: string; stage?: 'announce' | 'result' }
   | { k: 'mgIntro'; game: string; teams: string[][]; ready: string[] }
   | {
       k: 'mgPlay';
