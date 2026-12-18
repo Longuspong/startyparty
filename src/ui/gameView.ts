@@ -972,7 +972,7 @@ export class GameView {
     const fromGame = games.map((g) => g.live?.()).find(Boolean) ?? {};
     const now = performance.now();
     const ms = def.unit.startsWith('ms');
-    const fmt = (v: number) => (ms ? `${Math.round(v)} ms` : `${Math.round(v * 10) / 10}`);
+    const fmt = (v: number) => (def.liveFmt ? def.liveFmt(v) : ms ? `${Math.round(v)} ms` : `${Math.round(v * 10) / 10}`);
     const val = (id: string): { v: number | null; done: boolean } => {
       if (id in ph.scores) return { v: ph.scores[id], done: true };
       if (def.live) return { v: ph.live[id] ?? 0, done: false };

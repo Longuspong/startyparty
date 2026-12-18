@@ -2,10 +2,11 @@ import { catcher } from './catcher';
 import { frost } from './frost';
 import { ice } from './ice';
 import { reaction } from './reaction';
+import { scratch } from './scratch';
 import { simon } from './simon';
 import { stopwatch } from './stopwatch';
 import { tower } from './tower';
 import { tug } from './tug';
 import type { MgStart } from './types';
 
-export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost };
+export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch };

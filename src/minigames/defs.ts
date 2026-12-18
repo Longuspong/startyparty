@@ -12,6 +12,13 @@ import type { RtFactory } from './rt/types';
  * Zufalls-Seed (gleiche Abläufe für alle). Gemessen wird auf dem eigenen
  * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
  */
+/** Rubbel-Rennen: Spielzeit und Anzahl der Lose */
+export const SCRATCH = { duration: 30000, cards: 3 };
+function scratchFmt(v: number) {
+  if (v >= 300) return `alle frei in ${((SCRATCH.duration - (v - 300) * 100) / 1000).toFixed(1).replace('.', ',')} s`;
+  return `${Math.round(v / 3)} % freigerubbelt`;
+}
+
 export interface MinigameDef {
   id: string;
   name: string;
@@ -33,6 +40,8 @@ export interface MinigameDef {
   rt?: RtFactory;
   /** Anzeige eines Ergebnisses (Standard: Zahl + Einheit) */
   fmt?: (v: number) => string;
+  /** Kurze Anzeige in der Punkteleiste während des Spiels */
+  liveFmt?: (v: number) => string;
   bot: (diff: Difficulty, rng: Rng) => number;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
@@ -118,6 +127,25 @@ export const MINIGAMES: MinigameDef[] = [
     worst: 9000,
     unit: 'ms daneben',
     bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
+  },
+  {
+    id: 'scratch',
+    name: 'Rubbel-Rennen',
+    cat: 'ffa',
+    rules: 'Drei Rubbellose, so schnell wie möglich freirubbeln! Wer zuerst alle drei frei hat, gewinnt. Wer nicht fertig wird, zählt nach Fortschritt.',
+    controls: 'Mit dem Finger über das Los wischen',
+    duration: SCRATCH.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    fmt: scratchFmt,
+    liveFmt: (v) => (v >= 300 ? 'alle frei!' : `Los ${Math.min(3, Math.floor(v / 100) + 1)} · ${Math.round(v % 100)} %`),
+    bot: (d, r) => {
+      // Zeit für alle drei Lose; leichte Bots schaffen es manchmal nicht
+      const t = r.gauss(pick(d, 23000, 18000, 13500), pick(d, 3500, 2500, 1500));
+      if (t >= SCRATCH.duration) return Math.round(clamp(r.gauss(250, 30), 120, 299) * 10) / 10;
+      return Math.round((300 + Math.max(0, SCRATCH.duration - Math.max(9000, t)) / 100) * 10) / 10;
+    },
   },
   {
     id: 'ice',
