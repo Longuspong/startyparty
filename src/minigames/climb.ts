@@ -1,0 +1,295 @@
+import * as THREE from 'three';
+import type { CharId } from '../core/types';
+import { buildChar } from '../three/pieces';
+import { mesh, textSprite } from '../three/world';
+import { sfx } from '../ui/sfx';
+import { vibrate } from '../ui/dom';
+import { CLIMB, MG_BY_ID } from './defs';
+import { skyClouds } from './kit3d';
+import { Particles, Stage3D } from './stage3d';
+import type { MgStart } from './types';
+
+const GAP = 1.5;
+/** Ein ganzer Bildschirm Daumenweg = so viele Meter */
+const PULL_H = 3.4;
+/** Sichtbare Höhe (Meter) am Seil */
+const VIEW_H = 5.2;
+const SLIDE_MAX = 7;
+
+/**
+ * Seil-Sprint: Hand über Hand am Seil nach oben.
+ * Das Seil klebt am Daumen: nach unten ziehen = hochklettern. Man darf erst loslassen,
+ * wenn der andere Daumen schon greift. Ist kein Daumen mehr auf dem Bildschirm, rutscht man ab.
+ */
+export const climb: MgStart = (ctx) => {
+  const ids = ctx.teams.flat();
+  const pup = ctx.watch;
+  const me = pup ? '' : ctx.me;
+  const def = MG_BY_ID.climb;
+  const H = CLIMB.height;
+  const ropeX = (id: string) => (ids.indexOf(id) - (ids.length - 1) / 2) * GAP;
+
+  const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [14, 40], shadow: 10, fov: 40 });
+  const sc = st.scene;
+  sc.add(skyClouds(6, 18, H * 0.6, -10));
+  const fx = new Particles();
+  sc.add(fx.group);
+  // Boden, Gerüst oben, Glocken
+  const ground = mesh(new THREE.BoxGeometry(30, 0.4, 14), '#7cc464');
+  ground.position.set(0, -0.2, -2);
+  sc.add(ground);
+  const span = Math.max(4, ids.length * GAP + 1.4);
+  const beam = mesh(new THREE.BoxGeometry(span, 0.35, 0.35), '#8a5a33');
+  beam.position.set(0, H + 1.4, -0.4);
+  sc.add(beam);
+  for (const side of [-1, 1]) {
+    const post = mesh(new THREE.BoxGeometry(0.35, H + 1.6, 0.35), '#8a5a33');
+    post.position.set((side * span) / 2, (H + 1.6) / 2, -0.4);
+    sc.add(post);
+  }
+  // Höhenschilder an der Seite
+  for (let m = 5; m < H; m += 5) {
+    const sign = textSprite(`${m} m`, { size: 40, bg: '#ffffff', scale: 0.32 });
+    sign.position.set(-span / 2 - 0.45, m, -0.2);
+    sc.add(sign);
+  }
+  const goal = textSprite('ZIEL', { size: 64, bg: '#ffd166', scale: 0.55 });
+  goal.position.set(0, H + 2.1, -0.4);
+  sc.add(goal);
+
+  type Climber = { g: THREE.Group; body: THREE.Group; bell: THREE.Group; h: number; shown: number; rung: boolean };
+  const climbers = new Map<string, Climber>();
+  for (const id of ids) {
+    const x = ropeX(id);
+    // Seil mit Knoten (zum Greifen)
+    const rope = mesh(new THREE.CylinderGeometry(0.06, 0.06, H + 1.4, 6), '#d9b77e', false);
+    rope.position.set(x, (H + 1.4) / 2, 0);
+    sc.add(rope);
+    for (let k = 1; k < H; k += 1) {
+      const knot = mesh(new THREE.SphereGeometry(0.1, 6, 4), '#b8955a', false);
+      knot.position.set(x, k, 0);
+      sc.add(knot);
+    }
+    const bell = new THREE.Group();
+    const b = mesh(new THREE.ConeGeometry(0.32, 0.45, 10, 1, true), '#ffd166');
+    const clap = mesh(new THREE.SphereGeometry(0.08, 6, 4), '#8a5a33', false);
+    clap.position.y = -0.22;
+    bell.add(b, clap);
+    bell.position.set(x + 0.45, H + 1.0, 0);
+    sc.add(bell);
+    const g = new THREE.Group();
+    const body = buildChar((ctx.players[id]?.char as CharId) ?? 'penguin');
+    body.scale.setScalar(0.55);
+    body.position.set(0, -0.55, 0.28);
+    body.rotation.y = 0;
+    g.add(body);
+    const tag = textSprite(id === me ? 'DU' : (ctx.players[id]?.name ?? '?'), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: 0.26 });
+    tag.position.set(0, 0.75, 0.3);
+    g.add(tag);
+    g.position.set(x, 0.9, 0);
+    sc.add(g);
+    climbers.set(id, { g, body, bell, h: 0, shown: 0, rung: false });
+  }
+
+  // ---------- HUD ----------
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-h></span></div><div class="hudmsg" data-msg>${
+    me ? 'Zwei Daumen: abwechselnd von oben nach unten ziehen. Erst loslassen, wenn der andere greift!' : 'Wer ist zuerst oben?'
+  }</div>`;
+  const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
+  const hEl = st.hud.querySelector<HTMLElement>('[data-h]')!;
+  const msgEl = st.hud.querySelector<HTMLElement>('[data-msg]')!;
+  let msgUntil = performance.now() + 6000;
+  const flash = (t: string, ms = 1200) => {
+    msgEl.textContent = t;
+    msgEl.hidden = false;
+    msgUntil = performance.now() + ms;
+  };
+
+  // ---------- Eigenes Klettern ----------
+  const t0 = ctx.start ?? performance.now();
+  const gtime = () => (performance.now() - t0) / 1000;
+  let h = 0;
+  let slide = 0;
+  let fin: number | null = null;
+  let everGrabbed = false;
+  let pullAcc = 0;
+  const grips = new Map<number, { y: number; el: HTMLElement }>();
+  const mPerPx = () => PULL_H / (ctx.root.clientHeight || window.innerHeight);
+  const score = () => (fin !== null ? 1000 + Math.round((CLIMB.duration - fin) / 100) : Math.round(h * 10) / 10);
+  const send = (force = false) => me && ctx.mirror.send({ sc: score(), h: Math.round(h * 100) / 100 }, force);
+
+  const thumbEl = (x: number, y: number) => {
+    const d = document.createElement('div');
+    d.className = 'climbthumb';
+    const box = ctx.root.getBoundingClientRect();
+    d.style.left = `${x - box.left}px`;
+    d.style.top = `${y - box.top}px`;
+    ctx.root.append(d);
+    return d;
+  };
+  const onDown = (e: PointerEvent) => {
+    e.preventDefault();
+    if (fin !== null || gtime() < 0) return;
+    try {
+      ctx.root.setPointerCapture(e.pointerId);
+    } catch {
+      /* egal */
+    }
+    if (!grips.size && slide > 2.5) {
+      vibrate(30);
+      sfx.tap();
+    }
+    grips.set(e.pointerId, { y: e.clientY, el: thumbEl(e.clientX, e.clientY) });
+    slide = 0;
+    everGrabbed = true;
+  };
+  const onMove = (e: PointerEvent) => {
+    const g = grips.get(e.pointerId);
+    if (!g || fin !== null) return;
+    e.preventDefault();
+    const dy = e.clientY - g.y;
+    g.y = e.clientY;
+    const box = ctx.root.getBoundingClientRect();
+    g.el.style.left = `${e.clientX - box.left}px`;
+    g.el.style.top = `${e.clientY - box.top}px`;
+    // Seil klebt am Daumen: runter = hoch, rauf = runter
+    h = Math.max(0, Math.min(H, h + dy * mPerPx()));
+    if (dy > 0) {
+      pullAcc += dy * mPerPx();
+      if (pullAcc > 0.9) {
+        pullAcc = 0;
+        sfx.step();
+      }
+    }
+  };
+  const onUp = (e: PointerEvent) => {
+    const g = grips.get(e.pointerId);
+    if (!g) return;
+    g.el.remove();
+    grips.delete(e.pointerId);
+    if (!grips.size && fin === null && h > 0.2) {
+      flash('Abgerutscht! Erst den anderen Daumen aufsetzen', 1100);
+      vibrate(50);
+    }
+  };
+  // Am Computer: Pfeil links/rechts abwechselnd
+  let lastKey = '';
+  let keyAt = 0;
+  const onKey = (e: KeyboardEvent) => {
+    if (fin !== null || gtime() < 0) return;
+    const k = e.key === 'ArrowLeft' || e.key === 'a' ? 'l' : e.key === 'ArrowRight' || e.key === 'd' ? 'r' : '';
+    if (!k) return;
+    e.preventDefault();
+    if (k !== lastKey) {
+      h = Math.min(H, h + 0.55);
+      slide = 0;
+      sfx.step();
+    }
+    lastKey = k;
+    keyAt = performance.now();
+  };
+  const prevTouch = ctx.root.style.touchAction;
+  if (me) {
+    ctx.root.style.touchAction = 'none';
+    ctx.root.addEventListener('pointerdown', onDown);
+    ctx.root.addEventListener('pointermove', onMove);
+    ctx.root.addEventListener('pointerup', onUp);
+    ctx.root.addEventListener('pointercancel', onUp);
+    addEventListener('keydown', onKey);
+  }
+
+  // Andere: Menschen über den Spiegel, Bots nach ihrem Ergebnis
+  const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
+  const other = (id: string, ms: number) => {
+    if (isBot(id)) {
+      const b = ctx.bots?.[id];
+      if (b === undefined) return { h: 0, sc: 0 };
+      const v = def.botLive!(b, ms);
+      return { h: v >= 1000 ? H : v, sc: v };
+    }
+    const m = ctx.mirror.get(id)?.d as { sc?: number; h?: number } | undefined;
+    return { h: m?.h ?? 0, sc: m?.sc ?? 0 };
+  };
+
+  let camY = 1.5;
+  let aspect = 0.5;
+  st.fit((a) => {
+    aspect = a;
+  });
+
+  st.start((dt, t) => {
+    fx.update(dt);
+    const tg = gtime();
+    if (me && fin === null && tg >= 0) {
+      const keyHold = performance.now() - keyAt < 450;
+      if (!grips.size && !keyHold && everGrabbed && h > 0) {
+        // nichts in der Hand: abrutschen, immer schneller
+        slide = Math.min(SLIDE_MAX, slide + dt * 9);
+        h = Math.max(0, h - slide * dt);
+      }
+      if (h >= H) {
+        fin = Math.round(tg * 1000);
+        h = H;
+        sfx.win();
+        vibrate([40, 40, 120]);
+        flash(`Oben nach ${tg.toFixed(1).replace('.', ',')} s!`, 99999);
+        for (const g of grips.values()) g.el.remove();
+        grips.clear();
+        send(true);
+        ctx.finish(score());
+      } else send(false);
+    }
+    const ms = Math.max(0, tg * 1000);
+    let lead = 0;
+    for (const [id, c] of climbers) {
+      const target = id === me ? h : other(id, ms).h;
+      // eigene Figur folgt direkt, andere weich
+      c.shown = id === me ? target : c.shown + (target - c.shown) * Math.min(1, dt * 8);
+      const moving = Math.abs(target - c.h) > 0.002;
+      c.h = target;
+      c.g.position.y = 0.9 + c.shown;
+      // beim Klettern wippt die Figur hin und her
+      c.body.rotation.z = Math.sin(c.shown * 3.2) * 0.12;
+      c.body.position.x = Math.sin(c.shown * 3.2) * 0.05;
+      c.body.position.y = -0.55 + (moving ? Math.abs(Math.sin(c.shown * 6.4)) * 0.05 : 0);
+      if (c.shown >= H - 0.05 && !c.rung) {
+        c.rung = true;
+        fx.burst(c.bell.position.clone(), ['#ffd166', '#ffffff', '#ff5d8f'], 24, 3, 5);
+        if (id !== me) sfx.plus();
+      }
+      if (c.rung) c.bell.rotation.z = Math.sin(t * 14) * 0.4 * Math.max(0, 1 - (t % 3));
+      lead = Math.max(lead, c.shown);
+    }
+    // HUD
+    timeEl.textContent = `${Math.max(0, Math.ceil(CLIMB.duration / 1000 - Math.max(0, tg)))} s`;
+    hEl.textContent = me ? (fin !== null ? 'Oben!' : `${h.toFixed(1).replace('.', ',')} / ${H} m`) : `Vorne: ${Math.round(lead)} m`;
+    if (performance.now() > msgUntil) msgEl.hidden = true;
+    // Kamera: eigene Höhe (Zuschauer: der Vorderste), sichtbare Höhe passt zum Daumen
+    const focus = (me ? h : lead) + 1.0;
+    camY += (focus - camY) * Math.min(1, me ? 1 : dt * 3);
+    const fovR = THREE.MathUtils.degToRad(st.camera.fov / 2);
+    const dist = VIEW_H / 2 / Math.tan(fovR);
+    const camX = me ? ropeX(me) * (aspect < 0.8 ? 1 : 0.6) : 0;
+    const wide = me ? 1 : Math.max(1, (ids.length * GAP) / (2 * Math.tan(fovR) * aspect * dist) + 0.1);
+    st.camera.position.set(camX, camY + 0.4, dist * wide);
+    st.camera.lookAt(camX, camY, 0);
+  });
+
+  return {
+    stop() {
+      ctx.root.removeEventListener('pointerdown', onDown);
+      ctx.root.removeEventListener('pointermove', onMove);
+      ctx.root.removeEventListener('pointerup', onUp);
+      ctx.root.removeEventListener('pointercancel', onUp);
+      removeEventListener('keydown', onKey);
+      ctx.root.style.touchAction = prevTouch;
+      for (const g of grips.values()) g.el.remove();
+      st.stop();
+    },
+    score,
+    live: () => {
+      const ms = Math.max(0, gtime() * 1000);
+      return Object.fromEntries(ids.map((id) => [id, id === me ? score() : other(id, ms).sc]));
+    },
+  };
+};

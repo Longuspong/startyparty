@@ -2118,3 +2118,17 @@ body.fullon .mghead {
 .archgrab.nudge {
   animation: cwshake 0.25s;
 }
+
+/* Seil-Sprint: Daumen am Seil */
+.climbthumb {
+  position: absolute;
+  z-index: 5;
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: rgba(255, 209, 102, 0.35);
+  box-shadow: 0 0 0 3px rgba(29, 27, 38, 0.45);
+  pointer-events: none;
+}

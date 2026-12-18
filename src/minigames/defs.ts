@@ -17,6 +17,9 @@ import type { RtFactory } from './rt/types';
 /** Bogen-Duell: Pfeile pro Spieler, Zielzeit pro Schuss */
 export const ARCHERY = { arrows: 3, aim: 10000 };
 
+/** Seil-Sprint: Seilhöhe (m) und Spielzeit */
+export const CLIMB = { height: 40, duration: 30000 };
+
 /** Rubbel-Rennen: Spielzeit und Anzahl der Lose */
 export const SCRATCH = { duration: 30000, cards: 3 };
 function scratchFmt(v: number) {
@@ -196,6 +199,30 @@ export const MINIGAMES: MinigameDef[] = [
       const t = r.gauss(pick(d, 35000, 28500, 23000), pick(d, 4500, 3000, 2000));
       if (t >= CROSS.duration) return Math.round(clamp(r.gauss(19, 3), 6, CROSS.rows - 1));
       return 1000 + Math.round((CROSS.duration - Math.max(15000, t)) / 100);
+    },
+  },
+  {
+    id: 'climb',
+    name: 'Seil-Sprint',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Klettert um die Wette am Seil nach oben! Setz einen Daumen in der Mitte auf und zieh das Seil nach unten, dann den anderen Daumen, und so weiter: Hand über Hand. Lass erst los, wenn der andere Daumen schon greift. Wer keinen Daumen auf dem Bildschirm hat, rutscht ab!',
+    controls: 'Zwei Daumen abwechselnd von der Mitte nach unten ziehen',
+    duration: CLIMB.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    fmt: (v) => (v >= 1000 ? `oben nach ${((CLIMB.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${String(v).replace('.', ',')} m geklettert`),
+    liveFmt: (v) => (v >= 1000 ? 'oben!' : `${Math.floor(v)} m`),
+    botLive: (v, ms) => {
+      if (v < 1000) return Math.round(v * Math.min(1, ms / CLIMB.duration) * 10) / 10;
+      const fin = CLIMB.duration - (v - 1000) * 100;
+      return ms >= fin ? v : Math.min(CLIMB.height - 0.1, Math.round(((CLIMB.height * ms) / fin) * 10) / 10);
+    },
+    bot: (d, r) => {
+      const t = r.gauss(pick(d, 21000, 16000, 12500), pick(d, 3500, 2200, 1500));
+      if (t >= CLIMB.duration) return Math.round(clamp(r.gauss(32, 4), 10, CLIMB.height - 1) * 10) / 10;
+      return 1000 + Math.round((CLIMB.duration - Math.max(9000, t)) / 100);
     },
   },
   {
