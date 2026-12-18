@@ -198,7 +198,7 @@ export const cross: MgStart = (ctx) => {
   };
   const free = (r: number, x: number) => !rows[r].block.includes(Math.round(x));
   const tryMove = (k: 'f' | 'l' | 'r') => {
-    if (S.fin !== null) return;
+    if (S.fin !== null || gtime() * 1000 > CROSS.duration) return;
     if (S.hop || S.stun > 0) {
       if (S.queue.length < 1) S.queue.push(k);
       return;
@@ -309,6 +309,7 @@ export const cross: MgStart = (ctx) => {
   };
 
   let camZ = 0;
+  let camX = me ? startCol(me) * 0.85 : 0;
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
@@ -359,7 +360,8 @@ export const cross: MgStart = (ctx) => {
         if (row.kind === 'river') {
           if (platformAt(row, S.x, tw)) {
             S.x += row.v * dt;
-            if (Math.abs(S.x) > CROSS.cols + 0.6) die('water');
+            // erst weit draußen fällt man runter, sonst wird man an den Rand geschoben
+            if (Math.abs(S.x) > CROSS.cols + 1.3) die('water');
           } else die('water');
         } else if (row.kind === 'road' && carHits(row, S.x, tw)) die('car');
         f.z = -S.row;
@@ -398,8 +400,11 @@ export const cross: MgStart = (ctx) => {
     const focus = me ? figs.get(me)!.z : -myRow;
     camZ += (focus - camZ) * Math.min(1, dt * 4);
     const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.3 : 1.15;
-    st.camera.position.set(0, 6.8 * back, camZ + 5.2 * back);
-    st.camera.lookAt(0, 0, camZ - 2.4);
+    // seitlich mitgehen, damit man sich im Hochformat immer in der Mitte sieht
+    const wantX = me && aspect < 1.2 ? figs.get(me)!.g.position.x * 0.85 : 0;
+    camX += (wantX - camX) * Math.min(1, dt * 5);
+    st.camera.position.set(camX, 6.8 * back, camZ + 5.2 * back);
+    st.camera.lookAt(camX, 0, camZ - 2.4);
   });
 
   return {

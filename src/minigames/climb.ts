@@ -115,7 +115,8 @@ export const climb: MgStart = (ctx) => {
   let pullAcc = 0;
   const grips = new Map<number, { y: number; el: HTMLElement }>();
   const mPerPx = () => PULL_H / (ctx.root.clientHeight || window.innerHeight);
-  const score = () => (fin !== null ? 1000 + Math.round((CLIMB.duration - fin) / 100) : Math.round(h * 10) / 10);
+  const over = () => gtime() * 1000 > CLIMB.duration;
+  const score = () => (fin !== null && fin <= CLIMB.duration ? 1000 + Math.round((CLIMB.duration - fin) / 100) : Math.round(Math.min(h, H - 0.1) * 10) / 10);
   const send = (force = false) => me && ctx.mirror.send({ sc: score(), h: Math.round(h * 100) / 100 }, force);
 
   const thumbEl = (x: number, y: number) => {
@@ -145,7 +146,7 @@ export const climb: MgStart = (ctx) => {
   };
   const onMove = (e: PointerEvent) => {
     const g = grips.get(e.pointerId);
-    if (!g || fin !== null) return;
+    if (!g || fin !== null || over()) return;
     e.preventDefault();
     const dy = e.clientY - g.y;
     g.y = e.clientY;
@@ -176,7 +177,7 @@ export const climb: MgStart = (ctx) => {
   let lastKey = '';
   let keyAt = 0;
   const onKey = (e: KeyboardEvent) => {
-    if (fin !== null || gtime() < 0) return;
+    if (fin !== null || gtime() < 0 || over()) return;
     const k = e.key === 'ArrowLeft' || e.key === 'a' ? 'l' : e.key === 'ArrowRight' || e.key === 'd' ? 'r' : '';
     if (!k) return;
     e.preventDefault();
@@ -220,7 +221,7 @@ export const climb: MgStart = (ctx) => {
   st.start((dt, t) => {
     fx.update(dt);
     const tg = gtime();
-    if (me && fin === null && tg >= 0) {
+    if (me && fin === null && tg >= 0 && !over()) {
       const keyHold = performance.now() - keyAt < 450;
       if (!grips.size && !keyHold && everGrabbed && h > 0) {
         // nichts in der Hand: abrutschen, immer schneller

@@ -181,7 +181,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Hüpf-Parcours',
     cat: 'ffa',
     shared: true,
-    rules: 'Alle hüpfen gleichzeitig los: über Straßen voller Autos und durch den Fluss auf Baumstämmen und Fässern (die tauchen ab und zu unter!). Zurück geht nicht. Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese. Wer zuerst im Ziel ist, gewinnt.',
+    rules: 'Alle hüpfen gleichzeitig los: über Straßen voller Autos und durch den Fluss auf Baumstämmen und Fässern (die tauchen ab und zu unter!). Zurück geht nicht. Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese. Man kommt immer auch geradeaus durch, Seitschritte sind nur ein Extra. Wer zuerst im Ziel ist, gewinnt.',
     controls: 'Tippen = hüpfen · nach links/rechts wischen = zur Seite',
     duration: CROSS.duration,
     higherBetter: true,

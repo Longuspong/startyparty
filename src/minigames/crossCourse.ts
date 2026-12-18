@@ -30,9 +30,10 @@ export function crossCourse(rng: Rng): Row[] {
   const rows: Row[] = [{ kind: 'grass', v: 0, movers: [], block: [] }];
   const grassRow = (): Row => {
     const block: number[] = [];
-    const n = rng.int(0, 3);
+    // Bäume und Steine nur am Rand: Man soll geradeaus durchkommen, ohne die Bahn zu wechseln
+    const n = rng.int(1, 3);
     for (let k = 0; k < n; k++) {
-      const c = rng.int(-CROSS.cols, CROSS.cols);
+      const c = (rng.chance(0.5) ? -1 : 1) * rng.int(CROSS.cols + 1, CROSS.cols + 3);
       if (!block.includes(c)) block.push(c);
     }
     return { kind: 'grass', v: 0, movers: [], block };
@@ -115,4 +116,5 @@ export function carHits(row: Row, x: number, t: number) {
 }
 
 /** Wertung: im Ziel 1000 + Restzeit/100, sonst die weiteste Reihe */
-export const crossScore = (row: number, finMs: number | null) => (finMs !== null ? 1000 + Math.round((CROSS.duration - finMs) / 100) : row);
+export const crossScore = (row: number, finMs: number | null) =>
+  finMs !== null && finMs <= CROSS.duration ? 1000 + Math.round((CROSS.duration - finMs) / 100) : Math.min(row, CROSS.rows);
