@@ -1,89 +1,126 @@
-import { charInner } from '../art/chars';
+import * as THREE from 'three';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { loop, makeStage, type MgStart } from './types';
+import { mesh } from '../three/world';
+import { Water } from '../three/world';
+import { figure, skyClouds } from './kit3d';
+import { Particles, Stage3D } from './stage3d';
+import type { MgStart } from './types';
 
 const DURATION = 10000;
 
+/** Seilschaft: Tauziehen über einen Bach, Team-Schnitt zählt */
 export const tug: MgStart = (ctx) => {
   const myTeam = ctx.teams.findIndex((t) => t.includes(ctx.me));
   // Eigenes Team immer links
   const left = ctx.teams[myTeam] ?? ctx.teams[0];
   const right = ctx.teams.find((t) => t !== left) ?? [];
-  const heads = (ids: string[], x: number, dir: number) =>
-    ids
-      .map(
-        (id, i) =>
-          `<g transform="translate(${x + dir * i * 46},${238 - (i % 2) * 8}) scale(.5)"><g transform="translate(-50,-50)">${charInner(ctx.players[id].char)}</g></g>`,
-      )
-      .join('');
-  const svg = makeStage(ctx.root);
-  svg.innerHTML = `
-    <polygon fill="#7cc464" points="0,300 400,300 400,380 0,380"/>
-    <polygon fill="#3d9fcf" points="170,300 230,300 240,380 160,380"/>
-    <g id="tRope">
-      <line x1="-300" y1="270" x2="700" y2="270" stroke="#c9a46a" stroke-width="10"/>
-      <line x1="-300" y1="270" x2="700" y2="270" stroke="#8c6a3a" stroke-width="10" stroke-dasharray="6 10"/>
-      <polygon fill="#ef476f" points="190,250 210,250 214,290 186,290"/>
-      <g>${heads(left, 60, 1)}</g>
-      <g>${heads(right, 340, -1)}</g>
-    </g>
-    <line x1="200" y1="240" x2="200" y2="300" stroke="#fff" stroke-width="3" stroke-dasharray="4 4"/>
-    <text x="20" y="40" class="mg-big" id="tMine">0</text>
-    <text x="380" y="40" class="mg-big" text-anchor="end" id="tTime">10</text>
-    <text x="200" y="110" class="mg-small" text-anchor="middle">Euer Team ist links</text>
-    <g id="tBtn" transform="translate(200,480)">
-      <polygon fill="#bf2f52" points="-130,-50 130,-50 150,0 130,70 -130,70 -150,0"/>
-      <polygon fill="#ef476f" points="-130,-60 130,-60 150,-10 130,55 -130,55 -150,-10"/>
-      <text y="14" class="mg-huge" text-anchor="middle" fill="#fff">ZIEH!</text>
-    </g>`;
-  const rope = svg.querySelector('#tRope')!;
-  const mine = svg.querySelector('#tMine')!;
-  const time = svg.querySelector('#tTime')!;
-  const btn = svg.querySelector('#tBtn') as SVGGElement;
+  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 8 });
+  const sc = st.scene;
+  sc.add(skyClouds(5, 18, 7, -8));
+  const water = new Water(30, 20, '#3d9fcf', -0.35);
+  sc.add(water.mesh);
+  for (const s of [-1, 1]) {
+    const bank = mesh(new THREE.BoxGeometry(8, 1, 6), '#7cc464');
+    bank.position.set(s * 5.2, -0.3, 0);
+    sc.add(bank);
+  }
+  const fx = new Particles();
+  sc.add(fx.group);
+  // Seil mit Fähnchen in der Mitte; alles hängt an einer Gruppe, die hin und her rutscht
+  const ropeG = new THREE.Group();
+  const rope = mesh(new THREE.CylinderGeometry(0.07, 0.07, 22, 6), '#c9a46a');
+  rope.rotation.z = Math.PI / 2;
+  rope.position.y = 0.75;
+  const flagPole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 4), '#5a3d00');
+  flagPole.position.y = 1.05;
+  const flag = mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), '#ef476f');
+  flag.position.set(0.2, 1.28, 0);
+  ropeG.add(rope, flagPole, flag);
+  const figs: { g: THREE.Group; body: THREE.Group; id: string; side: number }[] = [];
+  const place = (ids: string[], side: number) =>
+    ids.forEach((id, i) => {
+      const f = figure(ctx.players[id].char, 1);
+      f.g.position.set(side * (2.4 + i * 1.3), 0, (i % 2) * 0.3);
+      f.g.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      ropeG.add(f.g);
+      figs.push({ g: f.g, body: f.body, id, side });
+    });
+  place(left, -1);
+  place(right, 1);
+  sc.add(ropeG);
+  const mid = mesh(new THREE.BoxGeometry(0.06, 0.02, 4), '#ffffff', false);
+  mid.position.y = -0.2;
+  sc.add(mid);
+
+  st.fit(() => {
+    const d = st.fitDistance(9, 6);
+    st.camera.position.set(0, 3.6, d);
+    st.camera.lookAt(0, 0.6, 0);
+  });
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-mine>0</span><span class="hudpill" data-time>10</span></div><div class="hudsub" style="align-self:start;margin-top:8px">Euer Team ist links</div><div class="hudbottom"><button class="hudbtn" data-btn>ZIEH!</button></div>`;
+  const mine = st.hud.querySelector<HTMLElement>('[data-mine]')!;
+  const time = st.hud.querySelector<HTMLElement>('[data-time]')!;
+  const btn = st.hud.querySelector<HTMLElement>('[data-btn]')!;
   let taps = 0;
   let ended = false;
   let lastSent = 0;
   let shown = 0;
+  let jerk = 0;
 
   const onTap = (e: PointerEvent) => {
     e.preventDefault();
     if (ended) return;
     taps++;
+    jerk = 0.12;
     mine.textContent = String(taps);
     sfx.tap();
     vibrate(8);
-    btn.style.transform = 'translate(200px,484px) scale(.96)';
-    setTimeout(() => (btn.style.transform = ''), 60);
+    btn.classList.add('on');
+    setTimeout(() => btn.classList.remove('on'), 60);
   };
   ctx.root.addEventListener('pointerdown', onTap);
 
   const avg = (ids: string[], live: Record<string, number>) =>
     ids.reduce((s, id) => s + (id === ctx.me ? taps : (live[id] ?? 0)), 0) / Math.max(1, ids.length);
 
-  const stopLoop = loop((_dt, t) => {
-    if (ended) return;
-    if (t - lastSent > 150) {
-      lastSent = t;
-      ctx.sendLive(taps);
+  const t0 = performance.now();
+  st.start((dt, tt) => {
+    water.update(tt);
+    fx.update(dt);
+    const t = performance.now() - t0;
+    jerk = Math.max(0, jerk - dt);
+    if (!ended) {
+      if (t - lastSent > 150) {
+        lastSent = t;
+        ctx.sendLive(taps);
+      }
+      const live = ctx.live();
+      const diff = avg(left, live) - avg(right, live);
+      // wie früher: ±150 Punkte Ausschlag, hier in Welt-Einheiten
+      const target = Math.max(-150, Math.min(150, -diff * 6)) / 40;
+      shown += (target - shown) * Math.min(1, dt * 9);
+      ropeG.position.x = shown;
+      time.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
+      if (t >= DURATION) {
+        ended = true;
+        ctx.sendLive(taps);
+        ctx.finish(taps);
+        fx.burst(new THREE.Vector3(shown, 1.3, 0), ['#ef476f', '#ffd166', '#3a86ff'], 30, 4, 6);
+      }
     }
-    const live = ctx.live();
-    const diff = avg(left, live) - avg(right, live);
-    const target = Math.max(-150, Math.min(150, -diff * 6));
-    shown += (target - shown) * 0.15;
-    rope.setAttribute('transform', `translate(${shown.toFixed(1)},0)`);
-    time.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
-    if (t >= DURATION) {
-      ended = true;
-      ctx.sendLive(taps);
-      ctx.finish(taps);
+    // Zurücklehnen und ruckartig ziehen
+    for (const f of figs) {
+      const pull = f.id === ctx.me ? jerk * 2.5 : Math.abs(Math.sin(tt * 9 + f.g.position.x)) * 0.12;
+      f.body.rotation.x = -0.35 - pull;
+      f.body.position.y = Math.abs(Math.sin(tt * 10 + f.g.position.x)) * 0.05;
     }
   });
 
   return {
     stop() {
-      stopLoop();
       ctx.root.removeEventListener('pointerdown', onTap);
+      st.stop();
     },
     score: () => taps,
   };

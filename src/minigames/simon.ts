@@ -1,29 +1,52 @@
+import * as THREE from 'three';
 import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { gem, makeStage, type MgStart } from './types';
+import { Crystal, islandStage, pedestal, skyClouds } from './kit3d';
+import { Particles, Stage3D } from './stage3d';
+import type { MgStart } from './types';
 
 const DURATION = 45000;
 const GEMS = [
-  { c: '#ef476f', d: '#a82346', l: '#ff9ab2', x: 120, y: 250, f: 330 },
-  { c: '#3a86ff', d: '#1f56b5', l: '#9cc3ff', x: 280, y: 250, f: 440 },
-  { c: '#ffd166', d: '#c99a22', l: '#fff0b8', x: 120, y: 430, f: 550 },
-  { c: '#2bd46f', d: '#17994b', l: '#8cf5b6', x: 280, y: 430, f: 660 },
+  { c: '#ef476f', x: -1.25, z: -1.1 },
+  { c: '#3a86ff', x: 1.25, z: -1.1 },
+  { c: '#ffd166', x: -1.25, z: 1.1 },
+  { c: '#2bd46f', x: 1.25, z: 1.1 },
 ];
 
+/** Kristall-Echo: Leuchtreihenfolge merken und nachtippen */
 export const simon: MgStart = (ctx) => {
   const rng = makeRng(ctx.seed);
   const seq = Array.from({ length: 40 }, () => rng.int(0, 3));
-  const svg = makeStage(ctx.root);
-  svg.innerHTML = `
-    <text x="200" y="70" class="mg-big" text-anchor="middle" id="sMsg">Pass auf…</text>
-    <text x="200" y="120" class="mg-small" text-anchor="middle" id="sSub"></text>
-    ${GEMS.map((g, i) => `<g class="sgem" data-i="${i}" transform="translate(${g.x},${g.y})" opacity=".45">${gem(g.c, g.d, g.l, 66)}</g>`).join('')}
-    <text x="380" y="40" class="mg-big" text-anchor="end" id="sTime">45</text>`;
-  const gemsEl = [...svg.querySelectorAll<SVGGElement>('.sgem')];
-  const msg = svg.querySelector('#sMsg')!;
-  const sub = svg.querySelector('#sSub')!;
-  const time = svg.querySelector('#sTime')!;
+  const st = new Stage3D(ctx.root, { bg: '#9fd8f5', shadow: 5 });
+  const sc = st.scene;
+  sc.add(islandStage(3.6), skyClouds(4, 16, 6, -9));
+  const fx = new Particles();
+  sc.add(fx.group);
+  const crystals = GEMS.map((g, i) => {
+    const p = pedestal(0.65, 0.4);
+    p.position.set(g.x, 0, g.z);
+    const c = new Crystal(0.6, g.c);
+    c.group.position.set(g.x, 1.55, g.z);
+    // große, unsichtbare Trefferfläche, damit man auch mit dem Daumen trifft
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.6, 2.1), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.set(g.x, 1, g.z);
+    hit.userData.i = i;
+    sc.add(p, c.group, hit);
+    return { c, hit, lit: 0 };
+  });
+  st.fit(() => {
+    const d = st.fitDistance(5.6, 4.8);
+    st.camera.position.set(0, d * 0.85, d * 0.65);
+    st.camera.lookAt(0, 0.6, 0.1);
+  });
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-len>1</span><span class="hudpill" data-time>45</span></div><div class="hudbottom"><div class="hudbig" data-msg style="font-size:clamp(28px,8vw,46px)">Pass auf…</div><div class="hudsub" data-sub></div></div>`;
+  const q = (k: string) => st.hud.querySelector<HTMLElement>(`[data-${k}]`)!;
+  const msg = q('msg');
+  const sub = q('sub');
+  const time = q('time');
+  const lenEl = q('len');
+
   let level = 1;
   let best = 0;
   let pos = 0;
@@ -31,21 +54,15 @@ export const simon: MgStart = (ctx) => {
   const timers: ReturnType<typeof setTimeout>[] = [];
   const t0 = performance.now();
   const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
-
   const flash = (i: number, ms = 380) => {
-    const g = gemsEl[i];
-    g.setAttribute('opacity', '1');
-    g.style.transform = `translate(${GEMS[i].x}px,${GEMS[i].y}px) scale(1.12)`;
-    later(ms, () => {
-      g.setAttribute('opacity', '.45');
-      g.style.transform = '';
-    });
+    crystals[i].lit = ms / 1000;
   };
 
   const show = () => {
     mode = 'show';
     msg.textContent = 'Pass auf…';
-    sub.textContent = `Länge ${level}`;
+    sub.textContent = '';
+    lenEl.textContent = `Länge ${level}`;
     const speed = Math.max(260, 560 - level * 25);
     for (let k = 0; k < level; k++)
       later(500 + k * speed, () => {
@@ -58,7 +75,6 @@ export const simon: MgStart = (ctx) => {
       msg.textContent = 'Du bist dran!';
     });
   };
-
   const end = () => {
     if (mode === 'done') return;
     mode = 'done';
@@ -67,12 +83,16 @@ export const simon: MgStart = (ctx) => {
     ctx.finish(best);
   };
 
+  const ray = new THREE.Raycaster();
   const onTap = (e: PointerEvent) => {
-    const g = (e.target as Element).closest('.sgem') as SVGGElement | null;
-    if (!g || mode !== 'input') return;
+    if (mode !== 'input') return;
+    const r = st.canvas.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), st.camera);
+    const hit = ray.intersectObjects(crystals.map((c) => c.hit))[0];
+    if (!hit) return;
     e.preventDefault();
-    const i = Number(g.dataset.i);
-    flash(i, 160);
+    const i = hit.object.userData.i as number;
+    flash(i, 200);
     if (i === seq[pos]) {
       sfx.tap();
       pos++;
@@ -80,9 +100,10 @@ export const simon: MgStart = (ctx) => {
         best = level;
         level++;
         sfx.good();
+        fx.burst(new THREE.Vector3(0, 1.5, 0), GEMS.map((g) => g.c), 30, 4, 6);
         msg.textContent = 'Richtig!';
         mode = 'show';
-        later(600, show);
+        later(700, show);
       }
     } else {
       sfx.bad();
@@ -91,18 +112,30 @@ export const simon: MgStart = (ctx) => {
       end();
     }
   };
-  svg.addEventListener('pointerdown', onTap);
-  const tick = setInterval(() => {
+  ctx.root.addEventListener('pointerdown', onTap);
+  show();
+
+  st.start((dt, t) => {
     const left = DURATION - (performance.now() - t0);
     time.textContent = String(Math.max(0, Math.ceil(left / 1000)));
     if (left <= 0) end();
-  }, 250);
-  show();
+    crystals.forEach((c, i) => {
+      c.lit = Math.max(0, c.lit - dt);
+      const on = c.lit > 0;
+      c.c.set(GEMS[i].c, on ? 0.7 : 0.02);
+      c.c.mat.opacity = 1;
+      const s = on ? 1.2 : 0.9;
+      c.c.group.scale.lerp(new THREE.Vector3(s, s, s), Math.min(1, dt * 14));
+      c.c.group.position.y = 1.55 + (on ? 0.25 : Math.sin(t * 2 + i) * 0.06);
+      c.c.gem.rotation.y += dt * (on ? 5 : 0.6);
+    });
+  });
 
   return {
     stop() {
       timers.forEach(clearTimeout);
-      clearInterval(tick);
+      ctx.root.removeEventListener('pointerdown', onTap);
+      st.stop();
     },
     score: () => best,
   };

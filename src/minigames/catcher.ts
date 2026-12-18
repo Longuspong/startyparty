@@ -1,10 +1,17 @@
+import * as THREE from 'three';
 import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
-import { svgPoint, vibrate } from '../ui/dom';
-import { loop, makeStage, type MgStart } from './types';
+import { vibrate } from '../ui/dom';
+import { mesh } from '../three/world';
+import { figure, screenToPlaneX, skyClouds } from './kit3d';
+import { Particles, Stage3D } from './stage3d';
+import type { MgStart } from './types';
 
 const DURATION = 20000;
 const COLORS = ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5', '#ff8a1f'];
+/** Spiel-Koordinaten wie früher (400 × 600) → Welt */
+const X = (x: number) => (x - 200) / 36;
+const Y = (y: number) => 1.6 + (560 - y) * (8 / 560);
 
 interface Drop {
   at: number;
@@ -13,11 +20,12 @@ interface Drop {
   bad: boolean;
   color: string;
   spin: number;
-  el?: SVGGElement;
+  m?: THREE.Object3D;
   y: number;
   done: boolean;
 }
 
+/** Konfetti-Kescher: Konfetti fangen, Gewitterwolken meiden */
 export const catcher: MgStart = (ctx) => {
   const rng = makeRng(ctx.seed);
   const drops: Drop[] = [];
@@ -35,75 +43,121 @@ export const catcher: MgStart = (ctx) => {
       done: false,
     });
   }
-  const svg = makeStage(ctx.root);
-  svg.innerHTML = `
-    <rect x="0" y="0" width="400" height="600" fill="#bfe6ff" opacity=".35"/>
-    <g id="cDrops"></g>
-    <g id="cNet" transform="translate(200,560)">
-      <polygon fill="#7a4a2a" points="-6,0 6,0 4,40 -4,40"/>
-      <polygon fill="#ffd166" points="-48,-18 48,-18 36,4 -36,4"/>
-      <polygon fill="#f0b72f" points="0,-18 48,-18 36,4 0,4"/>
-      <polygon fill="#fff" opacity=".5" points="-44,-16 -10,-16 -14,-8 -40,-8"/>
-    </g>
-    <text x="20" y="40" class="mg-big" id="cScore">0</text>
-    <text x="380" y="40" class="mg-big" text-anchor="end" id="cTime">20</text>`;
-  const dropsG = svg.querySelector('#cDrops')!;
-  const net = svg.querySelector('#cNet')!;
-  const scoreT = svg.querySelector('#cScore')!;
-  const timeT = svg.querySelector('#cTime')!;
+  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 7 });
+  const sc = st.scene;
+  sc.add(skyClouds(5, 16, 9.5, -6));
+  const ground = mesh(new THREE.BoxGeometry(18, 1, 6), '#7cc464');
+  ground.position.y = -0.5;
+  sc.add(ground);
+  for (let i = 0; i < 6; i++) {
+    const b = mesh(new THREE.IcosahedronGeometry(0.4 + (i % 2) * 0.2, 0), '#4f9a3f');
+    b.position.set(-7 + i * 2.8, 0.2, -2.2);
+    sc.add(b);
+  }
+  const fx = new Particles();
+  sc.add(fx.group);
+  // Figur mit Kescher über dem Kopf
+  const me = ctx.players[ctx.me];
+  const fig = figure(me?.char ?? 'fox', 1);
+  const net = new THREE.Group();
+  const pole = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 5), '#7a4a2a');
+  pole.position.y = 1.2;
+  const hoop = mesh(new THREE.TorusGeometry(0.62, 0.06, 4, 12), '#ffd166');
+  hoop.rotation.x = Math.PI / 2;
+  hoop.position.y = 1.65;
+  const bag = new THREE.Mesh(
+    new THREE.ConeGeometry(0.6, 0.6, 12, 1, true),
+    new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, side: THREE.DoubleSide }),
+  );
+  bag.rotation.x = Math.PI;
+  bag.position.y = 1.35;
+  net.add(pole, hoop, bag);
+  fig.g.add(net);
+  sc.add(fig.g);
+  const confettiGeo = new THREE.BoxGeometry(0.46, 0.32, 0.06);
+  const confettiMats = new Map(COLORS.map((c) => [c, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })]));
+  const stormCloud = () => {
+    const g = new THREE.Group();
+    for (const [x, y, r] of [[-0.3, 0, 0.35], [0.3, 0, 0.33], [0, 0.18, 0.38]] as const) {
+      const m = mesh(new THREE.IcosahedronGeometry(r, 0), '#6b7080', false);
+      m.position.set(x, y, 0);
+      g.add(m);
+    }
+    const bolt = mesh(new THREE.ConeGeometry(0.12, 0.6, 3), '#ffe14d', false, { emissive: '#665500' });
+    bolt.rotation.z = Math.PI;
+    bolt.position.y = -0.45;
+    g.add(bolt);
+    return g;
+  };
+
+  st.fit(() => {
+    const d = st.fitDistance(11.5, 9.5);
+    st.camera.position.set(0, 5, d);
+    st.camera.lookAt(0, 4.6, 0);
+  });
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>20</span></div>`;
+  const scoreT = st.hud.querySelector<HTMLElement>('[data-score]')!;
+  const timeT = st.hud.querySelector<HTMLElement>('[data-time]')!;
+
   let bx = 200;
   let target = 200;
   let score = 0;
   let ended = false;
   const keys = { l: false, r: false };
-
   const onMove = (e: PointerEvent) => {
     e.preventDefault();
-    target = Math.max(40, Math.min(360, svgPoint(svg, e.clientX, e.clientY).x));
+    const p = screenToPlaneX(st.camera, st.canvas, e.clientX, e.clientY, 0);
+    target = Math.max(40, Math.min(360, p.x * 36 + 200));
   };
   const onKey = (e: KeyboardEvent) => {
     const down = e.type === 'keydown';
     if (e.key === 'ArrowLeft' || e.key === 'a') keys.l = down;
     if (e.key === 'ArrowRight' || e.key === 'd') keys.r = down;
   };
-  svg.addEventListener('pointerdown', onMove);
-  svg.addEventListener('pointermove', onMove);
+  ctx.root.addEventListener('pointerdown', onMove);
+  ctx.root.addEventListener('pointermove', onMove);
   addEventListener('keydown', onKey);
   addEventListener('keyup', onKey);
 
-  const stopLoop = loop((dt, t) => {
+  const t0 = performance.now();
+  st.start((dts, tt) => {
+    fx.update(dts);
     if (ended) return;
+    const dt = dts * 1000;
+    const t = performance.now() - t0;
     if (keys.l) target = Math.max(40, target - dt * 0.6);
     if (keys.r) target = Math.min(360, target + dt * 0.6);
+    const prev = bx;
     bx += (target - bx) * Math.min(1, dt / 45);
-    net.setAttribute('transform', `translate(${bx.toFixed(1)},560)`);
+    fig.g.position.set(X(bx), 0, 0.3);
+    fig.g.rotation.z = THREE.MathUtils.clamp((prev - bx) * 0.02, -0.25, 0.25);
+    fig.body.position.y = Math.abs(Math.sin(tt * 8)) * (Math.abs(prev - bx) > 0.5 ? 0.1 : 0);
     for (const d of drops) {
       if (d.done || t < d.at) continue;
-      if (!d.el) {
-        d.el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        d.el.innerHTML = d.bad
-          ? `<polygon fill="#6b7080" points="-20,4 -14,-10 0,-16 14,-10 20,4"/><polygon fill="#4c505e" points="-20,4 20,4 10,12 -10,12"/><polygon fill="#ffe14d" points="-2,12 4,12 -1,24 6,24 -6,40 -2,26 -7,26"/>`
-          : `<polygon fill="${d.color}" points="-10,-6 10,-9 9,6 -9,8"/><polygon fill="#fff" opacity=".35" points="-10,-6 10,-9 0,-2"/>`;
-        dropsG.appendChild(d.el);
+      if (!d.m) {
+        d.m = d.bad ? stormCloud() : new THREE.Mesh(confettiGeo, confettiMats.get(d.color));
+        sc.add(d.m);
       }
       d.y += (d.v * dt) / 1000;
-      const rot = d.bad ? 0 : d.spin + d.y * 1.5;
-      d.el.setAttribute('transform', `translate(${d.x.toFixed(1)},${d.y.toFixed(1)}) rotate(${rot.toFixed(0)})`);
+      d.m.position.set(X(d.x), Y(d.y), 0.3);
+      if (!d.bad) d.m.rotation.set(d.spin + d.y * 0.03, d.y * 0.02, d.spin);
       if (d.y > 535 && d.y < 575 && Math.abs(d.x - bx) < 50) {
         d.done = true;
-        d.el.remove();
+        sc.remove(d.m);
         if (d.bad) {
           score = Math.max(0, score - 2);
           sfx.bad();
           vibrate(80);
+          fx.burst(d.m.position.clone(), ['#6b7080', '#ffe14d'], 14, 3, 6);
         } else {
           score++;
           sfx.good();
+          fx.burst(d.m.position.clone(), [d.color, '#ffffff'], 8, 2.5, 6);
         }
         scoreT.textContent = String(score);
       } else if (d.y > 640) {
         d.done = true;
-        d.el.remove();
+        sc.remove(d.m);
       }
     }
     timeT.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
@@ -115,9 +169,11 @@ export const catcher: MgStart = (ctx) => {
 
   return {
     stop() {
-      stopLoop();
+      ctx.root.removeEventListener('pointerdown', onMove);
+      ctx.root.removeEventListener('pointermove', onMove);
       removeEventListener('keydown', onKey);
       removeEventListener('keyup', onKey);
+      st.stop();
     },
     score: () => score,
   };
