@@ -93,6 +93,8 @@ export class BoardView3D {
   private fx = new Particles();
   private ring: THREE.Mesh;
   private dice: THREE.Mesh[] = [];
+  /** Reihenfolge der Plätze, wenn mehrere auf einem Feld stehen (Wirbelwind tauscht auch hier) */
+  private slotOrder: string[] = [];
   /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
   private orderDice = new Map<string, { die: THREE.Mesh; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
   private diceMax = 6;
@@ -245,8 +247,10 @@ export class BoardView3D {
     }
 
     // Figuren
+    this.slotOrder = this.slotOrder.filter((id) => s.players[id]);
+    for (const id of s.order) if (!this.slotOrder.includes(id)) this.slotOrder.push(id);
     const bySpace = new Map<number, string[]>();
-    for (const id of s.order) {
+    for (const id of this.slotOrder) {
       const p = s.players[id];
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
@@ -288,6 +292,11 @@ export class BoardView3D {
             tok.mode = 'hop';
             tok.dur = 0.56;
             tok.h = 0.55;
+          } else if (tok.spin) {
+            // Wirbelwind auf demselben Feld: im Bogen drehend auf den anderen Platz
+            tok.mode = 'fly';
+            tok.dur = 1;
+            tok.h = 1.1;
           } else if (dist < 1.6) {
             // Zusammenrücken auf einem Feld: nur rutschen
             tok.mode = 'slide';
@@ -557,6 +566,12 @@ export class BoardView3D {
     } else if (ev.kind === 'swap' && ev.other) {
       const o = this.tokens.get(ev.other);
       if (o) o.spin = true;
+      // Stehen beide auf demselben Feld, tauschen sie dort wenigstens die Plätze
+      if (s.players[ev.pid]?.pos === s.players[ev.other]?.pos) {
+        const a = this.slotOrder.indexOf(ev.pid);
+        const b = this.slotOrder.indexOf(ev.other);
+        if (a >= 0 && b >= 0) [this.slotOrder[a], this.slotOrder[b]] = [this.slotOrder[b], this.slotOrder[a]];
+      }
     }
   }
 
