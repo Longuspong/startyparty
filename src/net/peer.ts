@@ -1,0 +1,244 @@
+import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
+import type { Action, CharId, GameState } from '../core/types';
+
+/**
+ * Netzwerk ohne eigenen Server: Die Geräte verbinden sich direkt per WebRTC.
+ * Der öffentliche PeerJS-Dienst hilft nur beim "Händeschütteln".
+ * Das Host-Gerät ist der Schiedsrichter (hält den Spielstand).
+ */
+
+export type ClientMsg =
+  | { t: 'hello'; pid: string; name: string; char: CharId }
+  | { t: 'act'; a: Action }
+  | { t: 'ping' };
+
+export type HostMsg = { t: 'state'; s: GameState } | { t: 'pong' } | { t: 'err'; msg: string };
+
+const PREFIX = 'startyparty-v1-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function newCode() {
+  return Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+}
+
+function peerOptions(): PeerOptions {
+  const o: PeerOptions = { debug: 1 };
+  // Für lokale Tests: ?peer=localhost:9000 nutzt einen eigenen PeerJS-Server
+  const p = new URLSearchParams(location.search).get('peer');
+  if (p) {
+    const [host, port] = p.split(':');
+    Object.assign(o, { host, port: Number(port || 9000), path: '/', secure: location.protocol === 'https:' && host !== 'localhost' });
+  }
+  return o;
+}
+
+export class NetHost {
+  private peer: Peer | null = null;
+  private conns = new Map<DataConnection, { pid: string | null; seen: number }>();
+  private hb: ReturnType<typeof setInterval> | null = null;
+  private last: GameState | null = null;
+  code = '';
+
+  constructor(
+    private onAction: (pid: string, a: Action | { t: 'hello'; name: string; char: CharId }) => void,
+    private onDisconnect: (pid: string) => void,
+    private onStatus: (ok: boolean, msg: string) => void,
+  ) {}
+
+  start(code: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const tryCode = (c: string, attempt: number) => {
+        const peer = new Peer(PREFIX + c, peerOptions());
+        this.peer = peer;
+        let opened = false;
+        peer.on('open', () => {
+          opened = true;
+          this.code = c;
+          this.onStatus(true, 'online');
+          resolve(c);
+        });
+        peer.on('connection', (conn) => this.accept(conn));
+        peer.on('disconnected', () => {
+          this.onStatus(false, 'Verbindung zum Vermittlungsdienst verloren, verbinde neu…');
+          setTimeout(() => !peer.destroyed && peer.reconnect(), 1500);
+        });
+        peer.on('error', (err: { type?: string }) => {
+          if (!opened && err.type === 'unavailable-id' && attempt < 5) {
+            peer.destroy();
+            tryCode(newCode(), attempt + 1);
+          } else if (!opened) {
+            reject(err);
+          } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+            this.onStatus(false, 'Netzwerkproblem, versuche es weiter…');
+          }
+        });
+      };
+      tryCode(code, 0);
+    }).then((c) => {
+      this.hb = setInterval(() => this.heartbeat(), 2000);
+      return c as string;
+    });
+  }
+
+  private accept(conn: DataConnection) {
+    this.conns.set(conn, { pid: null, seen: Date.now() });
+    conn.on('data', (raw) => {
+      const info = this.conns.get(conn);
+      if (!info) return;
+      info.seen = Date.now();
+      const m = raw as ClientMsg;
+      if (!m || typeof m !== 'object') return;
+      if (m.t === 'hello' && typeof m.pid === 'string' && m.pid.length < 64) {
+        // Gleiche Person auf neuer Verbindung: alte schließen
+        for (const [c, i] of this.conns) if (c !== conn && i.pid === m.pid) this.drop(c, false);
+        info.pid = m.pid;
+        this.onAction(m.pid, { t: 'hello', name: m.name, char: m.char });
+        if (this.last) this.send(conn, { t: 'state', s: this.last });
+      } else if (m.t === 'act' && info.pid) {
+        this.onAction(info.pid, m.a);
+      } else if (m.t === 'ping') {
+        this.send(conn, { t: 'pong' });
+      }
+    });
+    conn.on('close', () => this.drop(conn, true));
+    conn.on('error', () => this.drop(conn, true));
+  }
+
+  private drop(conn: DataConnection, notify: boolean) {
+    const info = this.conns.get(conn);
+    this.conns.delete(conn);
+    try {
+      conn.close();
+    } catch {
+      /* egal */
+    }
+    if (notify && info?.pid && ![...this.conns.values()].some((i) => i.pid === info.pid)) this.onDisconnect(info.pid);
+  }
+
+  private heartbeat() {
+    const now = Date.now();
+    for (const [c, i] of this.conns) if (now - i.seen > 9000) this.drop(c, true);
+  }
+
+  private send(conn: DataConnection, m: HostMsg) {
+    if (conn.open) {
+      try {
+        conn.send(m);
+      } catch {
+        /* Verbindung bricht gerade ab */
+      }
+    }
+  }
+
+  broadcast(s: GameState) {
+    this.last = s;
+    for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'state', s });
+  }
+
+  get connectedPids() {
+    return [...this.conns.values()].map((i) => i.pid).filter(Boolean) as string[];
+  }
+
+  destroy() {
+    if (this.hb) clearInterval(this.hb);
+    for (const c of this.conns.keys()) c.close();
+    this.peer?.destroy();
+  }
+}
+
+export type ClientStatus = 'connecting' | 'online' | 'reconnecting' | 'failed';
+
+export class NetClient {
+  private peer: Peer | null = null;
+  private conn: DataConnection | null = null;
+  private lastMsg = 0;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private closed = false;
+  private failures = 0;
+
+  constructor(
+    private code: string,
+    private hello: () => { pid: string; name: string; char: CharId },
+    private onState: (s: GameState) => void,
+    private onStatus: (st: ClientStatus, msg?: string) => void,
+  ) {}
+
+  start() {
+    this.onStatus('connecting');
+    this.peer = new Peer(peerOptions());
+    this.peer.on('open', () => this.connect());
+    this.peer.on('error', (err: { type?: string }) => {
+      if (err.type === 'peer-unavailable') {
+        this.failures++;
+        this.onStatus(this.failures > 4 ? 'failed' : 'reconnecting', 'Raum nicht gefunden. Ist der Code richtig und der Host online?');
+        setTimeout(() => this.connect(), 2500);
+      } else if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error') {
+        this.onStatus('reconnecting', 'Netzwerkproblem…');
+      }
+    });
+    this.peer.on('disconnected', () => {
+      if (!this.closed) setTimeout(() => this.peer && !this.peer.destroyed && this.peer.reconnect(), 1500);
+    });
+    this.timer = setInterval(() => this.tick(), 2000);
+  }
+
+  private connect() {
+    if (this.closed || !this.peer || this.peer.destroyed || this.peer.disconnected) return;
+    this.conn?.close();
+    const conn = this.peer.connect(PREFIX + this.code, { reliable: true });
+    this.conn = conn;
+    conn.on('open', () => {
+      this.failures = 0;
+      this.lastMsg = Date.now();
+      conn.send({ t: 'hello', ...this.hello() } satisfies ClientMsg);
+      this.onStatus('online');
+    });
+    conn.on('data', (raw) => {
+      this.lastMsg = Date.now();
+      const m = raw as HostMsg;
+      if (m?.t === 'state') this.onState(m.s);
+    });
+    conn.on('close', () => {
+      if (this.conn === conn && !this.closed) {
+        this.onStatus('reconnecting', 'Verbindung unterbrochen, verbinde neu…');
+        setTimeout(() => this.connect(), 1200);
+      }
+    });
+  }
+
+  private tick() {
+    if (!this.conn?.open) return;
+    try {
+      this.conn.send({ t: 'ping' } satisfies ClientMsg);
+    } catch {
+      /* egal */
+    }
+    if (Date.now() - this.lastMsg > 8000) {
+      this.onStatus('reconnecting', 'Keine Antwort vom Host, verbinde neu…');
+      this.lastMsg = Date.now();
+      this.connect();
+    }
+  }
+
+  send(a: Action) {
+    if (this.conn?.open) {
+      try {
+        this.conn.send({ t: 'act', a } satisfies ClientMsg);
+      } catch {
+        /* geht beim nächsten Mal */
+      }
+    }
+  }
+
+  /** z.B. wenn das Handy aus dem Standby zurückkommt */
+  poke() {
+    if (!this.conn?.open) this.connect();
+  }
+
+  destroy() {
+    this.closed = true;
+    if (this.timer) clearInterval(this.timer);
+    this.conn?.close();
+    this.peer?.destroy();
+  }
+}

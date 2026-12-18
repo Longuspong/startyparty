@@ -1,0 +1,524 @@
+import qrcode from 'qrcode-generator';
+import { charSvg } from '../art/chars';
+import { CHARS, DIFF_NAMES } from '../core/chars';
+import { Engine } from '../core/engine';
+import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
+import { NetClient, NetHost, newCode } from '../net/peer';
+import { $, esc, store } from './dom';
+import { GameView } from './gameView';
+import { ICON } from './icons';
+import { isMuted, sfx, toggleMute, unlockAudio } from './sfx';
+
+type Role = 'solo' | 'host' | 'client';
+
+interface Session {
+  role: Role;
+  me: string | null;
+  engine?: Engine;
+  host?: NetHost;
+  client?: NetClient;
+}
+
+interface Save {
+  s: GameState;
+  me: string | null;
+  ts: number;
+}
+
+const app = $('#app')!;
+let sess: Session | null = null;
+let state: GameState | null = null;
+let view: GameView | null = null;
+let screen = '';
+let netWarn = '';
+let lastLobbyKey = '';
+
+const profile = store.get<{ name: string; char: CharId }>('profile', { name: '', char: 'fox' });
+let myId = store.get('pid', '');
+if (!myId) {
+  myId = 'p' + Math.random().toString(36).slice(2, 10);
+  store.set('pid', myId);
+}
+const saveProfile = () => store.set('profile', profile);
+
+// ---------- Hilfen ----------
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(t: string) {
+  let e = $('.toast');
+  if (!e) {
+    e = document.createElement('div');
+    e.className = 'toast';
+    document.body.append(e);
+  }
+  e.textContent = t;
+  e.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (e!.hidden = true), 1600);
+}
+
+function confirmBox(text: string): Promise<boolean> {
+  return new Promise((res) => {
+    const d = document.createElement('div');
+    d.className = 'overlay';
+    d.style.zIndex = '90';
+    d.style.background = 'rgba(0,0,0,.45)';
+    d.innerHTML = `<div class="banner"><h2 style="font-size:28px">${esc(text)}</h2><div class="row" style="margin-top:14px"><button class="btn pink" data-y>Ja</button><button class="btn white" data-n>Nein</button></div></div>`;
+    d.addEventListener('click', (e) => {
+      const t = e.target as Element;
+      if (t.closest('[data-y]')) (d.remove(), res(true));
+      else if (t.closest('[data-n]')) (d.remove(), res(false));
+    });
+    document.body.append(d);
+  });
+}
+
+let wakeLock: { release(): Promise<void> } | null = null;
+async function keepAwake() {
+  try {
+    wakeLock = await (navigator as unknown as { wakeLock: { request(t: string): Promise<typeof wakeLock> } }).wakeLock.request('screen');
+  } catch {
+    /* nicht unterstützt */
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    if (sess) void keepAwake();
+    sess?.client?.poke();
+  }
+});
+
+function send(a: Action) {
+  if (!sess) return;
+  if (sess.engine) {
+    sess.engine.dispatch(sess.me, a, true);
+    // Solo: "Nochmal spielen" startet direkt neu, ohne Lobby
+    if (sess.role === 'solo' && a.t === 'lobby') sess.engine.dispatch(sess.me, { t: 'start' }, true);
+  } else sess.client?.send(a);
+}
+
+function joinUrl(code: string) {
+  const u = new URL(location.href);
+  u.search = '';
+  u.hash = '';
+  const peer = new URLSearchParams(location.search).get('peer');
+  if (peer) u.searchParams.set('peer', peer);
+  u.searchParams.set('join', code);
+  return u.toString();
+}
+
+function qrSvg(text: string) {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+
+function topbar(extra = '') {
+  return `<div class="topbar">${extra}<button class="iconbtn" data-mute aria-label="Ton an/aus">${isMuted() ? ICON.mute : ICON.sound}</button></div>`;
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target as Element;
+  const m = t.closest('[data-mute]');
+  if (m) {
+    toggleMute();
+    m.innerHTML = isMuted() ? ICON.mute : ICON.sound;
+  }
+  if (t.closest('[data-exit]')) void leave(true);
+});
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+addEventListener('sp-menu', () => void leave(false));
+
+// ---------- Sitzung ----------
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+function attachEngine(e: Engine) {
+  e.onChange((s) => {
+    state = s;
+    sess?.host?.broadcast(s);
+    if (!saveTimer)
+      saveTimer = setTimeout(() => {
+        saveTimer = undefined;
+        if (sess?.engine === e) store.set('save', { s: e.s, me: sess.me, ts: Date.now() } satisfies Save);
+      }, 800);
+    render();
+  });
+}
+
+function teardown() {
+  sess?.engine?.destroy();
+  sess?.host?.destroy();
+  sess?.client?.destroy();
+  view?.destroy();
+  view = null;
+  sess = null;
+  state = null;
+  netWarn = '';
+  void wakeLock?.release().catch(() => {});
+  wakeLock = null;
+}
+
+async function leave(ask: boolean) {
+  if (ask && state && state.phase.k !== 'over' && !(await confirmBox('Spiel wirklich verlassen?'))) return;
+  if (sess?.engine && state && (state.phase.k === 'over' || state.phase.k === 'lobby')) store.del('save');
+  if (sess?.client) sess.client.send({ t: 'leave' });
+  teardown();
+  history.replaceState(null, '', location.pathname + (new URLSearchParams(location.search).get('peer') ? `?peer=${new URLSearchParams(location.search).get('peer')}` : ''));
+  go('menu');
+}
+
+function startSolo(settings: Partial<Settings>) {
+  const e = new Engine({ code: 'SOLO', display: 'player' });
+  sess = { role: 'solo', me: myId, engine: e };
+  attachEngine(e);
+  e.addLocalPlayer(myId, profile.name, profile.char);
+  e.dispatch(myId, { t: 'settings', patch: settings }, true);
+  void keepAwake();
+  e.dispatch(myId, { t: 'start' }, true);
+}
+
+async function startHost(tv: boolean, restore?: Save) {
+  const e = restore
+    ? new Engine({ code: restore.s.code, display: restore.s.display }, restore.s)
+    : new Engine({ code: newCode(), display: tv ? 'tv' : 'player' });
+  const me = restore ? restore.me : tv ? null : myId;
+  sess = { role: e.s.code === 'SOLO' ? 'solo' : 'host', me, engine: e };
+  attachEngine(e);
+  if (!restore && me) e.addLocalPlayer(me, profile.name, profile.char);
+  if (sess.role === 'host') {
+    const h = new NetHost(
+      (pid, a) => (a.t === 'hello' ? e.dispatch(pid, { t: 'join', name: a.name, char: a.char }) : e.dispatch(pid, a)),
+      (pid) => e.setConnected(pid, false),
+      (ok, msg) => {
+        netWarn = ok ? '' : msg;
+        renderWarn();
+      },
+    );
+    sess.host = h;
+    go('wait', 'Raum wird geöffnet…');
+    try {
+      const code = await h.start(e.s.code);
+      e.s.code = code;
+    } catch (err) {
+      teardown();
+      go('create', `Raum konnte nicht geöffnet werden (${esc((err as { type?: string }).type ?? 'Fehler')}). Bist du online?`);
+      return;
+    }
+  }
+  void keepAwake();
+  state = e.s;
+  render(true);
+}
+
+function startClient(code: string) {
+  code = code.toUpperCase().replace(/[^A-Z]/g, '');
+  if (code.length !== 4) return go('join', 'Der Code hat 4 Buchstaben.');
+  store.set('lastCode', code);
+  const c = new NetClient(
+    code,
+    () => ({ pid: myId, name: profile.name, char: profile.char }),
+    (s) => {
+      state = s;
+      if (screen === 'wait') screen = '';
+      render();
+    },
+    (st, msg) => {
+      netWarn = st === 'online' ? '' : (msg ?? (st === 'connecting' ? 'Verbinde…' : 'Verbindung wird wiederhergestellt…'));
+      if (st === 'failed' && !state) {
+        teardown();
+        go('join', msg ?? 'Verbindung fehlgeschlagen.');
+        return;
+      }
+      if (!state) go('wait', netWarn || 'Verbinde…');
+      else renderWarn();
+    },
+  );
+  sess = { role: 'client', me: myId, client: c };
+  void keepAwake();
+  go('wait', 'Verbinde mit Raum ' + code + '…');
+  c.start();
+}
+
+// ---------- Darstellung ----------
+
+function renderWarn() {
+  let w = $('.netwarn');
+  if (!netWarn) {
+    w?.remove();
+    return;
+  }
+  if (!w) {
+    w = document.createElement('div');
+    w.className = 'netwarn';
+    document.body.append(w);
+  }
+  w.textContent = netWarn;
+}
+
+function render(force = false) {
+  if (!sess || !state) return;
+  if (state.phase.k === 'lobby') {
+    if (view) {
+      view.destroy();
+      view = null;
+    }
+    renderLobby(force);
+  } else {
+    if (!view) {
+      screen = 'game';
+      app.innerHTML = topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`);
+      const isTv = sess.role === 'host' && state.display === 'tv';
+      view = new GameView(app, {
+        me: sess.me,
+        isHost: !!sess.engine,
+        isTv,
+        controller: sess.role === 'client' && state.display === 'tv',
+        send,
+        toast,
+      });
+    }
+    view.update(state);
+    // Ton- und Verlassen-Knöpfe ins Brett (bzw. in die Steuerung) verschieben
+    const tb = $('.topbar', app);
+    const host = $('.game.controller .panel', app) ?? $('.boardwrap', app);
+    if (tb && host && tb.parentElement !== host) host.append(tb);
+  }
+  renderWarn();
+}
+
+function charPicker(selected: CharId, taken: CharId[] = []) {
+  return `<div class="chars">${CHARS.map(
+    (c) =>
+      `<button class="charbtn" data-char="${c.id}" aria-pressed="${c.id === selected}" aria-label="${c.name}" ${taken.includes(c.id) && c.id !== selected ? 'disabled' : ''}>${charSvg(c.id)}</button>`,
+  ).join('')}</div><div class="charname">${esc(CHARS.find((c) => c.id === selected)?.name)} der ${esc(CHARS.find((c) => c.id === selected)?.animal)}</div>`;
+}
+
+function opts<T extends string | number>(name: string, items: [T, string][], cur: T, disabled: (v: T) => boolean = () => false) {
+  return `<div class="opts">${items
+    .map(([v, l]) => `<button class="opt" data-opt="${name}" data-v="${v}" aria-pressed="${v === cur}" ${disabled(v) ? 'disabled' : ''}>${l}</button>`)
+    .join('')}</div>`;
+}
+
+function renderLobby(force: boolean) {
+  const s = state!;
+  const key = JSON.stringify([s.players, s.settings, s.code, netWarn]);
+  if (!force && screen === 'lobby' && key === lastLobbyKey) return;
+  lastLobbyKey = key;
+  screen = 'lobby';
+  const isHost = !!sess!.engine;
+  const me = sess!.me;
+  const humans = Object.values(s.players);
+  const bots = Math.max(0, s.settings.total - humans.length);
+  const teams = s.settings.mode === 'teams';
+  const url = joinUrl(s.code);
+  const codeCard = isHost
+    ? `<div class="card"><h2>Raum-Code</h2>
+        <div class="codebox"><div><div class="code">${esc(s.code)}</div><div class="muted">Mitspieler öffnen dieselbe Seite, tippen auf „Party beitreten“ und geben den Code ein. Oder QR-Code scannen.</div></div><div class="qr">${qrSvg(url)}</div></div>
+        <p class="muted" style="word-break:break-all;margin:10px 0 0">${esc(url)}</p></div>`
+    : `<div class="card"><h2>Raum ${esc(s.code)}</h2><p class="muted" style="margin:0">Du bist drin! Der Host startet das Spiel.</p></div>`;
+  const plist = humans
+    .map((p) => {
+      const tag = [p.id === me ? 'Du' : '', p.id === s.hostPid ? 'Host' : '', !p.connected ? 'offline' : ''].filter(Boolean).join(' · ');
+      const teamBtn =
+        teams && isHost
+          ? `<button class="opt" style="flex:0" data-team="${p.id}">${p.team === 0 ? 'Blau' : 'Rot'}</button>`
+          : teams
+            ? `<span class="tag">${p.team === 0 ? 'Blau' : 'Rot'}</span>`
+            : tag
+              ? `<span class="tag">${tag}</span>`
+              : '';
+      return `<div class="pitem ${teams ? 't' + p.team : ''}">${charSvg(p.char)}<span>${esc(p.name)}${teams && tag ? ` <span class="muted">(${tag})</span>` : ''}</span>${teamBtn}</div>`;
+    })
+    .join('');
+  const botRows = Array.from({ length: bots }, (_, i) => `<div class="pitem bot"><span></span><span>Bot ${i + 1}</span><span class="tag">${DIFF_NAMES[s.settings.botDiff]}</span></div>`).join('');
+  const meP = me ? s.players[me] : undefined;
+  const taken = humans.filter((p) => p.id !== me).map((p) => p.char);
+  const charCard = meP ? `<div class="card"><h2>Deine Figur</h2>${charPicker(meP.char, taken)}</div>` : '';
+  const settings = isHost
+    ? `<div class="card"><h2>Einstellungen</h2>
+        <h3>Modus</h3>${opts('mode', [['ffa', 'Jeder gegen jeden'], ['teams', 'Team 2 gegen 2']], s.settings.mode)}
+        ${teams ? '<p class="muted">Tippe bei einem Spieler auf Blau/Rot, um das Team zu wechseln. Bots füllen auf 2 gegen 2 auf.</p>' : `<h3>Spieler insgesamt (Rest sind Bots)</h3>${opts('total', [[2, '2'], [3, '3'], [4, '4']], s.settings.total, (v) => v < humans.length)}`}
+        <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
+        <h3>Runden</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
+      </div>
+      <button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
+      ${humans.length ? '' : '<p class="muted" style="color:#fff;text-align:center">Warte auf mindestens einen Mitspieler…</p>'}`
+    : `<div class="status" style="color:#fff">Warte auf den Host…</div>`;
+  app.innerHTML = `${topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap">
+    <div class="logo"><h1>Starty<span>Party</span></h1></div>
+    ${codeCard}
+    <div class="card"><h2>Spieler (${humans.length}/4)</h2><div class="plist">${plist || '<p class="muted">Noch niemand da.</p>'}${botRows}</div></div>
+    ${charCard}${settings}
+  </div></div>`;
+  const root = app;
+  root.querySelectorAll<HTMLElement>('[data-char]').forEach((b) =>
+    b.addEventListener('click', () => {
+      profile.char = b.dataset.char as CharId;
+      saveProfile();
+      send({ t: 'setChar', char: profile.char });
+    }),
+  );
+  root.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const k = b.dataset.opt as keyof Settings;
+      const v = k === 'total' || k === 'rounds' ? Number(b.dataset.v) : b.dataset.v;
+      send({ t: 'settings', patch: { [k]: v } as Partial<Settings> });
+    }),
+  );
+  root.querySelectorAll<HTMLElement>('[data-team]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const p = s.players[b.dataset.team!];
+      send({ t: 'setTeam', pid: p.id, team: p.team === 0 ? 1 : 0 });
+    }),
+  );
+  $('[data-start]', root)?.addEventListener('click', () => {
+    sfx.go();
+    send({ t: 'start' });
+  });
+}
+
+// ---------- Menüs ----------
+
+const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
+
+function go(to: string, msg = '') {
+  screen = to;
+  lastLobbyKey = '';
+  const err = msg ? `<p class="${to === 'wait' ? 'muted' : 'err'}" style="${to === 'wait' ? 'color:#fff;text-align:center;font-weight:800' : ''}">${msg}</p>` : '';
+  if (to === 'menu') {
+    const save = store.get<Save | null>('save', null);
+    const canResume = save && Date.now() - save.ts < 6 * 3600e3 && save.s.phase.k !== 'over' && save.s.phase.k !== 'lobby';
+    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+      <div class="logo"><h1>Starty<span>Party</span></h1><p>Würfeln, Minispiele, Pokale.</p></div>
+      <div class="card">
+        <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" placeholder="z.B. Ronny" value="${esc(profile.name)}"></label>
+        <h3>Deine Figur</h3><div id="chars">${charPicker(profile.char)}</div>
+      </div>
+      ${canResume ? `<button class="btn big white" data-go="resume">Letzte Party fortsetzen${save!.s.code !== 'SOLO' ? ` (Raum ${esc(save!.s.code)})` : ''}</button>` : ''}
+      <button class="btn big" data-go="solo">Allein gegen Bots</button>
+      <button class="btn big blue" data-go="create">Party erstellen</button>
+      <button class="btn big pink" data-go="join">Party beitreten</button>
+      ${err}
+    </div></div>`;
+    const nameI = $<HTMLInputElement>('#name')!;
+    nameI.addEventListener('input', () => {
+      profile.name = nameI.value.slice(0, 14);
+      saveProfile();
+    });
+    $('#chars')!.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('[data-char]') as HTMLElement | null;
+      if (!b) return;
+      profile.char = b.dataset.char as CharId;
+      saveProfile();
+      $('#chars')!.innerHTML = charPicker(profile.char);
+    });
+    app.querySelectorAll<HTMLElement>('[data-go]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (!profile.name.trim()) {
+          profile.name = CHARS.find((c) => c.id === profile.char)!.name;
+          saveProfile();
+        }
+        const t = b.dataset.go!;
+        if (t === 'resume' && save) void startHost(save.s.display === 'tv', save);
+        else go(t);
+      }),
+    );
+  } else if (to === 'solo') {
+    const modes: [string, string][] = [
+      ['2', '1 gegen 1'],
+      ['3', 'Zu dritt'],
+      ['4', 'Zu viert'],
+      ['teams', 'Team 2 gegen 2'],
+    ];
+    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+      <div class="logo"><h1>Solo</h1><p>Du gegen Bots auf diesem Gerät</p></div>
+      <div class="card">
+        <h3>Modus</h3>${opts('mode', modes, soloCfg.mode)}
+        <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
+        <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
+        <h3>Runden</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
+      </div>
+      <button class="btn big pink" data-start>Los geht's!</button>
+      <button class="btn ghost" data-back>Zurück</button>
+    </div></div>`;
+    app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.dataset.opt as 'mode' | 'diff' | 'rounds';
+        (soloCfg as Record<string, unknown>)[k] = k === 'rounds' ? Number(b.dataset.v) : b.dataset.v;
+        store.set('solo', soloCfg);
+        go('solo');
+      }),
+    );
+    $('[data-start]')!.addEventListener('click', () => {
+      const teams = soloCfg.mode === 'teams';
+      startSolo({ mode: teams ? 'teams' : 'ffa', total: teams ? 4 : Number(soloCfg.mode), botDiff: soloCfg.diff, rounds: soloCfg.rounds });
+    });
+    $('[data-back]')!.addEventListener('click', () => go('menu'));
+  } else if (to === 'create') {
+    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+      <div class="logo"><h1>Party</h1><p>Wie wollt ihr spielen?</p></div>
+      <button class="card" style="text-align:left;cursor:pointer" data-mode="tv">
+        <h2>Laptop/TV ist das Spielbrett</h2>
+        <p style="margin:0">Dieses Gerät zeigt das Brett groß für alle. Jeder nimmt sein Handy als Controller. Ideal am Fernseher oder Laptop.</p>
+      </button>
+      <button class="card" style="text-align:left;cursor:pointer" data-mode="player">
+        <h2>Jeder am eigenen Handy</h2>
+        <p style="margin:0">Du spielst auf diesem Handy mit. Alle sehen das Brett auf ihrem eigenen Bildschirm.</p>
+      </button>
+      ${err}
+      <p class="muted" style="color:#fff">Tipp: Am besten seid ihr im selben WLAN. Das Host-Gerät muss während des Spiels geöffnet bleiben.</p>
+      <button class="btn ghost" data-back>Zurück</button>
+    </div></div>`;
+    app.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => void startHost(b.dataset.mode === 'tv')));
+    $('[data-back]')!.addEventListener('click', () => go('menu'));
+  } else if (to === 'join') {
+    const pre = new URLSearchParams(location.search).get('join') ?? store.get('lastCode', '');
+    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+      <div class="logo"><h1>Beitreten</h1><p>Gib den Code vom Host ein</p></div>
+      <div class="card">
+        <label class="field">Raum-Code<input class="txt code" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(pre)}"></label>
+        <div style="height:12px"></div>
+        <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" value="${esc(profile.name)}"></label>
+        <h3>Deine Figur</h3><div id="chars">${charPicker(profile.char)}</div>
+        <div style="height:12px"></div>
+        <button class="btn big pink" data-join>Beitreten</button>
+        ${err}
+      </div>
+      <button class="btn ghost" data-back>Zurück</button>
+    </div></div>`;
+    const ci = $<HTMLInputElement>('#code')!;
+    const nameI = $<HTMLInputElement>('#name')!;
+    nameI.addEventListener('input', () => {
+      profile.name = nameI.value.slice(0, 14);
+      saveProfile();
+    });
+    $('#chars')!.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest('[data-char]') as HTMLElement | null;
+      if (!b) return;
+      profile.char = b.dataset.char as CharId;
+      saveProfile();
+      $('#chars')!.innerHTML = charPicker(profile.char);
+    });
+    const doJoin = () => {
+      if (!profile.name.trim()) {
+        profile.name = CHARS.find((c) => c.id === profile.char)!.name;
+        saveProfile();
+      }
+      startClient(ci.value);
+    };
+    $('[data-join]')!.addEventListener('click', doJoin);
+    ci.addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
+    $('[data-back]')!.addEventListener('click', () => go('menu'));
+  } else if (to === 'wait') {
+    app.innerHTML = `${topbar(`<button class="iconbtn" data-exit aria-label="Abbrechen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap"><div class="logo"><h1>Starty<span>Party</span></h1></div>${err || '<p class="muted" style="color:#fff;text-align:center">Einen Moment…</p>'}</div></div>`;
+  }
+}
+
+export function boot() {
+  const join = new URLSearchParams(location.search).get('join');
+  // Nach dem Neuladen automatisch zurück in denselben Raum
+  if (join && profile.name && store.get('lastCode', '') === join.toUpperCase()) startClient(join);
+  else if (join) go('join');
+  else go('menu');
+}

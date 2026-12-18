@@ -106,7 +106,7 @@ export const MINIGAMES: MinigameDef[] = [
     cat: '1v3',
     rules: 'Stoppe die Uhr genau bei der Zielzeit. Nach kurzer Zeit wird die Anzeige unsichtbar: Zähl im Kopf mit! Drei Versuche, die Abweichung wird addiert.',
     controls: 'Tippen zum Stoppen',
-    duration: 33000,
+    duration: 36000,
     higherBetter: false,
     worst: 9000,
     unit: 'ms daneben',
