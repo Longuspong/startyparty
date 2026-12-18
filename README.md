@@ -21,8 +21,10 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Man fordert jemanden heraus, ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt bis zu 10 Konfetti vom anderen.
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.
-- Vor jedem Minispiel dreht das Glücksrad mit allen Spielen, die zur Aufstellung passen.
-- Nach jedem Minispiel: erst das Ergebnis, dann der Zwischenstand (Pokale und Konfetti aller).
+- Vor jedem Minispiel drehen zwei Slot-Räder: erst der Modus (Jeder gegen jeden, 2 gegen 2, 1 gegen 3), dann das Spiel.
+- Nach jedem Minispiel: erst das Ergebnis (Konfetti-Knall bei jedem Gewinn), dann der Zwischenstand. Dort zählt das Konfetti hoch und die Plätze rutschen sichtbar um.
+- Weiter per Antippen: Textboxen auf dem Brett und die Auswertung bleiben stehen, bis man „Weiter“ tippt. Bei der Auswertung geht es weiter, wenn alle getippt haben (Notbremse nach 90 s). Bei Bot-Zügen darf jeder Mensch weitertippen.
+- Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben.
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
@@ -40,14 +42,18 @@ Minispiele:
 
 | Spiel | Art | Kurz |
 |---|---|---|
-| Blitzklatscher | Jeder gegen jeden | Tippen, sobald der Kristall grün wird |
+| Blitzklatscher | Jeder gegen jeden | Alle um einen Kristall: hauen, sobald er grün wird |
 | Konfetti-Kescher | Jeder gegen jeden | Konfetti fangen, Gewitterwolken meiden |
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
+| Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
+| Bogen-Duell | Jeder gegen jeden | Reihum je drei Pfeile, Fadenkreuz schwankt, Wind beachten |
 | Eisscholle | Jeder gegen jeden | Andere von der schrumpfenden Scholle rempeln |
 | Seilschaft | 2 gegen 2 | Tauziehen über den Bach |
-| Kristall-Echo | 2 gegen 2 | Leuchtreihenfolge merken |
+| Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
+
+Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfotografieren), bei abgestürzter 3D-Grafik einen Neu-laden-Knopf.
 
 Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`.
 
