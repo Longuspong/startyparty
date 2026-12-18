@@ -1715,3 +1715,340 @@ body.fullon .mghead {
   stroke: #fff;
   stroke-width: 3;
 }
+
+/* ---------- Kurbel-Express: Arbeitsfeld des Bauern ---------- */
+.cwork {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  height: min(40%, 340px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  background: rgba(29, 27, 38, 0.72);
+  border: 3px solid var(--ink);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+.cw-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 12px 4px;
+  color: #fff;
+  font: 800 15px var(--body);
+  min-height: 26px;
+}
+.cw-head span {
+  background: #ffd166;
+  color: var(--ink);
+  border-radius: 99px;
+  padding: 1px 10px;
+}
+.cw-head span:empty {
+  display: none;
+}
+.cw-stage {
+  position: relative;
+  flex: 1;
+  margin: 0 8px 8px;
+  border-radius: 14px;
+  background: linear-gradient(#9ed97f, #7cc464);
+  overflow: hidden;
+  touch-action: none;
+}
+.cw-stage.cw-idle {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cw-hop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: #fff;
+  font: 800 20px var(--body);
+  line-height: 1.25;
+  padding: 0 14px;
+  animation: cwhop 0.5s ease-in-out infinite alternate;
+}
+.cw-hop small {
+  font-size: 14px;
+  opacity: 0.8;
+}
+@keyframes cwhop {
+  to {
+    transform: translateY(-6px);
+  }
+}
+.cw-stage.cw-clear::after {
+  content: '✔';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 64px;
+  color: #fff;
+  text-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+  animation: cwok 0.35s ease-out;
+  pointer-events: none;
+}
+@keyframes cwok {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+
+/* Fels */
+.cw-rock {
+  --s: 1;
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: min(68%, 300px);
+  height: 84%;
+  transform: translate(-50%, -50%) scale(var(--s));
+  transition: transform 0.15s;
+}
+.cw-rockin {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 35% 30%, #c4c1cf, #8d8a99 60%, #6c6a78);
+  clip-path: polygon(8% 62%, 18% 22%, 44% 6%, 74% 12%, 94% 40%, 90% 78%, 64% 96%, 26% 92%);
+}
+.cw-crack {
+  position: absolute;
+  width: 70px;
+  height: 4px;
+  background: #3b3946;
+  border-radius: 2px;
+  box-shadow: 18px 10px 0 -1px #3b3946, -16px -9px 0 -1px #3b3946;
+}
+.cw-spot {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 18%, #ffd166 19% 40%, rgba(255, 209, 102, 0.35) 41%);
+  border: 4px solid #fff;
+  box-shadow: 0 0 0 4px var(--ink);
+  touch-action: none;
+  z-index: 2;
+  animation: cwpulse 0.6s ease-in-out infinite alternate;
+}
+.cw-spot.cw-pop {
+  animation: cwin 0.18s ease-out, cwpulse 0.6s 0.18s ease-in-out infinite alternate;
+}
+.cw-spot.cw-hint {
+  animation: cwin 0.3s ease-out;
+}
+.cw-spot i::before {
+  content: '⛏';
+  position: absolute;
+  right: -18px;
+  top: -22px;
+  font-size: 28px;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.4));
+}
+@keyframes cwpulse {
+  to {
+    transform: scale(1.12);
+  }
+}
+@keyframes cwin {
+  from {
+    transform: scale(0.3);
+  }
+}
+.cw-rock.cw-shake .cw-rockin {
+  animation: cwshake 0.15s;
+}
+@keyframes cwshake {
+  33% {
+    transform: translate(-5px, 2px);
+  }
+  66% {
+    transform: translate(5px, -2px);
+  }
+}
+.cw-rock.cw-break .cw-rockin {
+  animation: cwbreak 0.35s ease-in forwards;
+}
+@keyframes cwbreak {
+  to {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+.cw-chip,
+.cw-clod {
+  position: absolute;
+  width: 14px;
+  height: 12px;
+  background: #8d8a99;
+  border-radius: 3px;
+  pointer-events: none;
+  animation: cwfly 0.6s ease-out forwards;
+}
+.cw-clod {
+  width: 18px;
+  height: 14px;
+  border-radius: 6px;
+  background: #7a4c2a;
+}
+@keyframes cwfly {
+  to {
+    transform: translate(var(--dx), var(--dy)) rotate(200deg);
+    opacity: 0;
+  }
+}
+
+/* Graben */
+.cw-bank {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 30%;
+}
+.cw-far {
+  top: 0;
+}
+.cw-near {
+  bottom: 0;
+}
+.cw-water {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 30%;
+  height: 40%;
+  background: repeating-linear-gradient(90deg, #3f8fd0 0 22px, #4c9be0 22px 44px);
+  border-top: 4px solid #6e4526;
+  border-bottom: 4px solid #6e4526;
+}
+.cw-slot {
+  position: absolute;
+  top: -22%;
+  height: 144%;
+  width: 17%;
+  transform: translateX(-50%);
+  border: 3px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 6px;
+}
+.cw-slot.next {
+  border-color: #fff;
+  animation: cwpulse 0.6s ease-in-out infinite alternate;
+}
+.cw-slot.hot {
+  background: rgba(255, 255, 255, 0.35);
+}
+.cw-slot.full,
+.cw-plank {
+  border: 3px solid var(--ink);
+  background: repeating-linear-gradient(0deg, #b07a45 0 10px, #a06c3a 10px 12px);
+  animation: none;
+}
+.cw-stack {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  width: 46%;
+  height: 74%;
+  display: grid;
+  gap: 4px;
+  touch-action: none;
+}
+.cw-stack::after {
+  content: 'Brett hier greifen ⬆';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  color: #fff;
+  font: 800 13px var(--body);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.cw-stack i {
+  border: 3px solid var(--ink);
+  border-radius: 5px;
+  background: repeating-linear-gradient(90deg, #b07a45 0 10px, #a06c3a 10px 12px);
+}
+.cw-stack i.gone {
+  visibility: hidden;
+}
+.cw-plank {
+  position: absolute;
+  width: 15%;
+  height: 52%;
+  border-radius: 6px;
+  transform: translate(-50%, -50%) rotate(4deg);
+  pointer-events: none;
+  z-index: 3;
+  box-shadow: 0 8px 10px rgba(0, 0, 0, 0.35);
+}
+.cw-plank.cw-back {
+  transition: opacity 0.25s, transform 0.25s;
+  opacity: 0;
+  transform: translate(-50%, 20%) rotate(20deg);
+}
+
+/* Erdhaufen */
+.cw-mound {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.cw-dirt {
+  --s: 1;
+  position: absolute;
+  left: 50%;
+  bottom: 6%;
+  width: min(64%, 280px);
+  height: 78%;
+  transform: translateX(-50%) scale(var(--s));
+  transform-origin: 50% 100%;
+  transition: transform 0.2s;
+  border-radius: 50% 50% 12% 12% / 80% 80% 12% 12%;
+  background: radial-gradient(circle at 40% 30%, #a06c3a, #7a4c2a 70%);
+  border: 3px solid var(--ink);
+}
+.cw-mound.cw-gone .cw-dirt {
+  transform: translateX(-50%) scale(0);
+}
+.cw-shovel {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font: 800 30px var(--body);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: cwswipe 0.8s ease-in-out infinite alternate;
+}
+.cw-shovel::after {
+  content: 'wischen';
+  display: block;
+  font-size: 14px;
+  text-align: center;
+}
+@keyframes cwswipe {
+  from {
+    transform: translate(-70%, -50%);
+  }
+  to {
+    transform: translate(-30%, -50%);
+  }
+}

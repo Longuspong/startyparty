@@ -5,9 +5,9 @@ import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { joystick } from './joystick';
+import { workPanel } from './crankWork';
 import { sampleSnap } from './rt/interp';
-import { CRANK, crankCourse } from './rt/crankSim';
+import { CRANK, crankCourse, encodeWork } from './rt/crankSim';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -81,21 +81,33 @@ export const crank: MgStart = (ctx) => {
     for (const o of obs) {
       const g = new THREE.Group();
       const parts: THREE.Object3D[] = [];
-      if (o.kind === 'pile') {
-        for (let k = 0; k < 5; k++) {
-          const m = mesh(new THREE.IcosahedronGeometry(0.58 - (k % 3) * 0.08, 0), k % 2 ? '#ffffff' : '#e8f4fb');
-          m.position.set((k - 2) * 0.3, 0.3 + (k % 2) * 0.25, (k % 2) * 0.2 - 0.1);
+      if (o.kind === 'rock') {
+        // Felsbrocken aus drei Teilen, die nacheinander wegplatzen
+        for (let k = 0; k < 3; k++) {
+          const m = mesh(new THREE.DodecahedronGeometry(0.62 - k * 0.1, 0), k % 2 ? '#8d8a99' : '#a3a0b0');
+          m.position.set((k - 1) * 0.38, 0.45 - k * 0.05, (k % 2) * 0.18);
+          m.rotation.set(k, k * 2, 0);
           g.add(m);
           parts.push(m);
         }
+        g.position.set(laneX(tm) + o.x, 0, o.z);
+      } else if (o.kind === 'mound') {
+        // Erdhaufen, der Schaufel für Schaufel kleiner wird
+        const m = mesh(new THREE.SphereGeometry(0.95, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#8a5a33');
+        m.scale.set(1.15, 0.75, 0.8);
+        g.add(m);
+        parts.push(m);
+        const top = mesh(new THREE.DodecahedronGeometry(0.22, 0), '#6e4526');
+        top.position.set(0.25, 0.62, 0.1);
+        m.add(top);
         g.position.set(laneX(tm) + o.x, 0, o.z);
       } else {
         const water = mesh(new THREE.BoxGeometry(CRANK.half * 2 + 0.4, 0.32, 1.0), '#3f8fd0', false);
         water.position.y = -0.1;
         g.add(water);
-        for (let k = 0; k < 5; k++) {
-          const plank = mesh(new THREE.BoxGeometry(0.5, 0.1, 1.3), '#b07a45');
-          plank.position.set((k - 2) * 0.55, 0.06, 0);
+        for (let k = 0; k < 3; k++) {
+          const plank = mesh(new THREE.BoxGeometry(0.78, 0.1, 1.35), '#b07a45');
+          plank.position.set((k - 1) * 0.85, 0.06, 0);
           plank.visible = false;
           g.add(plank);
           parts.push(plank);
@@ -160,7 +172,7 @@ export const crank: MgStart = (ctx) => {
     sc.add(g);
     carts.set(id, { g, wheels, rotor, body, team: tm, bump: 0, roll: 0 });
   });
-  const workers = new Map<string, { g: THREE.Group; body: THREE.Group; broom: THREE.Group; team: number; step: number; st: number }>();
+  const workers = new Map<string, { g: THREE.Group; body: THREE.Group; tools: THREE.Group[]; arm: THREE.Group; team: number; hop: number; st: number; act: number; lx: number; lz: number }>();
   ctx.teams.forEach((tmIds, tm) => {
     const ws = [...tmIds.filter((id) => id !== course.drivers[tm]), ...course.helpers[tm]];
     for (const id of ws) {
@@ -169,15 +181,29 @@ export const crank: MgStart = (ctx) => {
       const body = buildChar(helper ? 'penguin' : charOf(id));
       body.scale.setScalar(helper ? 0.55 : 0.65);
       g.add(body);
-      const broom = new THREE.Group();
-      const stick = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5), '#8a5a33', false);
-      stick.position.y = 0.45;
-      const brush = mesh(new THREE.BoxGeometry(0.42, 0.14, 0.18), '#ffd166', false);
-      brush.position.y = -0.08;
-      broom.add(stick, brush);
-      broom.position.set(0.32, 0.35, -0.25);
-      broom.rotation.x = 0.5;
-      g.add(broom);
+      // Werkzeug in der Hand: Hammer (Fels), Brett (Graben), Schaufel (Erde)
+      const arm = new THREE.Group();
+      arm.position.set(0.32, 0.55, -0.1);
+      const hammer = new THREE.Group();
+      const hs = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 5), '#8a5a33', false);
+      hs.position.y = 0.3;
+      const hh = mesh(new THREE.BoxGeometry(0.28, 0.14, 0.14), '#6c6f80', false);
+      hh.position.y = 0.62;
+      hammer.add(hs, hh);
+      const board = new THREE.Group();
+      const bb = mesh(new THREE.BoxGeometry(0.22, 0.06, 0.75), '#b07a45', false);
+      bb.position.set(0, 0.2, -0.2);
+      board.add(bb);
+      const shovel = new THREE.Group();
+      const ss = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 5), '#8a5a33', false);
+      ss.position.y = 0.2;
+      const sb = mesh(new THREE.BoxGeometry(0.24, 0.3, 0.04), '#9aa0b5', false);
+      sb.position.y = -0.25;
+      shovel.add(ss, sb);
+      const tools = [hammer, board, shovel];
+      tools.forEach((tl, k) => (tl.visible = k === 0));
+      arm.add(...tools);
+      g.add(arm);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 18), new THREE.MeshBasicMaterial({ color: TEAM_COL[tm], side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.03;
@@ -186,12 +212,12 @@ export const crank: MgStart = (ctx) => {
       t.position.y = 1.55;
       g.add(t);
       sc.add(g);
-      workers.set(id, { g, body, broom, team: tm, step: 0, st: 0 });
+      workers.set(id, { g, body, tools, arm, team: tm, hop: 0, st: 0, act: 0, lx: 0, lz: 0 });
     }
   });
 
   // ---------- HUD und Steuerung ----------
-  const roleTxt = myTeam < 0 ? 'Zuschauen' : amDriver ? 'Du kurbelst! Kreise mit dem Finger auf dem Rad.' : 'Du baust! Lauf voraus: Fegen tippen bei Schnee, gedrückt halten an Lücken.';
+  const roleTxt = myTeam < 0 ? 'Zuschauen' : amDriver ? 'Du kurbelst! Kreise mit dem Finger auf dem Rad.' : 'Du baust! Du hüpfst von selbst voraus – räum unten jedes Hindernis weg.';
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div><div class="hudmsg">${roleTxt}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
@@ -199,8 +225,15 @@ export const crank: MgStart = (ctx) => {
   setTimeout(() => (msgEl.hidden = true), 7000);
 
   const playing = myTeam >= 0;
-  const joy = playing && !amDriver ? joystick(ctx.root, 'Fegen', ctx.rt.input) : null;
-  joy?.charge(1);
+  // Bauer: Touch-Aufgaben statt Joystick (siehe crankWork.ts)
+  let lastWork = 0;
+  const work =
+    playing && !amDriver
+      ? workPanel(ctx.root, (k, n) => {
+          lastWork = performance.now();
+          ctx.rt.input({ x: encodeWork(k, n), y: 0, b: false });
+        })
+      : null;
 
   // Kurbelrad für den Fahrer: Tempo misst das Handy selbst
   let crankUi: HTMLElement | null = null;
@@ -276,6 +309,12 @@ export const crank: MgStart = (ctx) => {
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
+    // Bauer: Bild nach oben schieben, weil unten das Arbeitsfeld liegt
+    if (work) {
+      const w = ctx.root.clientWidth || 1;
+      const h = ctx.root.clientHeight || 1;
+      st.camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+    }
   });
   const lastFin = [0, 0];
 
@@ -301,20 +340,36 @@ export const crank: MgStart = (ctx) => {
         const s = snap.w[nT + tm * obs.length + i] ?? 0;
         const v = obsViews[tm][i];
         const o = obs[i];
-        if (o.kind === 'pile') {
-          const left = s >= 1.99 ? 0 : s >= 0.99 ? 0.55 : 1;
-          v.g.scale.setScalar(Math.max(0.01, v.g.scale.x + (left - v.g.scale.x) * Math.min(1, dt * 12)));
-          v.g.visible = v.g.scale.x > 0.03;
-          if (Math.floor(s) > v.last) {
-            fx.burst(v.g.position.clone().setY(0.5), ['#ffffff', '#e8f4fb'], 14, 3, 6);
+        if (o.kind === 'rock') {
+          const n = s >= 1.99 ? 3 : Math.floor((s / 2) * 3 + 0.01);
+          v.parts.forEach((p, k) => {
+            const want = k < n ? 0.01 : 1;
+            p.scale.setScalar(Math.max(0.01, p.scale.x + (want - p.scale.x) * Math.min(1, dt * 14)));
+            p.visible = p.scale.x > 0.03;
+          });
+          if (n > v.last) {
+            fx.burst(v.g.position.clone().setY(0.6), ['#a3a0b0', '#6c6f80', '#ffffff'], 12, 3, 6);
             if (tm === myTeam) sfx.tap();
           }
+          v.last = n;
+        } else if (o.kind === 'mound') {
+          const n = s >= 1.99 ? 4 : Math.floor((s / 2) * 4 + 0.01);
+          const want = n >= 4 ? 0.01 : 1 - n * 0.2;
+          const p = v.parts[0];
+          p.scale.y = Math.max(0.01, p.scale.y + (want * 0.75 - p.scale.y) * Math.min(1, dt * 10));
+          p.scale.x = 1.15 * Math.max(0.3, p.scale.y / 0.75);
+          p.visible = p.scale.y > 0.03;
+          if (n > v.last) {
+            fx.burst(v.g.position.clone().setY(0.5), ['#8a5a33', '#6e4526'], 10, 3, 6);
+            if (tm === myTeam) sfx.tap();
+          }
+          v.last = n;
         } else {
-          const n = Math.floor((s / 2) * 5 + 0.001);
+          const n = s >= 1.99 ? 3 : Math.floor((s / 2) * 3 + 0.01);
           v.parts.forEach((p, k) => (p.visible = k < n));
-          if (s >= 1.99 && v.last < 2 && tm === myTeam) sfx.good();
+          if (n > v.last && tm === myTeam) n >= 3 ? sfx.good() : sfx.plus();
+          v.last = n;
         }
-        v.last = s >= 1.99 ? 2 : Math.floor(s);
       }
       const fin = snap.w[tm] ?? 0;
       if (fin && !lastFin[tm]) {
@@ -345,26 +400,46 @@ export const crank: MgStart = (ctx) => {
       lead = Math.min(lead, z);
       if (c.team === myTeam) mine = z;
     }
-    // Bauarbeiter
+    // Bauarbeiter: hüpfen und arbeiten
     for (const [id, w] of workers) {
       const e = snap.p[id];
       if (!e) continue;
-      const [x, z, face, s] = e;
-      const moved = Math.hypot(x - w.g.position.x, z - w.g.position.z);
+      const [x, z, face, stf, act] = e;
+      const st = Math.round(stf);
+      const moved = Math.hypot(x - w.lx, z - w.lz);
+      w.lx = x;
+      w.lz = z;
       w.g.position.set(x, 0, z);
       w.g.rotation.y = face;
-      w.step += moved * 4;
-      w.body.position.y = Math.abs(Math.sin(w.step)) * 0.1;
-      if (s === 1) w.broom.rotation.z = Math.sin(t * 30) * 0.8;
-      else if (s === 2) {
-        w.broom.rotation.z = 0;
-        w.broom.rotation.x = 0.5 + Math.abs(Math.sin(t * 16)) * 0.9;
-        if (Math.random() < dt * 8) fx.burst(new THREE.Vector3(x, 0.3, z - 0.6), ['#b07a45', '#ffd166'], 2, 1.5, 6);
-      } else {
-        w.broom.rotation.z *= 0.8;
-        w.broom.rotation.x = 0.5;
+      if (moved > 0.002) w.hop += moved * 2.2;
+      const hopY = moved > 0.002 ? Math.abs(Math.sin(w.hop)) * 0.55 : 0;
+      w.body.position.y += (hopY - w.body.position.y) * Math.min(1, dt * 20);
+      if (st) w.tools.forEach((tl, k) => (tl.visible = k === st - 1));
+      // Arbeitsbewegung
+      if (act > 0.5 && w.act <= 0.5) w.st = 1;
+      w.act = act;
+      w.st = Math.max(0, w.st - dt * 3.5);
+      const swing = Math.sin(w.st * Math.PI);
+      if (st === 1) w.arm.rotation.x = -swing * 1.6;
+      else if (st === 3) w.arm.rotation.set(0.6 - swing * 1.2, 0, swing * 0.6);
+      else if (st === 2) w.arm.rotation.x = -swing * 0.9;
+      else w.arm.rotation.x *= 0.85;
+      if (swing > 0.9 && st === 3 && Math.random() < 0.5) fx.burst(new THREE.Vector3(x, 0.4, z - 0.5), ['#8a5a33'], 3, 2, 6);
+    }
+    // Arbeitsfeld des Bauern
+    if (work) {
+      const meE = snap.p[ctx.me];
+      const k = obs.findIndex((_, i) => (snap.w[nT + myTeam * obs.length + i] ?? 0) < 1.99);
+      if (k < 0) work.set({ k: -1, msg: 'Alles frei! 🎉 Jetzt nur noch kurbeln, kurbeln, kurbeln!' });
+      else if (meE && Math.round(meE[3]) > 0) work.set({ k, kind: obs[k].kind });
+      else {
+        const far = meE && meE[1] < mine - CRANK.lead + 0.6 && meE[1] > obs[k].z + 2;
+        work.set({ k: -1, msg: far ? 'Warte auf den Wagen…<br><small>Dein Kurbler muss aufholen!</small>' : 'Hüpf, hüpf…<br><small>zum nächsten Hindernis</small>' });
       }
-      w.st = s;
+      if (now - lastWork > 300) {
+        lastWork = now;
+        work.resend();
+      }
     }
     // HUD
     timeEl.textContent = String(Math.max(0, Math.ceil(60 - snap.t / 1000)));
@@ -380,7 +455,7 @@ export const crank: MgStart = (ctx) => {
     let follow = myTeam >= 0 ? mine : lead;
     if (myTeam >= 0 && !amDriver) {
       const me = workers.get(ctx.me);
-      if (me) follow = Math.min(mine, me.g.position.z + 3.5);
+      if (me) follow = Math.min(mine + 1, me.g.position.z + 4);
     } else if (amDriver) follow = mine + 2.2;
     camZ += (follow - camZ) * (1 - Math.exp(-dt * 3));
     const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.1 : 1;
@@ -392,7 +467,7 @@ export const crank: MgStart = (ctx) => {
 
   return {
     stop() {
-      joy?.destroy();
+      work?.destroy();
       if (crankUi) {
         ctx.rt.input({ x: 0, y: 0, b: false });
         crankUi.remove();

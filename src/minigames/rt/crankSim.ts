@@ -1,34 +1,41 @@
 import type { Difficulty } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import { BOT_SKILL, clampLen, r2, type RtInput, type RtSim, type RtSnap } from './types';
+import { BOT_SKILL, r2, type RtInput, type RtSim, type RtSnap } from './types';
 
 /**
  * Kurbel-Express (2 gegen 2): Pro Team kurbelt einer den Wagen vorwärts,
- * der andere läuft voraus, fegt Schneehaufen weg und legt Bretter über Lücken.
- * Fährt der Wagen in ein Hindernis, kracht es und er steckt kurz fest.
+ * der andere (der Bauer) hüpft von selbst von Hindernis zu Hindernis und räumt es
+ * mit einer Touch-Aufgabe weg: Felsbrocken aufmeißeln, Bretter über einen Graben legen,
+ * einen Erdhaufen wegschaufeln. Fährt der Wagen in ein Hindernis, kracht es.
  * Welches Team zuerst im Ziel ist, gewinnt.
  *
  * Bahn: entlang -z, von z = 0 bis z = -CRANK.len. Team 0 links, Team 1 rechts.
+ *
+ * Steuerung des Bauern über RtInput.x: (Hindernis-Index * 8 + erledigte Schritte) / 256.
+ * Das ist ein Zustand (kein Ereignis), deshalb schadet ein verlorenes Paket nicht.
  */
 
 export const CRANK = {
   len: 100,
   lane: 2.3,
   half: 1.25,
-  /** Höchsttempo des Wagens und des Bauarbeiters */
+  /** Höchsttempo des Wagens */
   cart: 7.5,
-  walk: 6.2,
+  /** Hüpftempo des Bauern */
+  hop: 8.5,
   /** Wie nah der Wagen an ein Hindernis heranfährt, bevor es kracht */
   hitDist: 1.25,
   bump: 1.3,
-  /** Reichweite von Besen und Hammer */
-  reach: 1.25,
-  build: 0.9,
-  piles: 2,
-  nObs: 12,
+  /** So weit darf der Bauer dem Wagen höchstens vorauseilen */
+  lead: 15,
+  nObs: 10,
 };
 
-export type ObsKind = 'pile' | 'gap';
+export type ObsKind = 'rock' | 'gap' | 'mound';
+/** Schritte pro Hindernis: 3 Meißelschläge, 3 Bretter, 4 Schaufeln */
+export const OBS_NEED: Record<ObsKind, number> = { rock: 3, gap: 3, mound: 4 };
+export const OBS_CODE: Record<ObsKind, number> = { rock: 1, gap: 2, mound: 3 };
+
 export interface Obs {
   z: number;
   x: number;
@@ -46,16 +53,34 @@ export interface CrankCourse {
 /** Strecke und Rollen: auf allen Geräten gleich, weil der Seed gleich ist (muss als Erstes gezogen werden) */
 export function crankCourse(rng: Rng, teams: string[][]): CrankCourse {
   const obs: Obs[] = [];
-  let z = -9;
+  const kinds: ObsKind[] = ['rock', 'gap', 'mound'];
+  let z = -10;
+  let prev = -1;
   for (let i = 0; i < CRANK.nObs; i++) {
-    const kind: ObsKind = i % 3 === 2 || rng.chance(0.2) ? 'gap' : 'pile';
-    obs.push({ z: r2(z), x: kind === 'gap' ? 0 : r2((rng.next() - 0.5) * 1.4), kind });
-    z -= 6.2 + rng.next() * 2.6;
+    let k = rng.int(0, 2);
+    if (k === prev) k = (k + 1 + rng.int(0, 1)) % 3;
+    prev = k;
+    const kind = kinds[k];
+    obs.push({ z: r2(z), x: kind === 'gap' ? 0 : r2((rng.next() - 0.5) * 0.8), kind });
+    z -= 8 + rng.next() * 2.5;
   }
   const drivers = teams.map((t) => t[rng.int(0, t.length - 1)]);
   const helpers = teams.map((t, i) => (t.length === 1 ? [`_h${i}`] : []));
   return { obs: obs.filter((o) => o.z > -CRANK.len + 4), drivers, helpers };
 }
+
+/** Wo der Bauer an einem Hindernis steht: seitlich davor, damit der Wagen nicht durch ihn fährt */
+export function workSpot(o: Obs): [number, number] {
+  const side = o.x > 0.05 ? -1 : 1;
+  return [side * 1.0, o.z + 0.75];
+}
+
+/** Kodierung der Bauer-Eingabe */
+export const encodeWork = (k: number, n: number) => (k * 8 + n) / 256;
+export const decodeWork = (x: number): [number, number] => {
+  const v = Math.round(x * 256);
+  return [Math.floor(v / 8), v % 8];
+};
 
 interface Cart {
   team: number;
@@ -74,74 +99,43 @@ interface Worker {
   x: number;
   z: number;
   face: number;
-  wasB: boolean;
+  /** Arbeitsimpuls (für die Animation) */
   act: number;
-  think: number;
-  want: [number, number];
-  wantB: boolean;
-  holdB: number;
+  /** Bot: Zeit bis zum nächsten Schritt */
+  next: number;
+  /** angekommen an Hindernis k (sonst -1) */
+  at: number;
 }
 
 export function crankSim(teams: string[][], rng: Rng, diffs: Record<string, Difficulty>, duration: number): RtSim {
   const course = crankCourse(rng, teams);
   const { obs } = course;
   const laneX = (team: number) => (team === 0 ? -CRANK.lane : CRANK.lane);
-  // Zustand der Hindernisse pro Team: 0..2 (2 = weg / Brücke fertig)
+  // Fortschritt der Hindernisse pro Team: 0..2 (2 = weg / Brücke fertig)
   const state = teams.map(() => obs.map(() => 0));
   const carts: Cart[] = teams.map((_, i) => ({ team: i, id: course.drivers[i], z: 2, v: 0, bump: 0, phase: 0, fin: 0, botRate: 0, think: 0 }));
   const workers: Worker[] = teams.flatMap((t, i) =>
     [...t.filter((id) => id !== course.drivers[i]), ...course.helpers[i]].map((id, k) => ({
       team: i,
       id,
-      x: (k % 2 ? 0.6 : -0.6) * (k ? 1 : 0),
+      x: k ? -0.6 : 0.6,
       z: -1 - k * 0.8,
       face: Math.PI,
-      wasB: false,
       act: 0,
-      think: 0,
-      want: [0, 0] as [number, number],
-      wantB: false,
-      holdB: 0,
+      next: 0.6,
+      at: -1,
     })),
   );
   let t = 0;
-  const skill = (id: string) => BOT_SKILL[diffs[id] ?? (id.startsWith('_h') ? 'medium' : 'medium')];
+  const skill = (id: string) => BOT_SKILL[diffs[id] ?? 'medium'];
   const isBot = (id: string, bots: Set<string>) => bots.has(id) || id.startsWith('_h');
-  /** Nächstes Hindernis, das noch im Weg ist */
+  /** Nächstes Hindernis, das noch im Weg des Wagens ist */
   const nextObs = (team: number, z: number) => {
     for (let i = 0; i < obs.length; i++) if (state[team][i] < 2 && obs[i].z < z + 0.2) return i;
     return -1;
   };
-
-  function botWorker(w: Worker, dt: number) {
-    const sk = skill(w.id);
-    w.think -= dt;
-    if (w.think > 0) return;
-    w.think = sk.react * (0.5 + rng.next());
-    const cart = carts[w.team];
-    const k = nextObs(w.team, Math.min(cart.z, w.z + 6));
-    if (k < 0) {
-      // alles frei: vorneweg Richtung Ziel
-      w.want = [-w.x * 0.5, -1];
-      w.wantB = false;
-      return;
-    }
-    const o = obs[k];
-    const tx = o.kind === 'gap' ? 0 : o.x;
-    const tz = o.z + 0.75;
-    const dx = tx - w.x;
-    const dz = tz - w.z;
-    const d = Math.hypot(dx, dz);
-    if (d < CRANK.reach * 0.75) {
-      w.want = [0, 0];
-      w.wantB = o.kind === 'gap' ? true : !w.wantB;
-      if (rng.chance(sk.noise * 0.5)) w.wantB = false;
-    } else {
-      const [mx, mz] = clampLen(dx / (d || 1), dz / (d || 1));
-      w.want = [mx * sk.speed, mz * sk.speed];
-      w.wantB = false;
-    }
-  }
+  /** Erstes Hindernis, das noch nicht weggeräumt ist */
+  const firstOpen = (team: number) => state[team].findIndex((s) => s < 2);
 
   function botCart(c: Cart, dt: number) {
     const sk = skill(c.id);
@@ -158,61 +152,71 @@ export function crankSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     c.botRate = Math.max(0, Math.min(1, rate));
   }
 
+  /** Bot-Bauer: Sekunden pro Arbeitsschritt */
+  const botStep = (id: string) => {
+    const d = id.startsWith('_h') ? 'medium' : (diffs[id] ?? 'medium');
+    const base = d === 'hard' ? 0.42 : d === 'easy' ? 0.95 : 0.62;
+    return base * (0.75 + rng.next() * 0.5);
+  };
+
   return {
     step(dt, inputs: Record<string, RtInput>, bots) {
       t += dt * 1000;
-      // Bauarbeiter
+      // Bauer: hüpft von selbst zum nächsten offenen Hindernis
       for (const w of workers) {
-        let ix: number;
-        let iz: number;
-        let b: boolean;
-        if (isBot(w.id, bots)) {
-          botWorker(w, dt);
-          [ix, iz] = w.want;
-          b = w.wantB;
-        } else {
-          const inp = inputs[w.id] ?? { x: 0, y: 0, b: false };
-          ix = inp.x;
-          iz = -inp.y;
-          b = inp.b;
-        }
-        if (Math.hypot(ix, iz) > 0.15) w.face = Math.atan2(ix, iz);
-        w.x += ix * CRANK.walk * dt;
-        w.z += iz * CRANK.walk * dt;
-        w.x = Math.max(-CRANK.half, Math.min(CRANK.half, w.x));
-        w.z = Math.max(-CRANK.len - 1, Math.min(carts[w.team].z + 1.5, w.z));
-        // nicht durch den Wagen laufen
         const cart = carts[w.team];
-        if (Math.abs(w.z - cart.z) < 1.1 && Math.abs(w.x) < 1.0) w.z = cart.z - 1.1;
-        // nicht über offene Lücken laufen
-        for (let i = 0; i < obs.length; i++) {
-          const o = obs[i];
-          if (o.kind !== 'gap' || state[w.team][i] >= 2) continue;
-          if (w.z < o.z + 0.55 && w.z > o.z - 0.55) w.z = w.z > o.z ? o.z + 0.55 : o.z - 0.55;
+        const k = firstOpen(w.team);
+        let tx: number;
+        let tz: number;
+        let waiting = false;
+        if (k < 0) {
+          // alles frei: vorne am Ziel warten
+          tx = 0.9;
+          tz = -CRANK.len - 2.5;
+        } else {
+          [tx, tz] = workSpot(obs[k]);
+          // nicht zu weit vorauseilen: erst wenn der Wagen nachkommt
+          if (tz < cart.z - CRANK.lead) {
+            waiting = true;
+            tz = Math.min(w.z, cart.z - CRANK.lead);
+          }
         }
-        const press = b && !w.wasB;
-        w.wasB = b;
+        const dx = tx - w.x;
+        const dz = tz - w.z;
+        const d = Math.hypot(dx, dz);
+        const step = CRANK.hop * dt;
+        if (d > step) {
+          w.x += (dx / d) * step;
+          w.z += (dz / d) * step;
+          w.face = Math.atan2(dx, dz);
+        } else {
+          w.x = tx;
+          w.z = tz;
+          w.face = Math.PI;
+        }
+        w.at = k >= 0 && !waiting && d < 0.35 ? k : -1;
         w.act = Math.max(0, w.act - dt);
-        let building = false;
-        for (let i = 0; i < obs.length; i++) {
-          const o = obs[i];
-          const s = state[w.team][i];
-          if (s >= 2) continue;
-          const d = Math.hypot((o.kind === 'gap' ? w.x : o.x) - w.x, o.z - w.z);
-          if (d > CRANK.reach) continue;
-          if (o.kind === 'pile' && press) {
-            state[w.team][i] = s + 1;
-            w.act = 0.25;
-            break;
-          }
-          if (o.kind === 'gap' && b) {
-            state[w.team][i] = Math.min(2, s + (2 * dt) / CRANK.build);
-            building = true;
-            break;
+        if (k < 0) continue;
+        const need = OBS_NEED[obs[k].kind];
+        const before = state[w.team][k];
+        if (isBot(w.id, bots)) {
+          if (w.at === k) {
+            w.next -= dt;
+            if (w.next <= 0) {
+              w.next = botStep(w.id);
+              const s = before + 2 / need;
+              state[w.team][k] = s > 1.99 ? 2 : s;
+            }
+          } else w.next = Math.max(w.next, 0.35);
+        } else {
+          const inp = inputs[w.id];
+          if (inp) {
+            const [ik, n] = decodeWork(inp.x);
+            // nur für das aktuelle Hindernis, und nie rückwärts
+            if (ik === k && n > 0) state[w.team][k] = Math.max(before, n >= need ? 2 : (2 * n) / need);
           }
         }
-        if (press && w.act <= 0) w.act = 0.2;
-        w.holdB = building ? 1 : 0;
+        if (state[w.team][k] > before) w.act = 0.3;
       }
       // Wagen
       for (const c of carts) {
@@ -246,7 +250,8 @@ export function crankSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
       for (const c of carts) p[c.id] = [laneX(c.team), r2(c.z), r2(c.phase % (Math.PI * 2)), c.bump > 0 ? 1 : 0, r2(c.v)];
-      for (const w of workers) p[w.id] = [r2(laneX(w.team) + w.x), r2(w.z), r2(w.face), w.holdB ? 2 : w.act > 0 ? 1 : 0, 0];
+      // Bauer: Zustand = Art des Hindernisses, an dem er arbeitet (0 = unterwegs/wartet), Zusatz = Arbeitsimpuls
+      for (const w of workers) p[w.id] = [r2(laneX(w.team) + w.x), r2(w.z), r2(w.face), w.at >= 0 ? OBS_CODE[obs[w.at].kind] : 0, w.act > 0 ? 1 : 0];
       return { t: Math.round(t), p, w: [...carts.map((c) => c.fin), ...state.flat().map(r2)] };
     },
     done() {
