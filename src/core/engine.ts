@@ -36,6 +36,9 @@ export const realScheduler: Scheduler = {
 
 export const T = {
   roundIntro: 3200,
+  /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
+  orderReveal: 1400,
+  orderShow: 3800,
   rollSpin: 1500,
   rollShow: 1300,
   step: 650,
@@ -243,6 +246,7 @@ export class Engine {
         return;
       case 'roll':
         if (ph.k === 'turn' && ph.pid === from) this.doRoll();
+        else if (ph.k === 'order' && from) this.orderRoll(from);
         return;
       case 'item':
         if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item);
@@ -364,7 +368,11 @@ export class Engine {
     s.lastGames = [];
     s.trophyAt = this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
     if (s.settings.mgOnly) this.startMgIntro();
-    else this.setPhase({ k: 'roundIntro' });
+    else {
+      const rolls: Record<string, number[]> = {};
+      for (const id of s.order) rolls[id] = [];
+      this.setPhase({ k: 'order', rolls, need: [...s.order] });
+    }
   }
 
   private backToLobby() {
@@ -381,6 +389,20 @@ export class Engine {
   private drive() {
     const ph = this.s.phase;
     switch (ph.k) {
+      case 'order':
+        if (ph.ranking) {
+          const ranking = ph.ranking;
+          this.after(T.orderShow, () => {
+            this.s.order = ranking;
+            this.setPhase({ k: 'roundIntro' });
+          });
+        } else
+          ph.need.forEach((id, i) => {
+            const wait = ph.tie ? 1800 : 900;
+            if (this.botLike(id)) this.after(wait + i * 450 + this.rng.int(0, 500), () => this.orderRoll(id));
+            else this.after(T.afkChoice, () => this.orderRoll(id));
+          });
+        break;
       case 'roundIntro':
         this.after(T.roundIntro, () => {
           this.s.turnIdx = 0;
@@ -482,6 +504,32 @@ export class Engine {
       }
     } else this.fx('item', p.id, 0, item === 'double' ? 'Doppelwürfel!' : 'Mini-Würfel!');
     this.emit();
+  }
+
+  /** Startwürfeln: Wer die höchste Zahl hat, beginnt. Bei Gleichstand würfeln die Betroffenen nach. */
+  private orderRoll(pid: string) {
+    const ph = this.s.phase;
+    if (ph.k !== 'order' || ph.ranking || !ph.need.includes(pid)) return;
+    ph.rolls[pid].push(this.rng.int(1, 6));
+    ph.need = ph.need.filter((id) => id !== pid);
+    this.emit();
+    if (ph.need.length) return;
+    this.after(T.orderReveal, () => {
+      const key = (id: string) => ph.rolls[id].join(',');
+      const ids = Object.keys(ph.rolls);
+      const tied = ids.filter((id) => ids.some((o) => o !== id && key(o) === key(id)));
+      if (tied.length) {
+        this.setPhase({ k: 'order', rolls: ph.rolls, need: tied, tie: true });
+        return;
+      }
+      const cmp = (a: string, b: string) => {
+        const ra = ph.rolls[a];
+        const rb = ph.rolls[b];
+        for (let i = 0; i < Math.max(ra.length, rb.length); i++) if ((ra[i] ?? 0) !== (rb[i] ?? 0)) return (rb[i] ?? 0) - (ra[i] ?? 0);
+        return 0;
+      };
+      this.setPhase({ k: 'order', rolls: ph.rolls, need: [], ranking: [...ids].sort(cmp) });
+    });
   }
 
   private doRoll() {

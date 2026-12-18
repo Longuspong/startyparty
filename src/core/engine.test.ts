@@ -96,6 +96,30 @@ describe('Engine', () => {
     });
   }
 
+  it('Startwürfeln: höchste Zahl beginnt, Gleichstand wird nachgewürfelt', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
+      e.dispatch(null, { t: 'start' }, true);
+      expect(e.s.phase.k).toBe('order');
+      let last: Extract<GameState['phase'], { k: 'order' }> | null = null;
+      e.onChange((s: GameState) => {
+        if (s.phase.k === 'order') last = JSON.parse(JSON.stringify(s.phase));
+      });
+      e.dispatch('h1', { t: 'roll' });
+      e.dispatch('h1', { t: 'roll' }); // doppelt zählt nicht
+      clock.run(() => e.s.phase.k === 'roundIntro' || (e.s.phase.k === 'order' && e.s.phase.need.includes('h1')));
+      while (e.s.phase.k === 'order') {
+        if (e.s.phase.need.includes('h1')) e.dispatch('h1', { t: 'roll' });
+        clock.run(() => e.s.phase.k === 'roundIntro' || (e.s.phase.k === 'order' && e.s.phase.need.includes('h1')));
+      }
+      const ph = last!;
+      expect(ph.ranking).toEqual(e.s.order);
+      expect(ph.rolls.h1[0]).toBeGreaterThan(0);
+      const r = e.s.order.map((id) => ph.rolls[id]);
+      for (let i = 1; i < r.length; i++) expect(r[i - 1].join(',') > r[i].join(',') || r[i - 1][0] > r[i][0]).toBe(true);
+    }
+  });
+
   it('wartet auf menschliche Eingaben und akzeptiert Würfeln/Kaufen', () => {
     const { e, clock } = setup(7, 'ffa', ['h1'], 2);
     e.dispatch(null, { t: 'start' }, true);
@@ -120,6 +144,7 @@ describe('Engine', () => {
     for (let guard = 0; guard < 5000 && e.s.phase.k !== 'over'; guard++) {
       const ph = e.s.phase;
       if (ph.k === 'turn') e.dispatch(ph.pid, { t: 'roll' });
+      else if (ph.k === 'order') for (const h of ph.need) e.dispatch(h, { t: 'roll' });
       else if (ph.k === 'branch') e.dispatch(ph.pid, { t: 'branch', to: ph.options[1] });
       else if (ph.k === 'duel') {
         e.dispatch(ph.pid, { t: 'duel', pid: ph.options[0] });

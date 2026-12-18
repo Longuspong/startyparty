@@ -274,21 +274,6 @@ export function buildChar(id: CharId): THREE.Group {
 
 // ---------- Requisiten für Ereignisse ----------
 
-/** Hüpfsack fürs Laufen (Figuren-Maßstab) */
-export function buildSack() {
-  const g = new THREE.Group();
-  const sack = mesh(new THREE.CylinderGeometry(0.42, 0.37, 0.56, 8), '#c99b5e');
-  sack.position.y = 0.28;
-  const rim = mesh(new THREE.TorusGeometry(0.41, 0.06, 4, 8), '#a2763d');
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.56;
-  const patch = mesh(new THREE.BoxGeometry(0.18, 0.16, 0.03), '#8f6a3a', false);
-  patch.position.set(0.12, 0.25, 0.39);
-  patch.rotation.y = 0.2;
-  g.add(sack, rim, patch);
-  return g;
-}
-
 /** Konfetti-Kanone, die wie eine Röhre aus dem Feld fährt. Öffnung oben bei y = 1.4 */
 export function buildCannon() {
   const g = new THREE.Group();

@@ -16,6 +16,7 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 ## Regeln in Kürze
 
+- Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
 - Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell.
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Man fordert jemanden heraus, ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt bis zu 10 Konfetti vom anderen.

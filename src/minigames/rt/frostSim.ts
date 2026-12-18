@@ -244,6 +244,27 @@ export function frostSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
           b.z *= (FROST.arena - FROST.r) / dc;
         }
       }
+      // Teamkollision: Mitspieler (auch eingefrorene Eisblöcke) sind im Weg, man kann sich gegenseitig blockieren
+      for (let i = 0; i < bodies.length; i++)
+        for (let j = i + 1; j < bodies.length; j++) {
+          const p = bodies[i];
+          const q = bodies[j];
+          if (p.hunter !== q.hunter) continue;
+          const dx = q.x - p.x;
+          const dz = q.z - p.z;
+          const d = Math.hypot(dx, dz);
+          const min = FROST.r * 2;
+          if (d >= min || d === 0) continue;
+          const over = min - d;
+          // Eingefrorene stehen fest wie ein Block
+          const wp = p.frozen ? 0 : q.frozen ? 1 : 0.5;
+          const wq = 1 - wp;
+          if (p.frozen && q.frozen) continue;
+          p.x -= (dx / d) * over * wp;
+          p.z -= (dz / d) * over * wp;
+          q.x += (dx / d) * over * wq;
+          q.z += (dz / d) * over * wq;
+        }
       // Einfrieren
       for (const h of hs)
         for (const r of rs)

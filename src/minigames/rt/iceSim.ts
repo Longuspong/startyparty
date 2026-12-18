@@ -20,6 +20,15 @@ export const ICE = {
   maxSpeed: 4.3,
   dash: 6.5,
   dashCd: 1.6,
+  /** Rückstoß beim Rempeln: Grundwert + Anteil der Aufprallgeschwindigkeit */
+  knock: 2.2,
+  knockK: 0.35,
+  knockMax: 5.8,
+  /** So lange schlittert der Getroffene fast hilflos */
+  stun: 0.35,
+  /** Zielhilfe: Rempler biegt sich zu einem Gegner in diesem Winkel */
+  aimDist: 3.4,
+  aimAngle: 0.7,
 };
 
 interface Body {
@@ -32,6 +41,8 @@ interface Body {
   face: number;
   cd: number;
   dashT: number;
+  /** Nach einem Rempler: schlittert, kaum Kontrolle */
+  hit: number;
   fell: number | null;
   wasB: boolean;
   // Bot-Gedächtnis
@@ -56,6 +67,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
       face: Math.atan2(-x, -z),
       cd: 0.5,
       dashT: 0,
+      hit: 0,
       fell: null,
       wasB: false,
       think: 0,
@@ -94,9 +106,37 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
       const dist = Math.hypot(dx, dz) || 1;
       wx = dx / dist;
       wz = dz / dist;
-      // Rempeln, wenn das Ziel nah ist und eher am Rand steht als man selbst
       const tgEdge = Math.hypot(tg.x, tg.z);
-      dash = dist < 2.3 && tgEdge > d - 0.4 && rng.chance(1 - sk.noise * 0.8);
+      // Steht man selbst weiter draußen als das Ziel: erst Richtung Mitte, nicht mit dem Rücken zum Wasser kämpfen
+      if (d > tgEdge + 0.5) {
+        wx = wx * 0.4 - (b.x / d) * 0.9;
+        wz = wz * 0.4 - (b.z / d) * 0.9;
+      }
+      // Rempeln, wenn das Ziel nah ist und eher am Rand steht, oder wenn es selbst angerutscht kommt
+      const coming = (tg.vx * -dx + tg.vz * -dz) / dist > 1.5 && rng.chance(1 - sk.noise * 2);
+      dash = dist < 2.7 && (tgEdge > d - 0.4 || coming) && rng.chance(1 - sk.noise * 1.2);
+    }
+    // Ausweichen: rempelt jemand auf mich zu, seitlich wegrutschen (gute Bots öfter)
+    for (const o of foes) {
+      if (o.dashT <= 0) continue;
+      const dx = b.x - o.x;
+      const dz = b.z - o.z;
+      const dd = Math.hypot(dx, dz) || 1;
+      const toward = (o.vx * dx + o.vz * dz) / dd;
+      if (dd < 3.5 && toward > 2 && rng.chance(0.75 - sk.noise * 1.2)) {
+        // zur Mitte hin ausweichen, nicht Richtung Rand
+        let px = -dz / dd;
+        let pz = dx / dd;
+        if (px * b.x + pz * b.z > 0) {
+          px = -px;
+          pz = -pz;
+        }
+        wx = px * 1.5;
+        wz = pz * 1.5;
+        dash = false;
+        b.think = sk.react;
+        break;
+      }
     }
     // Vom Rand fernhalten (bremst auch den eigenen Schwung)
     const edge = d - (R - 1.8);
@@ -136,20 +176,38 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
         }
         b.cd = Math.max(0, b.cd - dt);
         b.dashT = Math.max(0, b.dashT - dt);
+        b.hit = Math.max(0, b.hit - dt);
         if (Math.hypot(ix, iz) > 0.15) b.face = Math.atan2(ix, iz);
         if (press && b.cd <= 0) {
+          // Zielhilfe: steht ein Gegner ungefähr in Blickrichtung, geht der Rempler genau auf ihn
+          let best: Body | null = null;
+          let bestA = ICE.aimAngle;
+          for (const o of bodies) {
+            if (o === b || o.fell !== null || (teams.length < ids.length && o.team === b.team)) continue;
+            const dx = o.x - b.x;
+            const dz = o.z - b.z;
+            if (Math.hypot(dx, dz) > ICE.aimDist) continue;
+            let da = Math.atan2(dx, dz) - b.face;
+            da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+            if (da < bestA) {
+              bestA = da;
+              best = o;
+            }
+          }
+          if (best) b.face = Math.atan2(best.x - b.x, best.z - b.z);
           b.vx += Math.sin(b.face) * ICE.dash;
           b.vz += Math.cos(b.face) * ICE.dash;
           b.cd = ICE.dashCd;
           b.dashT = 0.3;
         }
-        b.vx += ix * ICE.accel * dt;
-        b.vz += iz * ICE.accel * dt;
+        const ctl = b.hit > 0 ? 0.2 : 1;
+        b.vx += ix * ICE.accel * ctl * dt;
+        b.vz += iz * ICE.accel * ctl * dt;
         const drag = Math.exp(-ICE.drag * dt);
         b.vx *= drag;
         b.vz *= drag;
         const sp = Math.hypot(b.vx, b.vz);
-        const cap = b.dashT > 0 ? ICE.maxSpeed + ICE.dash : ICE.maxSpeed;
+        const cap = b.dashT > 0 || b.hit > 0 ? ICE.maxSpeed + ICE.dash : ICE.maxSpeed;
         if (sp > cap) {
           b.vx *= cap / sp;
           b.vz *= cap / sp;
@@ -182,24 +240,34 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
             c.vx += j2 * nx;
             c.vz += j2 * nz;
           }
-          // Wer rempelt, schubst extra kräftig
-          if (a.dashT > 0) {
-            c.vx += nx * 3;
-            c.vz += nz * 3;
-            a.dashT = 0;
-          }
-          if (c.dashT > 0) {
-            a.vx -= nx * 3;
-            a.vz -= nz * 3;
-            c.dashT = 0;
-          }
+          // Wer rempelt, schleudert den anderen weg; der Getroffene schlittert kurz hilflos
+          const knock = (from: Body, to: Body, sx: number, sz: number) => {
+            const close = Math.max(0, (from.vx - to.vx) * sx + (from.vz - to.vz) * sz);
+            const k = Math.min(ICE.knockMax, ICE.knock + close * ICE.knockK);
+            const along = to.vx * sx + to.vz * sz;
+            if (along < k) {
+              to.vx += sx * (k - along);
+              to.vz += sz * (k - along);
+            }
+            to.hit = ICE.stun;
+            to.dashT = 0;
+            from.dashT = 0;
+            from.vx *= 0.35;
+            from.vz *= 0.35;
+          };
+          if (a.dashT > 0 && c.dashT > 0) {
+            // Frontal: beide prallen ab
+            knock(a, c, nx, nz);
+            knock(c, a, -nx, -nz);
+          } else if (a.dashT > 0) knock(a, c, nx, nz);
+          else if (c.dashT > 0) knock(c, a, -nx, -nz);
         }
       for (const b of al) if (Math.hypot(b.x, b.z) > R + 0.15) b.fell = t;
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
       for (const b of bodies)
-        p[b.id] = [r2(b.x), r2(b.z), r2(b.face), b.fell !== null ? 2 : b.dashT > 0 ? 1 : 0, r2(1 - b.cd / ICE.dashCd)];
+        p[b.id] = [r2(b.x), r2(b.z), r2(b.face), b.fell !== null ? 2 : b.dashT > 0 ? 1 : b.hit > 0 ? 3 : 0, r2(1 - b.cd / ICE.dashCd)];
       const k = Math.floor(t / ICE.shrinkEvery);
       const nextAt = (k + 1) * ICE.shrinkEvery;
       const warn = nextAt - t < ICE.warn && ICE.startRadius - (k + 1) * ICE.shrinkBy >= ICE.minRadius - 0.01 ? 1 : 0;

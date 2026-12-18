@@ -72,6 +72,16 @@ export interface Settings {
 
 export type Phase =
   | { k: 'lobby' }
+  | {
+      k: 'order';
+      /** Würfe pro Spieler (bei Gleichstand wird nachgewürfelt, die Würfe hängen hinten an) */
+      rolls: Record<string, number[]>;
+      /** Wer gerade (noch) würfeln muss */
+      need: string[];
+      tie?: boolean;
+      /** Fertige Reihenfolge */
+      ranking?: string[];
+    }
   | { k: 'roundIntro' }
   | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number }
   | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }

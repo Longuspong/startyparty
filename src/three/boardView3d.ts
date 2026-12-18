@@ -11,7 +11,6 @@ import {
   buildDie,
   buildGift,
   buildRainCloud,
-  buildSack,
   buildSpace,
   buildStone,
   buildTornado,
@@ -30,8 +29,8 @@ const OFFS: [number, number][][] = [
 interface Tok {
   obj: THREE.Group;
   body: THREE.Group;
-  sack: THREE.Group;
-  sackOn: boolean;
+  /** Ist gerade am Hüpfen (eigener Zug) */
+  hopping: boolean;
   /** Sprungart: Sackhüpfer, Rutschen oder Flugbogen */
   mode: 'hop' | 'slide' | 'fly';
   from: THREE.Vector3;
@@ -92,6 +91,8 @@ export class BoardView3D {
   private fx = new Particles();
   private ring: THREE.Mesh;
   private dice: THREE.Mesh[] = [];
+  /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
+  private orderDice = new Map<string, { die: THREE.Mesh; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
   private diceMax = 6;
   private diceTarget: THREE.Quaternion[] | null = null;
   private stepSprite: THREE.Sprite | null = null;
@@ -232,6 +233,15 @@ export class BoardView3D {
     }
     this.trophyShake = ph.k === 'event' && ph.kind === 'trophy' && ph.stage === 'announce';
 
+    this.updateOrder(s, now);
+    // Beim Startwürfeln stehen alle nebeneinander am Start
+    const lineup = new Map<string, THREE.Vector3>();
+    if (ph.k === 'order') {
+      const ids = Object.keys(ph.rolls);
+      const base = spacePos(BOARD.start);
+      ids.forEach((id, i) => lineup.set(id, base.clone().add(new THREE.Vector3((i - (ids.length - 1) / 2) * 1.05, 0, 0.35))));
+    }
+
     // Figuren
     const bySpace = new Map<number, string[]>();
     for (const id of s.order) {
@@ -244,9 +254,9 @@ export class BoardView3D {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
         const [ox, oz] = ids.length > 1 ? OFFS[Math.min(3, ids.length - 1)][i] : [0, 0];
-        const target = base.clone().add(new THREE.Vector3(ox, 0, oz));
+        const target = lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz));
         const tok = this.token(id, s);
-        tok.sackOn = walkPhase && ph.pid === id;
+        tok.hopping = walkPhase && ph.pid === id;
         if (tok.to.distanceTo(target) > 0.01) {
           const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
           // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
@@ -371,9 +381,6 @@ export class BoardView3D {
     base.position.y = 0.04;
     const body = buildChar(p.char);
     body.scale.setScalar(0.85);
-    const sack = buildSack();
-    sack.scale.setScalar(0.001);
-    body.add(sack);
     obj.add(base, body);
     const start = spacePos(p.pos);
     obj.position.copy(start);
@@ -381,8 +388,7 @@ export class BoardView3D {
     t = {
       obj,
       body,
-      sack,
-      sackOn: false,
+      hopping: false,
       mode: 'slide',
       from: start.clone(),
       to: start.clone(),
@@ -398,6 +404,42 @@ export class BoardView3D {
     };
     this.tokens.set(id, t);
     return t;
+  }
+
+  private updateOrder(s: GameState, now: number) {
+    const ph = s.phase;
+    if (ph.k !== 'order') {
+      for (const d of this.orderDice.values()) {
+        this.scene.remove(d.die);
+        if (d.rank) this.scene.remove(d.rank);
+      }
+      this.orderDice.clear();
+      return;
+    }
+    for (const id of Object.keys(ph.rolls)) {
+      let d = this.orderDice.get(id);
+      if (!d) {
+        d = { die: buildDie(6), val: null, n: -1, since: 0, rank: null };
+        this.scene.add(d.die);
+        this.orderDice.set(id, d);
+      }
+      const rolls = ph.rolls[id];
+      const pending = ph.need.includes(id);
+      const val = pending ? null : (rolls.at(-1) ?? null);
+      if (val !== d.val || rolls.length !== d.n) {
+        d.val = val;
+        d.n = rolls.length;
+        d.since = now;
+      }
+      const place = ph.ranking ? ph.ranking.indexOf(id) : -1;
+      if (place >= 0 && !d.rank) {
+        d.rank = textSprite(`${place + 1}.`, { bg: place === 0 ? '#ffd166' : '#ffffff', size: 60, scale: place === 0 ? 0.8 : 0.6 });
+        this.scene.add(d.rank);
+      } else if (place < 0 && d.rank) {
+        this.scene.remove(d.rank);
+        d.rank = null;
+      }
+    }
   }
 
   private makeDice(n: number, max: number) {
@@ -659,16 +701,12 @@ export class BoardView3D {
           tk.body.rotation.x = 0;
         }
       } else {
-        // Im Sack wartet man nicht still, sondern wippt
-        const bob = tk.sackOn ? Math.abs(Math.sin(t * 6)) * 0.08 : id === activeId ? Math.abs(Math.sin(t * 4)) * 0.12 : 0;
+        // Zwischen den Hüpfern wartet man nicht still, sondern wippt
+        const bob = tk.hopping ? Math.abs(Math.sin(t * 6)) * 0.08 : id === activeId ? Math.abs(Math.sin(t * 4)) * 0.12 : 0;
         tk.obj.position.y = tk.to.y + bob;
         tk.body.scale.setScalar(sc);
         tk.body.rotation.x = 0;
       }
-      // Sack ein-/ausblenden
-      const sw = tk.sack.scale.x + ((tk.sackOn ? 1 : 0.001) - tk.sack.scale.x) * Math.min(1, dt * 12);
-      tk.sack.scale.setScalar(sw);
-      tk.sack.visible = sw > 0.02;
       // Blick: beim Laufen in Laufrichtung, sonst leicht zur Kamera; im Wirbelwind dreht man sich
       if (tk.spin && (tk.t < 1 || held)) tk.obj.rotation.y += dt * 14;
       else {
@@ -695,12 +733,29 @@ export class BoardView3D {
         } else d.quaternion.slerp(this.diceTarget[i], 1 - Math.exp(-dt * 14));
       });
     }
+    // Startwürfeln: Würfel über jeder Figur, erst wirbelnd, dann mit der Zahl zur Kamera
+    for (const [id, d] of this.orderDice) {
+      const tk = this.tokens.get(id);
+      if (!tk) continue;
+      const p = tk.obj.position;
+      d.die.position.set(p.x, tk.to.y + 2.1, p.z);
+      if (d.val === null || now - d.since < 550) {
+        d.die.rotation.x += dt * 9;
+        d.die.rotation.y += dt * 7;
+        d.die.position.y += Math.abs(Math.sin(t * 9 + p.x)) * 0.25;
+      } else {
+        const toCam = this.camera.position.clone().sub(d.die.position).normalize();
+        d.die.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(dieFaceNormal(d.val, 6), toCam), 1 - Math.exp(-dt * 14));
+      }
+      if (d.rank) d.rank.position.set(p.x, tk.to.y + 3.05 + Math.sin(t * 4 + p.x) * 0.06, p.z);
+    }
     if (this.stepSprite && act) this.stepSprite.position.set(act.obj.position.x, act.obj.position.y + 2.0, act.obj.position.z);
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 
     // Kamera: beim Pokal-Ereignis auf den Pokal schauen
     const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
-    this.updateCamera(dt, act, watchTrophy ? this.trophy.position : undefined);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : undefined;
+    this.updateCamera(dt, act, look);
     this.renderer.render(this.scene, this.camera);
   }
 

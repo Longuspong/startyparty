@@ -142,6 +142,12 @@ export const ice: MgStart = (ctx) => {
         if (id === ctx.me) vibrate([80, 40, 120]);
       }
       if (state === 1 && f.state === 0 && id === ctx.me) sfx.tap();
+      if (state === 3 && f.state !== 3) {
+        // Rumms! Getroffen
+        fx.burst(new THREE.Vector3(x, 0.6, z), ['#ffffff', '#ffd166'], 12, 3, 6);
+        sfx.bad();
+        if (id === ctx.me) vibrate(60);
+      }
       f.state = state;
       f.g.position.set(x, 0, z);
       if (state === 2) {
@@ -151,8 +157,8 @@ export const ice: MgStart = (ctx) => {
         if (f.tag) f.tag.visible = f.fallT < 1.2;
       } else {
         // Leichtes Wackeln beim Rutschen, Vorbeugen beim Rempeln
-        f.body.rotation.x = state === 1 ? 0.5 : Math.sin(t * 8 + x) * 0.05;
-        f.body.rotation.z = Math.sin(t * 6 + z) * 0.06;
+        f.body.rotation.x = state === 1 ? 0.5 : state === 3 ? -0.45 : Math.sin(t * 8 + x) * 0.05;
+        f.body.rotation.z = state === 3 ? Math.sin(t * 30) * 0.35 : Math.sin(t * 6 + z) * 0.06;
       }
       f.trail.visible = state === 1;
       f.g.rotation.y = face;

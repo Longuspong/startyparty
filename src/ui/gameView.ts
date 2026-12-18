@@ -133,13 +133,15 @@ export class GameView {
     </div>`;
   }
 
+  private orderRolls = 0;
+
   private name(id: string) {
     return id === this.v.me ? 'Du' : (this.s.players[id]?.name ?? '?');
   }
 
   private sounds(s: GameState) {
     const ph = s.phase;
-    const key = ph.k + ('pid' in ph ? ph.pid : '');
+    const key = ph.k + ('pid' in ph ? ph.pid : '') + (ph.k === 'order' && ph.ranking ? 'r' : '');
     const changed = key !== this.lastPhase;
     this.lastPhase = key;
     if (changed) {
@@ -151,10 +153,15 @@ export class GameView {
         } else this.v.toast(`${s.players[ph.pid].name} ist dran`);
       }
       if (ph.k === 'roll') sfx.dice();
+      if (ph.k === 'order' && ph.ranking) sfx.win();
       if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
     }
+    // Startwürfeln: jeder Wurf klappert
+    const nRolls = ph.k === 'order' ? Object.values(ph.rolls).reduce((n, r) => n + r.length, 0) : 0;
+    if (nRolls > this.orderRolls) sfx.dice();
+    this.orderRolls = nRolls;
     for (const id of s.order) {
       const pos = s.players[id].pos;
       if (this.lastPos[id] !== undefined && this.lastPos[id] !== pos && ph.k === 'move') sfx.step();
@@ -181,7 +188,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text : '', s.round, ph.k === 'duel' ? ph.options : 0]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text : '', s.round, ph.k === 'duel' ? ph.options : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -190,6 +197,16 @@ export class GameView {
     let html = '';
     const status = (t: string, sub = '') => `<div class="status">${t}${sub ? `<small>${sub}</small>` : ''}</div>`;
     switch (ph.k) {
+      case 'order': {
+        const myTurn = !!me && ph.need.includes(me) && !this.v.isTv;
+        const mine2 = me ? ph.rolls[me]?.at(-1) : undefined;
+        html = myTurn
+          ? status(ph.tie ? 'Gleichstand! Nochmal würfeln' : 'Wer fängt an?', 'Die höchste Zahl beginnt') + `<button class="btn big pink" data-act="roll">Würfeln</button>`
+          : ph.ranking
+            ? status('Reihenfolge steht!')
+            : status(mine2 ? `Du hast eine ${mine2}` : 'Startwürfeln…', ph.need.length ? `Warte auf ${ph.need.map((id) => esc(this.name(id))).join(', ')}` : '');
+        break;
+      }
       case 'roundIntro':
         html = status(`Runde ${s.round} von ${s.settings.rounds}`);
         break;
@@ -261,7 +278,7 @@ export class GameView {
 
   private renderOverlay(s: GameState) {
     const ph = s.phase;
-    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round]);
+    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round, ph.k === 'order' ? [ph.tie, ph.ranking] : 0]);
     if (key === this.keys.overlay) return;
     this.keys.overlay = key;
     if (this.diceTimer) {
@@ -269,7 +286,13 @@ export class GameView {
       this.diceTimer = null;
     }
     let html = '';
-    if (ph.k === 'roundIntro') {
+    if (ph.k === 'order') {
+      html = ph.ranking
+        ? `<div class="banner sun slim"><h2>${esc(this.name(ph.ranking[0]))} ${ph.ranking[0] === this.v.me ? 'fängst' : 'fängt'} an!</h2><p>Reihenfolge: ${ph.ranking.map((id) => esc(this.name(id))).join(' → ')}</p></div>`
+        : ph.tie
+          ? `<div class="banner red slim"><h2>Gleichstand!</h2><p>Wer dieselbe Zahl hat, würfelt nochmal.</p></div>`
+          : `<div class="banner sun slim"><h2>Wer fängt an?</h2><p>Alle würfeln. Die höchste Zahl beginnt.</p></div>`;
+    } else if (ph.k === 'roundIntro') {
       const fin = s.round > s.settings.rounds - 3;
       html = `<div class="banner sun"><h2>Runde ${s.round}</h2><p>von ${s.settings.rounds}</p>${
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
