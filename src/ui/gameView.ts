@@ -5,9 +5,9 @@ import { TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } f
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams } from '../minigames/defs';
 import { MG_UI } from '../minigames';
 import type { MgRun } from '../minigames/types';
-import { BoardView } from './boardView';
+import { BoardView3D } from '../three/boardView3d';
 import { $, el, esc, vibrate } from './dom';
-import { ICON, diceSvg } from './icons';
+import { ICON } from './icons';
 import { sfx } from './sfx';
 
 export interface ViewCtx {
@@ -26,7 +26,7 @@ const CAT_LABEL = { ffa: 'Jeder gegen jeden', '2v2': '2 gegen 2', '1v3': 'Einer 
 
 export class GameView {
   root: HTMLElement;
-  private board: BoardView;
+  private board: BoardView3D;
   private players: HTMLElement;
   private panel: HTMLElement;
   private overlay: HTMLElement;
@@ -54,7 +54,7 @@ export class GameView {
     this.players = $('.players', this.root)!;
     this.panel = $('.panel', this.root)!;
     this.pill = $('.roundpill', this.root)!;
-    this.board = new BoardView($('.boardwrap', this.root)!);
+    this.board = new BoardView3D($('.boardwrap', this.root)!);
     this.board.onChoose = (to) => {
       const ph = this.s.phase;
       if (ph.k === 'branch' && ph.pid === v.me) v.send({ t: 'branch', to });
@@ -67,6 +67,7 @@ export class GameView {
   destroy() {
     this.stopRun();
     if (this.diceTimer) clearInterval(this.diceTimer);
+    this.board.destroy();
     this.root.remove();
     this.overlay.remove();
     this.full.remove();
@@ -252,13 +253,6 @@ export class GameView {
       html = `<div class="banner sun"><h2>Runde ${s.round}</h2><p>von ${s.settings.rounds}</p>${
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
       }</div>`;
-    } else if (ph.k === 'roll') {
-      html = `<div>${diceSvg(ph.value ?? 1, 'dice' + (ph.value == null ? ' spin' : ''))}</div>`;
-      if (ph.value == null)
-        this.diceTimer = setInterval(() => {
-          const d = this.overlay.querySelector('.dice');
-          if (d) d.outerHTML = diceSvg(1 + Math.floor(Math.random() * ph.max), 'dice spin');
-        }, 90);
     } else if (ph.k === 'event') {
       const cls = ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
       html = `<div class="banner ${cls}"><h2 style="font-size:clamp(24px,6vw,40px)">${esc(ph.text)}</h2><p>${esc(this.name(ph.pid))}</p></div>`;
@@ -274,6 +268,7 @@ export class GameView {
     const ph = s.phase;
     const show = ['mgIntro', 'mgPlay', 'mgResult', 'final', 'over'].includes(ph.k);
     this.full.hidden = !show;
+    this.board.setPaused(show);
     if (ph.k !== 'mgPlay' || (this.run && this.run.seed !== ph.seed)) this.stopRun();
     if (!show) {
       this.keys.full = '';

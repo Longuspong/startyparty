@@ -368,6 +368,35 @@ input.code {
   position: relative;
   overflow: hidden;
 }
+.boardwrap canvas.board3d {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.mapbtn {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 5;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  font: 400 16px var(--head);
+}
+.float3d {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font: 400 34px var(--head);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+  animation: rise 1.6s ease-out forwards;
+  z-index: 4;
+  white-space: nowrap;
+}
 .boardwrap svg.board {
   width: 100%;
   height: 100%;
@@ -504,7 +533,7 @@ input.code {
 /* Breites Layout (Laptop/TV) */
 @media (min-aspect-ratio: 5/4) and (min-width: 760px) {
   .game {
-    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr) minmax(240px, 340px);
+    grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(220px, 300px);
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: 'players board panel';
   }

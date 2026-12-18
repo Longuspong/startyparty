@@ -22,7 +22,7 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 ## Technik
 
-- TypeScript + Vite, Grafik komplett als SVG (Low Poly), keine Engine.
+- TypeScript + Vite. Spielbrett in 3D mit Three.js (Low Poly, flache Schattierung). Menüs, Lobby und Minispiele vorerst in 2D (SVG).
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Minispiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 
@@ -39,6 +39,11 @@ Ordner:
 - `src/minigames`: Minispiele (`defs.ts` = Regeln/Wertung, restliche Dateien = Darstellung)
 - `src/net`: Verbindung zwischen den Geräten
 - `src/ui`: Menüs, Lobby, Spielansicht
-- `src/art`: Figuren und Brett
+- `src/three`: 3D-Brett, Figuren, Würfel, Kamera
+- `src/art`: 2D-Porträts der Figuren und Icons
 
 Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?peer=127.0.0.1:9000` an die Adresse hängen.
+
+## Hosting
+
+Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht.
