@@ -945,7 +945,7 @@ export class Engine {
     }
     for (const id of ids) {
       if (this.botLike(id) && !def.live)
-        this.botScores[id] = def.botRun ? def.botRun(this.diffOf(id), ph.seed, id, ids, this.s.players) : def.bot(this.diffOf(id), this.rng);
+        this.botScores[id] = def.botRun ? def.botRun(this.diffOf(id), ph.seed, id, ph.teams, this.s.players) : def.bot(this.diffOf(id), this.rng);
     }
     ph.bots = { ...this.botScores };
     this.emit();
@@ -1013,6 +1013,7 @@ export class Engine {
         scores[id] = Math.round(v);
       } else scores[id] = this.botScores[id] ?? def.worst;
     }
+    if (def.settle) scores = def.settle(scores, ph.teams, (id) => this.botLike(id));
     const out = evaluate(def, ph.teams, scores);
     let rewards = out.rewards;
     if (ph.duel) {

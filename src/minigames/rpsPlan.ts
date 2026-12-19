@@ -1,115 +1,96 @@
-import type { Rng } from '../core/rng';
+import { makeRng } from '../core/rng';
+import type { Difficulty, Player } from '../core/types';
 
 /*
- * Schnick-Schnack: Ablauf und Wertung (rein, ohne Grafik).
- * Zeichen: 0 = Stein, 1 = Schere, 2 = Papier.
+ * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell (rein, ohne Grafik).
+ * 1 gegen 1, im 2 gegen 2 als Doppel-Duell (je einer aus jedem Team gegeneinander).
+ * Zeichen: 0 = Stein, 1 = Schere, 2 = Papier. -1 = nichts gewählt (verliert die Runde).
  */
 export type Sign = 0 | 1 | 2;
-export type RoundKind = 'think' | 'fast' | 'lose';
 export const SIGN_NAMES = ['Stein', 'Schere', 'Papier'] as const;
 export const SIGN_EMOJI = ['✊', '✌️', '✋'] as const;
-/** Keine Wahl / zu früh getippt */
 export const NONE = -1;
-export const EARLY = -2;
 
-export const RPS = { duration: 56000, intro: 1200, think: 3500, pump: 900, thinkShow: 2300, window: 1500, fastShow: 2000, quick: 650 };
+export const RPS = { rounds: 5, lead: 900, choose: 3000, show: 2000, duration: 30000 };
+/** Wer übrig bleibt (ungerade Zahl), spielt gegen den Steinriesen */
+export const FAUSTUS = '_faustus';
+
+export const roundTimes = (k: number) => {
+  const open = RPS.lead + k * (RPS.choose + RPS.show);
+  const close = open + RPS.choose;
+  return { open, close, end: close + RPS.show };
+};
+export const rpsEnd = () => roundTimes(RPS.rounds - 1).end;
 
 /** a schlägt b? */
-export const beats = (a: number, b: number) => (b - a + 3) % 3 === 1;
-export const winnerOver = (b: Sign) => ((b + 2) % 3) as Sign;
-export const loserTo = (b: Sign) => ((b + 1) % 3) as Sign;
-
-export type Round = {
-  kind: RoundKind;
-  /** Zeichen von Faustus */
-  sign: Sign;
-  /** Denk-Runde: das zweite Zeichen in der Denkblase (Reihenfolge links/rechts) */
-  bubble: [Sign, Sign];
-  /** Zeiten ab Spielbeginn (ms) */
-  at: number;
-  open: number;
-  close: number;
-  reveal: number;
-  end: number;
+export const beats = (a: number, b: number) => a >= 0 && b >= 0 && (b - a + 3) % 3 === 1;
+/** Rundenergebnis aus Sicht von a: 1 gewonnen, 0 gleich, -1 verloren */
+export const roundResult = (a: number, b: number) => {
+  if (a < 0 && b < 0) return 0;
+  if (a < 0) return -1;
+  if (b < 0) return 1;
+  return beats(a, b) ? 1 : beats(b, a) ? -1 : 0;
+};
+/** Duell-Wertung: 2 gewonnen, 1 unentschieden, 0 verloren */
+export const duelScore = (a: number[], b: number[]) => {
+  let w = 0;
+  let l = 0;
+  for (let k = 0; k < RPS.rounds; k++) {
+    const r = roundResult(a[k] ?? NONE, b[k] ?? NONE);
+    if (r > 0) w++;
+    else if (r < 0) l++;
+  }
+  return { w, l, score: w > l ? 2 : w === l ? 1 : 0 };
 };
 
-export const rpsPlan = (rng: Rng): Round[] => {
-  // erst eine Denk-Runde zum Reinkommen, dann gemischt
-  const rest: RoundKind[] = ['think', 'think', 'fast', 'fast', 'lose', 'lose'];
-  for (let i = rest.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [rest[i], rest[j]] = [rest[j], rest[i]];
+/** Paarungen: zwei Teams → jeweils i-ter gegen i-ten; sonst der Reihe nach; Übrige gegen Faustus */
+export const pairsOf = (teams: string[][]): [string, string][] => {
+  const out: [string, string][] = [];
+  if (teams.length === 2) {
+    const [a, b] = teams;
+    const n = Math.max(a.length, b.length);
+    for (let i = 0; i < n; i++) out.push([a[i] ?? FAUSTUS, b[i] ?? FAUSTUS]);
+    return out;
   }
-  const kinds: RoundKind[] = ['think', ...rest];
-  const out: Round[] = [];
-  let t = 400;
-  for (const kind of kinds) {
-    const sign = rng.int(0, 2) as Sign;
-    const other = ((sign + rng.int(1, 2)) % 3) as Sign;
-    const bubble: [Sign, Sign] = rng.next() < 0.5 ? [sign, other] : [other, sign];
-    const at = t;
-    if (kind === 'think') {
-      const open = at + RPS.intro;
-      const close = open + RPS.think;
-      const reveal = close + RPS.pump;
-      out.push({ kind, sign, bubble, at, open, close, reveal, end: reveal + RPS.thinkShow });
-    } else {
-      const open = at + RPS.intro + 900 + rng.next() * 1700;
-      const close = open + RPS.window;
-      out.push({ kind, sign, bubble, at, open, close, reveal: close, end: close + RPS.fastShow });
-    }
-    t = out[out.length - 1].end;
+  const ids = teams.flat();
+  for (let i = 0; i < ids.length; i += 2) out.push([ids[i], ids[i + 1] ?? FAUSTUS]);
+  return out;
+};
+export const opponentOf = (id: string, pairs: [string, string][]) => {
+  const p = pairs.find((q) => q[0] === id || q[1] === id);
+  return p ? (p[0] === id ? p[1] : p[0]) : FAUSTUS;
+};
+
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** Zeichen eines Bots (oder von Faustus): auf allen Geräten gleich; wiederholt sich selten */
+export const botPicks = (seed: number, id: string): Sign[] => {
+  const r = makeRng((seed ^ hash(id)) >>> 0);
+  const out: Sign[] = [];
+  for (let k = 0; k < RPS.rounds; k++) {
+    let s = r.int(0, 2) as Sign;
+    if (k > 0 && s === out[k - 1] && r.chance(0.5)) s = ((s + r.int(1, 2)) % 3) as Sign;
+    out.push(s);
   }
   return out;
 };
 
-/** Punkte einer Runde: Denk-Runde Sieg 2 / Gleich 1; schnell richtig 2, sehr schnell 3 */
-export const roundPoints = (r: Round, pick: number, ms: number) => {
-  if (pick < 0) return 0;
-  if (r.kind === 'think') return beats(pick, r.sign) ? 2 : pick === r.sign ? 1 : 0;
-  const ok = r.kind === 'fast' ? beats(pick, r.sign) : beats(r.sign, pick);
-  if (!ok) return 0;
-  return ms <= RPS.quick ? 3 : 2;
-};
-export const maxPoints = (rounds: Round[]) => rounds.reduce((a, r) => a + (r.kind === 'think' ? 2 : 3), 0);
-
+type Players = Record<string, Pick<Player, 'bot'> | undefined>;
 /**
- * Bots: Gesamtpunkte stehen vorab fest. Hier wird je Runde ein passendes Ergebnis ausgewählt
- * (Summe stimmt genau) und daraus Zeichen und Reaktionszeit.
+ * Bot-Ergebnis für die Engine: gegen einen Bot (oder Faustus) steht es fest;
+ * gegen einen Menschen wird es erst am Ende aus dessen Ergebnis gesetzt (siehe rpsSettle).
  */
-export const planBotRounds = (rounds: Round[], total: number, rng: Rng) => {
-  const opts = rounds.map((r) => (r.kind === 'think' ? [0, 1, 2] : [0, 2, 3]));
-  const max = maxPoints(rounds);
-  const T = Math.max(0, Math.min(max, Math.round(total)));
-  // erreichbar[k] = Summen, die die ersten k Runden ergeben können
-  const reach: Set<number>[] = [new Set([0])];
-  for (const o of opts) {
-    const s = new Set<number>();
-    for (const a of reach[reach.length - 1]) for (const b of o) s.add(a + b);
-    reach.push(s);
+export const rpsBotRun = (_d: Difficulty, seed: number, id: string, teams: string[][], players: Players) => {
+  const opp = opponentOf(id, pairsOf(teams));
+  if (opp !== FAUSTUS && !players[opp]?.bot) return 1;
+  return duelScore(botPicks(seed, id), botPicks(seed, opp)).score;
+};
+/** Am Ende: Bot gegen Mensch ist Nullsumme (2 = Sieg, 1 = gleich, 0 = verloren) */
+export const rpsSettle = (scores: Record<string, number>, teams: string[][], botLike: (id: string) => boolean) => {
+  const out = { ...scores };
+  for (const [a, b] of pairsOf(teams)) {
+    if (a === FAUSTUS || b === FAUSTUS) continue;
+    if (botLike(a) && !botLike(b) && b in scores) out[a] = 2 - scores[b];
+    if (botLike(b) && !botLike(a) && a in scores) out[b] = 2 - scores[a];
   }
-  const pts: number[] = new Array(rounds.length).fill(0);
-  let left = T;
-  for (let k = rounds.length - 1; k >= 0; k--) {
-    const ok = opts[k].filter((o) => o <= left && reach[k].has(left - o));
-    const o = ok.length ? ok[rng.int(0, ok.length - 1)] : 0;
-    pts[k] = o;
-    left -= o;
-  }
-  return rounds.map((r, k) => {
-    const p = pts[k];
-    if (r.kind === 'think') {
-      const pick = p === 2 ? winnerOver(r.sign) : p === 1 ? r.sign : loserTo(r.sign);
-      return { pick: pick as number, ms: 0, pts: p };
-    }
-    const right = r.kind === 'fast' ? winnerOver(r.sign) : loserTo(r.sign);
-    if (p === 3) return { pick: right as number, ms: 380 + rng.next() * 250, pts: p };
-    if (p === 2) return { pick: right as number, ms: 720 + rng.next() * 600, pts: p };
-    // daneben: falsches Zeichen oder zu langsam
-    if (rng.next() < 0.6) {
-      const wrong = ((right + rng.int(1, 2)) % 3) as number;
-      return { pick: wrong, ms: 450 + rng.next() * 500, pts: 0 };
-    }
-    return { pick: NONE, ms: 0, pts: 0 };
-  });
+  return out;
 };

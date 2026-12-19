@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
 import { CHAR_BY_ID } from '../core/chars';
 import type { CharId } from '../core/types';
 import { mesh, textSprite } from '../three/world';
@@ -7,10 +6,8 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { figure, islandStage, skyClouds } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
-import { EARLY, NONE, RPS, SIGN_EMOJI, SIGN_NAMES, planBotRounds, roundPoints, rpsPlan, type Round, type Sign } from './rpsPlan';
+import { FAUSTUS, NONE, RPS, SIGN_EMOJI, SIGN_NAMES, botPicks, duelScore, pairsOf, roundResult, roundTimes, rpsEnd, type Sign } from './rpsPlan';
 import type { MgStart } from './types';
-
-const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** Low-Poly-Hand von vorn: Finger nach oben, Handfläche zur Kamera */
 const makeHand = (kind: Sign | 'fist', color: string) => {
@@ -56,255 +53,181 @@ const makeHand = (kind: Sign | 'fist', color: string) => {
   return g;
 };
 
+/** Kleiner Steinriese für Übrige (ungerade Spielerzahl) */
+const miniGolem = () => {
+  const g = new THREE.Group();
+  const b = mesh(new THREE.DodecahedronGeometry(0.45, 0), '#9aa0b5');
+  b.position.y = 0.5;
+  const h = mesh(new THREE.DodecahedronGeometry(0.3, 0), '#a9aec1');
+  h.position.y = 1.1;
+  g.add(b, h);
+  for (const x of [-0.11, 0.11]) {
+    const e = mesh(new THREE.SphereGeometry(0.06, 8, 6), '#ffffff', false);
+    e.position.set(x, 1.15, 0.26);
+    g.add(e);
+  }
+  return g;
+};
+
 /**
- * Schnick-Schnack: Alle spielen gleichzeitig Schere-Stein-Papier gegen den Steinriesen Faustus.
- * Denk-Runden: Faustus denkt an zwei Zeichen, eins nimmt er. Clever wählen = nie verlieren.
- * Schnell-Runden: Faustus zeigt sein Zeichen, schnell das Gegenzeichen tippen.
- * Verlier-Runden: schnell das Zeichen tippen, das verliert.
+ * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell über fünf Runden.
+ * 1 gegen 1, im 2 gegen 2 als Doppel-Duell. Alle wählen gleichzeitig innerhalb von 3 Sekunden,
+ * dann zeigen beide ihr Zeichen. Mehr Rundensiege gewinnt das Duell.
  */
 export const rps: MgStart = (ctx) => {
-  const rounds = rpsPlan(makeRng(ctx.seed));
   const ids = ctx.teams.flat();
   const pup = ctx.watch;
   const me = pup ? '' : ctx.me;
   const t0 = ctx.start ?? performance.now();
   const gms = () => performance.now() - t0;
+  const pairs = pairsOf(ctx.teams);
+  // eigenes Duell zuerst, eigene Figur links
+  const ordered = pairs
+    .map((p) => (p[1] === me ? ([p[1], p[0]] as [string, string]) : p))
+    .sort((a, b) => (a[0] === me ? -1 : b[0] === me ? 1 : 0));
+  const isBot = (id: string) => id === FAUSTUS || !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
+  const fixed: Record<string, Sign[]> = {};
+  for (const id of [...ids, FAUSTUS]) if (id !== me && isBot(id)) fixed[id] = botPicks(ctx.seed, id);
+  const myPicks: number[] = Array(RPS.rounds).fill(NONE);
+  let myLocked = 0;
+  const nameOf = (id: string) => (id === FAUSTUS ? 'Faustus' : id === me ? 'Du' : (ctx.players[id]?.name ?? '?'));
 
-  // Wahl je Spieler und Runde
-  const picks: Record<string, number[]> = Object.fromEntries(ids.map((id) => [id, rounds.map(() => NONE)]));
-  const times: Record<string, number[]> = Object.fromEntries(ids.map((id) => [id, rounds.map(() => 0)]));
-  const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
-  const botPlans: Record<string, ReturnType<typeof planBotRounds>> = {};
-  for (const id of ids)
-    if (id !== me && isBot(id)) botPlans[id] = planBotRounds(rounds, ctx.bots?.[id] ?? 10, makeRng((ctx.seed ^ hash(id)) >>> 0));
-  /** Wahl eines anderen in Runde k (Bots: Plan, Menschen: Spiegel) */
-  const pickOf = (id: string, k: number): [number, number] => {
-    if (id === me) return [picks[me][k], times[me][k]];
-    if (botPlans[id]) return [botPlans[id][k].pick, botPlans[id][k].ms];
-    const m = ctx.mirror.get(id)?.d as { p?: number[]; t?: number[] } | undefined;
-    return [m?.p?.[k] ?? NONE, m?.t?.[k] ?? 0];
+  /** Zeichen in Runde k, oder undefined = (noch) unbekannt */
+  const pickOf = (id: string, k: number): number | undefined => {
+    if (id === me) return myLocked > k ? myPicks[k] : undefined;
+    if (fixed[id]) return gms() >= roundTimes(k).close ? fixed[id][k] : undefined;
+    const m = ctx.mirror.get(id)?.d as { p?: number[]; n?: number } | undefined;
+    if (m && (m.n ?? 0) > k) return m.p?.[k] ?? NONE;
+    // wer nach langer Zeit nichts geschickt hat, hat nichts gewählt
+    return gms() > roundTimes(k).end + 6000 ? NONE : undefined;
   };
-  const revealedUpTo = () => {
-    const now = gms();
-    let n = 0;
-    for (const r of rounds) if (now >= r.reveal) n++;
-    return n;
-  };
-  const totalOf = (id: string, upto = revealedUpTo()) => {
-    if (id !== me && !botPlans[id]) {
-      const m = ctx.mirror.get(id)?.d as { sc?: number } | undefined;
-      return m?.sc ?? 0;
+  const known = (id: string) => Array.from({ length: RPS.rounds }, (_, k) => pickOf(id, k));
+  const tally = (a: string, b: string) => {
+    let w = 0;
+    let l = 0;
+    for (let k = 0; k < RPS.rounds; k++) {
+      const x = pickOf(a, k);
+      const y = pickOf(b, k);
+      if (x === undefined || y === undefined) continue;
+      const r = roundResult(x, y);
+      if (r > 0) w++;
+      else if (r < 0) l++;
     }
-    let s = 0;
-    for (let k = 0; k < upto; k++) {
-      const [p, ms] = pickOf(id, k);
-      s += roundPoints(rounds[k], p, ms);
-    }
-    return s;
+    return { w, l };
   };
-  const myTotal = () => (me ? totalOf(me) : 0);
   const send = (force: boolean) => {
     if (!me) return;
-    ctx.mirror.send({ sc: myTotal(), p: picks[me], t: times[me].map((x) => Math.round(x)) }, force);
+    const opp = ordered[0][1];
+    ctx.mirror.send({ sc: tally(me, opp).w, p: myPicks, n: myLocked }, force);
   };
 
   // ---------- Szene ----------
-  const st = new Stage3D(ctx.root, { bg: '#b9e3f7', shadow: 8, fov: 42 });
+  const st = new Stage3D(ctx.root, { bg: '#b9e3f7', shadow: 9, fov: 40 });
   const sc = st.scene;
-  sc.add(islandStage(5.2), skyClouds(4, 16, 7, -10));
+  sc.add(skyClouds(4, 16, 6.5, -9));
   const fx = new Particles();
   sc.add(fx.group);
-
-  // Faustus, der Steinriese
-  const giant = new THREE.Group();
-  const stone = '#9aa0b5';
-  const body = mesh(new THREE.DodecahedronGeometry(1.25, 0), stone);
-  body.scale.set(1.1, 1.05, 0.9);
-  body.position.y = 1.5;
-  const head = mesh(new THREE.DodecahedronGeometry(0.72, 0), '#a9aec1');
-  head.position.y = 3.05;
-  const brow = mesh(new THREE.BoxGeometry(0.9, 0.14, 0.2), '#7c8196');
-  brow.position.set(0, 3.32, 0.55);
-  giant.add(body, head, brow);
-  const eyes: THREE.Mesh[] = [];
-  for (const x of [-0.26, 0.26]) {
-    const w = mesh(new THREE.SphereGeometry(0.16, 10, 8), '#ffffff', false);
-    w.position.set(x, 3.12, 0.58);
-    const p = mesh(new THREE.SphereGeometry(0.08, 8, 6), '#1d1b26', false);
-    p.position.set(x, 3.1, 0.71);
-    giant.add(w, p);
-    eyes.push(p);
-  }
-  const mouth = mesh(new THREE.BoxGeometry(0.42, 0.07, 0.1), '#4a4858', false);
-  mouth.position.set(0, 2.78, 0.62);
-  giant.add(mouth);
-  for (const [x, y] of [
-    [-0.9, 2.2],
-    [0.8, 0.8],
-    [-0.4, 0.6],
-  ]) {
-    const moss = mesh(new THREE.IcosahedronGeometry(0.18, 0), '#6fb95a', false);
-    moss.position.set(x, y, 0.95);
-    giant.add(moss);
-  }
-  const giantNameTag = textSprite('Faustus', { size: 44, bg: '#ffffff', scale: 0.4 });
-  giantNameTag.position.set(0, 4.1, 0);
-  giant.add(giantNameTag);
-  giant.position.set(0, 0, -2.6);
-  sc.add(giant);
-  // große Hand des Riesen (wird je nach Zeichen ausgetauscht)
-  const gHandHolder = new THREE.Group();
-  gHandHolder.position.set(1.25, 2.1, -1.4);
-  gHandHolder.scale.setScalar(1.7);
-  sc.add(gHandHolder);
-  const setGiantHand = (k: Sign | 'fist') => {
-    gHandHolder.clear();
-    gHandHolder.add(makeHand(k, '#b4b9ca'));
-  };
-  setGiantHand('fist');
-  // Denkblase mit zwei Zeichen
-  const bubble = new THREE.Group();
-  const cloudM = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  for (const [x, y, r] of [
-    [0, 0, 0.75],
-    [-0.75, -0.05, 0.55],
-    [0.75, -0.05, 0.55],
-    [-0.35, 0.35, 0.5],
-    [0.4, 0.38, 0.5],
-  ]) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cloudM);
-    s.position.set(x, y, -0.25);
-    s.scale.z = 0.4;
-    bubble.add(s);
-  }
-  for (const [x, y, r] of [
-    [-1.05, -0.85, 0.16],
-    [-1.35, -1.15, 0.1],
-  ]) {
-    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cloudM);
-    s.position.set(x, y, 0);
-    bubble.add(s);
-  }
-  const bubbleHands = new THREE.Group();
-  bubble.add(bubbleHands);
-  const orTag = textSprite('oder', { size: 36, bg: '#ffffff', scale: 0.2 });
-  orTag.position.set(0, -0.1, 0.2);
-  bubble.add(orTag);
-  bubble.position.set(1.5, 4.3, -2.3);
-  bubble.visible = false;
-  sc.add(bubble);
-  const showBubble = (r: Round) => {
-    bubbleHands.clear();
-    r.bubble.forEach((s, i) => {
-      const h = makeHand(s, '#b4b9ca');
-      h.scale.setScalar(0.62);
-      h.position.set(i ? 0.5 : -0.5, 0.05, 0.1);
-      bubbleHands.add(h);
-    });
-    bubble.visible = true;
-    bubble.scale.setScalar(0.01);
-  };
-
-  // Spieler in einer Reihe vor dem Riesen (eigene Figur in der Mitte vorn)
-  const order = [...ids].sort((a, b) => (a === me ? -1 : b === me ? 1 : 0));
-  const n = order.length;
-  const slotX = (k: number) => {
-    // Mitte zuerst, dann abwechselnd links/rechts
-    const pos = Array.from({ length: n }, (_, i) => (n === 1 ? 0 : -1.35 * ((n - 1) / 2) + 1.35 * i));
-    return pos.sort((a, b) => Math.abs(a) - Math.abs(b) || a - b)[k];
-  };
-  type Fig = { g: THREE.Group; home: THREE.Vector3; hand: THREE.Group; tag: THREE.Sprite | null; color: string; shown: number };
-  const figs = new Map<string, Fig>();
-  order.forEach((id, k) => {
-    const f = figure((ctx.players[id]?.char ?? 'fox') as CharId, id === me ? 0.9 : 0.8);
-    const home = new THREE.Vector3(slotX(k), 0, 1.9 + Math.abs(slotX(k)) * 0.12);
-    f.g.position.copy(home);
-    f.g.rotation.y = Math.PI;
-    sc.add(f.g);
-    const name = textSprite(id === me ? 'DU' : (ctx.players[id]?.name ?? '?'), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: 0.34 });
-    name.position.set(home.x, 0.12, home.z + 0.6);
-    sc.add(name);
-    const hand = new THREE.Group();
-    hand.position.set(home.x, 1.85, home.z);
-    hand.scale.setScalar(0.85);
-    sc.add(hand);
-    const color = CHAR_BY_ID[(ctx.players[id]?.char ?? 'fox') as CharId]?.color ?? '#ffffff';
-    figs.set(id, { g: f.g, home, hand, tag: null, color, shown: -9 });
+  const SP = 4.6;
+  const isl = islandStage(Math.max(4.2, ordered.length * SP * 0.62));
+  sc.add(isl);
+  type Side = { id: string; g: THREE.Group; home: THREE.Vector3; hand: THREE.Group; color: string; shown: string; tag: THREE.Sprite | null; jump: number };
+  type Duel = { a: Side; b: Side; x: number; score: THREE.Sprite | null; scoreText: string; rev: number };
+  const duels: Duel[] = ordered.map((p, j) => {
+    // Zuschauer: alle nebeneinander; Handy: eigenes Duell in der Mitte, die anderen links/rechts daneben
+    const x = pup ? (j - (ordered.length - 1) / 2) * SP : j === 0 ? 0 : (j % 2 ? 1 : -1) * Math.ceil(j / 2) * SP;
+    const mk = (id: string, side: -1 | 1): Side => {
+      let g: THREE.Group;
+      let color = '#b4b9ca';
+      if (id === FAUSTUS) g = miniGolem();
+      else {
+        const f = figure((ctx.players[id]?.char ?? 'fox') as CharId, id === me ? 0.95 : 0.85);
+        g = f.g;
+        color = CHAR_BY_ID[(ctx.players[id]?.char ?? 'fox') as CharId]?.color ?? '#ffffff';
+      }
+      const home = new THREE.Vector3(x + side * 1.05, 0, 0);
+      g.position.copy(home);
+      // schauen sich an, leicht zur Kamera gedreht
+      g.rotation.y = side < 0 ? Math.PI / 2 - 0.45 : -Math.PI / 2 + 0.45;
+      sc.add(g);
+      const name = textSprite(id === me ? 'DU' : nameOf(id), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: 0.36 });
+      name.position.set(home.x, 0.12, 0.75);
+      sc.add(name);
+      const hand = new THREE.Group();
+      hand.position.set(x + side * 0.85, 1.95, 0.3);
+      hand.scale.setScalar(0.9);
+      sc.add(hand);
+      return { id, g, home, hand, color, shown: '', tag: null, jump: 0 };
+    };
+    const stump = mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.5, 8), '#a8743f');
+    stump.position.set(x, 0.25, 0);
+    sc.add(stump);
+    return { a: mk(p[0], -1), b: mk(p[1], 1), x, score: null, scoreText: '', rev: -1 };
   });
-  const setFigHand = (id: string, k: number | 'fist' | null) => {
-    const f = figs.get(id)!;
-    f.hand.clear();
-    f.shown = k === null ? -9 : k === 'fist' ? -3 : k;
-    if (k === null) return;
-    if (typeof k === 'number' && k < 0) return;
-    f.hand.add(makeHand(k as Sign | 'fist', f.color));
+  const setHand = (s: Side, k: number | 'fist' | null) => {
+    const key = String(k);
+    if (s.shown === key) return;
+    s.shown = key;
+    s.hand.clear();
+    if (k === null || (typeof k === 'number' && k < 0)) return;
+    const h = makeHand(k as Sign | 'fist', s.color);
+    // Hand zeigt zur Mitte hin
+    h.rotation.z = s.home.x < s.hand.position.x ? -0.25 : 0.25;
+    s.hand.add(h);
   };
-  const setTag = (id: string, text: string | null, bg = '#ffffff') => {
-    const f = figs.get(id)!;
-    if (f.tag) sc.remove(f.tag);
-    f.tag = null;
+  const setTag = (s: Side, text: string | null, bg = '#ffffff') => {
+    if (s.tag) sc.remove(s.tag);
+    s.tag = null;
     if (text === null) return;
-    f.tag = textSprite(text, { size: 50, bg, scale: 0.42 });
-    f.tag.position.set(f.home.x, 2.75, f.home.z);
-    sc.add(f.tag);
+    s.tag = textSprite(text, { size: 50, bg, scale: 0.4 });
+    s.tag.position.set(s.hand.position.x, 3.15, 0.3);
+    sc.add(s.tag);
+  };
+  const setScore = (d: Duel, text: string) => {
+    if (d.scoreText === text) return;
+    d.scoreText = text;
+    if (d.score) sc.remove(d.score);
+    d.score = textSprite(text, { size: 56, bg: '#1d1b26', color: '#ffffff', scale: 0.42 });
+    d.score.position.set(d.x, 1.0, 0.1);
+    sc.add(d.score);
   };
 
-  // Kamera von hinten über die Spieler auf den Riesen
   st.fit(() => {
-    const d = st.fitDistance(Math.max(5.4, n * 1.35 + 1.3), 6);
-    st.camera.position.set(0, 2.6 + d * 0.16, 2 + d);
-    st.camera.lookAt(0, 2.1, -1);
+    const w = pup ? ordered.length * SP + 0.6 : SP + 0.8;
+    const d = st.fitDistance(w, 4.2);
+    st.camera.position.set(0, 2.2 + d * 0.18, d + 0.6);
+    st.camera.lookAt(0, 1.35, 0);
   });
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-self:start;margin-top:6px"><span class="hudpill" data-score></span></div><div class="hudbottom"><div class="hudsub" data-sub></div><div class="rpsbtns" data-btns>${[0, 1, 2]
+  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-self:start;margin-top:6px"><span class="hudpill" data-score></span></div><div class="hudbottom"><div class="hudbig" data-chant style="font-size:clamp(30px,9vw,52px)"></div><div class="hudsub" data-sub></div><div class="rpsbtns" data-btns>${[0, 1, 2]
     .map((s) => `<button class="rpsbtn" data-s="${s}"><b>${SIGN_EMOJI[s]}</b><span>${SIGN_NAMES[s]}</span></button>`)
     .join('')}</div></div>`;
   const q = (k: string) => st.hud.querySelector<HTMLElement>(`[data-${k}]`)!;
   const titleEl = q('title');
   const scoreEl = q('score');
+  const chantEl = q('chant');
   const subEl = q('sub');
   const btnsEl = q('btns');
   const btns = [...btnsEl.querySelectorAll<HTMLButtonElement>('.rpsbtn')];
   if (!me) btnsEl.style.display = 'none';
-
-  // ---------- Ablauf ----------
-  let cur = -1;
-  let stage: 'intro' | 'open' | 'pump' | 'reveal' | 'done' = 'intro';
-  let finished = false;
-  const kindTitle = (r: Round) => (r.kind === 'think' ? 'Denk-Runde' : r.kind === 'fast' ? 'Schnell-Runde: Schlag ihn!' : 'Verlier-Runde: Verliere!');
   const setBtns = (on: boolean, sel = NONE) => {
     btnsEl.classList.toggle('off', !on);
     btns.forEach((b, i) => b.classList.toggle('sel', i === sel));
   };
+  setBtns(false);
+
+  let cur = -1;
+  let revealed = -1;
+  let finished = false;
   const choose = (s: number) => {
-    if (!me || cur < 0) return;
-    const r = rounds[cur];
+    if (!me || cur < 0 || myLocked > cur) return;
+    const { open, close } = roundTimes(cur);
     const now = gms();
-    if (r.kind === 'think') {
-      if (now < r.open || now >= r.close) return;
-      picks[me][cur] = s;
-      setBtns(true, s);
-      sfx.tap();
-      send(true);
-    } else {
-      if (picks[me][cur] !== NONE || now < r.at + RPS.intro || now >= r.close) return;
-      if (now < r.open) {
-        picks[me][cur] = EARLY;
-        subEl.textContent = 'Zu früh! Diese Runde zählt nicht.';
-        sfx.bad();
-        vibrate(60);
-        setBtns(false);
-      } else {
-        picks[me][cur] = s;
-        times[me][cur] = now - r.open;
-        setBtns(false, s);
-        sfx.tap();
-        vibrate(15);
-        subEl.textContent = `${SIGN_NAMES[s]}! (${((now - r.open) / 1000).toFixed(2).replace('.', ',')} s)`;
-      }
-      send(true);
-    }
+    if (now < open || now >= close) return;
+    myPicks[cur] = s;
+    setBtns(true, s);
+    sfx.tap();
+    vibrate(12);
   };
   const onBtn = (e: Event) => {
     const b = (e.target as Element).closest('.rpsbtn') as HTMLElement | null;
@@ -314,155 +237,121 @@ export const rps: MgStart = (ctx) => {
   };
   btnsEl.addEventListener('pointerdown', onBtn);
   const onKey = (e: KeyboardEvent) => {
-    const k = { '1': 0, '2': 1, '3': 2, s: 0, x: 1, p: 2 }[e.key];
+    const k = ({ '1': 0, '2': 1, '3': 2 } as Record<string, number>)[e.key];
     if (k !== undefined) choose(k);
   };
   if (me) addEventListener('keydown', onKey);
-  setBtns(false);
 
-  const enterRound = (k: number) => {
-    cur = k;
-    stage = 'intro';
-    const r = rounds[k];
-    titleEl.textContent = `Runde ${k + 1}/${rounds.length} · ${kindTitle(r)}`;
-    subEl.textContent =
-      r.kind === 'think' ? 'Faustus überlegt…' : r.kind === 'fast' ? 'Gleich zeigt Faustus sein Zeichen – dann sofort das Gegenzeichen!' : 'Gleich zeigt Faustus sein Zeichen – tipp das, was verliert!';
-    bubble.visible = false;
-    setGiantHand('fist');
-    for (const id of ids) {
-      setFigHand(id, null);
-      setTag(id, null);
-    }
-    setBtns(false);
-    if (me && k === 0) sfx.go();
-  };
-  const reveal = (k: number) => {
-    stage = 'reveal';
-    const r = rounds[k];
-    setGiantHand(r.sign);
-    bubble.visible = false;
-    setBtns(false, me ? picks[me][k] : NONE);
-    let mine = 0;
-    for (const id of ids) {
-      const [p, ms] = pickOf(id, k);
-      showResult(id, k, p, ms);
-      if (id === me) mine = roundPoints(r, p, ms);
-    }
-    if (me) {
-      if (mine >= 2) {
-        sfx.good();
-        fx.burst(figs.get(me)!.hand.position.clone(), ['#ffd166', '#ffffff', '#2bd46f'], 16, 2.5, 5);
-      } else if (mine === 1) sfx.plus();
-      else sfx.bad();
-      const p = picks[me][k];
-      subEl.textContent =
-        p === EARLY
-          ? 'Zu früh getippt!'
-          : p === NONE
-            ? r.kind === 'think'
-              ? 'Nichts gewählt!'
-              : 'Zu langsam!'
-            : r.kind === 'think'
-              ? mine === 2
-                ? 'Gewonnen!'
-                : mine === 1
-                  ? 'Unentschieden'
-                  : 'Verloren!'
-              : mine === 3
-                ? 'Blitzschnell!'
-                : mine === 2
-                  ? 'Richtig!'
-                  : 'Falsches Zeichen!';
-    }
-    send(true);
-  };
-  const showResult = (id: string, k: number, p: number, ms: number) => {
-    const r = rounds[k];
-    if (p === NONE && id !== me && !botPlans[id] && gms() < r.end - 300) {
-      // Mensch: Wahl ist noch unterwegs
-      setTag(id, '…');
-      return;
-    }
-    setFigHand(id, p >= 0 ? p : null);
-    const pts = roundPoints(r, p, ms);
-    const extra = r.kind !== 'think' && p >= 0 && pts > 0 ? ` · ${(ms / 1000).toFixed(2).replace('.', ',')} s` : '';
-    setTag(id, p === EARLY ? 'zu früh' : p === NONE ? (r.kind === 'think' ? '–' : 'zu langsam') : `+${pts}${extra}`, pts >= 2 ? '#2bd46f' : pts === 1 ? '#ffd166' : '#ffffff');
+  const finalScore = () => {
+    if (!me) return 0;
+    const opp = ordered[0][1];
+    const o = known(opp).map((x) => x ?? NONE);
+    return duelScore(myPicks, o).score;
   };
 
-  st.start((dt, t) => {
+  st.start((dt) => {
     fx.update(dt);
     const now = gms();
     // aktuelle Runde
-    let k = rounds.findIndex((r) => now < r.end);
-    if (k < 0) k = rounds.length;
-    if (k < rounds.length && k !== cur && now >= rounds[k].at) enterRound(k);
-    if (k >= rounds.length && stage !== 'done') {
-      stage = 'done';
-      cur = rounds.length - 1;
-      const best = [...ids].sort((a, b) => totalOf(b, rounds.length) - totalOf(a, rounds.length));
-      titleEl.textContent = 'Geschafft!';
-      subEl.textContent = best.map((id) => `${id === me ? 'Du' : (ctx.players[id]?.name ?? '?')}: ${totalOf(id, rounds.length)}`).join(' · ');
-      setBtns(false);
-      if (me && !finished) {
-        finished = true;
-        send(true);
-        ctx.finish(totalOf(me, rounds.length));
-      }
+    let k = -1;
+    for (let i = 0; i < RPS.rounds; i++) if (now >= roundTimes(i).open - 400) k = i;
+    if (k !== cur && k >= 0) {
+      cur = k;
+      titleEl.textContent = `Runde ${k + 1} von ${RPS.rounds}`;
+      if (me) {
+        setBtns(true, NONE);
+        subEl.textContent = 'Wähle dein Zeichen!';
+      } else subEl.textContent = '';
+      for (const d of duels)
+        for (const s of [d.a, d.b]) {
+          setHand(s, 'fist');
+          setTag(s, null);
+        }
     }
-    if (cur >= 0 && stage !== 'done') {
-      const r = rounds[cur];
-      if (stage === 'intro' && now >= r.open) {
-        stage = 'open';
-        if (r.kind === 'think') {
-          showBubble(r);
-          subEl.textContent = 'Er nimmt eins von beiden. Wähle so, dass du nicht verlieren kannst!';
-          setBtns(true);
-        } else {
-          setGiantHand(r.sign);
-          gHandHolder.scale.setScalar(2.1);
-          sfx.go();
-          if (me && picks[me][cur] !== EARLY) {
-            setBtns(true);
-            subEl.textContent = r.kind === 'fast' ? 'Jetzt! Was schlägt das?' : 'Jetzt! Was verliert dagegen?';
+    if (cur >= 0) {
+      const { close } = roundTimes(cur);
+      // Schnick … Schnack … Schnuck! in der letzten Sekunde vor dem Zeigen
+      const left = close - now;
+      chantEl.textContent = left > 1200 || left <= -1200 ? '' : left > 800 ? 'Schnick …' : left > 400 ? 'Schnack …' : left > 0 ? 'Schnuck!' : '';
+      if (me && myLocked <= cur && now >= close) {
+        // festlegen und verschicken
+        myLocked = cur + 1;
+        setBtns(false, myPicks[cur]);
+        send(true);
+      }
+      // Zeigen, sobald beide Zeichen bekannt sind
+      if (now >= close) {
+        for (const d of duels) {
+          const x = pickOf(d.a.id, cur);
+          const y = pickOf(d.b.id, cur);
+          setHand(d.a, x === undefined ? 'fist' : x);
+          setHand(d.b, y === undefined ? 'fist' : y);
+          if (x === undefined || y === undefined) {
+            if (!d.a.tag && x === undefined) setTag(d.a, '…');
+            if (!d.b.tag && y === undefined) setTag(d.b, '…');
+            continue;
+          }
+          const r = roundResult(x, y);
+          if (d.rev === cur) continue;
+          d.rev = cur;
+          setTag(d.a, r > 0 ? 'Sieg!' : r === 0 ? 'gleich' : x < 0 ? 'nichts' : null, r > 0 ? '#2bd46f' : '#ffffff');
+          setTag(d.b, r < 0 ? 'Sieg!' : r === 0 ? 'gleich' : y < 0 ? 'nichts' : null, r < 0 ? '#2bd46f' : '#ffffff');
+          if (r > 0) d.a.jump = 0.8;
+          if (r < 0) d.b.jump = 0.8;
+          // eigenes Duell: Ton und Text
+          if (d === duels[0] && me && revealed < cur) {
+            revealed = cur;
+            if (r > 0) {
+              sfx.good();
+              fx.burst(d.a.hand.position.clone(), ['#ffd166', '#ffffff', '#2bd46f'], 16, 2.5, 5);
+            } else if (r < 0) sfx.bad();
+            else sfx.plus();
+            subEl.textContent =
+              x < 0 && y < 0 ? 'Keiner hat gewählt – unentschieden' : x < 0 ? 'Nichts gewählt – Runde verloren!' : y < 0 ? `${nameOf(d.b.id)} hat nichts gewählt – Punkt für dich!` : r > 0 ? `${SIGN_NAMES[x]} schlägt ${SIGN_NAMES[y]} – Punkt für dich!` : r < 0 ? `${SIGN_NAMES[y]} schlägt ${SIGN_NAMES[x]} – Punkt für ${nameOf(d.b.id)}` : 'Gleiches Zeichen – unentschieden';
           }
         }
-      } else if (stage === 'intro' && r.kind !== 'think' && now >= r.at + RPS.intro && me && picks[me][cur] === NONE) {
-        setBtns(true);
-        btnsEl.classList.add('wait');
       }
-      if (stage === 'open' && now >= r.close) {
-        btnsEl.classList.remove('wait');
-        if (r.kind === 'think') {
-          stage = 'pump';
-          setBtns(false, me ? picks[me][cur] : NONE);
-          subEl.textContent = 'Schnick … Schnack … Schnuck!';
-          for (const id of ids) setFigHand(id, 'fist');
-          bubble.visible = false;
-        } else reveal(cur);
-      }
-      if (stage === 'pump' && now >= r.reveal) reveal(cur);
-      // spät eintreffende Wahl anderer Menschen nachtragen
-      if (stage === 'reveal')
-        for (const id of ids) {
-          if (id === me || botPlans[id]) continue;
-          const [p, ms] = pickOf(id, cur);
-          if (figs.get(id)!.shown !== p && p >= 0) showResult(id, cur, p, ms);
-        }
     }
-    if (stage === 'open' && cur >= 0 && rounds[cur].kind !== 'think') btnsEl.classList.remove('wait');
+    // Spielstände
+    for (const d of duels) {
+      const { w, l } = tally(d.a.id, d.b.id);
+      setScore(d, `${w} : ${l}`);
+    }
+    if (me) {
+      const d = duels[0];
+      const { w, l } = tally(me, d.b.id);
+      scoreEl.textContent = `Du ${w} : ${l} ${nameOf(d.b.id)}`;
+    } else scoreEl.textContent = '';
+    // Ende: nach der letzten Runde, sobald alle Zeichen bekannt sind
+    if (now >= rpsEnd() && !finished) {
+      const allKnown = duels.every((d) => known(d.a.id).every((v) => v !== undefined) && known(d.b.id).every((v) => v !== undefined));
+      if (allKnown || now > rpsEnd() + 6000) {
+        finished = true;
+        chantEl.textContent = '';
+        titleEl.textContent = 'Duell vorbei!';
+        const texts = duels.map((d) => {
+          const { w, l } = tally(d.a.id, d.b.id);
+          return w === l ? `${nameOf(d.a.id)} und ${nameOf(d.b.id)}: unentschieden` : `${nameOf(w > l ? d.a.id : d.b.id)} ${w > l && d.a.id === me ? 'gewinnst' : 'gewinnt'} ${Math.max(w, l)}:${Math.min(w, l)}`;
+        });
+        subEl.textContent = texts.join(' · ');
+        setBtns(false);
+        if (me) {
+          const s = finalScore();
+          if (s === 2) sfx.win();
+          send(true);
+          ctx.finish(s);
+        }
+      }
+    }
     // Animation
-    const pumping = stage === 'pump' && cur >= 0;
-    const ph = pumping ? (now - rounds[cur].close) / RPS.pump : 0;
-    const bob = pumping ? Math.abs(Math.sin(ph * Math.PI * 3)) * 0.35 : 0;
-    gHandHolder.position.y = 2.1 + bob;
-    gHandHolder.scale.setScalar(gHandHolder.scale.x + ((stage === 'reveal' || (stage === 'open' && cur >= 0 && rounds[cur].kind !== 'think') ? 2.1 : 1.7) - gHandHolder.scale.x) * Math.min(1, dt * 8));
-    for (const f of figs.values()) f.hand.position.y = 1.85 + bob * 0.6;
-    if (bubble.visible) bubble.scale.setScalar(Math.min(1.3, bubble.scale.x + dt * 5) * (1 + Math.sin(t * 3) * 0.02));
-    giant.position.y = Math.sin(t * 1.6) * 0.05;
-    head.rotation.y = Math.sin(t * 0.7) * 0.15;
-    for (const e of eyes) e.position.y = 3.1 + (stage === 'reveal' ? 0.03 : 0);
-    // HUD
-    scoreEl.textContent = me ? `${myTotal()} ${myTotal() === 1 ? 'Punkt' : 'Punkte'}` : '';
+    const pump = cur >= 0 && now < roundTimes(cur).close && now > roundTimes(cur).close - 1200;
+    const bob = pump ? Math.abs(Math.sin(((roundTimes(cur).close - now) / 400) * Math.PI)) * 0.3 : 0;
+    for (const d of duels)
+      for (const s of [d.a, d.b]) {
+        s.hand.position.y = 1.95 + bob;
+        s.jump = Math.max(0, s.jump - dt);
+        s.g.position.y = s.jump > 0 ? Math.abs(Math.sin(s.jump * 12)) * 0.25 : 0;
+      }
   });
 
   return {
@@ -471,7 +360,15 @@ export const rps: MgStart = (ctx) => {
       removeEventListener('keydown', onKey);
       st.stop();
     },
-    score: () => (me ? totalOf(me, rounds.length) : 0),
-    live: () => Object.fromEntries(ids.map((id) => [id, totalOf(id)])),
+    score: finalScore,
+    live: () => {
+      const out: Record<string, number> = {};
+      for (const d of duels) {
+        const { w, l } = tally(d.a.id, d.b.id);
+        if (d.a.id !== FAUSTUS) out[d.a.id] = w;
+        if (d.b.id !== FAUSTUS) out[d.b.id] = l;
+      }
+      return out;
+    },
   };
 };

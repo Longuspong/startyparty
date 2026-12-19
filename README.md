@@ -54,7 +54,7 @@ Minispiele:
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seiner Bahn (Menschen in der Mitte) über Straßen und Flüsse; tippen = vor, kein Zurück, keine Seitwechsel; Bots spielen die Strecke wirklich |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
-| Schnick-Schnack | Jeder gegen jeden / Duell | Schere-Stein-Papier gegen den Steinriesen Faustus: Denk-Runden (nie verlieren), Schnell-Runden (Gegenzeichen), Verlier-Runden |
+| Schnick-Schnack | 1 gegen 1 / 2 gegen 2 | Klassisches Schere-Stein-Papier-Duell über fünf Runden; im 2 gegen 2 als Doppel-Duell (1 gegen 3, 2 gegen 4), Gleichstand = alle bekommen Punkte |
 | Kurbel-Express | 2 gegen 2 | Einer kurbelt den Wagen, der andere hüpft voraus und räumt per Touch-Aufgabe ab: Fels aufmeißeln, Bretter über den Graben ziehen |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |

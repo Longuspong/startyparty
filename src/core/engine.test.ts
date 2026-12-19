@@ -437,25 +437,36 @@ describe('Minigolf', () => {
 });
 
 describe('Schnick-Schnack', () => {
-  it('Regeln, Ablauf und Bot-Punkte passen genau', async () => {
-    const { beats, winnerOver, loserTo, rpsPlan, planBotRounds, roundPoints, maxPoints, RPS } = await import('../minigames/rpsPlan');
-    const { makeRng } = await import('./rng');
+  it('Regeln, Paarungen und Nullsumme gegen Bots', async () => {
+    const { beats, roundResult, duelScore, pairsOf, botPicks, rpsBotRun, rpsSettle, FAUSTUS, rpsEnd, RPS } = await import('../minigames/rpsPlan');
     expect(beats(0, 1) && beats(1, 2) && beats(2, 0)).toBe(true);
     expect(beats(1, 0) || beats(0, 0)).toBe(false);
-    for (const s of [0, 1, 2] as const) {
-      expect(beats(winnerOver(s), s)).toBe(true);
-      expect(beats(s, loserTo(s))).toBe(true);
+    expect(roundResult(-1, 2)).toBe(-1);
+    expect(roundResult(-1, -1)).toBe(0);
+    expect(duelScore([0, 0, 0, 0, 0], [1, 1, 2, 2, 0]).score).toBe(1);
+    expect(rpsEnd()).toBeLessThan(RPS.duration);
+    // Doppel-Duell: 1 gegen 3, 2 gegen 4
+    expect(pairsOf([['p1', 'p2'], ['p3', 'p4']])).toEqual([['p1', 'p3'], ['p2', 'p4']]);
+    expect(pairsOf([['a'], ['b', 'c']])).toEqual([['a', 'b'], [FAUSTUS, 'c']]);
+    // Bot gegen Bot: beide Seiten passen zusammen
+    const players = { h: { bot: false }, b1: { bot: true }, b2: { bot: true }, b3: { bot: true } };
+    for (let seed = 1; seed < 50; seed++) {
+      const x = rpsBotRun('medium', seed, 'b1', [['h', 'b1'], ['b3', 'b2']], players);
+      const y = rpsBotRun('medium', seed, 'b2', [['h', 'b1'], ['b3', 'b2']], players);
+      expect(x + y).toBe(2);
+      expect(duelScore(botPicks(seed, 'b1'), botPicks(seed, 'b2')).score).toBe(x);
     }
-    for (let seed = 1; seed < 40; seed++) {
-      const rounds = rpsPlan(makeRng(seed));
-      expect(rounds[rounds.length - 1].end).toBeLessThan(RPS.duration);
-      expect(maxPoints(rounds)).toBe(18);
-      for (const r of rounds) expect(r.bubble).toContain(r.sign);
-      for (let total = 0; total <= 18; total++) {
-        const plan = planBotRounds(rounds, total, makeRng(seed * 31 + total));
-        const sum = plan.reduce((a, p, k) => a + roundPoints(rounds[k], p.pick, p.ms), 0);
-        expect(sum).toBe(total);
-      }
-    }
+    // Bot gegen Mensch: Bot bekommt das Gegenteil
+    const s = rpsSettle({ h: 2, b3: 1 }, [['h', 'b1'], ['b3', 'b2']], (id) => id !== 'h');
+    expect(s.b3).toBe(0);
+  });
+  it('kommt nur im 1 gegen 1 und 2 gegen 2 dran', async () => {
+    const { minigamePool } = await import('../minigames/defs');
+    const has = (t: string[][], c: 'ffa' | '2v2' | '1v3' | 'any') => minigamePool(c, t).some((m) => m.id === 'rps');
+    expect(has([['a'], ['b']], 'ffa')).toBe(true);
+    expect(has([['a', 'b'], ['c', 'd']], '2v2')).toBe(true);
+    expect(has([['a'], ['b'], ['c'], ['d']], 'ffa')).toBe(false);
+    expect(has([['a'], ['b', 'c', 'd']], '1v3')).toBe(false);
+    expect(has([['a'], ['b'], ['c']], 'ffa')).toBe(false);
   });
 });

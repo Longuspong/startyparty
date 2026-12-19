@@ -2,7 +2,7 @@ import type { Difficulty, MgCat, Player } from '../core/types';
 import type { Rng } from '../core/rng';
 import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
-import { RPS } from './rpsPlan';
+import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
 import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { iceSim } from './rt/iceSim';
@@ -57,8 +57,12 @@ export interface MinigameDef {
   /** Zwischenstand eines Bots nach ms Spielzeit (Standard: gleichmäßig bis zum Endergebnis) */
   botLive?: (final: number, ms: number) => number;
   bot: (diff: Difficulty, rng: Rng) => number;
-  /** Bot-Ergebnis, das von der Strecke abhängt (die Spiele rechnen genauso, damit Anzeige und Wertung gleich sind) */
-  botRun?: (diff: Difficulty, seed: number, id: string, ids: string[], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
+  /** Bot-Ergebnis, das vom Seed abhängt (die Spiele rechnen genauso, damit Anzeige und Wertung gleich sind) */
+  botRun?: (diff: Difficulty, seed: number, id: string, teams: string[][], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
+  /** Am Ende Ergebnisse angleichen (z. B. Bot gegen Mensch im Duell: Nullsumme) */
+  settle?: (scores: Record<string, number>, teams: string[][], botLike: (id: string) => boolean) => Record<string, number>;
+  /** Duell-Spiel Mann gegen Mann: nur 1 gegen 1 oder 2 gegen 2 (Doppel-Duell) */
+  pairs?: boolean;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
 }
@@ -196,7 +200,7 @@ export const MINIGAMES: MinigameDef[] = [
       const fin = CROSS.duration - (v - 1000) * 100;
       return ms >= fin ? v : Math.min(CROSS.rows - 1, Math.floor((CROSS.rows * ms) / fin));
     },
-    botRun: crossBotScore,
+    botRun: (d, seed, id, teams, players) => crossBotScore(d, seed, id, teams.flat(), players),
     bot: (d, r) => {
       // nur als Ersatz (z. B. Übernahme nach Verbindungsabbruch); sonst spielt der Bot die Strecke wirklich
       const t = r.gauss(pick(d, 35000, 28500, 23000), pick(d, 4500, 3000, 2000));
@@ -224,16 +228,20 @@ export const MINIGAMES: MinigameDef[] = [
   {
     id: 'rps',
     name: 'Schnick-Schnack',
-    cat: 'ffa',
+    cat: '2v2',
+    pairs: true,
     shared: true,
-    rules: 'Alle spielen gleichzeitig Schere-Stein-Papier gegen den Steinriesen Faustus (Stein schlägt Schere, Schere schlägt Papier, Papier schlägt Stein). Denk-Runde: Faustus denkt an zwei Zeichen und nimmt eins davon – wähl so, dass du nicht verlieren kannst (Sieg 2, Gleichstand 1 Punkt). Schnell-Runde: Sobald er sein Zeichen zeigt, tipp sofort das, was gewinnt. Verlier-Runde: tipp das, was verliert! Richtig gibt 2, blitzschnell 3 Punkte, zu früh getippt gibt nichts.',
+    rules: 'Das klassische Duell: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Fünf Runden, in jeder hast du drei Sekunden zum Wählen – bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Wer nichts wählt, verliert die Runde. Mehr Rundensiege gewinnt das Duell. Im 2 gegen 2 gibt es zwei Duelle gleichzeitig (je einer aus jedem Team), beide zählen fürs Team. Bei Gleichstand bekommen alle Punkte.',
     controls: 'Stein, Schere oder Papier antippen',
     duration: RPS.duration,
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
-    liveFmt: (v) => `${Math.round(v)} P.`,
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 9, 11.5, 14), pick(d, 2, 1.8, 1.5)), 0, 18)),
+    fmt: (v) => (v >= 2 ? 'Duell gewonnen' : v >= 1 ? 'unentschieden' : 'Duell verloren'),
+    liveFmt: (v) => `${Math.round(v)} ${Math.round(v) === 1 ? 'Sieg' : 'Siege'}`,
+    botRun: rpsBotRun,
+    settle: rpsSettle,
+    bot: (_d, r) => r.int(0, 2),
   },
   {
     id: 'climb',
@@ -314,8 +322,10 @@ export function catOfTeams(teams: string[][], playerCount: number): MgCat {
 
 /** Alle Minispiele, die zu dieser Aufstellung passen (für das Glücksrad). */
 export function minigamePool(cat: MgCat | 'any', teams: string[][]): MinigameDef[] {
-  const ok = (m: MinigameDef) => !m.needsTwoTeams || teams.length === 2;
-  let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat));
+  // Duell-Spiele nur, wenn es genau zwei gleich große Teams mit höchstens zwei Leuten gibt
+  const pairOk = teams.length === 2 && teams[0].length === teams[1].length && teams[0].length <= 2;
+  const ok = (m: MinigameDef) => (!m.needsTwoTeams || teams.length === 2) && (!m.pairs || pairOk);
+  let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat || (m.pairs && pairOk)));
   if (!pool.length) pool = MINIGAMES.filter(ok);
   return pool;
 }
