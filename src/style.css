@@ -2005,3 +2005,68 @@ body.fullon .mghead {
   background: #2bd46f;
   color: var(--ink);
 }
+
+/* ---------- Ruder-Rennen: Zugflächen ---------- */
+.rowui {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38%;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  padding: 0 8px calc(10px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.rowzone {
+  position: relative;
+  flex: 1;
+  border-radius: 20px;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+  background: rgba(29, 27, 38, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+.rowzone b {
+  font: 900 20px var(--body);
+}
+.rowzone span {
+  font: 800 14px var(--body);
+  text-align: center;
+  padding: 0 10px;
+}
+.rowzone i {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 10px;
+  height: 8px;
+  border-radius: 4px;
+  background: #ffd166;
+  transform-origin: left;
+}
+.rowzone.ready {
+  border-color: #ffd166;
+}
+.rowzone.pulse {
+  animation: rowpulse 0.3s;
+}
+@keyframes rowpulse {
+  from {
+    background: rgba(255, 209, 102, 0.45);
+  }
+  to {
+    background: rgba(29, 27, 38, 0.18);
+  }
+}

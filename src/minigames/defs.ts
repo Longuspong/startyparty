@@ -7,6 +7,7 @@ import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
+import { ROW, rowSim } from './rt/rowSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -258,6 +259,22 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'row',
+    name: 'Ruder-Rennen',
+    cat: '2v2',
+    needsTwoTeams: true,
+    shared: true,
+    rules: 'Rudert um die Wette den Fluss hinunter! Zum Rudern mit dem Finger nach unten ziehen. Ein Schlag links dreht das Boot nach rechts, ein Schlag rechts nach links – beide zusammen fahren geradeaus. Im 2 gegen 2 hat jeder ein Ruder, also findet euren Takt! Hastiges Wischen bringt wenig: Warte, bis das Ruder wieder bereit ist. Vorsicht vor Felsen und dem Ufer.',
+    controls: 'Nach unten ziehen = Ruderschlag (Duell: links und rechts)',
+    duration: ROW.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    rt: rowSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((ROW.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m gerudert`),
+    bot: () => 0,
+  },
+  {
     id: 'climb',
     name: 'Seil-Sprint',
     cat: 'ffa',
@@ -351,6 +368,7 @@ export const SLOTS: Record<string, Slot[]> = {
   ice: ['ffa', 'duel', '2v2'],
   rps: ['duel'],
   hockey: ['duel', '2v2'],
+  row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
   crank: ['2v2'],
   frost: ['1v3'],

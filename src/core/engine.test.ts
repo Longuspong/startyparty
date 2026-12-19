@@ -553,3 +553,34 @@ describe('Kurbel-Express Gleisleger', () => {
     }
   });
 });
+
+describe('Ruder-Rennen', () => {
+  it('Bot-Boote kommen ins Ziel, schwere schneller als leichte', async () => {
+    const { rowSim } = await import('../minigames/rt/rowSim');
+    const { makeRng } = await import('./rng');
+    let hardWins = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const sim = rowSim([['a'], ['b']], makeRng(seed), { a: 'easy', b: 'hard' }, 60000);
+      const bots = new Set(['a', 'b']);
+      for (let n = 0; n < 2000 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+      const sc = sim.scores();
+      expect(sc.b).toBeGreaterThan(1000);
+      if (sc.b > sc.a) hardWins++;
+    }
+    expect(hardWins).toBeGreaterThanOrEqual(6);
+  });
+  it('Schläge eines Menschen werden gezählt (auch wenn Pakete fehlen)', async () => {
+    const { rowSim } = await import('../minigames/rt/rowSim');
+    const { makeRng } = await import('./rng');
+    const sim = rowSim([['h'], ['b']], makeRng(2), { b: 'medium' }, 60000);
+    const bots = new Set(['b']);
+    let l = 0;
+    for (let n = 0; n < 300; n++) {
+      if (n % 15 === 0) l++;
+      // jeder zweite Stand kommt an
+      const inp: Record<string, { x: number; y: number; b: boolean }> = n % 2 ? {} : { h: { x: (l % 64) / 100, y: (l % 64) / 100, b: false } };
+      sim.step(1 / 30, inp, bots);
+    }
+    expect(sim.snap().w[2]).toBeGreaterThan(0.05);
+  });
+});
