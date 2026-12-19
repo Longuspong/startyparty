@@ -135,6 +135,30 @@ describe('Engine', () => {
     }
   });
 
+  it('schlichte Feld-Meldungen gehen von selbst weiter, Ereignisse warten aufs Antippen', () => {
+    for (const [space, quick, seed] of [['plus', true, 4], ['minus', true, 5], ['event', false, 6], ['event', false, 7]] as const) {
+      const clock = fakeClock();
+      const e = new Engine({ code: 'TEST', display: 'tv', seed, scheduler: clock.sched, debug: { space } });
+      e.dispatch('h1', { t: 'join', name: 'h1', char: 'fox' });
+      e.dispatch(null, { t: 'settings', patch: { mode: 'ffa', total: 2, rounds: 6 } }, true);
+      e.dispatch(null, { t: 'start' }, true);
+      clock.run(() => e.s.phase.k === 'turn' && e.s.phase.pid === 'h1');
+      e.dispatch('h1', { t: 'roll' });
+      const isMsg = () => {
+        const ph = e.s.phase;
+        // Pokalfeld ausnehmen: dort kommt keine Feld-Meldung
+        return ph.k === 'event' && ph.pid === 'h1' && ph.stage !== 'announce' && e.s.players.h1.pos !== e.s.trophyAt;
+      };
+      clock.run(isMsg);
+      expect(isMsg()).toBe(true);
+      const t0 = clock.now();
+      clock.run(() => !isMsg());
+      const shown = clock.now() - t0;
+      if (quick) expect(shown).toBeLessThan(3000);
+      else expect(shown).toBeGreaterThan(30000);
+    }
+  });
+
   it('menschliche Spieler spielen eine ganze Partie mit Eingaben', () => {
     const { e, clock } = setup(3, 'ffa', ['h1', 'h2', 'h3', 'h4'], 4);
     e.dispatch(null, { t: 'start' }, true);

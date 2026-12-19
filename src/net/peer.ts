@@ -34,6 +34,10 @@ const mirOk = (d: unknown) => {
 const PREFIX = 'startyparty-v1-';
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
+/** So lange versucht der Host nach einem Reload, seinen alten Code zurückzubekommen */
+const KEEP_CODE_MS = 25000;
+const KEEP_RETRY_MS = 2000;
+
 export function newCode() {
   return Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 }
@@ -54,6 +58,7 @@ export class NetHost {
   private conns = new Map<DataConnection, { pid: string | null; seen: number }>();
   private hb: ReturnType<typeof setInterval> | null = null;
   private last: GameState | null = null;
+  private closed = false;
   code = '';
   /** Spiegel-Stand eines Mitspielers ist angekommen */
   onMirror: (pid: string, d: unknown) => void = () => {};
@@ -64,7 +69,13 @@ export class NetHost {
     private onStatus: (ok: boolean, msg: string) => void,
   ) {}
 
-  start(code: string): Promise<string> {
+  /**
+   * Öffnet den Raum. Mit `keep` (Wiederherstellen nach Reload) wird der alte Code
+   * eine Weile erneut versucht: Der PeerJS-Dienst gibt die alte ID oft erst nach
+   * einigen Sekunden frei, und die Mitspieler suchen weiter nach genau diesem Code.
+   */
+  start(code: string, keep = false): Promise<string> {
+    const keepUntil = keep ? Date.now() + KEEP_CODE_MS : 0;
     return new Promise((resolve, reject) => {
       const tryCode = (c: string, attempt: number) => {
         const peer = new Peer(PREFIX + c, peerOptions());
@@ -82,7 +93,11 @@ export class NetHost {
           setTimeout(() => !peer.destroyed && peer.reconnect(), 1500);
         });
         peer.on('error', (err: { type?: string }) => {
-          if (!opened && err.type === 'unavailable-id' && attempt < 5) {
+          if (!opened && err.type === 'unavailable-id' && c === code && Date.now() < keepUntil) {
+            peer.destroy();
+            this.onStatus(false, `Raum ${code} wird wieder geöffnet…`);
+            setTimeout(() => !this.closed && tryCode(code, attempt), KEEP_RETRY_MS);
+          } else if (!opened && err.type === 'unavailable-id' && attempt < 5) {
             peer.destroy();
             tryCode(newCode(), attempt + 1);
           } else if (!opened) {
@@ -173,6 +188,7 @@ export class NetHost {
   }
 
   destroy() {
+    this.closed = true;
     if (this.hb) clearInterval(this.hb);
     for (const c of this.conns.keys()) c.close();
     this.peer?.destroy();
