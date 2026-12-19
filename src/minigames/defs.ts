@@ -5,6 +5,7 @@ import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
 import { LEVER, leverSim } from './rt/leverSim';
+import { BIKE, bikeSim } from './rt/bikeSim';
 import { frostSim } from './rt/frostSim';
 import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
@@ -328,6 +329,21 @@ export const MINIGAMES: MinigameDef[] = [
     },
   },
   {
+    id: 'bike',
+    name: 'Tandem-Tour',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Radrennen über Hügel! Tritt in die Pedale: immer abwechselnd links und rechts tippen. Im Takt bringt es am meisten, wildes Hämmern bringt fast nichts, zweimal dieselbe Seite gar nichts. Bergauf wird es zäh, bergab rollt es. Im 2 gegen 2 fahrt ihr Tandem: Tretet ihr im Gleichtakt (dieselbe Seite fast gleichzeitig), gibt es Extra-Schwung.',
+    controls: 'Linkes und rechtes Pedal abwechselnd tippen',
+    duration: BIKE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    rt: bikeSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((BIKE.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geradelt`),
+    bot: () => 0,
+  },
+  {
     id: 'lever',
     name: 'Wipp-Express',
     cat: '2v2',
@@ -462,6 +478,7 @@ export const SLOTS: Record<string, Slot[]> = {
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
   lever: ['duel', '2v2'],
+  bike: ['ffa', 'duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
   kick: ['1v3'],
