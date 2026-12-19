@@ -5,9 +5,8 @@ import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { workPanel } from './crankWork';
 import { sampleSnap } from './rt/interp';
-import { CRANK, crankCourse, encodeWork } from './rt/crankSim';
+import { CRANK, START, W, buildTrack, cellPos, crankCourse, finished, place, trackAt, turn, type Card, type Dir, type End, type Piece } from './rt/crankSim';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -16,37 +15,98 @@ const TEAM_NAME = ['Blau', 'Rot'];
 /** Volle Fahrt bei so vielen Umdrehungen pro Sekunde */
 const FULL_RPS = 1.7;
 
-/** Kurbel-Express: Darstellung der Host-Simulation (siehe rt/crankSim.ts) */
+/** Kartensymbol: Schienenstück so, wie es auf dem Bildschirm liegen wird (oben = vorwärts) */
+function cardSvg(h: Dir, c: Card) {
+  const out = turn(h, c);
+  // Eintritt: von der Seite, aus der der Wagen kommt
+  const side = (d: number) => (d === 0 ? [50, 0] : d === 1 ? [100, 50] : [0, 50]);
+  const from = h === 0 ? [50, 100] : h === 1 ? [0, 50] : [100, 50];
+  if (out < 0) return '<svg viewBox="0 0 100 100"><path d="M30 30 L70 70 M70 30 L30 70" stroke="#c33" stroke-width="12" stroke-linecap="round"/></svg>';
+  const to = side(out);
+  const d = `M${from[0]} ${from[1]} Q50 50 ${to[0]} ${to[1]}`;
+  return `<svg viewBox="0 0 100 100"><path d="${d}" stroke="#8a5a33" stroke-width="34" fill="none"/><path d="${d}" stroke="#6c6f80" stroke-width="22" fill="none"/><path d="${d}" stroke="#d9dce6" stroke-width="10" fill="none"/></svg>`;
+}
+
+/** Kurbel-Express (Gleisleger): Darstellung der Host-Simulation (siehe rt/crankSim.ts) */
 export const crank: MgStart = (ctx) => {
   const course = crankCourse(makeRng(ctx.seed), ctx.teams);
-  const { obs } = course;
+  const { grid } = course;
   const nT = ctx.teams.length;
   const myTeam = ctx.teams.findIndex((t) => t.includes(ctx.me));
   const amDriver = myTeam >= 0 && course.drivers[myTeam] === ctx.me;
-  const laneX = (team: number) => (team === 0 ? -CRANK.lane : CRANK.lane);
+  const playing = myTeam >= 0;
+  const builderOf = (tm: number) => ctx.teams[tm].find((id) => id !== course.drivers[tm]) ?? course.helpers[tm][0];
+  const fieldX = (tm: number) => cellPos(tm, (CRANK.cols - 1) / 2, 0)[0];
+  const LEN = CRANK.rows * CRANK.cell;
 
-  const st = new Stage3D(ctx.root, { bg: '#bfe6ff', fog: [30, 70], shadow: 12 });
+  const st = new Stage3D(ctx.root, { bg: '#bfe6ff', fog: [26, 60], shadow: 12 });
   const sc = st.scene;
   const fx = new Particles();
   sc.add(fx.group);
 
-  // Gelände und Bahnen
-  const grass = mesh(new THREE.BoxGeometry(30, 0.4, CRANK.len + 40), '#7cc464');
-  grass.position.set(0, -0.35, -CRANK.len / 2);
+  // ---------- Gelände ----------
+  const grass = mesh(new THREE.BoxGeometry(60, 0.4, LEN + 40), '#7cc464');
+  grass.position.set(0, -0.35, -LEN / 2);
+  grass.receiveShadow = true;
   sc.add(grass);
+  const lineMat = new THREE.MeshBasicMaterial({ color: '#c99b62' });
   for (let tm = 0; tm < nT; tm++) {
-    const lane = mesh(new THREE.BoxGeometry(CRANK.half * 2 + 0.4, 0.3, CRANK.len + 12), '#d9b77e', false);
-    lane.position.set(laneX(tm), -0.12, -CRANK.len / 2);
-    sc.add(lane);
-    for (let z = 4; z > -CRANK.len - 6; z -= 4) {
-      for (const side of [-1, 1]) {
-        const post = mesh(new THREE.BoxGeometry(0.12, 0.5, 0.12), '#8a5a33');
-        post.position.set(laneX(tm) + side * (CRANK.half + 0.3), 0.2, z);
-        sc.add(post);
-      }
+    const fw = CRANK.cols * CRANK.cell;
+    const field = mesh(new THREE.BoxGeometry(fw + 0.3, 0.3, LEN + 0.3), '#e3c48f', false);
+    field.position.set(fieldX(tm), -0.15, -LEN / 2);
+    field.receiveShadow = true;
+    sc.add(field);
+    // feine Gitterlinien
+    for (let c = 1; c < CRANK.cols; c++) {
+      const l = new THREE.Mesh(new THREE.PlaneGeometry(0.03, LEN), lineMat);
+      l.rotation.x = -Math.PI / 2;
+      l.position.set(fieldX(tm) - fw / 2 + c * CRANK.cell, 0.005, -LEN / 2);
+      sc.add(l);
     }
+    for (let r = 1; r < CRANK.rows; r++) {
+      const l = new THREE.Mesh(new THREE.PlaneGeometry(fw, 0.03), lineMat);
+      l.rotation.x = -Math.PI / 2;
+      l.position.set(fieldX(tm), 0.005, -r * CRANK.cell);
+      sc.add(l);
+    }
+    // Hindernisse: Felsen, Bäume, Teiche
+    for (let r = 0; r < CRANK.rows; r++)
+      for (let c = 0; c < CRANK.cols; c++) {
+        const k = grid[r][c];
+        if (!k) continue;
+        const [x, z] = cellPos(tm, c, r);
+        const g = new THREE.Group();
+        if (k === 1) {
+          for (let i = 0; i < 2; i++) {
+            const m = mesh(new THREE.DodecahedronGeometry(0.5 - i * 0.15, 0), i ? '#8d8a99' : '#a3a0b0');
+            m.position.set(i * 0.35 - 0.1, 0.35 - i * 0.1, i * 0.25);
+            m.rotation.set(r + i, c, 0);
+            g.add(m);
+          }
+        } else if (k === 2) {
+          const trunk = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.5, 5), '#7a5234');
+          trunk.position.y = 0.25;
+          const top = mesh(new THREE.ConeGeometry(0.6, 1.4, 7), (r + c) % 2 ? '#2f7d5a' : '#3a9468');
+          top.position.y = 1.1;
+          g.add(trunk, top);
+        } else {
+          const water = mesh(new THREE.BoxGeometry(CRANK.cell, 0.1, CRANK.cell), '#3f8fd0', false);
+          water.position.y = 0.02;
+          g.add(water);
+          const lily = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 7), '#5bbf6a', false);
+          lily.position.set(0.3, 0.09, -0.2);
+          g.add(lily);
+        }
+        g.position.set(x, 0, z);
+        sc.add(g);
+      }
+    // Startbahnhof und Ziel
+    const [sx, sz] = cellPos(tm, START.c, 0);
+    const pad = mesh(new THREE.BoxGeometry(1.5, 0.12, 1.2), '#ffffff', false);
+    pad.position.set(sx, 0.02, sz + 1.3);
+    sc.add(pad);
   }
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 16; i++) {
     const side = i % 2 ? 1 : -1;
     const tree = new THREE.Group();
     const trunk = mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 5), '#7a5234');
@@ -54,12 +114,12 @@ export const crank: MgStart = (ctx) => {
     const top = mesh(new THREE.ConeGeometry(0.8, 1.8, 7), i % 3 ? '#2f7d5a' : '#3a9468');
     top.position.y = 1.4;
     tree.add(trunk, top);
-    tree.position.set(side * (6.5 + (i % 4) * 1.3), 0, 6 - i * 6.3);
+    tree.position.set(side * (CRANK.lane / 2 + 5.5 + (i % 3) * 1.2), 0, 4 - i * 3.2);
     sc.add(tree);
   }
-  // Ziel
   const arch = new THREE.Group();
-  for (const x of [-5, 5]) {
+  const aw = CRANK.lane + CRANK.cols * CRANK.cell;
+  for (const x of [-aw / 2, aw / 2]) {
     const p = mesh(new THREE.BoxGeometry(0.3, 3.2, 0.3), '#ffffff');
     p.position.set(x, 1.6, 0);
     arch.add(p);
@@ -67,175 +127,213 @@ export const crank: MgStart = (ctx) => {
   const banner = textSprite('ZIEL', { size: 80, bg: '#ffd166', scale: 1.1 });
   banner.position.set(0, 3.2, 0);
   arch.add(banner);
-  const line = mesh(new THREE.BoxGeometry(10, 0.05, 0.5), '#ffffff', false);
-  line.position.y = 0.05;
-  arch.add(line);
-  arch.position.z = -CRANK.len - 1.2;
+  const fline = mesh(new THREE.BoxGeometry(aw, 0.05, 0.4), '#ffffff', false);
+  fline.position.y = 0.05;
+  arch.add(fline);
+  arch.position.z = -LEN - 0.2;
   sc.add(arch);
 
-  // Hindernisse (pro Team eine eigene Reihe, gleiche Lage)
-  type ObsView = { g: THREE.Group; parts: THREE.Object3D[]; last: number };
-  const obsViews: ObsView[][] = [];
+  // ---------- Schienen ----------
+  const railMat = new THREE.MeshLambertMaterial({ color: '#8c90a3' });
+  const sleeperMat = new THREE.MeshLambertMaterial({ color: '#8a5a33' });
+  const sleeperGeo = new THREE.BoxGeometry(0.9, 0.06, 0.16);
+  const tracks: { cards: number; group: THREE.Group; pieces: Piece[] }[] = [];
   for (let tm = 0; tm < nT; tm++) {
-    const row: ObsView[] = [];
-    for (const o of obs) {
-      const g = new THREE.Group();
-      const parts: THREE.Object3D[] = [];
-      if (o.kind === 'rock') {
-        // Felsbrocken aus drei Teilen, die nacheinander wegplatzen
-        for (let k = 0; k < 3; k++) {
-          const m = mesh(new THREE.DodecahedronGeometry(0.62 - k * 0.1, 0), k % 2 ? '#8d8a99' : '#a3a0b0');
-          m.position.set((k - 1) * 0.38, 0.45 - k * 0.05, (k % 2) * 0.18);
-          m.rotation.set(k, k * 2, 0);
-          g.add(m);
-          parts.push(m);
-        }
-        g.position.set(laneX(tm) + o.x, 0, o.z);
-      } else if (o.kind === 'mound') {
-        // Erdhaufen, der Schaufel für Schaufel kleiner wird
-        const m = mesh(new THREE.SphereGeometry(0.95, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#8a5a33');
-        m.scale.set(1.15, 0.75, 0.8);
-        g.add(m);
-        parts.push(m);
-        const top = mesh(new THREE.DodecahedronGeometry(0.22, 0), '#6e4526');
-        top.position.set(0.25, 0.62, 0.1);
-        m.add(top);
-        g.position.set(laneX(tm) + o.x, 0, o.z);
-      } else {
-        const water = mesh(new THREE.BoxGeometry(CRANK.half * 2 + 0.4, 0.32, 1.0), '#3f8fd0', false);
-        water.position.y = -0.1;
-        g.add(water);
-        for (let k = 0; k < 3; k++) {
-          const plank = mesh(new THREE.BoxGeometry(0.78, 0.1, 1.35), '#b07a45');
-          plank.position.set((k - 1) * 0.85, 0.06, 0);
-          plank.visible = false;
-          g.add(plank);
-          parts.push(plank);
-        }
-        g.position.set(laneX(tm), 0, o.z);
-      }
-      sc.add(g);
-      row.push({ g, parts, last: 0 });
-    }
-    obsViews.push(row);
+    const group = new THREE.Group();
+    sc.add(group);
+    tracks.push({ cards: 0, group, pieces: [] });
   }
+  const addPiece = (tm: number, pieces: Piece[], i: number) => {
+    const g = new THREE.Group();
+    const pts: THREE.Vector3[][] = [[], []];
+    const N = 8;
+    for (let k = 0; k <= N; k++) {
+      const a = trackAt(tm, pieces, i + Math.min(0.999, k / N));
+      const nx = Math.cos(a.face);
+      const nz = -Math.sin(a.face);
+      pts[0].push(new THREE.Vector3(a.x + nx * 0.3, 0.1, a.z + nz * 0.3));
+      pts[1].push(new THREE.Vector3(a.x - nx * 0.3, 0.1, a.z - nz * 0.3));
+      if (k % 3 === 1) {
+        const s = new THREE.Mesh(sleeperGeo, sleeperMat);
+        s.position.set(a.x, 0.03, a.z);
+        s.rotation.y = a.face;
+        g.add(s);
+      }
+    }
+    for (const p of pts) {
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), N, 0.05, 4), railMat);
+      g.add(tube);
+    }
+    g.scale.setScalar(0.01);
+    g.userData.grow = 0;
+    tracks[tm].group.add(g);
+  };
+  // Wo als Nächstes gelegt wird (leuchtendes Feld)
+  const nextMarks = Array.from({ length: nT }, (_, tm) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(CRANK.cell * 0.9, 0.04, CRANK.cell * 0.9), new THREE.MeshBasicMaterial({ color: TEAM_COL[tm], transparent: true, opacity: 0.4 }));
+    m.position.y = 0.04;
+    sc.add(m);
+    return m;
+  });
 
-  // Wagen und Bauarbeiter
+  // ---------- Wagen und Bauer ----------
   const charOf = (id: string): CharId => (ctx.players[id]?.char as CharId) ?? 'penguin';
   const tag = (id: string, extra: string) => {
     const isMe = id === ctx.me;
-    const sp = textSprite(isMe ? `DU · ${extra}` : extra, { size: 42, bg: isMe ? '#ffd166' : '#ffffff', scale: 0.32 });
-    return sp;
+    return textSprite(isMe ? `DU · ${extra}` : extra, { size: 42, bg: isMe ? '#ffd166' : '#ffffff', scale: 0.3 });
   };
   const carts = new Map<string, { g: THREE.Group; wheels: THREE.Mesh[]; rotor: THREE.Group; body: THREE.Group; team: number; bump: number; roll: number }>();
   course.drivers.forEach((id, tm) => {
     const g = new THREE.Group();
-    const base = mesh(new THREE.BoxGeometry(1.5, 0.45, 2.0), TEAM_COL[tm]);
-    base.position.y = 0.55;
-    const rim = mesh(new THREE.BoxGeometry(1.6, 0.12, 2.1), '#ffffff', false);
-    rim.position.y = 0.82;
+    const base = mesh(new THREE.BoxGeometry(0.95, 0.4, 1.3), TEAM_COL[tm]);
+    base.position.y = 0.45;
+    const rim = mesh(new THREE.BoxGeometry(1.02, 0.1, 1.38), '#ffffff', false);
+    rim.position.y = 0.68;
     g.add(base, rim);
     const wheels: THREE.Mesh[] = [];
-    for (const [x, z] of [[-0.8, -0.65], [0.8, -0.65], [-0.8, 0.65], [0.8, 0.65]]) {
-      const w = mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 10), '#2b2340');
+    for (const [x, z] of [[-0.5, -0.42], [0.5, -0.42], [-0.5, 0.42], [0.5, 0.42]]) {
+      const w = mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 10), '#2b2340');
       w.rotation.z = Math.PI / 2;
-      w.position.set(x, 0.32, z);
+      w.position.set(x, 0.24, z);
       g.add(w);
       wheels.push(w);
     }
-    // Kurbelrad vorne auf dem Wagen
     const rotor = new THREE.Group();
-    const ring = mesh(new THREE.TorusGeometry(0.45, 0.06, 6, 18), '#ffd166', false);
-    rotor.add(ring);
+    rotor.add(mesh(new THREE.TorusGeometry(0.32, 0.05, 6, 16), '#ffd166', false));
     for (let k = 0; k < 3; k++) {
-      const sp = mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), '#ffd166', false);
+      const sp = mesh(new THREE.BoxGeometry(0.05, 0.64, 0.05), '#ffd166', false);
       sp.rotation.z = (k / 3) * Math.PI;
       rotor.add(sp);
     }
-    const handle = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.35, 6), '#ef476f', false);
-    handle.rotation.x = Math.PI / 2;
-    handle.position.set(0.45, 0, 0.18);
-    rotor.add(handle);
     rotor.rotation.y = Math.PI / 2;
-    rotor.position.set(0, 1.45, -0.55);
-    const axle = mesh(new THREE.BoxGeometry(0.12, 0.6, 0.12), '#8a5a33', false);
-    axle.position.set(0, 1.1, -0.55);
+    rotor.position.set(0, 1.15, -0.4);
+    const axle = mesh(new THREE.BoxGeometry(0.1, 0.45, 0.1), '#8a5a33', false);
+    axle.position.set(0, 0.9, -0.4);
     g.add(rotor, axle);
     const body = buildChar(charOf(id));
-    body.scale.setScalar(0.6);
-    body.position.set(0, 0.88, 0.3);
+    body.scale.setScalar(0.5);
+    body.position.set(0, 0.72, 0.2);
     body.rotation.y = Math.PI;
     g.add(body);
     const t = tag(id, ctx.players[id]?.name ?? 'Kurbler');
-    t.position.set(0, 2.3, 0.3);
+    t.position.set(0, 1.95, 0.2);
     g.add(t);
     sc.add(g);
     carts.set(id, { g, wheels, rotor, body, team: tm, bump: 0, roll: 0 });
   });
-  const workers = new Map<string, { g: THREE.Group; body: THREE.Group; tools: THREE.Group[]; arm: THREE.Group; team: number; hop: number; st: number; act: number; lx: number; lz: number }>();
-  ctx.teams.forEach((tmIds, tm) => {
-    const ws = [...tmIds.filter((id) => id !== course.drivers[tm]), ...course.helpers[tm]];
-    for (const id of ws) {
-      const g = new THREE.Group();
-      const helper = id.startsWith('_h');
-      const body = buildChar(helper ? 'penguin' : charOf(id));
-      body.scale.setScalar(helper ? 0.55 : 0.65);
-      g.add(body);
-      // Werkzeug in der Hand: Hammer (Fels), Brett (Graben), Schaufel (Erde)
-      const arm = new THREE.Group();
-      arm.position.set(0.32, 0.55, -0.1);
-      const hammer = new THREE.Group();
-      const hs = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 5), '#8a5a33', false);
-      hs.position.y = 0.3;
-      const hh = mesh(new THREE.BoxGeometry(0.28, 0.14, 0.14), '#6c6f80', false);
-      hh.position.y = 0.62;
-      hammer.add(hs, hh);
-      const board = new THREE.Group();
-      const bb = mesh(new THREE.BoxGeometry(0.22, 0.06, 0.75), '#b07a45', false);
-      bb.position.set(0, 0.2, -0.2);
-      board.add(bb);
-      const shovel = new THREE.Group();
-      const ss = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 5), '#8a5a33', false);
-      ss.position.y = 0.2;
-      const sb = mesh(new THREE.BoxGeometry(0.24, 0.3, 0.04), '#9aa0b5', false);
-      sb.position.y = -0.25;
-      shovel.add(ss, sb);
-      const tools = [hammer, board, shovel];
-      tools.forEach((tl, k) => (tl.visible = k === 0));
-      arm.add(...tools);
-      g.add(arm);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 18), new THREE.MeshBasicMaterial({ color: TEAM_COL[tm], side: THREE.DoubleSide }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.03;
-      g.add(ring);
-      const t = tag(id, helper ? 'Helfer' : (ctx.players[id]?.name ?? 'Bauer'));
-      t.position.y = 1.55;
-      g.add(t);
-      sc.add(g);
-      workers.set(id, { g, body, tools, arm, team: tm, hop: 0, st: 0, act: 0, lx: 0, lz: 0 });
-    }
-  });
+  const workers = new Map<string, { g: THREE.Group; body: THREE.Group; arm: THREE.Group; team: number; swing: number; act: number; lx: number; lz: number; hop: number }>();
+  for (let tm = 0; tm < nT; tm++) {
+    const id = builderOf(tm);
+    const helper = id.startsWith('_h');
+    const g = new THREE.Group();
+    const body = buildChar(helper ? 'penguin' : charOf(id));
+    body.scale.setScalar(helper ? 0.5 : 0.58);
+    g.add(body);
+    const arm = new THREE.Group();
+    arm.position.set(0.3, 0.5, -0.1);
+    const hs = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 5), '#8a5a33', false);
+    hs.position.y = 0.25;
+    const hh = mesh(new THREE.BoxGeometry(0.24, 0.12, 0.12), '#6c6f80', false);
+    hh.position.y = 0.52;
+    arm.add(hs, hh);
+    g.add(arm);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.4, 18), new THREE.MeshBasicMaterial({ color: TEAM_COL[tm], side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    g.add(ring);
+    const t = tag(id, helper ? 'Helfer' : (ctx.players[id]?.name ?? 'Bauer'));
+    t.position.y = 1.45;
+    g.add(t);
+    sc.add(g);
+    workers.set(id, { g, body, arm, team: tm, swing: 0, act: 0, lx: 0, lz: 0, hop: 0 });
+  }
 
-  // ---------- HUD und Steuerung ----------
-  const roleTxt = myTeam < 0 ? 'Zuschauen' : amDriver ? 'Du kurbelst! Kreise mit dem Finger auf dem Rad.' : 'Du baust! Du hüpfst von selbst voraus – räum unten jedes Hindernis weg.';
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div><div class="hudmsg">${roleTxt}</div>`;
+  // ---------- HUD ----------
+  const roleTxt = !playing
+    ? 'Zuschauen'
+    : amDriver
+      ? 'Du kurbelst! Kreise mit dem Finger auf dem Rad. In Kurven langsam, sonst springt der Wagen raus!'
+      : 'Du legst die Schienen! Tippe eine Karte, um das nächste Stück zu legen. Weiche Felsen, Bäumen und Teichen aus.';
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div><div class="hudmsg" data-intro>${roleTxt}</div><div class="hudmsg gwarn" data-warn hidden></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
-  const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;
-  setTimeout(() => (msgEl.hidden = true), 7000);
+  const introEl = st.hud.querySelector<HTMLElement>('[data-intro]')!;
+  const warnEl = st.hud.querySelector<HTMLElement>('[data-warn]')!;
+  setTimeout(() => (introEl.hidden = true), 7000);
+  const warn = (txt: string, good = false) => {
+    warnEl.hidden = !txt;
+    if (txt) warnEl.textContent = txt;
+    warnEl.classList.toggle('good', good);
+  };
 
-  const playing = myTeam >= 0;
-  // Bauer: Touch-Aufgaben statt Joystick (siehe crankWork.ts)
-  let lastWork = 0;
-  const work =
-    playing && !amDriver
-      ? workPanel(ctx.root, (k, n) => {
-          lastWork = performance.now();
-          ctx.rt.input({ x: encodeWork(k, n), y: 0, b: false });
-        })
-      : null;
+  // ---------- Bauer: drei Karten + Tauschen ----------
+  const cleanup: (() => void)[] = [];
+  let cardsUi: HTMLElement | null = null;
+  let want: { x: number; y: number } | null = null;
+  let wantUntil = 0;
+  let lastSent = 0;
+  let localEnd: End = { ...START };
+  let localHand: Card[] = [0, 0, 0];
+  let localLaid = 1;
+  let localSwaps = 0;
+  let uiKey = '';
+  if (playing && !amDriver) {
+    cardsUi = document.createElement('div');
+    cardsUi.className = 'gcards';
+    cardsUi.innerHTML = `${[0, 1, 2].map((i) => `<button class="gcard" data-slot="${i}"></button>`).join('')}<button class="gswap" data-swap>Neue<br>Karten</button>`;
+    ctx.root.append(cardsUi);
+    const onTap = (e: PointerEvent) => {
+      const b = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+      if (!b) return;
+      e.preventDefault();
+      if (b.dataset.swap !== undefined) {
+        want = { x: localSwaps / 100, y: 0.8 };
+        sfx.tap();
+      } else {
+        const i = Number(b.dataset.slot);
+        if (!place(grid, localEnd, localHand[i])) {
+          b.classList.remove('shake');
+          void b.offsetWidth;
+          b.classList.add('shake');
+          sfx.bad();
+          return;
+        }
+        want = { x: localLaid / 100, y: (i + 1) * 0.2 };
+        b.classList.add('used');
+        sfx.step();
+        vibrate(15);
+      }
+      wantUntil = performance.now() + 1500;
+      lastSent = 0;
+    };
+    cardsUi.addEventListener('pointerdown', onTap);
+    cardsUi.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    // Tastatur: 1/2/3 und Leertaste
+    const onKey = (e: KeyboardEvent) => {
+      const i = ['1', '2', '3'].indexOf(e.key);
+      const btn = i >= 0 ? cardsUi!.querySelector<HTMLElement>(`[data-slot="${i}"]`) : e.key === ' ' ? cardsUi!.querySelector<HTMLElement>('[data-swap]') : null;
+      if (btn) btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    };
+    addEventListener('keydown', onKey);
+    cleanup.push(() => removeEventListener('keydown', onKey));
+  }
+  const renderCards = () => {
+    if (!cardsUi) return;
+    const done = finished(localEnd);
+    const k = `${localLaid}|${localHand.join()}|${localEnd.h}|${done}`;
+    if (k === uiKey) return;
+    uiKey = k;
+    cardsUi.querySelectorAll<HTMLButtonElement>('.gcard').forEach((b, i) => {
+      const c = localHand[i];
+      const ok = !done && !!place(grid, localEnd, c);
+      b.innerHTML = cardSvg(localEnd.h, c);
+      b.classList.toggle('off', !ok);
+      b.classList.remove('used');
+    });
+    cardsUi.classList.toggle('done', done);
+  };
 
-  // Kurbelrad für den Fahrer: Tempo misst das Handy selbst
+  // ---------- Kurbler: Kurbelrad ----------
   let crankUi: HTMLElement | null = null;
   let rate = 0;
   let spin = 0;
@@ -243,7 +341,6 @@ export const crank: MgStart = (ctx) => {
   let lastAng: number | null = null;
   let lastSend = 0;
   let sentRate = -1;
-  const cleanup: (() => void)[] = [];
   if (playing && amDriver) {
     crankUi = document.createElement('div');
     crankUi.className = 'crankui';
@@ -256,13 +353,13 @@ export const crank: MgStart = (ctx) => {
       return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
     };
     let pid: number | null = null;
-    const down = (e: PointerEvent) => {
+    wheel.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       pid = e.pointerId;
       wheel.setPointerCapture(e.pointerId);
       lastAng = angAt(e);
-    };
-    const move = (e: PointerEvent) => {
+    });
+    wheel.addEventListener('pointermove', (e) => {
       if (e.pointerId !== pid) return;
       const a = angAt(e);
       if (lastAng !== null) {
@@ -272,18 +369,15 @@ export const crank: MgStart = (ctx) => {
       }
       lastAng = a;
       knob.style.transform = `rotate(${a}rad)`;
-    };
+    });
     const up = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       pid = null;
       lastAng = null;
     };
-    wheel.addEventListener('pointerdown', down);
-    wheel.addEventListener('pointermove', move);
     wheel.addEventListener('pointerup', up);
     wheel.addEventListener('pointercancel', up);
     wheel.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    // Am Computer: Pfeiltasten links/rechts abwechselnd drücken
     let lastKey = '';
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'a' && e.key !== 'd') return;
@@ -295,34 +389,41 @@ export const crank: MgStart = (ctx) => {
     addEventListener('keydown', onKey);
     cleanup.push(() => removeEventListener('keydown', onKey));
   }
-  const pushRate = (now: number) => {
-    const r = Math.round(rate * 100) / 100;
-    if (Math.abs(r - sentRate) > 0.04 || now - lastSend > 250) {
-      sentRate = r;
-      lastSend = now;
-      ctx.rt.input({ x: r, y: 0, b: false });
-    }
-  };
 
-  // Kamera folgt dem eigenen Wagen (Zuschauer: dem führenden)
-  let camZ = 2;
+  // ---------- Kamera ----------
+  let camZ = 0;
+  let camX = playing ? fieldX(myTeam) : 0;
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
-    // Bauer: Bild nach oben schieben, weil unten das Arbeitsfeld liegt
-    if (work) {
+    if (playing) {
       const w = ctx.root.clientWidth || 1;
       const h = ctx.root.clientHeight || 1;
-      st.camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+      // unten liegen Karten bzw. Kurbelrad: Bild etwas nach oben schieben
+      st.camera.setViewOffset(w, h, 0, h * 0.14, w, h);
     }
   });
   const lastFin = [0, 0];
+  const sOf = (tm: number, x: number, z: number) => {
+    // Position des Wagens -> Index des Stücks, auf dem er steht
+    const pcs = tracks[tm].pieces;
+    let best = 0;
+    let bd = Infinity;
+    for (let i = 0; i < pcs.length; i++) {
+      const [cx, cz] = cellPos(tm, pcs[i].c, pcs[i].r);
+      const d = Math.hypot(cx - x, cz - z);
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    return best;
+  };
 
   st.start((dt, t) => {
     fx.update(dt);
     const now = performance.now();
     if (crankUi) {
-      // gemessene Drehung -> Tempo (weich, fällt ab, wenn man aufhört)
       const w = acc / Math.max(dt, 0.001);
       acc = 0;
       const target = Math.min(1, w / (FULL_RPS * Math.PI * 2));
@@ -330,148 +431,179 @@ export const crank: MgStart = (ctx) => {
       if (rate < 0.02) rate = 0;
       spin += rate * dt * 12;
       crankUi.querySelector<HTMLElement>('i')!.style.transform = `rotate(${spin}rad)`;
-      pushRate(now);
+      const r = Math.round(rate * 100) / 100;
+      if (Math.abs(r - sentRate) > 0.04 || now - lastSend > 250) {
+        sentRate = r;
+        lastSend = now;
+        ctx.rt.input({ x: r, y: 0, b: false });
+      }
     }
-    const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
-    if (!snap) return;
-    // Hindernisse
+    const buf = ctx.rt.snaps();
+    const raw = buf.length ? buf[buf.length - 1].s : null;
+    const snap = sampleSnap(buf, ctx.rt.delay);
+    if (!snap || !raw) return;
+
+    // Schienen aus dem neuesten Schnappschuss (diskrete Werte nicht weichzeichnen)
     for (let tm = 0; tm < nT; tm++) {
-      for (let i = 0; i < obs.length; i++) {
-        const s = snap.w[nT + tm * obs.length + i] ?? 0;
-        const v = obsViews[tm][i];
-        const o = obs[i];
-        if (o.kind === 'rock') {
-          const n = s >= 1.99 ? 3 : Math.floor((s / 2) * 3 + 0.01);
-          v.parts.forEach((p, k) => {
-            const want = k < n ? 0.01 : 1;
-            p.scale.setScalar(Math.max(0.01, p.scale.x + (want - p.scale.x) * Math.min(1, dt * 14)));
-            p.visible = p.scale.x > 0.03;
-          });
-          if (n > v.last) {
-            fx.burst(v.g.position.clone().setY(0.6), ['#a3a0b0', '#6c6f80', '#ffffff'], 12, 3, 6);
-            if (tm === myTeam) sfx.tap();
-          }
-          v.last = n;
-        } else if (o.kind === 'mound') {
-          const n = s >= 1.99 ? 4 : Math.floor((s / 2) * 4 + 0.01);
-          const want = n >= 4 ? 0.01 : 1 - n * 0.2;
-          const p = v.parts[0];
-          p.scale.y = Math.max(0.01, p.scale.y + (want * 0.75 - p.scale.y) * Math.min(1, dt * 10));
-          p.scale.x = 1.15 * Math.max(0.3, p.scale.y / 0.75);
-          p.visible = p.scale.y > 0.03;
-          if (n > v.last) {
-            fx.burst(v.g.position.clone().setY(0.5), ['#8a5a33', '#6e4526'], 10, 3, 6);
-            if (tm === myTeam) sfx.tap();
-          }
-          v.last = n;
-        } else {
-          const n = s >= 1.99 ? 3 : Math.floor((s / 2) * 3 + 0.01);
-          v.parts.forEach((p, k) => (p.visible = k < n));
-          if (n > v.last && tm === myTeam) n >= 3 ? sfx.good() : sfx.plus();
-          v.last = n;
+      const o = W.start(nT, tm);
+      const n = Math.round(raw.w[o]);
+      const tr = tracks[tm];
+      if (n !== tr.cards) {
+        const cards = Array.from({ length: n }, (_, i) => Math.round(raw.w[o + 5 + i]) as Card);
+        const { pieces, end } = buildTrack(cards);
+        for (let i = tr.cards; i < n; i++) addPiece(tm, pieces, i);
+        if (n > tr.cards && tr.cards > 0) {
+          const last = pieces[n - 1];
+          const [x, z] = cellPos(tm, last.c, last.r);
+          fx.burst(new THREE.Vector3(x, 0.3, z), ['#d9b77e', '#ffffff'], 6, 2, 5);
+          if (tm === myTeam && !amDriver) sfx.plus();
+        }
+        tr.cards = n;
+        tr.pieces = pieces;
+        const nc = end.c + (end.h === 1 ? 1 : end.h === 2 ? -1 : 0);
+        const nr = end.r + (end.h === 0 ? 1 : 0);
+        const mk = nextMarks[tm];
+        mk.visible = !finished(end) && nr < CRANK.rows;
+        const [mx, mz] = cellPos(tm, nc, Math.min(nr, CRANK.rows - 1));
+        mk.position.x = mx;
+        mk.position.z = mz;
+        if (tm === myTeam) {
+          localEnd = end;
+          localLaid = n;
         }
       }
-      const fin = snap.w[tm] ?? 0;
+      if (tm === myTeam) {
+        localHand = [raw.w[o + 1], raw.w[o + 2], raw.w[o + 3]].map((v) => Math.round(v) as Card);
+        localSwaps = Math.round(raw.w[o + 4]);
+      }
+      for (const g of tr.group.children) {
+        if (g.userData.grow < 1) {
+          g.userData.grow = Math.min(1, g.userData.grow + dt * 6);
+          g.scale.setScalar(Math.max(0.01, g.userData.grow));
+        }
+      }
+      nextMarks[tm].material.opacity = 0.25 + Math.abs(Math.sin(t * 4)) * 0.3;
+      const fin = raw.w[tm] ?? 0;
       if (fin && !lastFin[tm]) {
-        fx.burst(new THREE.Vector3(laneX(tm), 1.5, -CRANK.len), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 40, 5, 6);
+        fx.burst(new THREE.Vector3(fieldX(tm), 1.5, -LEN), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 40, 5, 6);
         sfx.win();
       }
       lastFin[tm] = fin;
     }
+    // Karten anzeigen; gewünschten Zug wiederholt schicken, bis der Host ihn übernommen hat
+    if (cardsUi) {
+      if (want && (localLaid > Math.round(want.x * 100) && want.y < 0.7)) want = null;
+      if (want && want.y > 0.7 && localSwaps > Math.round(want.x * 100)) want = null;
+      if (want && now > wantUntil) {
+        want = null;
+        uiKey = '';
+      }
+      if (want && now - lastSent > 120) {
+        lastSent = now;
+        ctx.rt.input({ x: want.x, y: want.y, b: false });
+      }
+      renderCards();
+    }
+
     // Wagen
-    let lead = 2;
-    let mine = 2;
+    let mineZ = 0;
+    let mineV = 0;
+    let mineS = 0;
+    let lead = 0;
     for (const [id, c] of carts) {
       const e = snap.p[id];
       if (!e) continue;
-      const [x, z, phase, bump, v] = e;
+      const [x, z, face, bump, v] = e;
       c.g.position.set(x, 0, z);
-      c.roll += v * dt * 3;
+      c.g.rotation.y = face + Math.PI;
+      c.roll += v * dt * 7;
       for (const w of c.wheels) w.rotation.x = -c.roll;
-      c.rotor.rotation.z = -phase * 2;
-      c.body.rotation.z = Math.sin(phase * 2) * 0.12;
+      c.rotor.rotation.z = -t * v * 5;
+      c.body.rotation.z = Math.sin(t * v * 5) * 0.1;
       if (bump && !c.bump) {
-        fx.burst(new THREE.Vector3(x, 1, z - 1), ['#ffffff', '#ffd166'], 16, 3, 6);
+        fx.burst(new THREE.Vector3(x, 0.8, z), ['#ffffff', '#ffd166', '#8a5a33'], 18, 3, 6);
         sfx.bad();
         if (c.team === myTeam) vibrate([80, 40, 80]);
       }
       c.bump = bump;
-      c.g.rotation.z = bump ? Math.sin(t * 40) * 0.06 : 0;
+      c.g.rotation.z = bump ? Math.sin(t * 40) * 0.12 : 0;
+      c.g.position.y = bump ? Math.abs(Math.sin(t * 20)) * 0.15 : 0;
       lead = Math.min(lead, z);
-      if (c.team === myTeam) mine = z;
+      if (c.team === myTeam) {
+        mineZ = z;
+        mineV = v;
+        mineS = sOf(c.team, x, z);
+      }
     }
-    // Bauarbeiter: hüpfen und arbeiten
+    // Bauer
     for (const [id, w] of workers) {
       const e = snap.p[id];
       if (!e) continue;
-      const [x, z, face, stf, act] = e;
-      const st = Math.round(stf);
+      const [x, z, , , act] = e;
       const moved = Math.hypot(x - w.lx, z - w.lz);
       w.lx = x;
       w.lz = z;
       w.g.position.set(x, 0, z);
-      w.g.rotation.y = face;
-      if (moved > 0.002) w.hop += moved * 2.2;
-      const hopY = moved > 0.002 ? Math.abs(Math.sin(w.hop)) * 0.55 : 0;
+      if (moved > 0.002) w.hop += moved * 2.5;
+      const hopY = moved > 0.002 ? Math.abs(Math.sin(w.hop)) * 0.4 : 0;
       w.body.position.y += (hopY - w.body.position.y) * Math.min(1, dt * 20);
-      if (st) w.tools.forEach((tl, k) => (tl.visible = k === st - 1));
-      // Arbeitsbewegung
-      if (act > 0.5 && w.act <= 0.5) w.st = 1;
+      if (act > 0.5 && w.act <= 0.5) w.swing = 1;
       w.act = act;
-      w.st = Math.max(0, w.st - dt * 3.5);
-      const swing = Math.sin(w.st * Math.PI);
-      if (st === 1) w.arm.rotation.x = -swing * 1.6;
-      else if (st === 3) w.arm.rotation.set(0.6 - swing * 1.2, 0, swing * 0.6);
-      else if (st === 2) w.arm.rotation.x = -swing * 0.9;
-      else w.arm.rotation.x *= 0.85;
-      if (swing > 0.9 && st === 3 && Math.random() < 0.5) fx.burst(new THREE.Vector3(x, 0.4, z - 0.5), ['#8a5a33'], 3, 2, 6);
+      w.swing = Math.max(0, w.swing - dt * 3.5);
+      w.arm.rotation.x = -Math.sin(w.swing * Math.PI) * 1.6;
     }
-    // Arbeitsfeld des Bauern
-    if (work) {
-      const meE = snap.p[ctx.me];
-      const k = obs.findIndex((_, i) => (snap.w[nT + myTeam * obs.length + i] ?? 0) < 1.99);
-      if (k < 0) work.set({ k: -1, msg: 'Alles frei! 🎉 Jetzt nur noch kurbeln, kurbeln, kurbeln!' });
-      else if (meE && Math.round(meE[3]) > 0) work.set({ k, kind: obs[k].kind });
-      else {
-        const far = meE && meE[1] < mine - CRANK.lead + 0.6 && meE[1] > obs[k].z + 2;
-        work.set({ k: -1, msg: far ? 'Warte auf den Wagen…<br><small>Dein Kurbler muss aufholen!</small>' : 'Hüpf, hüpf…<br><small>zum nächsten Hindernis</small>' });
-      }
-      if (now - lastWork > 300) {
-        lastWork = now;
-        work.resend();
-      }
+    // Hinweise
+    if (playing) {
+      const tr = tracks[myTeam];
+      let dc = Infinity;
+      for (let i = mineS; i < tr.pieces.length && i < mineS + 3; i++)
+        if (tr.pieces[i].din !== tr.pieces[i].dout) {
+          dc = i - mineS;
+          break;
+        }
+      const ahead = tr.cards - mineS;
+      if (lastFin[myTeam]) warn('');
+      else if (amDriver && dc <= 1 && mineV > CRANK.curve * 0.92) warn('Langsam! Kurve!');
+      else if (amDriver && ahead <= 1 && !finished(localEnd)) warn('Warte auf Schienen …');
+      else if (!amDriver && ahead <= 1 && !finished(localEnd)) warn('Schnell! Der Wagen holt dich ein!');
+      else if (!amDriver && ahead > CRANK.lead && !finished(localEnd)) warn('Super! Warte kurz, bis der Wagen aufholt.', true);
+      else if (!amDriver && finished(localEnd)) warn('Strecke fertig! Jetzt kurbeln, kurbeln!', true);
+      else warn('');
     }
     // HUD
     timeEl.textContent = String(Math.max(0, Math.ceil(60 - snap.t / 1000)));
     progEl.textContent = ctx.teams
       .map((_, tm) => {
         const c = carts.get(course.drivers[tm]);
-        const zz = c ? -c.g.position.z : 0;
-        return `${TEAM_NAME[tm]} ${snap.w[tm] ? 'im Ziel!' : `${Math.max(0, Math.round(Math.min(CRANK.len, zz)))} m`}`;
+        const m = c ? Math.max(0, Math.min(LEN, -c.g.position.z)) : 0;
+        return `${TEAM_NAME[tm]} ${raw.w[tm] ? 'im Ziel!' : `${Math.round((m / LEN) * 100)} %`}`;
       })
       .join(' · ');
-    // Kamera
-    // Bauer: sich selbst im Blick (der Wagen kommt von hinten), Kurbler: den Wagen und was vor ihm liegt
-    let follow = myTeam >= 0 ? mine : lead;
-    if (myTeam >= 0 && !amDriver) {
-      const me = workers.get(ctx.me);
-      if (me) follow = Math.min(mine + 1, me.g.position.z + 4);
-    } else if (amDriver) follow = mine + 2.2;
-    camZ += (follow - camZ) * (1 - Math.exp(-dt * 3));
-    const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.1 : 1;
-    // Hochkant: die eigene Bahn ganz im Bild, die andere daneben angeschnitten
-    const camX = myTeam >= 0 && aspect < 0.8 ? laneX(myTeam) * 0.6 : 0;
-    st.camera.position.set(camX, 5.6 * back, camZ + 6.2 * back);
-    st.camera.lookAt(camX, 0, camZ - 5.5);
+    // Kamera: Bauer schaut aufs Ende der Strecke, Kurbler auf den Wagen; Zuschauer auf beide Felder
+    let fz = lead;
+    let fxp = 0;
+    if (playing) {
+      fxp = fieldX(myTeam);
+      if (amDriver) fz = mineZ - 3.2;
+      else {
+        const me = workers.get(ctx.me);
+        fz = me ? Math.min(mineZ - 1, me.g.position.z + 2.5) : mineZ;
+      }
+    }
+    camZ += (fz - camZ) * (1 - Math.exp(-dt * 3));
+    camX += (fxp - camX) * (1 - Math.exp(-dt * 3));
+    const back = playing ? (aspect < 0.8 ? 1 + (0.8 - aspect) * 1.3 : 1) : 1.9;
+    st.camera.position.set(camX, 8.2 * back, camZ + 5.4 * back);
+    st.camera.lookAt(camX, 0, camZ - 3);
   });
 
   return {
     stop() {
-      work?.destroy();
       if (crankUi) {
         ctx.rt.input({ x: 0, y: 0, b: false });
         crankUi.remove();
       }
+      cardsUi?.remove();
       for (const c of cleanup) c();
       st.stop();
     },

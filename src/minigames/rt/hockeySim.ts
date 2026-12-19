@@ -70,10 +70,14 @@ export function clampMallet(team: number, zone: [number, number], x: number, z: 
   return [Math.max(-xm, Math.min(xm, x)), team === 0 ? cz : -cz];
 }
 
-const SKILL: Record<Difficulty, { speed: number; react: number; aim: number; err: number; lag: number }> = {
-  easy: { speed: 0.5, react: 0.34, aim: 0.5, err: 1.0, lag: 0.34 },
-  medium: { speed: 0.66, react: 0.22, aim: 0.3, err: 0.65, lag: 0.24 },
-  hard: { speed: 0.82, react: 0.13, aim: 0.15, err: 0.4, lag: 0.15 },
+/**
+ * Bot-Stärke. Gegen Menschen am Handy (mit Netz-Verzögerung) deutlich schwächer eingestellt:
+ * speed = Schlägertempo, shot = Tempo beim Schuss, lag = so lange braucht er, einen Schuss zu "lesen".
+ */
+const SKILL: Record<Difficulty, { speed: number; react: number; aim: number; err: number; lag: number; shot: number }> = {
+  easy: { speed: 0.38, react: 0.45, aim: 0.6, err: 1.5, lag: 0.5, shot: 4 },
+  medium: { speed: 0.48, react: 0.32, aim: 0.45, err: 1.1, lag: 0.38, shot: 5.5 },
+  hard: { speed: 0.62, react: 0.2, aim: 0.3, err: 0.7, lag: 0.25, shot: 7.5 },
 };
 
 interface Mallet {
@@ -221,7 +225,10 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
       const h = dt / SUB;
       for (let s = 0; s < SUB; s++) {
         for (const m of mallets) {
-          const sp = H.malletSpeed * (bots.has(m.id) ? SKILL[diffs[m.id] ?? 'medium'].speed : 1);
+          const sk = bots.has(m.id) ? SKILL[diffs[m.id] ?? 'medium'] : null;
+          let sp = H.malletSpeed * (sk ? sk.speed : 1);
+          // Bot-Schüsse nicht zu hart
+          if (sk && m.plan === 'strike' && m.wind >= 1) sp = Math.min(sp, sk.shot);
           let dx = m.tx - m.x;
           let dz = m.tz - m.z;
           const d = Math.hypot(dx, dz);

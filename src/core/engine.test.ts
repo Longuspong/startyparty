@@ -533,3 +533,23 @@ describe('Kategorien', () => {
     for (const m of MINIGAMES) expect(SLOTS[m.id]?.length).toBeGreaterThan(0);
   });
 });
+
+describe('Kurbel-Express Gleisleger', () => {
+  it('jede Strecke ist lösbar, und kein erlaubtes Stück führt in eine Sackgasse', async () => {
+    const { crankCourse, distToGoal, place, START, finished } = await import('../minigames/rt/crankSim');
+    const { makeRng } = await import('./rng');
+    for (let seed = 1; seed <= 40; seed++) {
+      const { grid } = crankCourse(makeRng(seed), [['a', 'b'], ['c', 'd']]);
+      expect(distToGoal(grid, START)).toBeLessThan(Infinity);
+      // Zufällig legen: es darf nie steckenbleiben
+      const r = makeRng(seed * 7);
+      let e = { ...START };
+      for (let k = 0; k < 80 && !finished(e); k++) {
+        const opts = ([0, 1, 2] as const).map((c) => place(grid, e, c)).filter((x) => x);
+        expect(opts.length).toBeGreaterThan(0);
+        e = opts[r.int(0, opts.length - 1)]!;
+      }
+      expect(finished(e)).toBe(true);
+    }
+  });
+});
