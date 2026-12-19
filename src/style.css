@@ -811,7 +811,11 @@ input.code {
   color: var(--sun);
   -webkit-text-stroke: 6px var(--ink);
   paint-order: stroke fill;
-  background: rgba(29, 27, 38, 0.35);
+  /* Szene bleibt sichtbar, nur grau: so sieht man schon, wo man steht */
+  background: rgba(90, 90, 100, 0.3);
+  -webkit-backdrop-filter: grayscale(1) brightness(0.85);
+  backdrop-filter: grayscale(1) brightness(0.85);
+  pointer-events: none;
   z-index: 5;
 }
 .waiting {

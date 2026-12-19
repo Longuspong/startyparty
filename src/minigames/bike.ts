@@ -13,7 +13,7 @@ import type { MgStart } from './types';
 const TEAM_COL = ['#3a86ff', '#ef476f'];
 const TEAM_NAME = ['Blau', 'Rot'];
 
-/** Tandem-Tour: Darstellung der Host-Simulation (siehe rt/bikeSim.ts), seitlich wie in 2D */
+/** Tandem-Tour (Trial-Rennen): Darstellung der Host-Simulation (siehe rt/bikeSim.ts), seitlich wie in 2D */
 export const bike: MgStart = (ctx) => {
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [25, 70], shadow: 12 });
   const sc = st.scene;
@@ -30,7 +30,7 @@ export const bike: MgStart = (ctx) => {
   // ---------- Landschaft: Straße folgt den Hügeln ----------
   const X0 = -25;
   const X1 = L + 35;
-  const seg = Math.round(X1 - X0);
+  const seg = Math.round((X1 - X0) * 4);
   const road = new THREE.PlaneGeometry(X1 - X0, 5.2, seg, 1);
   road.rotateX(-Math.PI / 2);
   const pos = road.attributes.position as THREE.BufferAttribute;
@@ -46,20 +46,21 @@ export const bike: MgStart = (ctx) => {
   // Erde vorne (2D-Schnitt) und Wiese hinten
   const front = new THREE.BufferGeometry();
   const fv: number[] = [];
-  for (let x = X0; x < X1; x += 1) {
+  const SX = 0.25;
+  for (let x = X0; x < X1; x += SX) {
     const a = hills.h(x);
-    const b = hills.h(x + 1);
-    fv.push(x, a, 2.6, x + 1, b, 2.6, x, -6, 2.6, x + 1, b, 2.6, x + 1, -6, 2.6, x, -6, 2.6);
+    const b = hills.h(x + SX);
+    fv.push(x, a, 2.6, x + SX, b, 2.6, x, -6, 2.6, x + SX, b, 2.6, x + SX, -6, 2.6, x, -6, 2.6);
   }
   front.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
   front.computeVertexNormals();
   sc.add(new THREE.Mesh(front, new THREE.MeshLambertMaterial({ color: '#9a6a3d', side: THREE.DoubleSide })));
   const grassTop = new THREE.BufferGeometry();
   const gv: number[] = [];
-  for (let x = X0; x < X1; x += 1) {
+  for (let x = X0; x < X1; x += SX) {
     const a = hills.h(x);
-    const b = hills.h(x + 1);
-    gv.push(x, a + 0.02, 2.6, x + 1, b + 0.02, 2.6, x, a + 0.02, 3.2, x + 1, b + 0.02, 2.6, x + 1, b + 0.02, 3.2, x, a + 0.02, 3.2);
+    const b = hills.h(x + SX);
+    gv.push(x, a + 0.02, 2.6, x + SX, b + 0.02, 2.6, x, a + 0.02, 3.2, x + SX, b + 0.02, 2.6, x + SX, b + 0.02, 3.2, x, a + 0.02, 3.2);
   }
   grassTop.setAttribute('position', new THREE.Float32BufferAttribute(gv, 3));
   grassTop.computeVertexNormals();
@@ -94,7 +95,13 @@ export const bike: MgStart = (ctx) => {
       sc.add(tr);
     }
   }
-  for (let m = 30; m < L; m += 30) {
+  // Kontrollpunkte (hier geht es nach einem Sturz weiter)
+  for (let m = BIKE.checkpoint; m < L; m += BIKE.checkpoint) {
+    const pole = mesh(new THREE.BoxGeometry(0.08, 1.4, 0.08), '#ffffff');
+    pole.position.set(m, hills.h(m) + 0.7, -2.8);
+    const flag = mesh(new THREE.BoxGeometry(0.5, 0.32, 0.03), '#ffd166', false);
+    flag.position.set(m + 0.27, hills.h(m) + 1.24, -2.8);
+    sc.add(pole, flag);
     const sign = textSprite(`${m} m`, { size: 40, bg: '#ffffff', scale: 0.45 });
     sign.position.set(m, hills.h(m) + 0.6, 3);
     sc.add(sign);
@@ -116,7 +123,7 @@ export const bike: MgStart = (ctx) => {
   sc.add(fx.group);
 
   // ---------- Räder ----------
-  type BikeV = { g: THREE.Group; wheels: THREE.Group[]; crank: THREE.Group; riders: THREE.Group[]; crankA: number; syncs: number; y: number };
+  type BikeV = { g: THREE.Group; wheels: THREE.Group[]; crank: THREE.Group; riders: THREE.Group[]; crankA: number; st: number; lastX: number };
   const bikesV: BikeV[] = ctx.teams.map((ids, i) => {
     const g = new THREE.Group();
     const tandem = ids.length > 1;
@@ -180,7 +187,7 @@ export const bike: MgStart = (ctx) => {
     });
     g.position.z = laneZ(i);
     sc.add(g);
-    return { g, wheels, crank, riders, crankA: 0, syncs: 0, y: 0 };
+    return { g, wheels, crank, riders, crankA: 0, st: 0, lastX: 0 };
   });
 
   let aspect = 0.5;
@@ -201,8 +208,10 @@ export const bike: MgStart = (ctx) => {
       !playing
         ? 'Wer ist zuerst im Ziel?'
         : ctx.teams[myTeam].length > 1
-          ? 'Tretet abwechselnd links und rechts – im gleichen Takt wie euer Partner gibt es Extra-Schwung!'
-          : 'Tritt abwechselnd links und rechts. Nicht hämmern, sondern im Takt!'
+          ? ctx.teams[myTeam][0] === ctx.me
+            ? 'Ihr fahrt Tandem: Du gibst Gas (hebt die Nase), dein Partner bremst (senkt die Nase). Sprecht euch ab!'
+            : 'Ihr fahrt Tandem: Du bremst (senkt die Nase), dein Partner gibt Gas. In der Luft rettest du schiefe Sprünge!'
+          : 'Gas hebt das Vorderrad, Bremse senkt es. In der Luft: Gas kippt nach hinten, Bremse nach vorne. Gerade landen!'
     }</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
@@ -211,49 +220,54 @@ export const bike: MgStart = (ctx) => {
   setTimeout(() => (msgEl.hidden = true), 6000);
   const barDots = [...st.hud.querySelectorAll<HTMLElement>('.levbar i')];
 
-  const counts = [0, 0];
-  let lastSide = -1;
+  // Rollen: allein beide Knöpfe, im Tandem nur der eigene
+  const solo = playing && ctx.teams[myTeam].length === 1;
+  const myRole = playing ? ctx.teams[myTeam].indexOf(ctx.me) : -1;
+  const sides = solo ? [1, 0] : myRole === 0 ? [0] : myRole === 1 ? [1] : [];
+  const held = [false, false];
   const zones: HTMLElement[] = [];
   let ui: HTMLElement | null = null;
   const cleanup: (() => void)[] = [];
-  const send = () => playing && ctx.rt.input(bikeInput(counts[0], counts[1]));
-  const pedal = (side: number) => {
-    counts[side]++;
-    if (side === lastSide) vibrate(40);
-    else {
-      sfx.step();
-      vibrate(10);
-    }
-    lastSide = side;
+  const send = () => playing && ctx.rt.input(bikeInput(held[0], held[1]));
+  const set = (k: number, on: boolean) => {
+    if (held[k] === on) return;
+    held[k] = on;
+    if (on) vibrate(10);
+    zones.forEach((z) => z.classList.toggle('ready', held[Number(z.dataset.k)]));
     send();
-    const z = zones[side];
-    z?.classList.remove('pulse');
-    void z?.offsetWidth;
-    z?.classList.add('pulse');
   };
   if (playing) {
     ui = document.createElement('div');
     ui.className = 'rowui';
-    ui.innerHTML = [0, 1].map((s) => `<div class="rowzone levzone" data-side="${s}"><b>${s === 0 ? 'Links' : 'Rechts'}</b><span>Pedal tippen</span></div>`).join('');
+    // links Bremse, rechts Gas (wie beim Auto)
+    ui.innerHTML = sides
+      .map((k) => `<div class="rowzone levzone" data-k="${k}"><b>${k === 0 ? 'Gas' : 'Bremse'}</b><span>${k === 0 ? 'halten · Nase hoch' : 'halten · Nase runter'}</span></div>`)
+      .join('');
     ctx.root.append(ui);
     ui.querySelectorAll<HTMLElement>('.rowzone').forEach((z) => {
       zones.push(z);
+      const k = Number(z.dataset.k);
       z.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        pedal(Number(z.dataset.side));
+        z.setPointerCapture(e.pointerId);
+        set(k, true);
       });
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) z.addEventListener(ev, () => set(k, false));
       z.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     });
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      const k = e.key.toLowerCase();
-      const side = k === 'a' || k === 'arrowleft' ? 0 : k === 'd' || k === 'arrowright' ? 1 : null;
-      if (side === null) return;
+      const key = e.key.toLowerCase();
+      const k = key === 'd' || key === 'arrowright' || key === 'arrowup' ? 0 : key === 'a' || key === 'arrowleft' || key === 'arrowdown' ? 1 : null;
+      if (k === null || !sides.includes(k)) return;
       e.preventDefault();
-      pedal(side);
+      set(k, e.type === 'keydown');
     };
     addEventListener('keydown', onKey);
-    cleanup.push(() => removeEventListener('keydown', onKey));
+    addEventListener('keyup', onKey);
+    cleanup.push(() => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKey);
+    });
     const iv = setInterval(send, 100);
     cleanup.push(() => clearInterval(iv));
   }
@@ -267,55 +281,63 @@ export const bike: MgStart = (ctx) => {
     const buf = ctx.rt.snaps();
     const raw = buf[buf.length - 1].s;
     let lead = 0;
+    const W = 6;
     bikesV.forEach((b, i) => {
-      const s = snap.w[i * 4];
-      const v = snap.w[i * 4 + 1];
-      const crank = snap.w[i * 4 + 3];
-      const y = hills.h(s);
-      b.g.position.set(s, y, laneZ(i));
-      b.g.rotation.z = Math.atan(hills.slope(s));
-      for (const w of b.wheels) w.rotation.z -= (v * dt) / 0.46;
-      b.crankA += (crank - b.crankA) * Math.min(1, dt * 12);
+      const x = snap.w[i * W];
+      const y = snap.w[i * W + 1];
+      const a = snap.w[i * W + 2];
+      const bst = raw.w[i * W + 3];
+      const ctl = raw.w[i * W + 5];
+      b.g.position.set(x, y, laneZ(i));
+      b.g.rotation.z = a;
+      const dx = x - b.lastX;
+      b.lastX = x;
+      if (Math.abs(dx) < 2) for (const w of b.wheels) w.rotation.z -= dx / 0.46;
+      // Pedale drehen bei Gas
+      if (ctl & 1 && bst !== 2) b.crankA += dt * 9;
       b.crank.rotation.z = -b.crankA;
       b.riders.forEach((r, k) => {
-        r.position.y = 1.0 + Math.abs(Math.sin(b.crankA + k)) * 0.06;
-        r.rotation.z = -Math.min(0.3, v * 0.02);
+        r.position.y = 1.0 + Math.abs(Math.sin(b.crankA + k)) * 0.05;
+        // nach vorne/hinten lehnen je nach Knopf
+        r.rotation.z = ctl & 2 ? -0.25 : ctl & 1 ? 0.12 : 0;
       });
-      lead = Math.max(lead, s);
-      barDots[i].style.left = `${Math.min(1, s / L) * 100}%`;
-      // Gleichtakt-Bonus im Tandem
-      const syncs = raw.p[ctx.teams[i][0]]?.[3] ?? 0;
-      if (syncs > b.syncs && i === myTeam && ctx.teams[i].length > 1) {
-        bigEl.hidden = false;
-        bigEl.textContent = 'Gleichtakt!';
-        bigUntil = t + 0.6;
-        fx.burst(new THREE.Vector3(s, y + 1.2, laneZ(i)), ['#ffd166', '#ffffff'], 6, 2, 4);
+      // Sturz: blinken, Staub
+      if (bst === 2 && b.st !== 2) {
+        fx.burst(new THREE.Vector3(x, y + 0.6, laneZ(i)), ['#9a6a3d', '#d9c4a0', '#ffffff'], 18, 3, 7);
+        if (i === myTeam) {
+          sfx.bad();
+          vibrate([80, 40, 80]);
+          bigEl.hidden = false;
+          bigEl.textContent = 'Sturz!';
+          bigUntil = t + 1.2;
+        }
       }
-      b.syncs = syncs;
+      b.st = bst;
+      b.g.visible = bst !== 2 || Math.sin(t * 22) > 0;
+      lead = Math.max(lead, x);
+      barDots[i].style.left = `${Math.min(1, x / L) * 100}%`;
     });
     if (bigUntil && t > bigUntil) {
       bigUntil = 0;
       bigEl.hidden = true;
     }
-    // Nächstes Pedal leuchtet
-    if (playing) for (const z of zones) z.classList.toggle('ready', Number(z.dataset.side) !== lastSide);
     // Kamera seitlich, folgt dem eigenen Rad
-    const focus = playing ? snap.w[myTeam * 4] : lead;
+    const focus = playing ? snap.w[myTeam * W] : lead;
     camX += (focus + 1.5 - camX) * Math.min(1, dt * 4);
-    camY += (hills.h(focus) - camY) * Math.min(1, dt * 3);
+    camY += (hills.h(focus) + 0.4 - camY) * Math.min(1, dt * 3);
     const d = st.fitDistance(aspect < 0.8 ? 7.5 : 13, 5);
     st.camera.position.set(camX, camY + 3.0, Math.max(8.5, d));
     st.camera.lookAt(camX, camY + 0.9, 0);
     timeEl.textContent = `${Math.max(0, Math.ceil(BIKE.duration / 1000 - snap.t / 1000))} s`;
     if (playing) {
-      const mine = snap.w[myTeam * 4];
-      const place = 1 + ctx.teams.filter((_, i) => i !== myTeam && snap.w[i * 4] > mine).length;
-      progEl.textContent = raw.w[myTeam * 4 + 2] ? 'Im Ziel!' : `Platz ${place} · ${Math.floor(mine)} m`;
+      const mine = snap.w[myTeam * W];
+      const place = 1 + ctx.teams.filter((_, i) => i !== myTeam && snap.w[i * W] > mine).length;
+      progEl.textContent = raw.w[myTeam * W + 4] ? 'Im Ziel!' : `Platz ${place} · ${Math.floor(mine)} m`;
     } else {
-      const bi = ctx.teams.findIndex((_, i) => snap.w[i * 4] >= lead);
+      const bi = ctx.teams.findIndex((_, i) => snap.w[i * W] >= lead);
       progEl.textContent = `Vorne: ${ffa ? (ctx.players[ctx.teams[bi][0]]?.name ?? '?') : TEAM_NAME[bi]} · ${Math.floor(lead)} m`;
     }
-    if (playing && raw.w[myTeam * 4 + 2] && !shownFin) {
+    if (playing && raw.w[myTeam * W + 4] && !shownFin) {
       shownFin = true;
       sfx.win();
       fx.burst(new THREE.Vector3(L, hills.h(L) + 2, laneZ(myTeam)), ['#ffd166', '#ef476f', '#3a86ff'], 40, 5, 6);

@@ -942,6 +942,14 @@ export class Engine {
         if (sim.done()) this.after(1200, () => this.finishMg());
         else this.after(dtMs, tick);
       };
+      // Schon während des Countdowns die Startaufstellung zeigen (mehrmals, falls ein Handy später zuhört).
+      // Die Spielzeit dieser Bilder ist negativ, damit die Uhr-Abgleichung danach stimmt.
+      const pre = sim.snap();
+      for (let k = 0; k < COUNTDOWN_MS; k += 500)
+        this.after(k, () => {
+          if (this.s.phase !== ph || this.rt) return;
+          for (const l of this.rtListeners) l({ ...pre, t: k - COUNTDOWN_MS });
+        });
       this.after(COUNTDOWN_MS, () => {
         this.rt = sim;
         last = clock?.() ?? 0;

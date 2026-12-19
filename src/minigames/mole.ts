@@ -122,7 +122,7 @@ export const mole: MgStart = (ctx) => {
         ? 'Hammer gegen Maulwürfe'
         : amHammer
           ? 'Tipp auf ein Loch, um draufzuhauen! Triff die Maulwürfe, bevor sie genug Konfetti sammeln.'
-          : 'Tipp auf ein Loch: Dein Maulwurf taucht dort auf und sammelt Konfetti. Siehst du den Schatten vom Hammer? Tipp nochmal auf dein Loch zum Abtauchen!'
+          : 'Tipp auf ein Loch: Dein Maulwurf taucht dort auf und sammelt Konfetti. Siehst du den Schatten vom Hammer? Schnell auf ein anderes Loch tippen!'
     }</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const goalEl = st.hud.querySelector<HTMLElement>('[data-goal]')!;
@@ -139,7 +139,6 @@ export const mole: MgStart = (ctx) => {
   let wantUp = false;
   let seq = 0;
   let myHole = -1;
-  let myUp = false;
   const send = () => {
     if (!playing) return;
     if (amHammer) {
@@ -169,8 +168,9 @@ export const mole: MgStart = (ctx) => {
       seq++;
       sfx.tap();
     } else {
-      if (best === myHole && wantHole === best) wantUp = !myUp;
-      else wantUp = true;
+      // nur andere Löcher: im eigenen Loch abtauchen gibt es nicht
+      if (best === myHole || best === wantHole) return;
+      wantUp = true;
       wantHole = best;
       sfx.step();
       vibrate(15);
@@ -187,7 +187,8 @@ export const mole: MgStart = (ctx) => {
       wantHole = h;
       seq++;
     } else {
-      wantUp = h === myHole && wantHole === h ? !myUp : true;
+      if (h === myHole) return;
+      wantUp = true;
       wantHole = h;
     }
     send();
@@ -243,7 +244,6 @@ export const mole: MgStart = (ctx) => {
       const [x, z, hole, mst] = e;
       if (id === ctx.me) {
         myHole = mst === 3 ? -1 : hole;
-        myUp = mst === 1;
         if (mst === 2 && m.st !== 2) vibrate([80, 40, 80]);
       }
       m.st = mst;

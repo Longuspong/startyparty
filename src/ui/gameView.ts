@@ -861,7 +861,7 @@ export class GameView {
     if (def.rt) {
       const sim = def.rt(ph.teams, makeRng(seed), Object.fromEntries(ids.map((id) => [id, 'medium' as const])), def.duration);
       const botSet = new Set(others);
-      buf.push({ at: performance.now(), s: sim.snap() });
+      buf.push({ at: performance.now(), s: { ...sim.snap(), t: -COUNTDOWN_MS } });
       game = start(ctx);
       timers.push(
         setTimeout(() => {

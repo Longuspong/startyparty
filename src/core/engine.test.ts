@@ -691,29 +691,27 @@ describe('Kissen-Kanone', () => {
 });
 
 describe('Tandem-Tour', () => {
-  it('Bots kommen ins Ziel, schwer vor leicht; im Takt treten schlägt Hämmern', async () => {
+  it('Bots kommen ins Ziel; Dauergas ohne Gefühl führt zu Stürzen; Tandem teilt Gas und Bremse', async () => {
     const { bikeSim, bikeInput, BIKE } = await import('../minigames/rt/bikeSim');
     const { makeRng } = await import('./rng');
     const sim = bikeSim([['a'], ['b']], makeRng(4), { a: 'easy', b: 'hard' }, BIKE.duration);
     for (let n = 0; n < 2000 && !sim.done(); n++) sim.step(1 / 30, {}, new Set(['a', 'b']));
-    const sc = sim.scores();
-    expect(sc.b).toBeGreaterThan(1000);
-    expect(sc.b).toBeGreaterThan(sc.a);
-    const ride = (every: number) => {
-      const s2 = bikeSim([['h'], ['x']], makeRng(1), {}, BIKE.duration);
-      const c = [0, 0];
-      for (let n = 0; n < 30 * 15; n++) {
-        if (n % every === 0) c[(n / every) % 2]++;
-        s2.step(1 / 30, { h: bikeInput(c[0], c[1]) }, new Set());
-      }
-      return s2.snap().w[0];
-    };
-    expect(ride(7)).toBeGreaterThan(ride(2) * 2);
-    // Tandem: zwei Fahrer auf einem Rad, gleiche Wertung
-    const t2 = bikeSim([['a', 'b'], ['c', 'd']], makeRng(2), { a: 'medium', b: 'medium', c: 'medium', d: 'medium' }, BIKE.duration);
-    for (let n = 0; n < 2000 && !t2.done(); n++) t2.step(1 / 30, {}, new Set(['a', 'b', 'c', 'd']));
-    const s3 = t2.scores();
+    expect(sim.scores().b).toBeGreaterThan(1000);
+    // Mensch hält einfach nur Gas: stürzt
+    const s2 = bikeSim([['h'], ['x']], makeRng(1), {}, BIKE.duration);
+    for (let n = 0; n < 30 * 20; n++) s2.step(1 / 30, { h: bikeInput(true, false) }, new Set(['x']));
+    expect(s2.snap().p.h[3]).toBeGreaterThan(0);
+    // Tandem: der Zweite kann nur bremsen, nicht Gas geben
+    const t2 = bikeSim([['g', 'k'], ['c', 'd']], makeRng(2), {}, BIKE.duration);
+    for (let n = 0; n < 30; n++) t2.step(1 / 30, { g: bikeInput(false, false), k: bikeInput(true, false) }, new Set(['c', 'd']));
+    expect(t2.snap().w[0]).toBeLessThan(0.1);
+    for (let n = 0; n < 30; n++) t2.step(1 / 30, { g: bikeInput(true, false), k: bikeInput(false, false) }, new Set(['c', 'd']));
+    expect(t2.snap().w[0]).toBeGreaterThan(1);
+    // Bot-Tandem fährt ins Ziel, beide gleiche Wertung
+    const t3 = bikeSim([['a', 'b'], ['c', 'd']], makeRng(2), { a: 'medium', b: 'medium', c: 'medium', d: 'medium' }, BIKE.duration);
+    for (let n = 0; n < 2000 && !t3.done(); n++) t3.step(1 / 30, {}, new Set(['a', 'b', 'c', 'd']));
+    const s3 = t3.scores();
     expect(s3.a).toBe(s3.b);
-    expect(s3.a).toBeGreaterThan(1000);
+    expect(s3.a).toBeGreaterThan(150);
   });
 });

@@ -5,7 +5,7 @@ import { r2, type RtInput, type RtSim, type RtSnap } from './types';
 /**
  * Maulwurf-Jagd (Einer gegen alle): Die Maulwürfe tauchen aus 9 Löchern auf und sammeln
  * Konfetti, solange sie oben sind. Der mit dem Hammer haut auf ein Loch: Der Schatten
- * warnt kurz vorher. Wer getroffen wird, ist kurz benommen und verliert Konfetti.
+ * warnt kurz vorher. Abtauchen geht nur, indem man in ein anderes Loch wechselt. Wer getroffen wird, ist kurz benommen und verliert Konfetti.
  * Schaffen die Maulwürfe zusammen das Ziel, gewinnen sie, sonst der Hammer.
  */
 export const MOLE = {
@@ -22,7 +22,7 @@ export const MOLE = {
   rate: 3,
   loss: 4,
   /** Ziel pro Maulwurf (wird mit der Anzahl multipliziert) */
-  goalPer: 40,
+  goalPer: 48,
   duration: 35000,
 };
 
@@ -69,23 +69,18 @@ export function moleSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
   function botMole(m: Mole, dt: number) {
     const P = BOT[diffs[m.id] ?? 'medium'];
     m.think -= dt;
-    // Schatten über mir? Abtauchen (mit Reaktionszeit)
-    if (ham.st === 1 && ham.hole === m.hole && m.st === 1 && m.wantUp) {
+    m.wantUp = true;
+    // Schatten über mir? In ein anderes Loch flüchten (mit Reaktionszeit)
+    if (ham.st === 1 && ham.hole === m.hole && m.st === 1 && m.want === m.hole) {
       if (ham.timer < MOLE.windup - P.react * 0.6 && rng.chance(P.duck * dt * 8)) {
-        m.wantUp = false;
         m.think = 0.4 + rng.next() * 0.5;
-        // manchmal gleich das Loch wechseln
-        if (rng.chance(0.5)) {
-          const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((h) => h !== m.hole && h !== ham.hole && !occupied(h, m));
-          if (free.length) m.want = rng.pick(free);
-        }
+        const free = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter((h) => h !== m.hole && h !== ham.hole && !occupied(h, m));
+        if (free.length) m.want = rng.pick(free);
       }
       return;
     }
     if (m.think > 0) return;
     m.think = P.react + rng.next() * 0.6;
-    if (m.st === 1 && rng.chance((1 - P.greedy) * 0.3)) m.wantUp = false;
-    else if (m.st !== 2) m.wantUp = true;
     // ab und zu umziehen, weg vom Hammer
     const near = Math.hypot(holePos(m.hole)[0] - holePos(ham.hole)[0], holePos(m.hole)[1] - holePos(ham.hole)[1]);
     if (rng.chance(near < 0.1 ? 0.6 : 0.12)) {
@@ -156,7 +151,8 @@ export function moleSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
           if (inp) {
             const h = Math.round(inp.x * 10) - 1;
             if (h >= 0 && h <= 8) m.want = h;
-            m.wantUp = inp.y > 0;
+            // im eigenen Loch abtauchen gibt es nicht: oben bleibt oben
+            m.wantUp = true;
           }
         }
         if (m.st === 2) {
