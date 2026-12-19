@@ -1704,7 +1704,7 @@ body.fullon .mghead {
   border: 4px solid var(--ink);
 }
 
-/* Bogen-Duell: Spannung und sichtbare Zugsehne */
+/* Schleuder-Zielen (Minigolf): Kraftbalken und Zuglinie */
 .archpow {
   width: min(62vw, 260px);
   height: 12px;

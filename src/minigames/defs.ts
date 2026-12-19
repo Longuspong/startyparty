@@ -15,8 +15,6 @@ import type { RtFactory } from './rt/types';
  * Zufalls-Seed (gleiche Abläufe für alle). Gemessen wird auf dem eigenen
  * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
  */
-/** Bogen-Duell: Pfeile pro Spieler, Zielzeit pro Schuss */
-export const ARCHERY = { arrows: 3, aim: 10000 };
 
 /** Seil-Sprint: Seilhöhe (m) und Spielzeit */
 export const CLIMB = { height: 40, duration: 30000 };
@@ -242,21 +240,6 @@ export const MINIGAMES: MinigameDef[] = [
       if (t >= CLIMB.duration) return Math.round(clamp(r.gauss(32, 4), 10, CLIMB.height - 1) * 10) / 10;
       return 1000 + Math.round((CLIMB.duration - Math.max(9000, t)) / 100);
     },
-  },
-  {
-    id: 'archery',
-    name: 'Bogen-Duell',
-    cat: 'ffa',
-    rules: 'Ihr schießt abwechselnd je drei Pfeile, von der Seite gesehen. Fass irgendwo auf den Bildschirm und zieh nach links unten wie bei einer Schleuder: Die Richtung bestimmt den Winkel, je weiter, desto kräftiger. Die Punktlinie zeigt den Anfang der Flugbahn, den Rest musst du schätzen. Wind schiebt den Pfeil, und jede Runde steht die Scheibe weiter weg. Halte nicht zu lange, sonst zittert der Arm. Die Mitte gibt 10 Punkte.',
-    controls: 'Ziehen wie eine Schleuder, loslassen',
-    duration: 140000,
-    higherBetter: true,
-    worst: 0,
-    unit: 'Punkte',
-    shared: true,
-    turnBased: true,
-    liveFmt: (v) => `${Math.round(v)} P.`,
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 14, 19, 24), pick(d, 4.5, 3.5, 2.5)), 0, 30)),
   },
   {
     id: 'crank',
