@@ -546,7 +546,7 @@ describe('Kategorien', () => {
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
-    expect([...one].sort()).toEqual(['frost', 'mole']);
+    expect([...one].sort()).toEqual(['frost', 'mole', 'pillow']);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
     expect(two.length).toBeGreaterThanOrEqual(3);
@@ -620,8 +620,8 @@ describe('Lichtspur', () => {
   });
 });
 
-describe('1 gegen 3: Maulwurf-Jagd', () => {
-  const run = async (name: 'moleSim', dur: number) => {
+describe('1 gegen 3: Maulwurf-Jagd und Kissen-Kanone', () => {
+  const run = async (name: 'moleSim' | 'pillowSim', dur: number) => {
     const mod = await import(`../minigames/rt/${name}.ts`);
     const { makeRng } = await import('./rng');
     const wins = [0, 0];
@@ -632,7 +632,7 @@ describe('1 gegen 3: Maulwurf-Jagd', () => {
       expect(sim.done()).toBe(true);
       const sc = sim.scores();
       const { evaluate, MG_BY_ID } = await import('../minigames/defs');
-      const id = 'mole';
+      const id = name === 'moleSim' ? 'mole' : 'pillow';
       const out = evaluate(MG_BY_ID[id], [['k'], ['a', 'b', 'c']], sc);
       expect(out.winners.length).toBeGreaterThan(0);
       wins[out.winners.includes('k') ? 0 : 1]++;
@@ -641,8 +641,10 @@ describe('1 gegen 3: Maulwurf-Jagd', () => {
   };
   it('Bots spielen zu Ende, beide Seiten gewinnen mal', async () => {
     const { MOLE } = await import('../minigames/rt/moleSim');
+    const { PILLOW } = await import('../minigames/rt/pillowSim');
     for (const [n, d] of [
       ['moleSim', MOLE.duration],
+      ['pillowSim', PILLOW.duration],
     ] as const) {
       const w = await run(n, d);
       expect(w[0] + w[1]).toBe(12);
@@ -659,6 +661,32 @@ describe('1 gegen 3: Maulwurf-Jagd', () => {
     for (let i = 0; i < 30; i++) sim.step(1 / 30, { m: moleInput(4, true), h: hammerInput(4, 1) }, new Set());
     expect(sim.snap().w[2]).toBe(1);
     expect(sim.snap().p.m[3]).toBe(2);
+  });
+});
+
+describe('Kissen-Kanone', () => {
+  it('Springen hilft gegen tief, Ducken gegen hoch', async () => {
+    const { pillowSim, cannonInput, dodgeInput, PILLOW } = await import('../minigames/rt/pillowSim');
+    const { makeRng } = await import('./rng');
+    const play = (high: boolean, act: 'none' | 'jump' | 'duck') => {
+      const sim = pillowSim([['k'], ['a']], makeRng(1), {}, PILLOW.duration);
+      let fired = -1;
+      for (let n = 0; n < 30 * 5; n++) {
+        const s = n / 30;
+        const k = s > PILLOW.wait + 0.1 ? cannonInput(high, 1) : cannonInput(high, 0);
+        if (fired < 0 && sim.snap().p.k[2] > 0) fired = s;
+        // Kissen erreicht a nach (spawnX - x) / Tempo
+        const arrive = fired < 0 ? 99 : fired + (PILLOW.spawnX - PILLOW.slots[0]) / PILLOW.speed0;
+        const a = dodgeInput(act === 'jump' && s > arrive - 0.3 ? 1 : 0, act === 'duck' && s > arrive - 0.3 && s < arrive + 0.3);
+        sim.step(1 / 30, { k, a }, new Set());
+      }
+      return sim.snap().p.a[2];
+    };
+    expect(play(false, 'none')).toBe(PILLOW.hearts - 1);
+    expect(play(false, 'jump')).toBe(PILLOW.hearts);
+    expect(play(false, 'duck')).toBe(PILLOW.hearts - 1);
+    expect(play(true, 'duck')).toBe(PILLOW.hearts);
+    expect(play(true, 'jump')).toBe(PILLOW.hearts - 1);
   });
 });
 
