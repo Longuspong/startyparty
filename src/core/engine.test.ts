@@ -511,3 +511,25 @@ describe('Luft-Hockey', () => {
     }
   });
 });
+
+describe('Kategorien', () => {
+  it('Spiele nur dort, wo sie Sinn ergeben', async () => {
+    const { minigamePool, MINIGAMES, SLOTS } = await import('../minigames/defs');
+    const ids = (t: string[][]) => minigamePool('any', t).map((m) => m.id);
+    const duel = ids([['a'], ['b']]);
+    const ffa = ids([['a'], ['b'], ['c'], ['d']]);
+    const two = ids([['a', 'b'], ['c', 'd']]);
+    const one = ids([['a'], ['b', 'c', 'd']]);
+    expect(duel).toContain('rps');
+    expect(duel).toContain('hockey');
+    expect(ffa).not.toContain('rps');
+    expect(two).not.toContain('rps');
+    expect(two).not.toContain('reaction');
+    expect(one).not.toContain('reaction');
+    expect(one).toEqual(['frost']);
+    expect(two.length).toBeGreaterThanOrEqual(3);
+    expect(duel.length).toBeGreaterThanOrEqual(3);
+    // Jedes Spiel hat einen Eintrag in der Tabelle
+    for (const m of MINIGAMES) expect(SLOTS[m.id]?.length).toBeGreaterThan(0);
+  });
+});

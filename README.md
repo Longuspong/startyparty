@@ -38,9 +38,11 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Kurbel-Express): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Kurbel-Express, Luft-Hockey): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
+
+Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spielbrett), **2 gegen 2** (echtes Zusammenspiel) und **1 gegen 3** (ungleiche Rollen). Welches Spiel wo vorkommt, steht in der Tabelle `SLOTS` in `src/minigames/defs.ts`. "Jeder gegen jeden" heißt unten immer auch Duell.
 
 | Spiel | Art | Kurz |
 |---|---|---|
@@ -49,8 +51,8 @@ Minispiele:
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
-| Eisscholle | Jeder gegen jeden | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
-| Seilschaft | 2 gegen 2 | Tauziehen über den Bach |
+| Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
+| Seilschaft | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen = vor, kein Zurück; Bots spielen die Strecke wirklich |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |

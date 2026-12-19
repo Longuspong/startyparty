@@ -261,7 +261,7 @@ export const rps: MgStart = (ctx) => {
     // aktuelle Runde
     let k = -1;
     for (let i = 0; i < RPS.rounds; i++) if (now >= roundTimes(i).open - 400) k = i;
-    if (k !== cur && k >= 0 && !finished) {
+    if (k !== cur && k >= 0 && !finished && !duels.every((d) => tally(d.a.id, d.b.id).done >= 0)) {
       cur = k;
       titleEl.textContent = `Runde ${k + 1} · wer zuerst 2 gewinnt`;
       if (me) {

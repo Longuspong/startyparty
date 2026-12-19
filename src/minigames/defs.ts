@@ -62,10 +62,6 @@ export interface MinigameDef {
   botRun?: (diff: Difficulty, seed: number, id: string, teams: string[][], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
   /** Am Ende Ergebnisse angleichen (z. B. Bot gegen Mensch im Duell: Nullsumme) */
   settle?: (scores: Record<string, number>, teams: string[][], botLike: (id: string) => boolean) => Record<string, number>;
-  /** Duell-Spiel: nur 1 gegen 1 oder 2 gegen 2 */
-  pairs?: boolean;
-  /** Nur 1 gegen 1 (kein 2 gegen 2) */
-  soloDuel?: boolean;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
 }
@@ -232,8 +228,6 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'rps',
     name: 'Schnick-Schnack',
     cat: '2v2',
-    pairs: true,
-    soloDuel: true,
     shared: true,
     rules: 'Das klassische Duell, 1 gegen 1: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Best of 3 – wer zuerst zwei Runden gewinnt, hat das Duell gewonnen. In jeder Runde hast du drei Sekunden zum Wählen, bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Gleiches Zeichen? Dann einfach nochmal. Wer nichts wählt, verliert die Runde.',
     controls: 'Stein, Schere oder Papier antippen',
@@ -251,7 +245,6 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'hockey',
     name: 'Luft-Hockey',
     cat: '2v2',
-    pairs: true,
     needsTwoTeams: true,
     shared: true,
     rules: `Das klassische Duell am Luftkissen-Tisch! Dein Schläger folgt deinem Finger – schieß den Puck ins Tor der anderen und verteidige dein eigenes. Wer zuerst ${HOCKEY.winGoals} Tore hat oder nach einer Minute vorne liegt, gewinnt. Im 2 gegen 2 spielt einer hinten in der Abwehr, einer vorne im Sturm.`,
@@ -335,6 +328,43 @@ export const MINIGAMES: MinigameDef[] = [
 
 export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries(MINIGAMES.map((m) => [m.id, m]));
 
+/** Die vier Kategorien: Jeder gegen jeden (3–4), Duell (1 gegen 1), 2 gegen 2, 1 gegen 3 (bzw. 1 gegen 2) */
+export type Slot = 'ffa' | 'duel' | '2v2' | '1v3';
+export const SLOT_LABEL: Record<Slot, string> = { ffa: 'Jeder gegen jeden', duel: 'Duell', '2v2': '2 gegen 2', '1v3': '1 gegen 3' };
+
+/**
+ * Welches Spiel in welcher Kategorie vorkommt. Ein Spiel steht nur dort, wo es Sinn ergibt:
+ * - Jeder gegen jeden / Duell: alle machen dasselbe, wer am besten ist, gewinnt.
+ * - 2 gegen 2: man spielt wirklich zusammen (gemeinsam ziehen, Arbeit teilen, gemeinsamer Tisch).
+ * - 1 gegen 3: ungleiche Rollen (einer gegen alle).
+ */
+export const SLOTS: Record<string, Slot[]> = {
+  reaction: ['ffa', 'duel'],
+  catcher: ['ffa', 'duel'],
+  simon: ['ffa', 'duel'],
+  tower: ['ffa', 'duel'],
+  stopwatch: ['ffa', 'duel'],
+  scratch: ['ffa', 'duel'],
+  cross: ['ffa', 'duel'],
+  golf: ['ffa', 'duel'],
+  climb: ['ffa', 'duel'],
+  ice: ['ffa', 'duel', '2v2'],
+  rps: ['duel'],
+  hockey: ['duel', '2v2'],
+  tug: ['duel', '2v2'],
+  crank: ['2v2'],
+  frost: ['1v3'],
+};
+export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
+
+/** Kategorie einer Aufstellung */
+export function slotOfTeams(teams: string[][]): Slot {
+  if (teams.length === 2 && teams[0].length === 1 && teams[1].length === 1) return 'duel';
+  if (teams.every((t) => t.length === 1)) return 'ffa';
+  if (teams.length === 2 && teams[0].length === teams[1].length) return '2v2';
+  return '1v3';
+}
+
 export function catOfTeams(teams: string[][], playerCount: number): MgCat {
   if (teams.length === playerCount) return 'ffa';
   if (teams.length === 2 && teams[0].length === teams[1].length) return '2v2';
@@ -343,13 +373,12 @@ export function catOfTeams(teams: string[][], playerCount: number): MgCat {
 
 /** Alle Minispiele, die zu dieser Aufstellung passen (für das Glücksrad). */
 export function minigamePool(cat: MgCat | 'any', teams: string[][]): MinigameDef[] {
-  // Duell-Spiele nur, wenn es genau zwei gleich große Teams mit höchstens zwei Leuten gibt
-  const pairOk = teams.length === 2 && teams[0].length === teams[1].length && teams[0].length <= 2;
-  const soloOk = pairOk && teams[0].length === 1;
-  const ok = (m: MinigameDef) => (!m.needsTwoTeams || teams.length === 2) && (!m.pairs || pairOk) && (!m.soloDuel || soloOk);
-  let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat || (m.pairs && pairOk)));
-  if (!pool.length) pool = MINIGAMES.filter(ok);
-  return pool;
+  // Die Aufstellung bestimmt die Kategorie (cat bleibt nur als Hinweis für alte Aufrufe)
+  void cat;
+  const slot = slotOfTeams(teams);
+  const ok = (m: MinigameDef) => !m.needsTwoTeams || teams.length === 2;
+  const pool = MINIGAMES.filter((m) => ok(m) && slotsOf(m).includes(slot));
+  return pool.length ? pool : MINIGAMES.filter((m) => ok(m) && slotsOf(m).includes('ffa'));
 }
 
 /** Wählt ein passendes Minispiel; vermeidet kürzlich gespielte. */

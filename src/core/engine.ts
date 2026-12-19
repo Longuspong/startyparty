@@ -19,7 +19,7 @@ import {
   type MgCat,
   type Settings,
 } from './types';
-import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, chooseMinigame, evaluate, minigamePool, type MinigameDef } from '../minigames/defs';
+import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, slotsOf, type MinigameDef } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
 export interface Scheduler {
@@ -770,15 +770,22 @@ export class Engine {
   // ---------- Minispiele ----------
 
   /** Teams für eine Kategorie bilden (Testmodus und Duell) */
+  /** Testmodus: passende Aufstellung zum gewählten Spiel (nach seinen Kategorien) */
   private teamsFor(def: MinigameDef): string[][] {
     const ids = [...this.s.order];
-    if (this.s.settings.mode === 'teams' && def.cat !== 'ffa')
-      return [ids.filter((i) => this.s.players[i].team === 0), ids.filter((i) => this.s.players[i].team === 1)];
+    const n = ids.length;
+    const sl = slotsOf(def);
     const sh = this.rng.shuffle(ids);
-    if (def.cat === 'ffa' || ids.length < 2) return sh.map((i) => [i]);
-    if (def.cat === '2v2' && ids.length === 4) return [sh.slice(0, 2), sh.slice(2)];
-    if (ids.length === 2) return [[sh[0]], [sh[1]]];
-    return [[sh[0]], sh.slice(1)];
+    if (n < 2) return sh.map((i) => [i]);
+    if (n === 2) return [[sh[0]], [sh[1]]];
+    if (this.s.settings.mode === 'teams' && (sl.includes('2v2') || sl.includes('1v3')))
+      return [ids.filter((i) => this.s.players[i].team === 0), ids.filter((i) => this.s.players[i].team === 1)];
+    if (sl.includes('ffa')) return sh.map((i) => [i]);
+    if (sl.includes('2v2') && n === 4) return [sh.slice(0, 2), sh.slice(2)];
+    if (sl.includes('1v3')) return [[sh[0]], sh.slice(1)];
+    // Nur-Duell-Spiele (z. B. Schnick-Schnack): zwei spielen, die anderen schauen zu
+    if (sl.includes('duel')) return [[sh[0]], [sh[1]]];
+    return [sh.slice(0, Math.ceil(n / 2)), sh.slice(Math.ceil(n / 2))];
   }
 
   private startMgIntro() {
@@ -795,7 +802,7 @@ export class Engine {
       def = (s.settings.mgPick && MG_BY_ID[s.settings.mgPick]) || list[(s.round - 1) % list.length];
       teams = this.teamsFor(def);
       pool = s.settings.mgPick ? [def] : list;
-      modes = [modeLabel(def.cat, ids.length, s.settings.mode === 'teams')];
+      modes = [modeLabel(catOfTeams(teams, teams.flat().length), teams.flat().length, s.settings.mode === 'teams' && teams.length === 2 && ids.length > 2)];
       mode = modes[0];
     } else if (s.settings.mode === 'teams') {
       // Team-Modus: immer Team gegen Team
