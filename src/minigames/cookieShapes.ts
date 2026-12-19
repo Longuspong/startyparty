@@ -4,7 +4,11 @@ import type { Rng } from '../core/rng';
  * Keks-Ausstecher: Formen als Umrisslinien (Punkte im Bereich etwa -1..1),
  * gleichmäßig neu verteilt, damit jeder Punkt gleich viel Strecke bedeutet.
  */
-export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.92, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5 };
+/**
+ * need: so viel vom Umriss muss die eigene Linie abdecken; acc: ab dieser mittleren
+ * Abweichung gibt es 0 % Genauigkeit (0 Abweichung = 100 %)
+ */
+export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.95, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5, acc: 0.28 };
 
 export type Pt = [number, number];
 export interface Shape {
@@ -129,8 +133,8 @@ export function distToShape(pts: Pt[], x: number, y: number) {
   return best;
 }
 
-/** Wertung: fertige Kekse je 100, zerbrochene zählen halb nach Fortschritt; alle drei heil = 300 + Restzeit/100 */
-export function cookieScore(parts: number[], allClean: boolean, finMs: number | null) {
-  if (allClean && finMs !== null) return 300 + Math.round(Math.max(0, COOKIE.duration - finMs) / 100);
-  return Math.round(parts.reduce((s, v) => s + v, 0) * 10) / 10;
+/** Genauigkeit in Prozent aus der mittleren Abweichung der eigenen Linie */
+export function precisionOf(devSum: number, devN: number) {
+  if (!devN) return 0;
+  return Math.max(0, Math.min(100, 100 * (1 - devSum / devN / COOKIE.acc)));
 }

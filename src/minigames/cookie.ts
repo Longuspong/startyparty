@@ -3,7 +3,7 @@ import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { COOKIE, cookieScore, cookieSet, distToShape, type Pt } from './cookieShapes';
+import { COOKIE, cookieSet, distToShape, precisionOf, type Pt } from './cookieShapes';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -11,7 +11,10 @@ const R = 2.2;
 const TEX = 512;
 const N = COOKIE.points;
 
-/** Keks-Ausstecher: drei Formen sauber aus dem Teig fahren, ohne dass der Keks bricht */
+/**
+ * Keks-Ausstecher: drei Formen freihand nachfahren. Man sieht die eigene Linie,
+ * gewertet wird, wie weit sie im Schnitt vom gestrichelten Umriss abweicht.
+ */
 export const cookie: MgStart = (ctx) => {
   const shapes = cookieSet(makeRng(ctx.seed));
   const pup = ctx.watch;
@@ -69,15 +72,22 @@ export const cookie: MgStart = (ctx) => {
   let cut = new Uint8Array(N);
   let cutN = 0;
   let cracks: Pt[] = [];
+  /** eigene Freihand-Linien des aktuellen Kekses */
+  let strokes: Pt[][] = [];
+  /** Abweichung der eigenen Linie vom Umriss (Summe und Anzahl der Messpunkte) */
+  let devSum = 0;
+  let devN = 0;
   const parts: number[] = [];
-  let allClean = true;
   let done = false;
   let swap = 0;
-  let finMs: number | null = null;
   const t0 = ctx.start ?? performance.now();
   const now = () => performance.now() - t0;
-  const progress = () => cutN / N / COOKIE.need;
-  const score = () => (done ? cookieScore(parts, allClean, finMs) : Math.round((parts.reduce((s, v) => s + v, 0) + Math.min(0.99, progress()) * 99) * 10) / 10);
+  const progress = () => Math.min(1, cutN / N / COOKIE.need);
+  const precision = () => precisionOf(devSum, devN);
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const sumParts = () => parts.reduce((s, v) => s + v, 0);
+  /** Punkte: je Keks die Genauigkeit in Prozent (zerbrochen = 0), höchstens 300 */
+  const score = () => r1(done ? sumParts() : sumParts() + precision() * progress());
 
   const toPx = (x: number, z: number): [number, number] => [((x / R + 1) / 2) * TEX, ((z / R + 1) / 2) * TEX];
   const draw = () => {
@@ -97,10 +107,11 @@ export const cookie: MgStart = (ctx) => {
       g.fillRect(-6, -2, 12, 4);
       g.restore();
     }
-    // Umriss (gestrichelt), ausgestochene Teile dunkel
+    // Vorlage gestrichelt, darüber die eigene Freihand-Linie (so, wie man sie gefahren ist)
     g.lineCap = 'round';
+    g.lineJoin = 'round';
     g.setLineDash([10, 9]);
-    g.strokeStyle = 'rgba(120,70,30,0.75)';
+    g.strokeStyle = 'rgba(120,70,30,0.6)';
     g.lineWidth = 5;
     g.beginPath();
     s.pts.forEach(([x, z], i) => {
@@ -112,15 +123,16 @@ export const cookie: MgStart = (ctx) => {
     g.stroke();
     g.setLineDash([]);
     g.strokeStyle = '#5a3418';
-    g.lineWidth = 11;
-    for (let i = 0; i < N; i++) {
-      const j = (i + 1) % N;
-      if (!cut[i] || !cut[j]) continue;
-      const [ax, ay] = toPx(...s.pts[i]);
-      const [bx, by] = toPx(...s.pts[j]);
+    g.lineWidth = 9;
+    for (const line of strokes) {
+      if (!line.length) continue;
       g.beginPath();
-      g.moveTo(ax, ay);
-      g.lineTo(bx, by);
+      line.forEach(([x, z], i) => {
+        const [px, py] = toPx(x, z);
+        if (i) g.lineTo(px, py);
+        else g.moveTo(px, py);
+      });
+      if (line.length === 1) g.lineTo(toPx(...line[0])[0] + 0.1, toPx(...line[0])[1]);
       g.stroke();
     }
     // Risse als Zickzack nach außen
@@ -152,10 +164,11 @@ export const cookie: MgStart = (ctx) => {
   const cracksEl = q('cracks');
   const hud = () => {
     titleEl.textContent = done ? 'Fertig!' : `Keks ${cur + 1} von ${COOKIE.cookies}: ${shapes[cur].name}`;
-    barEl.textContent = `${Math.round(Math.min(1, progress()) * 100)} %`;
+    barEl.textContent = done ? `${Math.round(score())} von 300 Punkten` : `Umriss ${Math.floor(progress() * 100)} % · genau ${devN ? `${Math.round(precision())} %` : '–'}`;
     cracksEl.innerHTML = Array.from({ length: COOKIE.maxCracks }, (_, i) => `<i class="${i < cracks.length ? 'on' : ''}"></i>`).join('');
   };
-  subEl.textContent = pup ? '' : 'Fahr mit dem Finger langsam die Linie nach. Daneben oder zu schnell = Riss!';
+  const HINT = 'Zieh deine eigene Linie möglichst genau auf dem gestrichelten Umriss. Weit daneben oder zu schnell = Riss!';
+  subEl.textContent = pup ? '' : HINT;
 
   // Spiegel für Zuschauer
   const cutHex = () => {
@@ -163,12 +176,18 @@ export const cookie: MgStart = (ctx) => {
     for (let i = 0; i < N; i += 4) s += ((cut[i] << 3) | (cut[i + 1] << 2) | (cut[i + 2] << 1) | (cut[i + 3] ?? 0)).toString(16);
     return s;
   };
+  // Linien kompakt: je Koordinate zwei Zeichen (Basis 36), Linien durch Komma getrennt
+  const enc = (v: number) => Math.round(Math.max(0, Math.min(1295, ((v + 2.4) / 4.8) * 1295))).toString(36).padStart(2, '0');
+  const dec = (t: string) => (parseInt(t, 36) / 1295) * 4.8 - 2.4;
+  const strokesStr = () => strokes.map((l) => l.map(([x, z]) => enc(x) + enc(z)).join('')).join(',');
+  const parseStrokes = (str: string): Pt[][] =>
+    str ? str.split(',').map((l) => Array.from({ length: Math.floor(l.length / 4) }, (_, i) => [dec(l.slice(i * 4, i * 4 + 2)), dec(l.slice(i * 4 + 2, i * 4 + 4))] as Pt)) : [];
   let lastMir = 0;
   const mir = (force = false) => {
     const t = performance.now();
     if (!force && t - lastMir < 200) return;
     lastMir = t;
-    ctx.mirror.send({ sc: score(), c: cur, g: cutHex(), k: cracks.map(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), d: done ? 1 : 0 }, force);
+    ctx.mirror.send({ sc: score(), c: cur, g: cutHex(), l: strokesStr(), p: Math.round(precision()), k: cracks.map(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), d: done ? 1 : 0 }, force);
   };
 
   const popPiece = (ok: boolean) => {
@@ -185,9 +204,13 @@ export const cookie: MgStart = (ctx) => {
     piece.userData = { t: 0, ok };
   };
   const nextCookie = (ok: boolean) => {
-    parts.push(ok ? 100 : Math.round(Math.min(1, progress()) * 50 * 10) / 10);
-    if (!ok) allClean = false;
+    const prec = Math.round(precision());
+    parts.push(ok ? r1(precision()) : 0);
     popPiece(ok);
+    if (!pup) {
+      subEl.textContent = ok ? `${shapes[cur].name}: ${prec} % genau!` : 'Zerbrochen! Dieser Keks gibt 0 Punkte.';
+      warnUntil = performance.now() + 2600;
+    }
     swap = 1;
     if (ok) {
       fx.burst(new THREE.Vector3(0, 0.6, 0), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 30, 4, 6);
@@ -204,10 +227,10 @@ export const cookie: MgStart = (ctx) => {
     }
     if (parts.length >= COOKIE.cookies) {
       done = true;
-      finMs = now();
+      warnUntil = 0;
       hud();
       if (!pup) {
-        subEl.textContent = allClean ? `Alle heil in ${(finMs / 1000).toFixed(1).replace('.', ',')} s!` : 'Fertig! Nicht alle Kekse blieben heil.';
+        subEl.textContent = `Fertig! ${Math.round(score())} von 300 Punkten.`;
         mir(true);
         finishTimer = setTimeout(() => ctx.finish(score()), 1400);
       }
@@ -220,6 +243,9 @@ export const cookie: MgStart = (ctx) => {
       cut = new Uint8Array(N);
       cutN = 0;
       cracks = [];
+      strokes = [];
+      devSum = 0;
+      devN = 0;
       draw();
       hud();
       swap = -1;
@@ -228,6 +254,7 @@ export const cookie: MgStart = (ctx) => {
     }, 900);
   };
   let finishTimer: ReturnType<typeof setTimeout> | null = null;
+  let warnUntil = 0;
 
   // ---------- Eingabe ----------
   const ray = new THREE.Raycaster();
@@ -239,7 +266,6 @@ export const cookie: MgStart = (ctx) => {
   let cutting = false;
   let crackCd = 0;
   let tick = 0;
-  let warnUntil = 0;
   const crack = (x: number, z: number, why: string) => {
     if (crackCd > performance.now()) return;
     crackCd = performance.now() + 600;
@@ -283,6 +309,7 @@ export const cookie: MgStart = (ctx) => {
       }
       cutting = true;
       last = null;
+      strokes.push([]);
     }
     const t = performance.now();
     const from = last ?? { ...p, t };
@@ -294,14 +321,23 @@ export const cookie: MgStart = (ctx) => {
     }
     const steps = Math.max(1, Math.ceil(dist / 0.05));
     const s = shapes[cur].pts;
+    const line = strokes[strokes.length - 1];
     let changed = false;
-    for (let k = 1; k <= steps; k++) {
+    for (let k = last ? 1 : 0; k <= steps; k++) {
       const x = from.x + ((p.x - from.x) * k) / steps;
       const z = from.z + ((p.z - from.z) * k) / steps;
       const d = distToShape(s, x, z);
       if (d > COOKIE.crackDist) {
-        crack(x, z, 'Daneben! Der Keks hat einen Riss.');
+        crack(x, z, 'Weit daneben! Der Keks hat einen Riss.');
         return;
+      }
+      // gemessen wird die eigene Linie, gleichmäßig alle 0,05 Einheiten
+      devSum += d;
+      devN++;
+      const lp = line[line.length - 1];
+      if (!lp || Math.hypot(lp[0] - x, lp[1] - z) >= 0.04) {
+        line.push([x, z]);
+        changed = true;
       }
       if (d < COOKIE.tol)
         for (let i = 0; i < N; i++)
@@ -318,7 +354,11 @@ export const cookie: MgStart = (ctx) => {
       draw();
       hud();
       mir();
-      if (cutN / N >= COOKIE.need) nextCookie(true);
+      if (progress() >= 1) {
+        cutting = false;
+        last = null;
+        nextCookie(true);
+      }
     }
   };
   const down = (e: PointerEvent) => {
@@ -338,7 +378,7 @@ export const cookie: MgStart = (ctx) => {
   // Zuschauer
   let seen = -1;
   const follow = () => {
-    const m = ctx.mirror.get(pup!)?.d as { c: number; g: string; k: number[][]; d: number } | undefined;
+    const m = ctx.mirror.get(pup!)?.d as { c: number; g: string; l?: string; p?: number; k: number[][]; d: number; sc: number } | undefined;
     if (!m) return;
     if (m.c !== seen) {
       seen = m.c;
@@ -354,7 +394,15 @@ export const cookie: MgStart = (ctx) => {
       }
     }
     cracks = m.k.map(([x, z]) => [x / 100, z / 100] as Pt);
+    strokes = parseStrokes(m.l ?? '');
+    // Genauigkeit nur zur Anzeige nachbilden
+    devN = 1;
+    devSum = (1 - (m.p ?? 0) / 100) * COOKIE.acc;
     done = !!m.d;
+    if (done) {
+      parts.length = 0;
+      parts.push(m.sc);
+    }
     draw();
     hud();
   };
@@ -381,7 +429,7 @@ export const cookie: MgStart = (ctx) => {
     }
     if (!pup && !done && warnUntil && performance.now() > warnUntil) {
       warnUntil = 0;
-      subEl.textContent = 'Fahr mit dem Finger langsam die Linie nach.';
+      subEl.textContent = 'Zieh deine Linie möglichst genau auf dem Umriss.';
     }
     // Ausgestochenes Stück hüpft hoch und fliegt weg
     if (piece.children.length) {
@@ -400,9 +448,9 @@ export const cookie: MgStart = (ctx) => {
     }
     if (!pup && !done && now() >= COOKIE.duration) {
       // Zeit um: aktueller Keks zählt nach Fortschritt
+      // Zeit um: aktueller Keks zählt anteilig (Genauigkeit × geschaffter Umriss)
+      parts.push(r1(precision() * progress()));
       done = true;
-      parts.push(Math.round(Math.min(0.99, progress()) * 99 * 10) / 10);
-      allClean = false;
       hud();
       mir(true);
       ctx.finish(score());

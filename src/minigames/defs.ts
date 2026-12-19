@@ -167,25 +167,23 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'cookie',
     name: 'Keks-Ausstecher',
     cat: 'ffa',
-    rules: 'Drei Kekse, drei Formen! Setz den Finger auf die gestrichelte Linie und fahr sie nach, bis die ganze Form ausgestochen ist. Aber vorsichtig: Wer zu weit danebenfährt oder zu schnell ist, macht einen Riss. Nach drei Rissen bricht der Keks. Wer alle drei heil und am schnellsten schafft, gewinnt.',
-    controls: 'Finger auf die Linie setzen und langsam nachfahren',
+    rules: 'Drei Kekse, drei Formen! Setz den Finger auf den gestrichelten Umriss und zieh deine eigene Linie einmal rundherum. Gemessen wird, wie genau deine Linie auf dem Umriss liegt: Jeder Keks gibt so viele Punkte, wie du in Prozent genau warst. Aber vorsichtig: Wer weit danebenfährt oder zu schnell ist, macht einen Riss. Nach drei Rissen bricht der Keks und gibt 0 Punkte.',
+    controls: 'Finger auf den Umriss setzen und die Form freihand nachziehen',
     duration: COOKIE.duration,
     higherBetter: true,
     worst: 0,
     unit: '',
-    fmt: (v) => (v >= 300 ? `alle heil in ${((COOKIE.duration - (v - 300) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${Math.round(v)} Keks-Punkte`),
-    liveFmt: (v) => (v >= 300 ? 'alle heil!' : `${Math.round(v)} P.`),
-    botLive: (v, ms) => {
-      if (v < 300) return (v * Math.min(ms, COOKIE.duration)) / COOKIE.duration;
-      const t = COOKIE.duration - (v - 300) * 100;
-      return ms >= t ? v : Math.min(299, (300 * ms) / t);
-    },
+    fmt: (v) => `${Math.round(v)} von 300 Punkten`,
+    liveFmt: (v) => `${Math.round(v)} P.`,
+    botLive: (v, ms) => (v * Math.min(ms, COOKIE.duration)) / COOKIE.duration,
     bot: (d, r) => {
-      // Manchmal bricht ein Keks, sonst zählt die Zeit
-      if (r.chance(pick(d, 0.35, 0.2, 0.08))) return Math.round(200 + r.next() * pick(d, 30, 40, 48));
-      const t = r.gauss(pick(d, 31000, 25000, 19500), pick(d, 3500, 2500, 1800));
-      if (t >= COOKIE.duration) return Math.round(clamp(r.gauss(250, 25), 150, 299));
-      return 300 + Math.round((COOKIE.duration - Math.max(11000, t)) / 100);
+      // je Keks die Genauigkeit in Prozent; manchmal bricht einer
+      let sum = 0;
+      for (let k = 0; k < COOKIE.cookies; k++) {
+        if (r.chance(pick(d, 0.2, 0.1, 0.04))) continue;
+        sum += clamp(r.gauss(pick(d, 58, 70, 79), pick(d, 9, 7, 5)), 20, 95);
+      }
+      return Math.round(sum * 10) / 10;
     },
   },
   {
