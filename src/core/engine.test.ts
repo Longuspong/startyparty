@@ -615,17 +615,19 @@ describe('Lichtspur', () => {
     }
     expect(hardWins).toBeGreaterThanOrEqual(10);
   });
-  it('Spieler lenkt frei und crasht in die Wand, wenn er geradeaus fährt', async () => {
+  it('Knöpfe drehen stufenlos, ohne Lenken fährt man geradeaus gegen die Wand', async () => {
     const { trailSim } = await import('../minigames/rt/trailSim');
     const { makeRng } = await import('./rng');
     const sim = trailSim([['a'], ['b']], makeRng(1), {}, 45000);
-    const start = sim.snap().p.a;
-    // schräg nach oben rechts lenken
-    for (let n = 0; n < 15; n++) sim.step(1 / 30, { a: { x: 0.7, y: 0.7, b: false } }, new Set(['b']));
-    const h = sim.snap().p.a[2];
-    expect(Math.abs(Math.atan2(Math.sin(h - (3 * Math.PI) / 4), Math.cos(h - (3 * Math.PI) / 4)))).toBeLessThan(0.1);
-    expect(start[2]).not.toBeCloseTo(h);
-    for (let n = 0; n < 30 * 20 && sim.snap().p.a[3] !== 2; n++) sim.step(1 / 30, { a: { x: 0.7, y: 0.7, b: false } }, new Set(['b']));
+    const h0 = sim.snap().p.a[2];
+    // kurz rechts drehen: Winkel ändert sich nur ein Stück (kein 90°-Sprung)
+    for (let n = 0; n < 6; n++) sim.step(1 / 30, { a: { x: 1, y: 0, b: false } }, new Set(['b']));
+    const h1 = sim.snap().p.a[2];
+    expect(h1).toBeLessThan(h0);
+    expect(h0 - h1).toBeLessThan(1);
+    for (let n = 0; n < 6; n++) sim.step(1 / 30, { a: { x: -1, y: 0, b: false } }, new Set(['b']));
+    expect(sim.snap().p.a[2]).toBeCloseTo(h0, 1);
+    for (let n = 0; n < 30 * 20 && sim.snap().p.a[3] !== 2; n++) sim.step(1 / 30, {}, new Set(['b']));
     expect(sim.snap().p.a[3]).toBe(2);
   });
 });

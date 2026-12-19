@@ -4,7 +4,7 @@ import { r2, type RtInput, type RtSim, type RtSnap } from './types';
 
 /**
  * Lichtspur: Alle fahren ständig und ziehen eine leuchtende Wand hinter sich her.
- * Gelenkt wird frei (Joystick-Richtung), nicht nur in 90°-Schritten. Wer eine Spur
+ * Gelenkt wird stufenlos mit zwei Knöpfen (links/rechts drehen), nicht nur in 90°-Schritten. Wer eine Spur
  * oder den Rand berührt, ist raus. Wer am längsten fährt, gewinnt.
  */
 export const TRAIL = {
@@ -14,9 +14,6 @@ export const TRAIL = {
   /** wird langsam schneller */
   speedUp: 0.04,
   turn: 3.4,
-  boost: 1.65,
-  boostTime: 0.9,
-  boostCd: 4,
   /** Abstand der Spurpunkte */
   gap: 0.2,
   hitR: 0.24,
@@ -45,23 +42,19 @@ interface Rider {
   h: number;
   alive: boolean;
   out: number;
-  boost: number;
-  cd: number;
-  wasB: boolean;
   /** Länge seit dem letzten Spurpunkt */
   acc: number;
   pts: number;
   // Bot
   think: number;
   steer: number;
-  wantB: boolean;
 }
 
 export function trailSim(teams: string[][], rng: Rng, diffs: Record<string, Difficulty>, duration: number): RtSim {
   const ids = teams.flat();
   const riders: Rider[] = ids.map((id, i) => {
     const [x, z, h] = SPAWN[i % SPAWN.length];
-    return { id, x, z, h, alive: true, out: 0, boost: 0, cd: 1, wasB: false, acc: 0, pts: 0, think: 0, steer: 0, wantB: false };
+    return { id, x, z, h, alive: true, out: 0, acc: 0, pts: 0, think: 0, steer: 0 };
   });
   // Raster für die Spurpunkte (Zellgröße 1)
   const grid = new Map<number, { x: number; z: number; o: number; n: number }[]>();
@@ -149,7 +142,6 @@ export function trailSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       }
     }
     r.steer = best;
-    r.wantB = r.cd <= 0 && bestScore > look && !!foe && fd < 4 && rng.chance(P.chase);
   }
 
   return {
@@ -157,34 +149,15 @@ export function trailSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       t += dt;
       riders.forEach((r, i) => {
         if (!r.alive) return;
-        r.cd = Math.max(0, r.cd - dt);
-        r.boost = Math.max(0, r.boost - dt);
-        let press = false;
         if (bots.has(r.id)) {
           botThink(r, i, dt);
           r.h += r.steer * TRAIL.turn * dt;
-          press = r.wantB;
-          r.wantB = false;
         } else {
-          const inp = inputs[r.id];
-          if (inp) {
-            // Joystick: oben = -z (vom Bildschirm weg)
-            if (Math.hypot(inp.x, inp.y) > 0.35) {
-              const want = Math.atan2(inp.x, -inp.y);
-              let da = want - r.h;
-              da = Math.atan2(Math.sin(da), Math.cos(da));
-              const mx = TRAIL.turn * dt;
-              r.h += Math.max(-mx, Math.min(mx, da));
-            }
-            press = inp.b && !r.wasB;
-            r.wasB = inp.b;
-          }
+          // Links-/Rechts-Knopf: x = -1 (links drehen) .. 1 (rechts drehen)
+          const st = Math.max(-1, Math.min(1, inputs[r.id]?.x ?? 0));
+          r.h -= st * TRAIL.turn * dt;
         }
-        if (press && r.cd <= 0) {
-          r.boost = TRAIL.boostTime;
-          r.cd = TRAIL.boostCd;
-        }
-        const v = speedAt() * (r.boost > 0 ? TRAIL.boost : 1);
+        const v = speedAt();
         // in kleinen Schritten, damit man nicht durch eine Spur springt
         let move = v * dt;
         while (move > 0 && r.alive) {
@@ -207,7 +180,7 @@ export function trailSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
-      for (const r of riders) p[r.id] = [r2(r.x), r2(r.z), r2(r.h), r.alive ? (r.boost > 0 ? 1 : 0) : 2, r2(1 - r.cd / TRAIL.boostCd)];
+      for (const r of riders) p[r.id] = [r2(r.x), r2(r.z), r2(r.h), r.alive ? 0 : 2, 0];
       return { t: Math.round(t * 1000), p, w: [] };
     },
     done() {

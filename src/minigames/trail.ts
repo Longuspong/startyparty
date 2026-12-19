@@ -3,7 +3,6 @@ import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { joystick } from './joystick';
 import { sampleSnap } from './rt/interp';
 import { TRAIL } from './rt/trailSim';
 import { Particles, Stage3D } from './stage3d';
@@ -50,7 +49,7 @@ export const trail: MgStart = (ctx) => {
   const dummy = new THREE.Object3D();
   const riders = new Map<
     string,
-    { g: THREE.Group; body: THREE.Group; inst: THREE.InstancedMesh; n: number; lx: number; lz: number; has: boolean; state: number; col: string; flame: THREE.Mesh; fallT: number }
+    { g: THREE.Group; body: THREE.Group; inst: THREE.InstancedMesh; n: number; lx: number; lz: number; has: boolean; state: number; col: string; fallT: number }
   >();
   ids.forEach((id, i) => {
     const p = ctx.players[id];
@@ -65,11 +64,7 @@ export const trail: MgStart = (ctx) => {
     const body = buildChar(p.char);
     body.scale.setScalar(0.5);
     body.position.y = 0.25;
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.7, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8 }));
-    flame.rotation.x = -Math.PI / 2;
-    flame.position.set(0, 0.2, -0.85);
-    flame.visible = false;
-    g.add(glow, sled, body, flame);
+    g.add(glow, sled, body);
     g.scale.setScalar(1.35);
     if (id === ctx.me) {
       const tag = textSprite('DU', { bg: '#ffd166', size: 56, scale: 0.55 });
@@ -81,7 +76,7 @@ export const trail: MgStart = (ctx) => {
     inst.count = 0;
     inst.frustumCulled = false;
     sc.add(inst);
-    riders.set(id, { g, body, inst, n: 0, lx: 0, lz: 0, has: false, state: 0, col, flame, fallT: 0 });
+    riders.set(id, { g, body, inst, n: 0, lx: 0, lz: 0, has: false, state: 0, col, fallT: 0 });
   });
   const addSeg = (r: { inst: THREE.InstancedMesh; n: number }, x0: number, z0: number, x1: number, z1: number) => {
     if (r.n >= MAX_SEG) return;
@@ -97,9 +92,15 @@ export const trail: MgStart = (ctx) => {
 
   // Kamera von oben; im Querformat liegt das Feld quer (Steuerung wird mitgedreht)
   let land = false;
+  // unten liegen die beiden Knöpfe: Feld nach oben schieben und nur den freien Teil nutzen
+  const FREE_H = 0.78;
   st.fit((aspect) => {
     land = aspect > 1.05;
-    const d = land ? st.fitDistance(D * 2 + 1.4, W * 2 + 1.4) : st.fitDistance(W * 2 + 1.2, D * 2 + 1.6);
+    const w = ctx.root.clientWidth || 1;
+    const h = ctx.root.clientHeight || 1;
+    st.camera.setViewOffset(w, h, 0, h * (1 - FREE_H) * 0.5, w, h);
+    const fd = (a: number, b: number) => Math.max(st.fitDistance(a, b), st.fitDistance(a, b / FREE_H));
+    const d = land ? fd(D * 2 + 1.4, W * 2 + 1.4) : fd(W * 2 + 1.2, D * 2 + 1.6);
     if (land) {
       st.camera.up.set(1, 0, 0);
       st.camera.position.set(-d * 0.12, d, 0);
@@ -115,9 +116,61 @@ export const trail: MgStart = (ctx) => {
   const aliveEl = st.hud.querySelector<HTMLElement>('[data-alive]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;
   const playing = !!ctx.me && ids.includes(ctx.me);
-  const joy = playing
-    ? joystick(ctx.root, 'Turbo', (i) => ctx.rt.input(land ? { x: i.y, y: -i.x, b: i.b } : i))
-    : null;
+  // Zwei Knöpfe: gedrückt halten = drehen (beide oder keiner = geradeaus)
+  const held = { l: false, r: false };
+  let ui: HTMLDivElement | null = null;
+  const sendSteer = () => ctx.rt.input({ x: (held.r ? 1 : 0) - (held.l ? 1 : 0), y: 0, b: false });
+  const cleanup: (() => void)[] = [];
+  if (playing) {
+    ui = document.createElement('div');
+    ui.className = 'trailui';
+    ui.innerHTML = `<button data-s="l" aria-label="links drehen">⟲<b>links</b></button><button data-s="r" aria-label="rechts drehen">⟳<b>rechts</b></button>`;
+    ctx.root.append(ui);
+    const pids = new Map<number, 'l' | 'r'>();
+    for (const btn of ui.querySelectorAll<HTMLButtonElement>('button')) {
+      const side = btn.dataset.s as 'l' | 'r';
+      const set = (on: boolean) => {
+        held[side] = on;
+        btn.classList.toggle('on', on);
+        sendSteer();
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        btn.setPointerCapture(e.pointerId);
+        pids.set(e.pointerId, side);
+        set(true);
+      });
+      const up = (e: PointerEvent) => {
+        if (pids.get(e.pointerId) !== side) return;
+        pids.delete(e.pointerId);
+        set(false);
+      };
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      const side = k === 'a' || k === 'arrowleft' ? 'l' : k === 'd' || k === 'arrowright' ? 'r' : null;
+      if (!side) return;
+      e.preventDefault();
+      const on = e.type === 'keydown';
+      if (held[side] === on) return;
+      held[side] = on;
+      ui!.querySelector(`[data-s="${side}"]`)!.classList.toggle('on', on);
+      sendSteer();
+    };
+    addEventListener('keydown', onKey);
+    addEventListener('keyup', onKey);
+    cleanup.push(() => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKey);
+    });
+    // regelmäßig wiederholen, falls ein Paket verloren geht
+    const iv = setInterval(sendSteer, 150);
+    cleanup.push(() => clearInterval(iv));
+  }
 
   let shownOut = false;
   st.start((dt, t) => {
@@ -128,16 +181,12 @@ export const trail: MgStart = (ctx) => {
     for (const [id, r] of riders) {
       const e = snap.p[id];
       if (!e) continue;
-      const [x, z, h, state, aux] = e;
+      const [x, z, h, state] = e;
       if (state !== 2) alive++;
       if (state === 2 && r.state !== 2) {
         fx.burst(new THREE.Vector3(x, 0.4, z), [r.col, '#ffffff', '#ff9f1c'], 30, 5, 6);
         sfx.bad();
         if (id === ctx.me) vibrate([80, 40, 120]);
-      }
-      if (state === 1 && r.state !== 1 && id === ctx.me) {
-        sfx.tap();
-        vibrate(25);
       }
       r.state = state;
       if (state !== 2) {
@@ -154,14 +203,11 @@ export const trail: MgStart = (ctx) => {
         r.g.position.set(x, Math.sin(t * 6 + x) * 0.03, z);
         r.g.rotation.y = h;
         r.body.rotation.z = Math.sin(t * 5 + z) * 0.05;
-        r.flame.visible = state === 1;
-        r.flame.scale.y = 0.8 + Math.sin(t * 40) * 0.25;
       } else {
         r.fallT += dt;
         r.g.scale.setScalar(Math.max(0.01, 1.35 * (1 - r.fallT * 1.5)));
         r.g.rotation.y += dt * 12;
       }
-      if (id === ctx.me) joy?.charge(aux);
     }
     timeEl.textContent = String(Math.max(0, Math.ceil(TRAIL.duration / 1000 - snap.t / 1000)));
     aliveEl.textContent = `Noch ${alive} unterwegs`;
@@ -169,13 +215,14 @@ export const trail: MgStart = (ctx) => {
       shownOut = true;
       msgEl.hidden = false;
       msgEl.textContent = 'Crash! Du bist raus. Schau zu, wer am längsten fährt.';
-      joy?.hide();
+      if (ui) ui.hidden = true;
     }
   });
 
   return {
     stop() {
-      joy?.destroy();
+      for (const f of cleanup) f();
+      ui?.remove();
       st.stop();
     },
     score: () => 0,

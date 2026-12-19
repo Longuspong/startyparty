@@ -59,7 +59,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt |
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
-| Lichtspur | Alle gegen alle / Duell | Joystick lenkt frei in jede Richtung, Knopf = Turbo; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
+| Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
 | Kurbel-Express | 2 gegen 2 | Gleisleger: einer legt mit drei Karten (gerade, Kurve links/rechts) Schienen um Felsen, Bäume und Teiche, der andere kurbelt den Wagen hinterher; zu schnell in der Kurve = raus aus den Schienen |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
