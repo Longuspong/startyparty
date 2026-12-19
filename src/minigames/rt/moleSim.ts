@@ -212,10 +212,13 @@ export function moleSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
     done() {
       return won || t >= duration;
     },
-    /** Siegerteam bekommt 100 + eigene Punkte (Maulwürfe: Konfetti, Hammer: Treffer) */
+    /**
+     * Wertung (die Tausender sagen Rolle und Ausgang, damit die Anzeige es erklären kann):
+     * Maulwürfe gewinnen 3000 + Konfetti, verlieren: Konfetti; Hammer gewinnt 2000 + Treffer, verliert 1000 + Treffer.
+     */
     scores() {
-      const out: Record<string, number> = { [hammerId]: (won ? 0 : 100) + ham.hits };
-      for (const m of moles) out[m.id] = (won ? 100 : 0) + Math.min(99, Math.round(m.pts));
+      const out: Record<string, number> = { [hammerId]: (won ? 1000 : 2000) + Math.min(999, ham.hits) };
+      for (const m of moles) out[m.id] = (won ? 3000 : 0) + Math.min(999, Math.round(m.pts));
       return out;
     },
   };

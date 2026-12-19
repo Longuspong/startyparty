@@ -1,5 +1,6 @@
 import type { Difficulty, MgCat, Player } from '../core/types';
 import type { Rng } from '../core/rng';
+import { COOKIE } from './cookieShapes';
 import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
@@ -160,6 +161,31 @@ export const MINIGAMES: MinigameDef[] = [
     worst: 9000,
     unit: 'ms daneben',
     bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
+  },
+  {
+    id: 'cookie',
+    name: 'Keks-Ausstecher',
+    cat: 'ffa',
+    rules: 'Drei Kekse, drei Formen! Setz den Finger auf die gestrichelte Linie und fahr sie nach, bis die ganze Form ausgestochen ist. Aber vorsichtig: Wer zu weit danebenfährt oder zu schnell ist, macht einen Riss. Nach drei Rissen bricht der Keks. Wer alle drei heil und am schnellsten schafft, gewinnt.',
+    controls: 'Finger auf die Linie setzen und langsam nachfahren',
+    duration: COOKIE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    fmt: (v) => (v >= 300 ? `alle heil in ${((COOKIE.duration - (v - 300) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${Math.round(v)} Keks-Punkte`),
+    liveFmt: (v) => (v >= 300 ? 'alle heil!' : `${Math.round(v)} P.`),
+    botLive: (v, ms) => {
+      if (v < 300) return (v * Math.min(ms, COOKIE.duration)) / COOKIE.duration;
+      const t = COOKIE.duration - (v - 300) * 100;
+      return ms >= t ? v : Math.min(299, (300 * ms) / t);
+    },
+    bot: (d, r) => {
+      // Manchmal bricht ein Keks, sonst zählt die Zeit
+      if (r.chance(pick(d, 0.35, 0.2, 0.08))) return Math.round(200 + r.next() * pick(d, 30, 40, 48));
+      const t = r.gauss(pick(d, 31000, 25000, 19500), pick(d, 3500, 2500, 1800));
+      if (t >= COOKIE.duration) return Math.round(clamp(r.gauss(250, 25), 150, 299));
+      return 300 + Math.round((COOKIE.duration - Math.max(11000, t)) / 100);
+    },
   },
   {
     id: 'scratch',
@@ -357,7 +383,14 @@ export const MINIGAMES: MinigameDef[] = [
     unit: '',
     rt: moleSim,
     needsTwoTeams: true,
-    fmt: (v) => (v >= 100 ? `Gewonnen · ${v - 100} Punkte` : `${v} Punkte`),
+    fmt: (v) =>
+      v >= 3000
+        ? `Maulwurf · Team hat das Konfetti-Ziel geschafft · selbst ${v - 3000} gesammelt`
+        : v >= 2000
+          ? `Hammer · Ziel der Maulwürfe verhindert · ${v - 2000} Treffer`
+          : v >= 1000
+            ? `Hammer · Maulwürfe haben ihr Ziel geschafft · ${v - 1000} Treffer`
+            : `Maulwurf · Konfetti-Ziel verpasst · selbst ${v} gesammelt`,
     bot: () => 0,
   },
   {
@@ -372,7 +405,14 @@ export const MINIGAMES: MinigameDef[] = [
     unit: '',
     rt: kickSim,
     needsTwoTeams: true,
-    fmt: (v) => (v >= 100 ? `Gewonnen · ${v - 100}` : `${v}`),
+    fmt: (v) =>
+      v >= 3000
+        ? `Schütze · Torwart hat zu wenig gehalten · ${v - 3000} ${v - 3000 === 1 ? 'Tor' : 'Tore'}`
+        : v >= 2000
+          ? `Torwart · genug gehalten · ${v - 2000} Paraden`
+          : v >= 1000
+            ? `Torwart · zu wenig gehalten · ${v - 1000} Paraden`
+            : `Schütze · Torwart hat genug gehalten · ${v} ${v === 1 ? 'Tor' : 'Tore'}`,
     bot: () => 0,
   },
   {
@@ -411,6 +451,7 @@ export const SLOTS: Record<string, Slot[]> = {
   tower: ['ffa', 'duel'],
   stopwatch: ['ffa', 'duel'],
   scratch: ['ffa', 'duel'],
+  cookie: ['ffa', 'duel'],
   cross: ['ffa', 'duel'],
   golf: ['ffa', 'duel'],
   climb: ['ffa', 'duel'],

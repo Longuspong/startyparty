@@ -51,6 +51,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
+| Keks-Ausstecher | Alle gegen alle / Duell | Drei Formen mit dem Finger aus dem Keks fahren; daneben oder zu schnell = Riss, drei Risse = Keks bricht |
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
 | Seilschaft | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |

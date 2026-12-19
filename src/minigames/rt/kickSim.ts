@@ -129,11 +129,11 @@ export function kickSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
       if (decided()) return t >= KICK.lead + hist.length * kickStep();
       return t >= KICK.lead + shots * kickStep();
     },
-    /** Siegerteam: 100 + eigene Treffer bzw. Paraden */
+    /** Wie bei der Maulwurf-Jagd: Schützen gewinnen 3000 + Tore, sonst Tore; Torwart gewinnt 2000 + Paraden, sonst 1000 + Paraden */
     scores() {
       const kWon = saves >= need;
-      const out: Record<string, number> = { [keeper]: (kWon ? 100 : 0) + saves };
-      for (const s of shooters) out[s] = (kWon ? 0 : 100) + goals[s];
+      const out: Record<string, number> = { [keeper]: (kWon ? 2000 : 1000) + saves };
+      for (const s of shooters) out[s] = (kWon ? 0 : 3000) + goals[s];
       return out;
     },
   };

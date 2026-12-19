@@ -2110,3 +2110,24 @@ body.fullon .mghead {
 .levzone b {
   font-size: 26px;
 }
+
+/* Keks-Ausstecher: Risse */
+.cookiecracks {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.cookiecracks i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #e8b878;
+  border: 3px solid #5a3418;
+}
+.cookiecracks i.on {
+  background: #ef476f;
+}
