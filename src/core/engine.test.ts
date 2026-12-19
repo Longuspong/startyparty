@@ -401,3 +401,27 @@ describe('Minigolf', () => {
     expect(splitStrokes(21)).toEqual([7, 7, 7]);
   });
 });
+
+describe('Schnick-Schnack', () => {
+  it('Regeln, Ablauf und Bot-Punkte passen genau', async () => {
+    const { beats, winnerOver, loserTo, rpsPlan, planBotRounds, roundPoints, maxPoints, RPS } = await import('../minigames/rpsPlan');
+    const { makeRng } = await import('./rng');
+    expect(beats(0, 1) && beats(1, 2) && beats(2, 0)).toBe(true);
+    expect(beats(1, 0) || beats(0, 0)).toBe(false);
+    for (const s of [0, 1, 2] as const) {
+      expect(beats(winnerOver(s), s)).toBe(true);
+      expect(beats(s, loserTo(s))).toBe(true);
+    }
+    for (let seed = 1; seed < 40; seed++) {
+      const rounds = rpsPlan(makeRng(seed));
+      expect(rounds[rounds.length - 1].end).toBeLessThan(RPS.duration);
+      expect(maxPoints(rounds)).toBe(18);
+      for (const r of rounds) expect(r.bubble).toContain(r.sign);
+      for (let total = 0; total <= 18; total++) {
+        const plan = planBotRounds(rounds, total, makeRng(seed * 31 + total));
+        const sum = plan.reduce((a, p, k) => a + roundPoints(rounds[k], p.pick, p.ms), 0);
+        expect(sum).toBe(total);
+      }
+    }
+  });
+});

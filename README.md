@@ -54,6 +54,7 @@ Minispiele:
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Alle hüpfen gleichzeitig über Straßen und Flüsse (Stämme, abtauchende Fässer); tippen = vor, wischen = zur Seite, kein Zurück |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
+| Schnick-Schnack | Jeder gegen jeden / Duell | Schere-Stein-Papier gegen den Steinriesen Faustus: Denk-Runden (nie verlieren), Schnell-Runden (Gegenzeichen), Verlier-Runden |
 | Kurbel-Express | 2 gegen 2 | Einer kurbelt den Wagen, der andere hüpft voraus und räumt per Touch-Aufgabe ab: Fels aufmeißeln, Bretter ziehen, Erde wegwischen |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |

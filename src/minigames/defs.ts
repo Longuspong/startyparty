@@ -2,6 +2,7 @@ import type { Difficulty, MgCat } from '../core/types';
 import type { Rng } from '../core/rng';
 import { CROSS } from './crossCourse';
 import { GOLF } from './golfCourse';
+import { RPS } from './rpsPlan';
 import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
 import { iceSim } from './rt/iceSim';
@@ -216,6 +217,20 @@ export const MINIGAMES: MinigameDef[] = [
     // Bots schlagen in festem Takt; ihr Stand = Schläge bisher
     botLive: (v, ms) => Math.min(v, Math.floor(ms / GOLF.step)),
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 12.5, 10.5, 9), pick(d, 1.8, 1.4, 1.1)), 5, GOLF.holes * GOLF.giveUp)),
+  },
+  {
+    id: 'rps',
+    name: 'Schnick-Schnack',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Alle spielen gleichzeitig Schere-Stein-Papier gegen den Steinriesen Faustus (Stein schlägt Schere, Schere schlägt Papier, Papier schlägt Stein). Denk-Runde: Faustus denkt an zwei Zeichen und nimmt eins davon – wähl so, dass du nicht verlieren kannst (Sieg 2, Gleichstand 1 Punkt). Schnell-Runde: Sobald er sein Zeichen zeigt, tipp sofort das, was gewinnt. Verlier-Runde: tipp das, was verliert! Richtig gibt 2, blitzschnell 3 Punkte, zu früh getippt gibt nichts.',
+    controls: 'Stein, Schere oder Papier antippen',
+    duration: RPS.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    liveFmt: (v) => `${Math.round(v)} P.`,
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 9, 11.5, 14), pick(d, 2, 1.8, 1.5)), 0, 18)),
   },
   {
     id: 'climb',
