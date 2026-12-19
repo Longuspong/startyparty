@@ -135,16 +135,28 @@ export const laneOf = (id: string, ids: string[], players: Record<string, Pick<P
   return LANES[Math.max(0, order.indexOf(id)) % LANES.length];
 };
 
+/** Menschen laufen frei auf ganzzahligen Spalten -FREE..FREE (Bots bleiben in ihrer Bahn) */
+export const FREE = 4;
+export type Dir4 = 'f' | 'b' | 'l' | 'r';
+
 export type Runner = {
   row: number;
   x: number;
   lane: number;
-  hop: null | { fx: number; fr: number; tr: number; t: number };
+  /** frei laufen (vor, zurück, zur Seite) statt fester Bahn */
+  free?: boolean;
+  hop: null | { fx: number; fr: number; tr: number; tx: number; t: number };
   stun: number;
   maxRow: number;
   fin: number | null;
 };
-export const newRunner = (lane: number): Runner => ({ row: 0, x: lane, lane, hop: null, stun: 0, maxRow: 0, fin: null });
+export const newRunner = (lane: number, free = false): Runner => ({ row: 0, x: lane, lane, free, hop: null, stun: 0, maxRow: 0, fin: null });
+
+/** Steht auf einer Wiese bei Spalte x ein Baum oder Stein? */
+export const blockedAt = (rows: Row[], r: number, x: number) => {
+  const row = rows[r];
+  return (row.kind === 'grass' || row.kind === 'goal') && row.block.includes(Math.round(x));
+};
 
 const checkpoint = (rows: Row[], r: number) => {
   for (let k = r; k >= 0; k--) if (rows[k].kind === 'grass') return k;
@@ -154,7 +166,23 @@ const checkpoint = (rows: Row[], r: number) => {
 /** Hüpfer nach vorn starten (immer zurück in die eigene Bahn). false = geht gerade nicht */
 export const tryHop = (rows: Row[], R: Runner, t: number) => {
   if (R.hop || R.stun > 0 || R.fin !== null || t * 1000 > CROSS.duration || R.row >= rows.length - 1) return false;
-  R.hop = { fx: R.x, fr: R.row, tr: R.row + 1, t: 0 };
+  R.hop = { fx: R.x, fr: R.row, tr: R.row + 1, tx: R.lane, t: 0 };
+  return true;
+};
+
+/** Freies Hüpfen (Menschen): vor, zurück, links, rechts. 'blocked' = Baum im Weg */
+export const tryMove = (rows: Row[], R: Runner, d: Dir4, t: number): boolean | 'blocked' => {
+  if (R.hop || R.stun > 0 || R.fin !== null || t * 1000 > CROSS.duration) return false;
+  let tr = R.row;
+  let tx = Math.round(R.x);
+  if (d === 'f') tr++;
+  else if (d === 'b') tr--;
+  else tx += d === 'l' ? -1 : 1;
+  if (tr < 0 || tr > rows.length - 1) return false;
+  tx = Math.max(-FREE, Math.min(FREE, tx));
+  if (tx === Math.round(R.x) && tr === R.row) return false;
+  if (blockedAt(rows, tr, tx)) return 'blocked';
+  R.hop = { fx: R.x, fr: R.row, tr, tx, t: 0 };
   return true;
 };
 
@@ -163,7 +191,12 @@ const die = (rows: Row[], R: Runner, why: 'car' | 'water'): RunEvent => {
   R.hop = null;
   R.stun = STUN;
   R.row = checkpoint(rows, R.row);
-  R.x = R.lane;
+  if (R.free) {
+    // nächste freie Spalte auf der Wiese
+    let x = Math.max(-FREE, Math.min(FREE, Math.round(R.x)));
+    for (let d = 0; d <= FREE * 2 && blockedAt(rows, R.row, x); d++) x = Math.max(-FREE, Math.min(FREE, x + (d % 2 ? d : -d)));
+    R.x = x;
+  } else R.x = R.lane;
   return why;
 };
 
@@ -177,11 +210,11 @@ export const stepRunner = (rows: Row[], R: Runner, t: number, dt: number): RunEv
   if (R.hop) {
     R.hop.t += dt / HOP;
     const k = Math.min(1, R.hop.t);
-    R.x = R.hop.fx + (R.lane - R.hop.fx) * k;
+    R.x = R.hop.fx + (R.hop.tx - R.hop.fx) * k;
     if (k < 1) return null;
     const tl = t + dt;
     R.row = R.hop.tr;
-    R.x = R.lane;
+    R.x = R.hop.tx;
     R.hop = null;
     const row = rows[R.row];
     if (row.kind === 'river' && !platformAt(row, R.x, tl)) return die(rows, R, 'water');
@@ -197,7 +230,7 @@ export const stepRunner = (rows: Row[], R: Runner, t: number, dt: number): RunEv
   if (row.kind === 'river') {
     if (!platformAt(row, R.x, t)) return die(rows, R, 'water');
     R.x += row.v * dt;
-    if (Math.abs(R.x - R.lane) > DRIFT_MAX) return die(rows, R, 'water');
+    if (R.free ? Math.abs(R.x) > FREE + 0.6 : Math.abs(R.x - R.lane) > DRIFT_MAX) return die(rows, R, 'water');
   } else if (row.kind === 'road' && carHits(row, R.x, t)) return die(rows, R, 'car');
   return null;
 };

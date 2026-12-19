@@ -53,7 +53,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
 | Seilschaft | Duell / 2 gegen 2 | Tauziehen über den Bach |
-| Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen = vor, kein Zurück; Bots spielen die Strecke wirklich |
+| Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
 | Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt |

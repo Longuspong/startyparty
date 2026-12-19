@@ -75,13 +75,15 @@ export const frost: MgStart = (ctx) => {
         sp.position.set(Math.sin(a) * 0.2, 1.08, Math.cos(a) * 0.2);
         g.add(sp);
       }
-      const tag = textSprite('Fänger', { bg: '#bfeaff', size: 48, scale: 0.45 });
-      tag.position.y = 1.7;
-      g.add(tag);
+      if (id !== ctx.me) {
+        const tag = textSprite('Fänger', { bg: '#bfeaff', size: 48, scale: 0.45 });
+        tag.position.y = 1.7;
+        g.add(tag);
+      }
     }
     if (id === ctx.me) {
-      const tag = textSprite('DU', { bg: '#ffd166', size: 56, scale: 0.5 });
-      tag.position.y = hunter ? 2.15 : 1.5;
+      const tag = textSprite(hunter ? 'DU · Fänger' : 'DU', { bg: '#ffd166', size: 56, scale: 0.5 });
+      tag.position.y = hunter ? 1.75 : 1.5;
       g.add(tag);
     }
     const block = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.95), iceMat);
@@ -93,6 +95,8 @@ export const frost: MgStart = (ctx) => {
     thaw.position.y = 0.03;
     thaw.visible = false;
     g.add(thaw);
+    // etwas größer darstellen (die Spielregeln/Berührungen bleiben gleich)
+    g.scale.setScalar(1.7);
     sc.add(g);
     figs.set(id, { g, body, block, thaw, state: 0, step: 0, thawQ: -1 });
   }

@@ -9,6 +9,7 @@ import { vibrate } from '../ui/dom';
 import {
   BOT_DT,
   CROSS,
+  FREE,
   HOP,
   advanceBot,
   botRng,
@@ -20,8 +21,9 @@ import {
   runnerScore,
   sinkState,
   stepRunner,
-  tryHop,
+  tryMove,
   type BotBrain,
+  type Dir4,
   type Row,
   type Runner,
 } from './crossCourse';
@@ -33,7 +35,7 @@ const CAR_COLS = ['#ef476f', '#3a86ff', '#ffd166', '#2bd46f', '#9b5de5', '#ff9f1
 /**
  * Hüpf-Parcours: Alle hüpfen gleichzeitig über Straßen und Flüsse zum Ziel, jeder auf seinem eigenen
  * Spielfeld (man sieht nur sich selbst; die anderen als Punkte auf der Leiste am Rand).
- * Tippen = eine Reihe vor. Zurück oder zur Seite geht nicht.
+ * Tippen oder nach oben wischen = vor, nach unten = zurück, links/rechts wischen = zur Seite.
  * Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese.
  * Bots spielen dieselben Regeln wirklich durch (auf allen Geräten gleich gerechnet).
  */
@@ -153,6 +155,14 @@ export const cross: MgStart = (ctx) => {
       });
     }
   });
+  // Rand des Spielfelds: außerhalb abgedunkelt (wer dort hintreibt, fällt ins Wasser)
+  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.32, depthWrite: false });
+  for (const side of [-1, 1]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(8, 2.5, rows.length + 12), shadeM);
+    b.position.set(side * (FREE + 0.5 + 4), 1.0, -rows.length / 2 + 2);
+    sc.add(b);
+  }
+
   // ---------- Figuren ----------
   type Fig = { g: THREE.Group; body: THREE.Group; x: number; z: number; row: number; hopT: number; lastRow: number };
   const figs = new Map<string, Fig>();
@@ -198,38 +208,62 @@ export const cross: MgStart = (ctx) => {
   // ---------- Eigene Figur ----------
   const t0 = ctx.start ?? performance.now();
   const gtime = () => (performance.now() - t0) / 1000;
-  const R: Runner = newRunner(me ? lane(me) : 0);
-  let queued = false;
+  const R: Runner = newRunner(0, true);
+  let queued: Dir4 | null = null;
   const score = () => runnerScore(R);
   const send = (force: boolean) => {
     if (!me) return;
     ctx.mirror.send({ sc: score(), r: R.row, x: Math.round(R.x * 100) / 100, s: R.stun > 0 ? 1 : 0 }, force);
   };
-  const hop = () => {
-    if (!me || gtime() < 0) return;
-    if (R.hop || R.stun > 0) {
-      queued = true;
+  let faceY = Math.PI;
+  const doMove = (d: Dir4, t: number) => {
+    const r = tryMove(rows, R, d, t);
+    if (r === 'blocked') {
+      sfx.minus();
+      vibrate(20);
       return;
     }
-    if (tryHop(rows, R, gtime())) sfx.step();
+    if (r) {
+      sfx.step();
+      faceY = d === 'f' ? Math.PI : d === 'b' ? 0 : d === 'l' ? -Math.PI / 2 : Math.PI / 2;
+    }
+  };
+  const move = (d: Dir4) => {
+    if (!me || gtime() < 0) return;
+    if (R.hop || R.stun > 0) {
+      queued = d;
+      return;
+    }
+    doMove(d, gtime());
   };
 
-  // Eingabe: jedes Tippen = eine Reihe vor
+  // Eingabe: Tippen oder hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite
+  let down: { x: number; y: number; id: number } | null = null;
   const onDown = (e: PointerEvent) => {
     e.preventDefault();
-    hop();
+    down = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x;
+    const dy = e.clientY - down.y;
+    down = null;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 28) move('f');
+    else if (Math.abs(dx) > Math.abs(dy)) move(dx < 0 ? 'l' : 'r');
+    else move(dy < 0 ? 'f' : 'b');
   };
   const onKey = (e: KeyboardEvent) => {
     const k = e.key;
-    if (k === 'ArrowUp' || k === 'w' || k === ' ') {
-      hop();
-      e.preventDefault();
-    }
+    const d: Dir4 | null = k === 'ArrowUp' || k === 'w' || k === ' ' ? 'f' : k === 'ArrowDown' || k === 's' ? 'b' : k === 'ArrowLeft' || k === 'a' ? 'l' : k === 'ArrowRight' || k === 'd' ? 'r' : null;
+    if (!d) return;
+    move(d);
+    e.preventDefault();
   };
   const prevTouch = ctx.root.style.touchAction;
   if (me) {
     ctx.root.style.touchAction = 'none';
     ctx.root.addEventListener('pointerdown', onDown);
+    ctx.root.addEventListener('pointerup', onUp);
     addEventListener('keydown', onKey);
   }
 
@@ -278,7 +312,7 @@ export const cross: MgStart = (ctx) => {
           sfx.bad();
           vibrate(ev === 'car' ? [80, 40, 80] : 60);
           flash(ev === 'car' ? 'Autsch! Zurück zur Wiese' : 'Platsch! Zurück zur Wiese');
-          queued = false;
+          queued = null;
           send(true);
         } else if (ev === 'goal') {
           sfx.win();
@@ -289,8 +323,9 @@ export const cross: MgStart = (ctx) => {
           ctx.finish(score());
         } else if (ev === 'land') send(true);
         if (queued && !R.hop && R.stun <= 0) {
-          queued = false;
-          if (tryHop(rows, R, tw)) sfx.step();
+          const q = queued;
+          queued = null;
+          doMove(q, tw);
         }
       }
       if (R.stun > 0) f.g.visible = Math.floor(R.stun * 12) % 2 === 0;
@@ -298,6 +333,9 @@ export const cross: MgStart = (ctx) => {
       const k = R.hop ? Math.min(1, R.hop.t) : 1;
       f.z = R.hop ? -(R.hop.fr + (R.hop.tr - R.hop.fr) * k) : -R.row;
       f.body.position.y = R.hop ? Math.sin(Math.PI * k) * 0.45 : R.fin !== null ? Math.abs(Math.sin(tw * 8)) * 0.3 : 0;
+      let da = faceY - f.body.rotation.y;
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      f.body.rotation.y += da * Math.min(1, dt * 18);
       f.g.position.set(R.x, 0, f.z);
       send(false);
     }
@@ -366,6 +404,7 @@ export const cross: MgStart = (ctx) => {
   return {
     stop() {
       ctx.root.removeEventListener('pointerdown', onDown);
+      ctx.root.removeEventListener('pointerup', onUp);
       removeEventListener('keydown', onKey);
       ctx.root.style.touchAction = prevTouch;
       st.stop();
