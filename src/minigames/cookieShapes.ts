@@ -65,17 +65,29 @@ const tree = (): Pt[] => [
   [-0.45, -0.45],
 ];
 const moon = (): Pt[] => {
-  const out: Pt[] = [];
-  // äußerer Bogen (links) und innerer Bogen zurück
-  for (let i = 0; i <= 40; i++) {
-    const a = Math.PI * 0.18 + (i / 40) * Math.PI * 1.64;
-    out.push([-Math.sin(a), -Math.cos(a)]);
+  // Sichel: großer Kreis minus versetzter Kreis, etwas schräg gestellt
+  const R2 = 0.8;
+  const d = 0.52;
+  const ix = (1 - R2 * R2 + d * d) / (2 * d);
+  const iy = Math.sqrt(1 - ix * ix);
+  const raw: Pt[] = [];
+  const a0 = Math.atan2(iy, ix);
+  for (let i = 0; i <= 60; i++) {
+    const a = a0 + (i / 60) * (Math.PI * 2 - 2 * a0);
+    raw.push([Math.cos(a), Math.sin(a)]);
   }
-  for (let i = 40; i >= 0; i--) {
-    const a = Math.PI * 0.18 + (i / 40) * Math.PI * 1.64;
-    out.push([-Math.sin(a) * 0.72 + 0.38, -Math.cos(a) * 0.82]);
+  const b0 = Math.atan2(iy, ix - d);
+  for (let i = 0; i <= 50; i++) {
+    const a = Math.PI * 2 - b0 - (i / 50) * (Math.PI * 2 - 2 * b0);
+    raw.push([d + Math.cos(a) * R2, Math.sin(a) * R2]);
   }
-  return out;
+  const tilt = -0.35;
+  const c = Math.cos(tilt);
+  const sn = Math.sin(tilt);
+  return raw.map(([x, y]) => {
+    const cx = x + 0.2;
+    return [cx * c - y * sn, cx * sn + y * c] as Pt;
+  });
 };
 const flower = (): Pt[] =>
   Array.from({ length: 90 }, (_, i) => {
