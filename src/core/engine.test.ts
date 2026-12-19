@@ -538,7 +538,7 @@ describe('Kategorien', () => {
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
-    expect(one).toEqual(['frost']);
+    expect([...one].sort()).toEqual(['ball', 'frost', 'kick', 'mole']);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
     expect(two.length).toBeGreaterThanOrEqual(3);
@@ -629,5 +629,59 @@ describe('Lichtspur', () => {
     expect(sim.snap().p.a[2]).toBeCloseTo(h0, 1);
     for (let n = 0; n < 30 * 20 && sim.snap().p.a[3] !== 2; n++) sim.step(1 / 30, {}, new Set(['b']));
     expect(sim.snap().p.a[3]).toBe(2);
+  });
+});
+
+describe('1 gegen 3: Riesenkugel, Maulwurf-Jagd, Elfmeter-König', () => {
+  const run = async (name: 'ballSim' | 'moleSim' | 'kickSim', dur: number) => {
+    const mod = await import(`../minigames/rt/${name}.ts`);
+    const { makeRng } = await import('./rng');
+    const wins = [0, 0];
+    for (let seed = 1; seed <= 12; seed++) {
+      const sim = mod[name]([['k'], ['a', 'b', 'c']], makeRng(seed), { k: 'medium', a: 'medium', b: 'medium', c: 'medium' }, dur);
+      let n = 0;
+      for (; n < (dur / 1000) * 30 + 60 && !sim.done(); n++) sim.step(1 / 30, {}, new Set(['k', 'a', 'b', 'c']));
+      expect(sim.done()).toBe(true);
+      const sc = sim.scores();
+      const { evaluate, MG_BY_ID } = await import('../minigames/defs');
+      const id = name === 'ballSim' ? 'ball' : name === 'moleSim' ? 'mole' : 'kick';
+      const out = evaluate(MG_BY_ID[id], [['k'], ['a', 'b', 'c']], sc);
+      expect(out.winners.length).toBeGreaterThan(0);
+      wins[out.winners.includes('k') ? 0 : 1]++;
+    }
+    return wins;
+  };
+  it('Bots spielen zu Ende, beide Seiten gewinnen mal', async () => {
+    const { BALL } = await import('../minigames/rt/ballSim');
+    const { MOLE } = await import('../minigames/rt/moleSim');
+    const { kickDuration } = await import('../minigames/rt/kickSim');
+    for (const [n, d] of [
+      ['ballSim', BALL.duration],
+      ['moleSim', MOLE.duration],
+      ['kickSim', kickDuration(3)],
+    ] as const) {
+      const w = await run(n, d);
+      expect(w[0] + w[1]).toBe(12);
+      expect(w[0], n).toBeGreaterThan(0);
+      expect(w[1], n).toBeGreaterThan(0);
+    }
+  }, 30000);
+  it('Elfmeter: menschliche Wahl zählt (gleiche Ecke = gehalten)', async () => {
+    const { kickSim, kickInput, KICK, kickDuration } = await import('../minigames/rt/kickSim');
+    const { makeRng } = await import('./rng');
+    const sim = kickSim([['k'], ['a']], makeRng(3), {}, kickDuration(1));
+    for (let i = 0; i < (KICK.lead + 1) * 30; i++) sim.step(1 / 30, { k: kickInput(1, 0), a: kickInput(1, 0) }, new Set());
+    for (let i = 0; i < (KICK.choose + 0.2) * 30; i++) sim.step(1 / 30, { k: kickInput(1, 0), a: kickInput(1, 0) }, new Set());
+    expect(sim.snap().w[3]).toBe(1);
+  });
+  it('Maulwurf: Hammer trifft nur, wer oben ist', async () => {
+    const { moleSim, moleInput, hammerInput, MOLE } = await import('../minigames/rt/moleSim');
+    const { makeRng } = await import('./rng');
+    const sim = moleSim([['h'], ['m']], makeRng(1), {}, MOLE.duration);
+    // Maulwurf taucht in Loch 4 auf, Hammer schlägt dorthin
+    for (let i = 0; i < 30; i++) sim.step(1 / 30, { m: moleInput(4, true) }, new Set());
+    for (let i = 0; i < 30; i++) sim.step(1 / 30, { m: moleInput(4, true), h: hammerInput(4, 1) }, new Set());
+    expect(sim.snap().w[2]).toBe(1);
+    expect(sim.snap().p.m[3]).toBe(2);
   });
 });

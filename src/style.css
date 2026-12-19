@@ -2114,3 +2114,98 @@ body.fullon .mghead {
   color: #1d1b26;
   transform: scale(0.97);
 }
+
+/* Maulwurf-Jagd: gemeinsamer Konfetti-Balken */
+.molebar {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 58px;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(29, 27, 38, 0.35);
+  overflow: hidden;
+}
+.molebar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffd166, #ef476f);
+  transition: width 0.2s;
+}
+
+/* Elfmeter-König */
+.kickdots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 64px;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.kickdots i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  border: 2px solid #1d1b26;
+}
+.kickdots i.g {
+  background: #ef476f;
+}
+.kickdots i.s {
+  background: #06d6a0;
+}
+.kickui {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom));
+}
+.kicktime {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(29, 27, 38, 0.3);
+  margin: 0 4px 8px;
+  overflow: hidden;
+}
+.kicktime i {
+  display: block;
+  height: 100%;
+  background: #ffd166;
+  transform-origin: left;
+}
+.kickbtns {
+  display: flex;
+  gap: 8px;
+}
+.kickbtns button {
+  flex: 1;
+  height: 92px;
+  border-radius: 20px;
+  border: 3px solid #1d1b26;
+  background: #fff;
+  color: #1d1b26;
+  font: 900 30px/1 var(--body);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  touch-action: none;
+  box-shadow: 0 4px 0 #1d1b26;
+}
+.kickbtns button b {
+  font: 900 15px var(--body);
+}
+.kickbtns button.on {
+  background: #ffd166;
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #1d1b26;
+}
+.rowgap {
+  flex: 1;
+}

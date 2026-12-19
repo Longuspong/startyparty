@@ -100,14 +100,41 @@ export class Stage3D {
     this.warm();
     let last = performance.now();
     const t0 = last;
+    // Automatische Qualität: Wenn das Handy länger ruckelt, Auflösung (und zuletzt Schatten) senken
+    let slow = 0;
+    let frames = 0;
     const f = (now: number) => {
       this.raf = requestAnimationFrame(f);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      const raw = (now - last) / 1000;
+      const dt = Math.min(0.05, raw);
       last = now;
+      if (++frames > 30 && raw < 0.5) {
+        slow = slow * 0.97 + (raw > 0.024 ? 1 : 0) * 0.03;
+        if (slow > 0.5) {
+          slow = 0;
+          frames = 0;
+          this.degrade();
+        }
+      }
       fn(dt, (now - t0) / 1000);
       this.renderer.render(this.scene, this.camera);
     };
     this.raf = requestAnimationFrame(f);
+  }
+
+  private pr = Math.min(devicePixelRatio, 2);
+  private degrade() {
+    if (this.pr > 1) {
+      this.pr = Math.max(1, this.pr - 0.35);
+      this.renderer.setPixelRatio(this.pr);
+      this.resize();
+    } else if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = false;
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) x.needsUpdate = true;
+      });
+    }
   }
 
   stop() {

@@ -9,6 +9,9 @@ import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
 import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
+import { BALL, ballSim } from './rt/ballSim';
+import { MOLE, moleSim } from './rt/moleSim';
+import { kickDuration, kickSim } from './rt/kickSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -342,6 +345,51 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'ball',
+    name: 'Riesenkugel',
+    cat: '1v3',
+    rules: 'Einer balanciert auf einer Riesenkugel und rollt damit durch die Manege. Wer überrollt wird, ist platt und raus. Sind alle platt, gewinnt die Kugel. Wer bis zum Schluss ausweicht, gewinnt fürs Team. Die Kugel ist schwer: Sie wird schnell, lenkt aber träge – und mit der Zeit wird sie schneller.',
+    controls: 'Joystick zum Rollen/Laufen, Knopf = Schwung bzw. Sprint',
+    duration: BALL.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: ballSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 3 ? 'Alle platt gewalzt!' : v >= 2 ? 'Nicht erwischt' : v >= 1 ? 'Platt, Team gewinnt' : 'verloren'),
+    bot: () => 0,
+  },
+  {
+    id: 'mole',
+    name: 'Maulwurf-Jagd',
+    cat: '1v3',
+    rules: 'Die Maulwürfe tauchen aus neun Löchern auf und sammeln Konfetti, solange sie oben sind. Einer hat den Hammer und haut auf die Löcher. Der Schatten zeigt kurz vorher, wo der Hammer landet: schnell abtauchen oder umziehen! Getroffene sind kurz benommen und verlieren Konfetti. Schaffen die Maulwürfe zusammen das Ziel, gewinnen sie, sonst der Hammer.',
+    controls: 'Loch antippen (Maulwurf: dort auftauchen, nochmal tippen = abtauchen)',
+    duration: MOLE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: moleSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 100 ? `Gewonnen · ${v - 100} Punkte` : `${v} Punkte`),
+    bot: () => 0,
+  },
+  {
+    id: 'kick',
+    name: 'Elfmeter-König',
+    cat: '1v3',
+    rules: 'Einer steht im Tor, die anderen schießen nacheinander Elfmeter. Schütze und Torwart wählen gleichzeitig eine Ecke: links, Mitte oder rechts. Gleiche Ecke = gehalten! Schüsse in die Ecken gehen manchmal an den Pfosten. Hält der Torwart genug Schüsse (siehe Anzeige), gewinnt er, sonst gewinnen die Schützen.',
+    controls: 'Ecke antippen: Links, Mitte oder Rechts',
+    duration: kickDuration(3),
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: kickSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 100 ? `Gewonnen · ${v - 100}` : `${v}`),
+    bot: () => 0,
+  },
+  {
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
@@ -388,6 +436,9 @@ export const SLOTS: Record<string, Slot[]> = {
   tug: ['duel', '2v2'],
   crank: ['2v2'],
   frost: ['1v3'],
+  ball: ['1v3'],
+  mole: ['1v3'],
+  kick: ['1v3'],
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 

@@ -195,7 +195,8 @@ export const row: MgStart = (ctx) => {
     ui.innerHTML =
       mySide < 0
         ? `<div class="rowzone" data-side="0"><b>${label(0)}</b><span>⇣ ziehen</span><i></i></div><div class="rowzone" data-side="1"><b>${label(1)}</b><span>⇣ ziehen</span><i></i></div>`
-        : `<div class="rowzone" data-side="${mySide}"><b>Dein Ruder: ${label(mySide)}</b><span>⇣ ziehen – im Takt mit deinem Partner!</span><i></i></div>`;
+        : // nur auf der eigenen Seite, die andere Hälfte bleibt frei
+          `${mySide === 1 ? '<div class="rowgap"></div>' : ''}<div class="rowzone" data-side="${mySide}"><b>Dein Ruder: ${label(mySide)}</b><span>⇣ ziehen – im Takt mit deinem Partner!</span><i></i></div>${mySide === 0 ? '<div class="rowgap"></div>' : ''}`;
     ctx.root.append(ui);
     ui.querySelectorAll<HTMLElement>('.rowzone').forEach((z) => {
       zones.push(z);
