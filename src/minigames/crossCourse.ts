@@ -1,11 +1,11 @@
 import { makeRng, type Rng } from '../core/rng';
-import type { Difficulty, Player } from '../core/types';
+import type { Difficulty } from '../core/types';
 
 /**
  * Hüpf-Parcours: Strecke und Bewegung aller Fahrzeuge und Schwimmteile.
  * Alles hängt nur vom Seed und der Spielzeit ab: Jedes Handy berechnet dieselbe Welt.
  */
-export const CROSS = { rows: 26, duration: 40000, cols: 2, wrap: 9 };
+export const CROSS = { rows: 26, duration: 40000, cols: 4, wrap: 9 };
 
 export type RowKind = 'grass' | 'road' | 'river' | 'goal';
 export interface Mover {
@@ -31,12 +31,14 @@ export function crossCourse(rng: Rng): Row[] {
   const rows: Row[] = [{ kind: 'grass', v: 0, movers: [], block: [] }];
   const grassRow = (): Row => {
     const block: number[] = [];
-    // Bäume und Steine nur am Rand: Man soll geradeaus durchkommen, ohne die Bahn zu wechseln
+    // Bäume und Steine irgendwo auf der Wiese (es bleiben immer genug Lücken)
     const n = rng.int(1, 3);
     for (let k = 0; k < n; k++) {
-      const c = (rng.chance(0.5) ? -1 : 1) * rng.int(CROSS.cols + 1, CROSS.cols + 3);
+      const c = rng.int(-CROSS.cols, CROSS.cols);
       if (!block.includes(c)) block.push(c);
     }
+    // außerhalb des Spielfelds als Deko
+    for (const c of [-CROSS.cols - 2, CROSS.cols + 2]) if (rng.chance(0.4)) block.push(c);
     return { kind: 'grass', v: 0, movers: [], block };
   };
   let dir = rng.chance(0.5) ? 1 : -1;
@@ -120,23 +122,15 @@ export function carHits(row: Row, x: number, t: number) {
 export const crossScore = (row: number, finMs: number | null) =>
   finMs !== null && finMs <= CROSS.duration ? 1000 + Math.round((CROSS.duration - finMs) / 100) : Math.min(row, CROSS.rows);
 
-// ---------- Feste Bahnen und Laufen (für Menschen und Bots gleich) ----------
+// ---------- Laufen (für Menschen und Bots gleich) ----------
 
 export const HOP = 0.14;
 export const STUN = 0.9;
-/** So weit darf man auf einem Baumstamm von der eigenen Bahn abtreiben */
+/** So weit darf ein Bot auf einem Baumstamm abtreiben (er plant damit) */
 export const DRIFT_MAX = 3;
-/** Bahnen: die beiden mittleren zuerst (für die Menschen), dann außen */
-export const LANES = [-0.5, 0.5, -1.5, 1.5];
 
-/** Bahn eines Spielers: Menschen zuerst (mittlere Bahnen), dann Bots; auf allen Geräten gleich */
-export const laneOf = (id: string, ids: string[], players: Record<string, Pick<Player, 'bot'> | undefined>) => {
-  const order = [...ids.filter((i) => !players[i]?.bot), ...ids.filter((i) => players[i]?.bot)];
-  return LANES[Math.max(0, order.indexOf(id)) % LANES.length];
-};
-
-/** Menschen laufen frei auf ganzzahligen Spalten -FREE..FREE (Bots bleiben in ihrer Bahn) */
-export const FREE = 4;
+/** Spielfeld: Spalten -FREE..FREE (auf Baumstämmen auch dazwischen) */
+export const FREE = CROSS.cols;
 export type Dir4 = 'f' | 'b' | 'l' | 'r';
 
 export type Runner = {
@@ -163,10 +157,17 @@ const checkpoint = (rows: Row[], r: number) => {
   return 0;
 };
 
-/** Hüpfer nach vorn starten (immer zurück in die eigene Bahn). false = geht gerade nicht */
+/** Nächste freie Spalte auf einer Wiese */
+const freeCol = (rows: Row[], r: number, x: number) => {
+  let c = Math.max(-FREE, Math.min(FREE, Math.round(x)));
+  for (let d = 0; d <= FREE * 2 && blockedAt(rows, r, c); d++) c = Math.max(-FREE, Math.min(FREE, c + (d % 2 ? d : -d)));
+  return c;
+};
+
+/** Bot-Hüpfer nach vorn (zurück zu seiner Spalte, um Bäume herum). false = geht gerade nicht */
 export const tryHop = (rows: Row[], R: Runner, t: number) => {
   if (R.hop || R.stun > 0 || R.fin !== null || t * 1000 > CROSS.duration || R.row >= rows.length - 1) return false;
-  R.hop = { fx: R.x, fr: R.row, tr: R.row + 1, tx: R.lane, t: 0 };
+  R.hop = { fx: R.x, fr: R.row, tr: R.row + 1, tx: freeCol(rows, R.row + 1, R.lane), t: 0 };
   return true;
 };
 
@@ -174,13 +175,16 @@ export const tryHop = (rows: Row[], R: Runner, t: number) => {
 export const tryMove = (rows: Row[], R: Runner, d: Dir4, t: number): boolean | 'blocked' => {
   if (R.hop || R.stun > 0 || R.fin !== null || t * 1000 > CROSS.duration) return false;
   let tr = R.row;
-  let tx = Math.round(R.x);
+  // Auf dem Baumstamm hüpft man von da aus, wo man gerade steht (kleiner Seitsprung)
+  let tx = R.x;
   if (d === 'f') tr++;
   else if (d === 'b') tr--;
   else tx += d === 'l' ? -1 : 1;
   if (tr < 0 || tr > rows.length - 1) return false;
+  // An Land wieder genau auf ein Feld
+  if (rows[tr].kind !== 'river') tx = Math.round(tx);
   tx = Math.max(-FREE, Math.min(FREE, tx));
-  if (tx === Math.round(R.x) && tr === R.row) return false;
+  if (Math.abs(tx - R.x) < 0.05 && tr === R.row) return false;
   if (blockedAt(rows, tr, tx)) return 'blocked';
   R.hop = { fx: R.x, fr: R.row, tr, tx, t: 0 };
   return true;
@@ -191,12 +195,7 @@ const die = (rows: Row[], R: Runner, why: 'car' | 'water'): RunEvent => {
   R.hop = null;
   R.stun = STUN;
   R.row = checkpoint(rows, R.row);
-  if (R.free) {
-    // nächste freie Spalte auf der Wiese
-    let x = Math.max(-FREE, Math.min(FREE, Math.round(R.x)));
-    for (let d = 0; d <= FREE * 2 && blockedAt(rows, R.row, x); d++) x = Math.max(-FREE, Math.min(FREE, x + (d % 2 ? d : -d)));
-    R.x = x;
-  } else R.x = R.lane;
+  R.x = freeCol(rows, R.row, R.free ? R.x : R.lane);
   return why;
 };
 
@@ -208,6 +207,12 @@ export const stepRunner = (rows: Row[], R: Runner, t: number, dt: number): RunEv
     return null;
   }
   if (R.hop) {
+    // Absprung vom Baumstamm: man treibt während des Sprungs mit
+    const from = rows[R.hop.fr];
+    if (R.free && from.kind === 'river') {
+      R.hop.fx += from.v * dt;
+      if (rows[R.hop.tr].kind === 'river') R.hop.tx += from.v * dt;
+    }
     R.hop.t += dt / HOP;
     const k = Math.min(1, R.hop.t);
     R.x = R.hop.fx + (R.hop.tx - R.hop.fx) * k;
@@ -305,9 +310,9 @@ export const advanceBot = (rows: Row[], b: BotBrain, until: number) => {
 export const crossHash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 export const botRng = (seed: number, id: string) => makeRng((seed ^ crossHash(id)) >>> 0);
 /** Ergebnis eines Bots (auch die Engine rechnet so, damit Anzeige und Wertung gleich sind) */
-export const crossBotScore = (diff: Difficulty, seed: number, id: string, ids: string[], players: Record<string, Pick<Player, 'bot'> | undefined>) => {
+export const crossBotScore = (diff: Difficulty, seed: number, id: string) => {
   const rows = crossCourse(makeRng(seed));
-  const b = newBot(laneOf(id, ids, players), diff, botRng(seed, id));
+  const b = newBot(0, diff, botRng(seed, id));
   // eine Sekunde weiter, damit ein laufender Hüpfer noch landet (neue Hüpfer gibt es nach Ablauf nicht)
   advanceBot(rows, b, CROSS.duration / 1000 + 1);
   return runnerScore(b.R);

@@ -201,7 +201,7 @@ export const MINIGAMES: MinigameDef[] = [
       const fin = CROSS.duration - (v - 1000) * 100;
       return ms >= fin ? v : Math.min(CROSS.rows - 1, Math.floor((CROSS.rows * ms) / fin));
     },
-    botRun: (d, seed, id, teams, players) => crossBotScore(d, seed, id, teams.flat(), players),
+    botRun: (d, seed, id) => crossBotScore(d, seed, id),
     bot: (d, r) => {
       // nur als Ersatz (z. B. Übernahme nach Verbindungsabbruch); sonst spielt der Bot die Strecke wirklich
       const t = r.gauss(pick(d, 35000, 28500, 23000), pick(d, 4500, 3000, 2000));

@@ -337,7 +337,7 @@ describe('Hüpf-Parcours', () => {
       expect(rows.length).toBe(CROSS.rows + 1);
       expect(rows.at(-1)!.kind).toBe('goal');
       for (const r of rows) {
-        if (r.kind === 'grass') expect(r.block.length).toBeLessThan(CROSS.cols * 2);
+        if (r.kind === 'grass') expect(r.block.filter((c) => Math.abs(c) <= CROSS.cols).length).toBeLessThan(CROSS.cols);
         if (r.kind === 'river') {
           // irgendwann innerhalb von 6 s liegt in der Mitte ein Floß
           let ok = false;
@@ -349,36 +349,48 @@ describe('Hüpf-Parcours', () => {
   });
 });
 
-describe('Hüpf-Parcours: Bahnen und Bots', () => {
-  it('auf jeder Bahn kommt man mit gutem Timing nur geradeaus ins Ziel', async () => {
-    const { crossCourse, newRunner, stepRunner, tryHop, canReachSafe, BOT_DT, LANES, CROSS } = await import('../minigames/crossCourse');
+describe('Hüpf-Parcours: Bots und freies Hüpfen', () => {
+  it('mit gutem Timing kommt man ins Ziel (um Bäume herum)', async () => {
+    const { crossCourse, newRunner, stepRunner, tryHop, canReachSafe, BOT_DT, CROSS } = await import('../minigames/crossCourse');
     const { makeRng } = await import('./rng');
     for (let seed = 1; seed <= 30; seed++) {
       const rows = crossCourse(makeRng(seed));
-      for (const lane of LANES) {
-        const R = newRunner(lane);
-        let deaths = 0;
-        for (let k = 0; k * BOT_DT < CROSS.duration / 1000 && R.fin === null; k++) {
-          if (!R.hop && R.stun <= 0 && canReachSafe(rows, lane, R.row + 1, k + 5)) tryHop(rows, R, k * BOT_DT);
-          const ev = stepRunner(rows, R, k * BOT_DT, BOT_DT);
-          if (ev === 'car' || ev === 'water') deaths++;
-        }
-        expect(R.fin, `seed ${seed} lane ${lane}`).not.toBeNull();
-        expect(deaths).toBe(0);
+      const R = newRunner(0);
+      let deaths = 0;
+      for (let k = 0; k * BOT_DT < CROSS.duration / 1000 && R.fin === null; k++) {
+        if (!R.hop && R.stun <= 0 && canReachSafe(rows, 0, R.row + 1, k + 5)) tryHop(rows, R, k * BOT_DT);
+        const ev = stepRunner(rows, R, k * BOT_DT, BOT_DT);
+        if (ev === 'car' || ev === 'water') deaths++;
       }
+      expect(R.fin, `seed ${seed}`).not.toBeNull();
+      expect(deaths).toBe(0);
     }
   }, 60000);
+  it('auf dem Baumstamm ist der Seitsprung klein und nicht aufs Raster gerundet', async () => {
+    const { tryMove, stepRunner, newRunner } = await import('../minigames/crossCourse');
+    const rows = [
+      { kind: 'grass' as const, v: 0, movers: [], block: [] },
+      { kind: 'river' as const, v: 0, movers: [{ x0: 0, len: 6 }], block: [] },
+      { kind: 'grass' as const, v: 0, movers: [], block: [] },
+    ];
+    const R = newRunner(0, true);
+    R.row = 1;
+    R.x = 0.4;
+    expect(tryMove(rows, R, 'r', 0)).toBe(true);
+    for (let i = 0; i < 10; i++) stepRunner(rows, R, i / 30, 1 / 30);
+    expect(R.x).toBeCloseTo(1.4);
+    expect(tryMove(rows, R, 'f', 1)).toBe(true);
+    for (let i = 0; i < 10; i++) stepRunner(rows, R, 1 + i / 30, 1 / 30);
+    expect(R.x).toBe(1);
+  });
   it('Bots: Anzeige (in Häppchen gerechnet) und Wertung der Engine stimmen überein', async () => {
-    const { crossCourse, newBot, advanceBot, runnerScore, botRng, crossBotScore, laneOf } = await import('../minigames/crossCourse');
+    const { crossCourse, newBot, advanceBot, runnerScore, botRng, crossBotScore } = await import('../minigames/crossCourse');
     const { makeRng } = await import('./rng');
-    const players = { h: { bot: false }, b1: { bot: true }, b2: { bot: true } };
-    const ids = ['b1', 'h', 'b2'];
-    expect(laneOf('h', ids, players)).toBe(-0.5);
     for (const seed of [3, 17, 99]) {
       const rows = crossCourse(makeRng(seed));
-      const b = newBot(laneOf('b2', ids, players), 'medium', botRng(seed, 'b2'));
+      const b = newBot(0, 'medium', botRng(seed, 'b2'));
       for (let t = 0; t < 41; t += 0.017 + (t % 0.05)) advanceBot(rows, b, t);
-      expect(runnerScore(b.R)).toBe(crossBotScore('medium', seed, 'b2', ids, players));
+      expect(runnerScore(b.R)).toBe(crossBotScore('medium', seed, 'b2'));
     }
   });
 });

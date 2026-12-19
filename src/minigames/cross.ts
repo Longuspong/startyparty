@@ -14,7 +14,6 @@ import {
   advanceBot,
   botRng,
   crossCourse,
-  laneOf,
   moverX,
   newBot,
   newRunner,
@@ -45,7 +44,7 @@ export const cross: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const pup = ctx.watch;
   const me = pup ? '' : ctx.me;
-  const lane = (id: string) => laneOf(id, ids, ctx.players);
+  const lane = (_id: string) => 0;
   const diffOf = (id: string) => (ctx.players[id]?.bot ? ctx.players[id]!.diff : 'medium');
 
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [16, 30], shadow: 12, fov: 45 });
