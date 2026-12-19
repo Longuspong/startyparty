@@ -138,11 +138,11 @@ export const row: MgStart = (ctx) => {
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.4, 0.32, -0.05);
-      const shaft = mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), '#b07a45', false);
+      const shaft = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 5), '#b07a45', false);
       shaft.rotation.z = Math.PI / 2;
-      shaft.position.x = side * 0.65;
-      const blade = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.18), '#f4e2bd', false);
-      blade.position.x = side * 1.35;
+      shaft.position.x = side * 0.38;
+      const blade = mesh(new THREE.BoxGeometry(0.26, 0.03, 0.16), '#f4e2bd', false);
+      blade.position.x = side * 0.88;
       pivot.add(shaft, blade);
       g.add(pivot);
       oars.push(pivot);
@@ -301,7 +301,7 @@ export const row: MgStart = (ctx) => {
         if (since < b.lastT[side] - 0.05) {
           // Spritzer am Ruderblatt
           const sgn = side === 0 ? -1 : 1;
-          const off = new THREE.Vector3(sgn * 1.7, 0.1, 0).applyEuler(b.g.rotation).add(b.g.position);
+          const off = new THREE.Vector3(sgn * 1.25, 0.1, 0).applyEuler(b.g.rotation).add(b.g.position);
           fx.burst(off, ['#ffffff', '#bfe6ff'], 5, 1.8, 6, 0.7);
         }
         b.lastT[side] = since;
