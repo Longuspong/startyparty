@@ -12,7 +12,6 @@ import { iceSim } from './rt/iceSim';
 import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
-import { kickDuration, kickSim } from './rt/kickSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -114,7 +113,7 @@ export const MINIGAMES: MinigameDef[] = [
   {
     id: 'tug',
     shared: true,
-    name: 'Seilschaft',
+    name: 'Tauziehen',
     cat: '2v2',
     rules: 'Tauziehen! Tippt so schnell ihr könnt auf ZIEH, um das Seil auf eure Seite zu holen. Euer Team-Schnitt zählt.',
     controls: 'Schnell tippen',
@@ -349,7 +348,7 @@ export const MINIGAMES: MinigameDef[] = [
     cat: '2v2',
     needsTwoTeams: true,
     shared: true,
-    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Jeder Sprung drückt die Wippe runter und schiebt den Wagen an. Wer auf das Ende springt, das schon unten ist, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
+    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Sobald du landest, drückst du die Wippe runter und schiebst den Wagen an. Also erst springen, wenn die Wippe ganz gekippt ist. Wer auf das Ende springt, das schon unten ist, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
     controls: 'Tippen = springen (Duell: links und rechts abwechselnd)',
     duration: LEVER.duration,
     higherBetter: true,
@@ -410,28 +409,6 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
-    id: 'kick',
-    name: 'Elfmeter-König',
-    cat: '1v3',
-    rules: 'Einer steht im Tor, die anderen schießen nacheinander Elfmeter. Schütze und Torwart wählen gleichzeitig eine Ecke: links, Mitte oder rechts. Gleiche Ecke = gehalten! Schüsse in die Ecken gehen manchmal an den Pfosten. Hält der Torwart genug Schüsse (siehe Anzeige), gewinnt er, sonst gewinnen die Schützen.',
-    controls: 'Ecke antippen: Links, Mitte oder Rechts',
-    duration: kickDuration(3),
-    higherBetter: true,
-    worst: 0,
-    unit: '',
-    rt: kickSim,
-    needsTwoTeams: true,
-    fmt: (v) =>
-      v >= 3000
-        ? `Schütze · Torwart hat zu wenig gehalten · ${v - 3000} ${v - 3000 === 1 ? 'Tor' : 'Tore'}`
-        : v >= 2000
-          ? `Torwart · genug gehalten · ${v - 2000} Paraden`
-          : v >= 1000
-            ? `Torwart · zu wenig gehalten · ${v - 1000} Paraden`
-            : `Schütze · Torwart hat genug gehalten · ${v} ${v === 1 ? 'Tor' : 'Tore'}`,
-    bot: () => 0,
-  },
-  {
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
@@ -481,7 +458,6 @@ export const SLOTS: Record<string, Slot[]> = {
   bike: ['ffa', 'duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
-  kick: ['1v3'],
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 

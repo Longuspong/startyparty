@@ -9,7 +9,7 @@ import type { MgStart } from './types';
 
 const DURATION = 10000;
 
-/** Seilschaft: Tauziehen über einen Bach, Team-Schnitt zählt */
+/** Tauziehen: Tauziehen über einen Bach, Team-Schnitt zählt */
 export const tug: MgStart = (ctx) => {
   // Zuschauer sehen die Szene aus Sicht des beobachteten Spielers
   const pup = ctx.watch;

@@ -282,7 +282,7 @@ describe('Echtzeit-Spiele', () => {
       const sim = leverSim([['h'], ['x']], makeRng(1), {}, LEVER.duration);
       const c = [0, 0];
       for (let n = 0; n < 30 * 8; n++) {
-        if (n % 15 === 0) c[pattern(n / 15)]++;
+        if (n % 18 === 0) c[pattern(n / 18)]++;
         sim.step(1 / 30, { h: leverInput(c[0], c[1]) }, new Set());
       }
       return sim.snap().w[0];
@@ -546,7 +546,7 @@ describe('Kategorien', () => {
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
-    expect([...one].sort()).toEqual(['frost', 'kick', 'mole']);
+    expect([...one].sort()).toEqual(['frost', 'mole']);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
     expect(two.length).toBeGreaterThanOrEqual(3);
@@ -620,8 +620,8 @@ describe('Lichtspur', () => {
   });
 });
 
-describe('1 gegen 3: Maulwurf-Jagd, Elfmeter-König', () => {
-  const run = async (name: 'moleSim' | 'kickSim', dur: number) => {
+describe('1 gegen 3: Maulwurf-Jagd', () => {
+  const run = async (name: 'moleSim', dur: number) => {
     const mod = await import(`../minigames/rt/${name}.ts`);
     const { makeRng } = await import('./rng');
     const wins = [0, 0];
@@ -632,7 +632,7 @@ describe('1 gegen 3: Maulwurf-Jagd, Elfmeter-König', () => {
       expect(sim.done()).toBe(true);
       const sc = sim.scores();
       const { evaluate, MG_BY_ID } = await import('../minigames/defs');
-      const id = name === 'moleSim' ? 'mole' : 'kick';
+      const id = 'mole';
       const out = evaluate(MG_BY_ID[id], [['k'], ['a', 'b', 'c']], sc);
       expect(out.winners.length).toBeGreaterThan(0);
       wins[out.winners.includes('k') ? 0 : 1]++;
@@ -641,10 +641,8 @@ describe('1 gegen 3: Maulwurf-Jagd, Elfmeter-König', () => {
   };
   it('Bots spielen zu Ende, beide Seiten gewinnen mal', async () => {
     const { MOLE } = await import('../minigames/rt/moleSim');
-    const { kickDuration } = await import('../minigames/rt/kickSim');
     for (const [n, d] of [
       ['moleSim', MOLE.duration],
-      ['kickSim', kickDuration(3)],
     ] as const) {
       const w = await run(n, d);
       expect(w[0] + w[1]).toBe(12);
@@ -652,14 +650,6 @@ describe('1 gegen 3: Maulwurf-Jagd, Elfmeter-König', () => {
       expect(w[1], n).toBeGreaterThan(0);
     }
   }, 30000);
-  it('Elfmeter: menschliche Wahl zählt (gleiche Ecke = gehalten)', async () => {
-    const { kickSim, kickInput, KICK, kickDuration } = await import('../minigames/rt/kickSim');
-    const { makeRng } = await import('./rng');
-    const sim = kickSim([['k'], ['a']], makeRng(3), {}, kickDuration(1));
-    for (let i = 0; i < (KICK.lead + 1) * 30; i++) sim.step(1 / 30, { k: kickInput(1, 0), a: kickInput(1, 0) }, new Set());
-    for (let i = 0; i < (KICK.choose + 0.2) * 30; i++) sim.step(1 / 30, { k: kickInput(1, 0), a: kickInput(1, 0) }, new Set());
-    expect(sim.snap().w[3]).toBe(1);
-  });
   it('Maulwurf: Hammer trifft nur, wer oben ist', async () => {
     const { moleSim, moleInput, hammerInput, MOLE } = await import('../minigames/rt/moleSim');
     const { makeRng } = await import('./rng');

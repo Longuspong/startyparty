@@ -240,7 +240,7 @@ export const lever: MgStart = (ctx) => {
         r.air = airSide;
         r.hop = Math.min(1, r.hop + dt / LEVER.air);
         // allein: steht auf dem Ende, das gerade runtergeht
-        const side = r.side < 0 ? (a > 0 ? 0 : 1) : r.side;
+        const side = r.side < 0 ? (raw.w[b + 4] > 0 ? 0 : raw.w[b + 5] > 0 ? 1 : a > 0 ? 0 : 1) : r.side;
         const sx = side === 0 ? -ARM : ARM;
         const endY = PIVOT_Y + Math.sin(c.plank.rotation.z) * sx + 0.1;
         const up = r.hop < 1 ? Math.sin(r.hop * Math.PI) * 0.55 : 0;

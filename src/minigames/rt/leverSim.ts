@@ -12,11 +12,11 @@ import { r2, type RtSim, type RtSnap } from './types';
 export const LEVER = {
   len: 150,
   /** so schnell kippt die Wippe nach einem Sprung (Einheiten pro Sekunde, Weg -1..1) */
-  swing: 5.5,
+  swing: 7,
   /** Schub bei einem perfekten Sprung (m/s) */
   push: 1.55,
   drag: 0.32,
-  air: 0.32,
+  air: 0.28,
   stumble: 0.6,
   maxSpeed: 9,
   duration: 50000,
@@ -52,6 +52,8 @@ interface Team {
   trip: [number, number];
   bot: [number, number];
   jumps: number;
+  /** Sprung in der Luft: Wirkung erst bei der Landung (Richtung, Stärke) */
+  land: [number, number];
 }
 
 export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Difficulty>, duration: number): RtSim {
@@ -67,6 +69,7 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     trip: [0, 0],
     bot: [0.5 + rng.next() * 0.3, 0.5 + rng.next() * 0.3],
     jumps: 0,
+    land: [0, 0],
   }));
   let t = 0;
   const sideOwner = (tm: Team, side: number) => (tm.ids.length === 1 ? tm.ids[0] : tm.ids[side] ?? tm.ids[0]);
@@ -83,9 +86,17 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       tm.v *= 0.92;
       return;
     }
-    tm.target = dir;
-    tm.v = Math.min(LEVER.maxSpeed, tm.v + LEVER.push * gain * gain);
+    // Wirkung erst, wenn die Figur aufkommt
+    tm.land[side] = gain;
     tm.jumps++;
+  }
+
+  function landed(tm: Team, side: number) {
+    const gain = tm.land[side];
+    tm.land[side] = 0;
+    if (tm.fin) return;
+    tm.target = side === 0 ? 1 : -1;
+    tm.v = Math.min(LEVER.maxSpeed, tm.v + LEVER.push * gain * gain);
   }
 
   return {
@@ -93,7 +104,10 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       t += dt;
       for (const tm of T) {
         for (const side of [0, 1]) {
-          tm.air[side] = Math.max(0, tm.air[side] - dt);
+          if (tm.air[side] > 0) {
+            tm.air[side] = Math.max(0, tm.air[side] - dt);
+            if (tm.air[side] <= 0 && tm.land[side] > 0) landed(tm, side);
+          }
           tm.trip[side] = Math.max(0, tm.trip[side] - dt);
           const id = sideOwner(tm, side);
           if (bots.has(id)) {
