@@ -400,7 +400,7 @@ export const crank: MgStart = (ctx) => {
       const w = ctx.root.clientWidth || 1;
       const h = ctx.root.clientHeight || 1;
       // unten liegen Karten bzw. Kurbelrad: Bild etwas nach oben schieben
-      st.camera.setViewOffset(w, h, 0, h * 0.14, w, h);
+      st.camera.setViewOffset(w, h, 0, h * (amDriver ? 0.24 : 0.14), w, h);
     }
   });
   const lastFin = [0, 0];
@@ -509,6 +509,7 @@ export const crank: MgStart = (ctx) => {
     let mineZ = 0;
     let mineV = 0;
     let mineS = 0;
+    let mineX = 0;
     let lead = 0;
     for (const [id, c] of carts) {
       const e = snap.p[id];
@@ -531,6 +532,7 @@ export const crank: MgStart = (ctx) => {
       lead = Math.min(lead, z);
       if (c.team === myTeam) {
         mineZ = z;
+        mineX = x;
         mineV = v;
         mineS = sOf(c.team, x, z);
       }
@@ -584,7 +586,11 @@ export const crank: MgStart = (ctx) => {
     let fxp = 0;
     if (playing) {
       fxp = fieldX(myTeam);
-      if (amDriver) fz = mineZ - 3.2;
+      if (amDriver) {
+        // Wagen gut sichtbar über dem Kurbelrad, ganzes Feld in der Breite
+        fz = mineZ - 1.6;
+        fxp = fieldX(myTeam) * 0.5 + mineX * 0.5;
+      }
       else {
         const me = workers.get(ctx.me);
         fz = me ? Math.min(mineZ - 1, me.g.position.z + 2.5) : mineZ;
@@ -592,7 +598,7 @@ export const crank: MgStart = (ctx) => {
     }
     camZ += (fz - camZ) * (1 - Math.exp(-dt * 3));
     camX += (fxp - camX) * (1 - Math.exp(-dt * 3));
-    const back = playing ? (aspect < 0.8 ? 1 + (0.8 - aspect) * 1.3 : 1) : 1.9;
+    const back = (playing ? (aspect < 0.8 ? 1 + (0.8 - aspect) * 1.3 : 1) : 1.9) * (amDriver ? 1.25 : 1);
     st.camera.position.set(camX, 8.2 * back, camZ + 5.4 * back);
     st.camera.lookAt(camX, 0, camZ - 3);
   });
