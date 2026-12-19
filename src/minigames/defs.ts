@@ -3,7 +3,7 @@ import type { Rng } from '../core/rng';
 import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
-import { crankSim } from './rt/crankSim';
+import { LEVER, leverSim } from './rt/leverSim';
 import { frostSim } from './rt/frostSim';
 import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
@@ -303,17 +303,19 @@ export const MINIGAMES: MinigameDef[] = [
     },
   },
   {
-    id: 'crank',
-    name: 'Kurbel-Express',
+    id: 'lever',
+    name: 'Wipp-Express',
     cat: '2v2',
-    rules: 'Teamarbeit! Einer legt die Schienen: Er hat drei Karten (gerade, Kurve links, Kurve rechts) und tippt eine an, um das nächste Stück zu legen – um Felsen, Bäume und Teiche herum. Der andere kurbelt den Wagen hinterher. Der Wagen fährt nur auf fertigen Schienen, und wer zu schnell in eine Kurve kurbelt, springt aus den Schienen. Welches Team zuerst im Ziel ist, gewinnt.',
-    controls: 'Kurbler: im Kreis wischen · Gleisleger: Schienenkarte antippen',
-    duration: 60000,
+    needsTwoTeams: true,
+    shared: true,
+    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Jeder Sprung drückt die Wippe runter und schiebt den Wagen an. Wer auf das Ende springt, das schon unten ist, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
+    controls: 'Tippen = springen (Duell: links und rechts abwechselnd)',
+    duration: LEVER.duration,
     higherBetter: true,
     worst: 0,
     unit: 'm',
-    rt: crankSim,
-    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((60000 - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geschafft`),
+    rt: leverSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((LEVER.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geschafft`),
     bot: () => 0,
   },
   {
@@ -434,7 +436,7 @@ export const SLOTS: Record<string, Slot[]> = {
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
-  crank: ['2v2'],
+  lever: ['duel', '2v2'],
   frost: ['1v3'],
   ball: ['1v3'],
   mole: ['1v3'],

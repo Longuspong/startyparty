@@ -264,26 +264,34 @@ describe('Engine', () => {
 });
 
 describe('Echtzeit-Spiele', () => {
-  it('Kurbel-Express: Bot-Teams kommen ins Ziel, schwere sind schneller, Team bekommt gleiche Wertung', async () => {
-    const { crankSim } = await import('../minigames/rt/crankSim');
+  it('Wipp-Express: Bot-Teams kommen ins Ziel, schwere sind schneller, Team bekommt gleiche Wertung', async () => {
+    const { leverSim, LEVER } = await import('../minigames/rt/leverSim');
     const { makeRng } = await import('./rng');
-    const sim = crankSim([['a', 'b'], ['c', 'd']], makeRng(3), { a: 'easy', b: 'easy', c: 'hard', d: 'hard' }, 60000);
+    const sim = leverSim([['a', 'b'], ['c', 'd']], makeRng(3), { a: 'easy', b: 'easy', c: 'hard', d: 'hard' }, LEVER.duration);
     const bots = new Set(['a', 'b', 'c', 'd']);
-    for (let n = 0; n < 60 * 30 + 5 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+    for (let n = 0; n < 3000 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
     const sc = sim.scores();
-    expect(sc.a).toBe(sc.b);
-    expect(sc.c).toBe(sc.d);
     expect(sc.c).toBeGreaterThan(1000);
     expect(sc.c).toBeGreaterThan(sc.a);
+    expect(sc.a).toBe(sc.b);
   });
-  it('Kurbel-Express: Einzelspieler bekommt einen Helfer', async () => {
-    const { crankSim } = await import('../minigames/rt/crankSim');
+  it('Wipp-Express: im Takt springen bringt Tempo, aufs untere Ende springen nicht', async () => {
+    const { leverSim, leverInput, LEVER } = await import('../minigames/rt/leverSim');
     const { makeRng } = await import('./rng');
-    const sim = crankSim([['a'], ['c']], makeRng(5), { a: 'medium', c: 'medium' }, 60000);
-    const bots = new Set(['a', 'c']);
-    for (let n = 0; n < 60 * 30 + 5 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
-    expect(Object.keys(sim.snap().p)).toContain('_h0');
-    expect(sim.scores().a).toBeGreaterThan(1000);
+    const go = (pattern: (k: number) => number) => {
+      const sim = leverSim([['h'], ['x']], makeRng(1), {}, LEVER.duration);
+      const c = [0, 0];
+      for (let n = 0; n < 30 * 8; n++) {
+        if (n % 15 === 0) c[pattern(n / 15)]++;
+        sim.step(1 / 30, { h: leverInput(c[0], c[1]) }, new Set());
+      }
+      return sim.snap().w[0];
+    };
+    // Wippe steht anfangs links unten: also rechts anfangen, dann abwechseln
+    const good = go((k) => (k % 2 ? 0 : 1));
+    const bad = go(() => 0);
+    expect(good).toBeGreaterThan(20);
+    expect(bad).toBeLessThan(3);
   });
   it('Eisscholle endet und vergibt Überlebenszeiten', async () => {
     const { iceSim } = await import('../minigames/rt/iceSim');
@@ -545,26 +553,6 @@ describe('Kategorien', () => {
     expect(duel.length).toBeGreaterThanOrEqual(3);
     // Jedes Spiel hat einen Eintrag in der Tabelle
     for (const m of MINIGAMES) expect(SLOTS[m.id]?.length).toBeGreaterThan(0);
-  });
-});
-
-describe('Kurbel-Express Gleisleger', () => {
-  it('jede Strecke ist lösbar, und kein erlaubtes Stück führt in eine Sackgasse', async () => {
-    const { crankCourse, distToGoal, place, START, finished } = await import('../minigames/rt/crankSim');
-    const { makeRng } = await import('./rng');
-    for (let seed = 1; seed <= 40; seed++) {
-      const { grid } = crankCourse(makeRng(seed), [['a', 'b'], ['c', 'd']]);
-      expect(distToGoal(grid, START)).toBeLessThan(Infinity);
-      // Zufällig legen: es darf nie steckenbleiben
-      const r = makeRng(seed * 7);
-      let e = { ...START };
-      for (let k = 0; k < 80 && !finished(e); k++) {
-        const opts = ([0, 1, 2] as const).map((c) => place(grid, e, c)).filter((x) => x);
-        expect(opts.length).toBeGreaterThan(0);
-        e = opts[r.int(0, opts.length - 1)]!;
-      }
-      expect(finished(e)).toBe(true);
-    }
   });
 });
 

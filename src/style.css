@@ -1647,63 +1647,6 @@ body.fullon .mghead {
   justify-content: space-between;
 }
 
-/* ---------- Kurbel-Express: Kurbelrad ---------- */
-.crankui {
-  position: absolute;
-  left: 50%;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 5;
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.crankui span {
-  font: 800 14px var(--body);
-  color: #fff;
-  background: rgba(29, 27, 38, 0.55);
-  border-radius: 99px;
-  padding: 3px 12px;
-}
-.crankwheel {
-  position: relative;
-  width: min(46vw, 190px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff7d6 0 30%, #ffd166 31% 100%);
-  border: 5px solid var(--ink);
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
-  touch-action: none;
-}
-.crankwheel i {
-  position: absolute;
-  inset: 12%;
-  border-radius: 50%;
-  border: 4px dashed rgba(29, 27, 38, 0.45);
-  will-change: transform;
-}
-.crankwheel b {
-  position: absolute;
-  inset: 0;
-  will-change: transform;
-}
-.crankwheel b::after {
-  content: '';
-  position: absolute;
-  right: 4%;
-  top: 50%;
-  width: 22%;
-  aspect-ratio: 1;
-  margin-top: -11%;
-  border-radius: 50%;
-  background: var(--pink);
-  border: 4px solid var(--ink);
-}
-
 /* Schleuder-Zielen (Minigolf): Kraftbalken und Zuglinie */
 .archpow {
   width: min(62vw, 260px);
@@ -1935,77 +1878,6 @@ body.fullon .mghead {
   box-shadow: 0 0 0 3px #2bd46f;
 }
 
-/* ---------- Kurbel-Express: Schienenkarten des Bauern ---------- */
-.gcards {
-  position: absolute;
-  left: 50%;
-  bottom: calc(14px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 5;
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-  pointer-events: auto;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.gcard {
-  width: min(22vw, 96px);
-  aspect-ratio: 1;
-  border-radius: 16px;
-  border: 4px solid var(--ink);
-  background: #f4e2bd;
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
-  padding: 6px;
-  transition: transform 0.08s, opacity 0.15s;
-}
-.gcard svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.gcard.off {
-  opacity: 0.38;
-  filter: grayscale(1);
-}
-.gcard.used {
-  transform: translateY(8px) scale(0.9);
-  opacity: 0.5;
-}
-.gcard.shake {
-  animation: gshake 0.3s;
-}
-@keyframes gshake {
-  25% {
-    transform: translateX(-6px);
-  }
-  75% {
-    transform: translateX(6px);
-  }
-}
-.gswap {
-  width: min(17vw, 72px);
-  border-radius: 16px;
-  border: 4px solid var(--ink);
-  background: #ffd166;
-  font: 900 13px var(--body);
-  color: var(--ink);
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35);
-}
-.gcards.done {
-  opacity: 0.4;
-  pointer-events: none;
-}
-.gwarn {
-  background: #ef476f;
-  font-size: 18px;
-}
-.gwarn.good {
-  background: #2bd46f;
-  color: var(--ink);
-}
-
 /* ---------- Ruder-Rennen: Zugflächen ---------- */
 .rowui {
   position: absolute;
@@ -2208,4 +2080,33 @@ body.fullon .mghead {
 }
 .rowgap {
   flex: 1;
+}
+
+/* Wipp-Express: Fortschritt und Sprungflächen */
+.levbar {
+  position: absolute;
+  left: 8%;
+  right: 12%;
+  top: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(29, 27, 38, 0.3);
+}
+.levbar i {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+.levflag {
+  position: absolute;
+  right: -24px;
+  top: -9px;
+  font-size: 18px;
+}
+.levzone b {
+  font-size: 26px;
 }
