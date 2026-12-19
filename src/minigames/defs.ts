@@ -9,7 +9,6 @@ import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
 import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
-import { BALL, ballSim } from './rt/ballSim';
 import { MOLE, moleSim } from './rt/moleSim';
 import { kickDuration, kickSim } from './rt/kickSim';
 import type { RtFactory } from './rt/types';
@@ -347,21 +346,6 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
-    id: 'ball',
-    name: 'Riesenkugel',
-    cat: '1v3',
-    rules: 'Einer balanciert auf einer Riesenkugel und rollt damit durch die Manege. Wer überrollt wird, ist platt und raus. Sind alle platt, gewinnt die Kugel. Wer bis zum Schluss ausweicht, gewinnt fürs Team. Die Kugel ist schwer: Sie wird schnell, lenkt aber träge – und mit der Zeit wird sie schneller.',
-    controls: 'Joystick zum Rollen/Laufen, Knopf = Schwung bzw. Sprint',
-    duration: BALL.duration,
-    higherBetter: true,
-    worst: 0,
-    unit: '',
-    rt: ballSim,
-    needsTwoTeams: true,
-    fmt: (v) => (v >= 3 ? 'Alle platt gewalzt!' : v >= 2 ? 'Nicht erwischt' : v >= 1 ? 'Platt, Team gewinnt' : 'verloren'),
-    bot: () => 0,
-  },
-  {
     id: 'mole',
     name: 'Maulwurf-Jagd',
     cat: '1v3',
@@ -438,7 +422,6 @@ export const SLOTS: Record<string, Slot[]> = {
   tug: ['duel', '2v2'],
   lever: ['duel', '2v2'],
   frost: ['1v3'],
-  ball: ['1v3'],
   mole: ['1v3'],
   kick: ['1v3'],
 };

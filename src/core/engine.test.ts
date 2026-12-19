@@ -546,7 +546,7 @@ describe('Kategorien', () => {
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
-    expect([...one].sort()).toEqual(['ball', 'frost', 'kick', 'mole']);
+    expect([...one].sort()).toEqual(['frost', 'kick', 'mole']);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
     expect(two.length).toBeGreaterThanOrEqual(3);
@@ -620,8 +620,8 @@ describe('Lichtspur', () => {
   });
 });
 
-describe('1 gegen 3: Riesenkugel, Maulwurf-Jagd, Elfmeter-König', () => {
-  const run = async (name: 'ballSim' | 'moleSim' | 'kickSim', dur: number) => {
+describe('1 gegen 3: Maulwurf-Jagd, Elfmeter-König', () => {
+  const run = async (name: 'moleSim' | 'kickSim', dur: number) => {
     const mod = await import(`../minigames/rt/${name}.ts`);
     const { makeRng } = await import('./rng');
     const wins = [0, 0];
@@ -632,7 +632,7 @@ describe('1 gegen 3: Riesenkugel, Maulwurf-Jagd, Elfmeter-König', () => {
       expect(sim.done()).toBe(true);
       const sc = sim.scores();
       const { evaluate, MG_BY_ID } = await import('../minigames/defs');
-      const id = name === 'ballSim' ? 'ball' : name === 'moleSim' ? 'mole' : 'kick';
+      const id = name === 'moleSim' ? 'mole' : 'kick';
       const out = evaluate(MG_BY_ID[id], [['k'], ['a', 'b', 'c']], sc);
       expect(out.winners.length).toBeGreaterThan(0);
       wins[out.winners.includes('k') ? 0 : 1]++;
@@ -640,11 +640,9 @@ describe('1 gegen 3: Riesenkugel, Maulwurf-Jagd, Elfmeter-König', () => {
     return wins;
   };
   it('Bots spielen zu Ende, beide Seiten gewinnen mal', async () => {
-    const { BALL } = await import('../minigames/rt/ballSim');
     const { MOLE } = await import('../minigames/rt/moleSim');
     const { kickDuration } = await import('../minigames/rt/kickSim');
     for (const [n, d] of [
-      ['ballSim', BALL.duration],
       ['moleSim', MOLE.duration],
       ['kickSim', kickDuration(3)],
     ] as const) {
