@@ -8,6 +8,7 @@ import { frostSim } from './rt/frostSim';
 import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
 import { ROW, rowSim } from './rt/rowSim';
+import { TRAIL, trailSim } from './rt/trailSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -327,6 +328,20 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'trail',
+    name: 'Lichtspur',
+    cat: 'ffa',
+    rules: 'Alle sausen ständig vorwärts und ziehen eine leuchtende Wand hinter sich her. Lenk frei in jede Richtung, aber fahr nirgends gegen: weder in fremde noch in deine eigene Spur noch an den Rand. Mit Turbo kannst du andere überholen und abschneiden. Wer am längsten fährt, gewinnt.',
+    controls: 'Joystick = Richtung, Knopf = Turbo',
+    duration: TRAIL.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 's',
+    rt: trailSim,
+    fmt: (v) => `${v.toFixed(1).replace('.', ',')} s gefahren`,
+    bot: () => 0,
+  },
+  {
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
@@ -366,6 +381,7 @@ export const SLOTS: Record<string, Slot[]> = {
   golf: ['ffa', 'duel'],
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
+  trail: ['ffa', 'duel'],
   rps: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],

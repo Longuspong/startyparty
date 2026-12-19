@@ -527,6 +527,8 @@ describe('Kategorien', () => {
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
     expect(one).toEqual(['frost']);
+    expect(ffa).toContain('trail');
+    expect(two).not.toContain('trail');
     expect(two.length).toBeGreaterThanOrEqual(3);
     expect(duel.length).toBeGreaterThanOrEqual(3);
     // Jedes Spiel hat einen Eintrag in der Tabelle
@@ -582,5 +584,36 @@ describe('Ruder-Rennen', () => {
       sim.step(1 / 30, inp, bots);
     }
     expect(sim.snap().w[2]).toBeGreaterThan(0.05);
+  });
+});
+
+describe('Lichtspur', () => {
+  it('Bots fahren eine Weile, Crash beendet das Spiel, schwer schlägt leicht meistens', async () => {
+    const { trailSim } = await import('../minigames/rt/trailSim');
+    const { makeRng } = await import('./rng');
+    let hardWins = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const sim = trailSim([['a'], ['b']], makeRng(seed), { a: 'easy', b: 'hard' }, 45000);
+      const bots = new Set(['a', 'b']);
+      let n = 0;
+      for (; n < 45 * 30 + 10 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+      expect(n).toBeGreaterThan(30 * 3);
+      const sc = sim.scores();
+      if (sc.b > sc.a) hardWins++;
+    }
+    expect(hardWins).toBeGreaterThanOrEqual(10);
+  });
+  it('Spieler lenkt frei und crasht in die Wand, wenn er geradeaus fährt', async () => {
+    const { trailSim } = await import('../minigames/rt/trailSim');
+    const { makeRng } = await import('./rng');
+    const sim = trailSim([['a'], ['b']], makeRng(1), {}, 45000);
+    const start = sim.snap().p.a;
+    // schräg nach oben rechts lenken
+    for (let n = 0; n < 15; n++) sim.step(1 / 30, { a: { x: 0.7, y: 0.7, b: false } }, new Set(['b']));
+    const h = sim.snap().p.a[2];
+    expect(Math.abs(Math.atan2(Math.sin(h - (3 * Math.PI) / 4), Math.cos(h - (3 * Math.PI) / 4)))).toBeLessThan(0.1);
+    expect(start[2]).not.toBeCloseTo(h);
+    for (let n = 0; n < 30 * 20 && sim.snap().p.a[3] !== 2; n++) sim.step(1 / 30, { a: { x: 0.7, y: 0.7, b: false } }, new Set(['b']));
+    expect(sim.snap().p.a[3]).toBe(2);
   });
 });
