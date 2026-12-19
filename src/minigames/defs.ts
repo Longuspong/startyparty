@@ -12,6 +12,7 @@ import { iceSim } from './rt/iceSim';
 import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
+import { PILLOW, pillowSim } from './rt/pillowSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -409,6 +410,21 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'pillow',
+    name: 'Kissen-Kanone',
+    cat: '1v3',
+    rules: 'Einer sitzt an der Kissen-Kanone und schießt, die anderen stehen in einer Reihe. Kommt ein tiefes Kissen: drüberspringen! Kommt ein hohes Kissen: ducken! Wer getroffen wird, verliert ein Herz, mit zwei Herzen weniger ist man raus. Sind alle raus, gewinnt die Kanone. Steht am Ende noch jemand, gewinnen die anderen.',
+    controls: 'Oben tippen = springen / hoch schießen · unten halten = ducken / tief schießen',
+    duration: PILLOW.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: pillowSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 3 ? 'Kanone · alle getroffen!' : v >= 2 ? 'Am Ende noch dabei' : v >= 1 ? 'Raus, aber Team gewinnt' : 'verloren'),
+    bot: () => 0,
+  },
+  {
     id: 'frost',
     name: 'Frostjagd',
     cat: '1v3',
@@ -458,6 +474,7 @@ export const SLOTS: Record<string, Slot[]> = {
   bike: ['ffa', 'duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
+  pillow: ['1v3'],
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 

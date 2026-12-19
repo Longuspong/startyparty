@@ -2059,3 +2059,30 @@ body.fullon .mghead {
 .cookiecracks i.on {
   background: #ef476f;
 }
+
+/* Kissen-Kanone: obere/untere Hälfte als Tipp-Flächen */
+.pillowpad {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  pointer-events: none;
+}
+.pillowpad > div {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  font: 800 15px var(--body);
+  color: rgba(29, 27, 38, 0.6);
+  transition: background 0.12s;
+}
+.pillowpad > div[data-up] {
+  align-items: flex-start;
+  padding-top: 62px;
+  border-bottom: 2px dashed rgba(29, 27, 38, 0.18);
+}
+.pillowpad > div.on,
+.pillowpad > div.hold {
+  background: rgba(255, 209, 102, 0.22);
+}
