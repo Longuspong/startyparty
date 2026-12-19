@@ -944,7 +944,8 @@ export class Engine {
       return;
     }
     for (const id of ids) {
-      if (this.botLike(id) && !def.live) this.botScores[id] = def.bot(this.diffOf(id), this.rng);
+      if (this.botLike(id) && !def.live)
+        this.botScores[id] = def.botRun ? def.botRun(this.diffOf(id), ph.seed, id, ids, this.s.players) : def.bot(this.diffOf(id), this.rng);
     }
     ph.bots = { ...this.botScores };
     this.emit();

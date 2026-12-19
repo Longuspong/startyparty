@@ -5,19 +5,35 @@ import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { CROSS, carHits, crossCourse, crossScore, moverX, platformAt, sinkState, type Row } from './crossCourse';
-import { MG_BY_ID } from './defs';
+import {
+  BOT_DT,
+  CROSS,
+  HOP,
+  advanceBot,
+  botRng,
+  crossCourse,
+  laneOf,
+  moverX,
+  newBot,
+  newRunner,
+  runnerScore,
+  sinkState,
+  stepRunner,
+  tryHop,
+  type BotBrain,
+  type Row,
+  type Runner,
+} from './crossCourse';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
-const HOP = 0.14;
-const STUN = 0.9;
 const CAR_COLS = ['#ef476f', '#3a86ff', '#ffd166', '#2bd46f', '#9b5de5', '#ff9f1c'];
 
 /**
- * Hüpf-Parcours: Alle hüpfen gleichzeitig über Straßen und Flüsse zum Ziel.
- * Tippen = eine Reihe vor, wischen = zur Seite. Zurück geht nicht.
+ * Hüpf-Parcours: Alle hüpfen gleichzeitig über Straßen und Flüsse zum Ziel, jeder auf seiner Bahn
+ * (Menschen in der Mitte, Bots außen). Tippen = eine Reihe vor. Zurück oder zur Seite geht nicht.
  * Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese.
+ * Bots spielen dieselben Regeln wirklich durch (auf allen Geräten gleich gerechnet).
  */
 export const cross: MgStart = (ctx) => {
   const rows = crossCourse(makeRng(ctx.seed));
@@ -25,12 +41,8 @@ export const cross: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const pup = ctx.watch;
   const me = pup ? '' : ctx.me;
-  const def = MG_BY_ID.cross;
-  const startCol = (id: string) => {
-    const n = ids.length;
-    const k = ids.indexOf(id);
-    return n <= 1 ? 0 : Math.round(-3 + (6 * k) / (n - 1));
-  };
+  const lane = (id: string) => laneOf(id, ids, ctx.players);
+  const diffOf = (id: string) => (ctx.players[id]?.bot ? ctx.players[id]!.diff : 'medium');
 
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [16, 30], shadow: 12, fov: 45 });
   const sc = st.scene;
@@ -139,13 +151,23 @@ export const cross: MgStart = (ctx) => {
       });
     }
   });
-  // Spielfeldgrenze: außerhalb abgedunkelt
-  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.28, depthWrite: false });
+  // Bahnen: außerhalb abgedunkelt, dazwischen gestrichelte Linien
+  const used = new Set(ids.map(lane));
+  const half = Math.max(...[...used].map((x) => Math.abs(x))) + 0.5;
+  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.3, depthWrite: false });
   for (const side of [-1, 1]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(8, 3, rows.length + 12), shadeM);
-    b.position.set(side * (CROSS.cols + 0.5 + 4), 1.2, -rows.length / 2 + 2);
+    b.position.set(side * (half + 4), 1.2, -rows.length / 2 + 2);
     sc.add(b);
   }
+  const lineM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 });
+  for (let x = -half + 1; x < half - 0.01; x += 1)
+    rows.forEach((row, r) => {
+      if (row.kind === 'river') return;
+      const d = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.45), lineM);
+      d.position.set(x, row.kind === 'road' ? 0.0 : 0.01, -r);
+      sc.add(d);
+    });
 
   // ---------- Figuren ----------
   type Fig = { g: THREE.Group; body: THREE.Group; x: number; z: number; row: number; hopT: number; lastRow: number };
@@ -153,13 +175,13 @@ export const cross: MgStart = (ctx) => {
   for (const id of ids) {
     const g = new THREE.Group();
     const body = buildChar((ctx.players[id]?.char as CharId) ?? 'penguin');
-    body.scale.setScalar(id === me ? 0.5 : 0.42);
+    body.scale.setScalar(id === me ? 0.5 : 0.45);
     body.rotation.y = Math.PI;
     g.add(body);
-    const tag = textSprite(id === me ? 'DU' : (ctx.players[id]?.name ?? '?'), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: id === me ? 0.3 : 0.22 });
+    const tag = textSprite(id === me ? 'DU' : (ctx.players[id]?.name ?? '?'), { size: 44, bg: id === me ? '#ffd166' : '#ffffff', scale: id === me ? 0.3 : 0.24 });
     tag.position.y = 1.25;
     g.add(tag);
-    const x = startCol(id);
+    const x = lane(id);
     g.position.set(x, 0, 0);
     sc.add(g);
     figs.set(id, { g, body, x, z: 0, row: 0, hopT: 1, lastRow: 0 });
@@ -167,7 +189,7 @@ export const cross: MgStart = (ctx) => {
 
   // ---------- HUD ----------
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-row></span></div><div class="hudmsg" data-msg>${
-    me ? 'Tippen = hüpfen · Wischen = zur Seite' : 'Wer kommt zuerst ins Ziel?'
+    me ? 'Tippen = hüpfen' : 'Wer kommt zuerst ins Ziel?'
   }</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const rowEl = st.hud.querySelector<HTMLElement>('[data-row]')!;
@@ -182,134 +204,59 @@ export const cross: MgStart = (ctx) => {
   // ---------- Eigene Figur ----------
   const t0 = ctx.start ?? performance.now();
   const gtime = () => (performance.now() - t0) / 1000;
-  const S = {
-    row: 0,
-    x: me ? startCol(me) : 0,
-    maxRow: 0,
-    fin: null as number | null,
-    hop: null as null | { fx: number; fr: number; tx: number; tr: number; t: number },
-    stun: 0,
-    queue: [] as ('f' | 'l' | 'r')[],
-  };
-  const score = () => crossScore(S.maxRow, S.fin);
+  const R: Runner = newRunner(me ? lane(me) : 0);
+  let queued = false;
+  const score = () => runnerScore(R);
   const send = (force: boolean) => {
     if (!me) return;
-    ctx.mirror.send({ sc: score(), r: S.row, x: Math.round(S.x * 100) / 100, s: S.stun > 0 ? 1 : 0 }, force);
+    ctx.mirror.send({ sc: score(), r: R.row, x: Math.round(R.x * 100) / 100, s: R.stun > 0 ? 1 : 0 }, force);
   };
-  const free = (r: number, x: number) => !rows[r].block.includes(Math.round(x));
-  const tryMove = (k: 'f' | 'l' | 'r') => {
-    if (S.fin !== null || gtime() * 1000 > CROSS.duration) return;
-    if (S.hop || S.stun > 0) {
-      if (S.queue.length < 1) S.queue.push(k);
+  const hop = () => {
+    if (!me || gtime() < 0) return;
+    if (R.hop || R.stun > 0) {
+      queued = true;
       return;
     }
-    const cur = rows[S.row];
-    const onRiver = cur.kind === 'river';
-    let tr = S.row;
-    let tx = S.x;
-    if (k === 'f') {
-      tr = S.row + 1;
-      if (rows[tr].kind !== 'river') tx = Math.round(S.x);
-    } else {
-      tx = (onRiver ? S.x : Math.round(S.x)) + (k === 'l' ? -1 : 1);
-    }
-    tx = Math.max(-CROSS.cols, Math.min(CROSS.cols, tx));
-    if ((rows[tr].kind === 'grass' || rows[tr].kind === 'goal') && !free(tr, tx)) {
-      // Baum oder Stein im Weg
-      const f = figs.get(me)!;
-      f.body.rotation.z = 0.3;
-      sfx.minus();
-      return;
-    }
-    S.hop = { fx: S.x, fr: S.row, tx, tr, t: 0 };
-    sfx.step();
-  };
-  const checkpoint = (r: number) => {
-    for (let k = r; k >= 0; k--) if (rows[k].kind === 'grass') return k;
-    return 0;
-  };
-  const die = (why: 'car' | 'water') => {
-    const f = figs.get(me)!;
-    fx.burst(f.g.position.clone().setY(0.4), why === 'car' ? ['#ffffff', '#ffd166'] : ['#bfe6ff', '#ffffff', '#3f8fd0'], 16, 3, 7);
-    sfx.bad();
-    vibrate(why === 'car' ? [80, 40, 80] : 60);
-    flash(why === 'car' ? 'Autsch! Zurück zur Wiese' : 'Platsch! Zurück zur Wiese');
-    S.hop = null;
-    S.queue = [];
-    S.stun = STUN;
-    const r = checkpoint(S.row);
-    S.row = r;
-    let x = Math.max(-CROSS.cols, Math.min(CROSS.cols, Math.round(S.x)));
-    for (let d = 0; d <= CROSS.cols * 2 && !free(r, x); d++) x = Math.max(-CROSS.cols, Math.min(CROSS.cols, x + (d % 2 ? d : -d)));
-    S.x = x;
-    send(true);
-  };
-  const land = (t: number) => {
-    const row = rows[S.row];
-    if (row.kind === 'river' && !platformAt(row, S.x, t)) return die('water');
-    if (row.kind === 'road' && carHits(row, S.x, t)) return die('car');
-    if (S.row > S.maxRow) S.maxRow = S.row;
-    if (row.kind === 'goal') {
-      S.fin = Math.round(t * 1000);
-      sfx.win();
-      vibrate([40, 40, 120]);
-      fx.burst(new THREE.Vector3(S.x, 1, -S.row), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 40, 5, 6);
-      flash(`Im Ziel nach ${(t).toFixed(1).replace('.', ',')} s!`, 99999);
-      send(true);
-      ctx.finish(score());
-      return;
-    }
-    send(true);
+    if (tryHop(rows, R, gtime())) sfx.step();
   };
 
-  // Eingabe: Tippen = vor, Wischen links/rechts = zur Seite (wischen nach oben = auch vor)
-  let down: { x: number; y: number; id: number } | null = null;
+  // Eingabe: jedes Tippen = eine Reihe vor
   const onDown = (e: PointerEvent) => {
     e.preventDefault();
-    down = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  };
-  const onUp = (e: PointerEvent) => {
-    if (!down || e.pointerId !== down.id) return;
-    const dx = e.clientX - down.x;
-    const dy = e.clientY - down.y;
-    down = null;
-    if (gtime() < 0) return;
-    if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) tryMove(dx < 0 ? 'l' : 'r');
-    else if (dy < 40) tryMove('f');
+    hop();
   };
   const onKey = (e: KeyboardEvent) => {
-    if (gtime() < 0) return;
     const k = e.key;
-    if (k === 'ArrowUp' || k === 'w' || k === ' ') tryMove('f');
-    else if (k === 'ArrowLeft' || k === 'a') tryMove('l');
-    else if (k === 'ArrowRight' || k === 'd') tryMove('r');
-    else return;
-    e.preventDefault();
+    if (k === 'ArrowUp' || k === 'w' || k === ' ') {
+      hop();
+      e.preventDefault();
+    }
   };
   const prevTouch = ctx.root.style.touchAction;
   if (me) {
     ctx.root.style.touchAction = 'none';
     ctx.root.addEventListener('pointerdown', onDown);
-    ctx.root.addEventListener('pointerup', onUp);
     addEventListener('keydown', onKey);
   }
 
-  // Andere: Menschen über den Spiegel, Bots nach ihrem feststehenden Ergebnis
+  // Andere: Menschen über den Spiegel, Bots spielen hier wirklich (gleich auf allen Geräten)
   const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
-  const otherState = (id: string, ms: number): { row: number; x: number; sc: number } => {
-    if (isBot(id)) {
-      const b = ctx.bots?.[id];
-      if (b === undefined) return { row: 0, x: startCol(id), sc: 0 };
-      const v = def.botLive!(b, ms);
-      const row = v >= 1000 ? GOAL : Math.min(GOAL - 1, Math.floor(v));
-      return { row, x: startCol(id), sc: v };
+  const bots = new Map<string, BotBrain>();
+  for (const id of ids) if (id !== me && isBot(id)) bots.set(id, newBot(lane(id), diffOf(id), botRng(ctx.seed, id)));
+  const otherState = (id: string): { row: number; x: number; sc: number; z: number | null; stun: boolean } => {
+    const b = bots.get(id);
+    if (b) {
+      const h = b.R.hop;
+      const z = h ? -(h.fr + (h.tr - h.fr) * Math.min(1, h.t)) : null;
+      return { row: b.R.row, x: b.R.x, sc: runnerScore(b.R), z, stun: b.R.stun > 0 };
     }
-    const m = ctx.mirror.get(id)?.d as { sc?: number; r?: number; x?: number } | undefined;
-    return { row: m?.r ?? 0, x: m?.x ?? startCol(id), sc: m?.sc ?? 0 };
+    const m = ctx.mirror.get(id)?.d as { sc?: number; r?: number; x?: number; s?: number } | undefined;
+    return { row: m?.r ?? 0, x: m?.x ?? lane(id), sc: m?.sc ?? 0, z: null, stun: !!m?.s };
   };
+  const dieFx = (f: Fig, why: 'car' | 'water') =>
+    fx.burst(f.g.position.clone().setY(0.4), why === 'car' ? ['#ffffff', '#ffd166'] : ['#bfe6ff', '#ffffff', '#3f8fd0'], 14, 3, 7);
 
   let camZ = 0;
-  let camX = me ? startCol(me) * 0.85 : 0;
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
@@ -319,7 +266,6 @@ export const cross: MgStart = (ctx) => {
     fx.update(dt);
     const t = gtime();
     const tw = Math.max(0, t);
-    // Fahrzeuge und Schwimmteile
     for (const o of moverObjs) {
       o.g.position.x = moverX(o.row, o.m, tw);
       if (o.m.sink) {
@@ -330,95 +276,90 @@ export const cross: MgStart = (ctx) => {
     // Eigene Figur
     if (me) {
       const f = figs.get(me)!;
-      if (S.stun > 0) {
-        S.stun -= dt;
-        f.g.visible = Math.floor(S.stun * 12) % 2 === 0;
-        if (S.stun <= 0) f.g.visible = true;
-      }
-      if (S.hop) {
-        const row = rows[S.hop.tr];
-        // auf dem Fluss treibt man beim Hüpfen mit
-        if (rows[S.hop.fr].kind === 'river' && S.hop.fr === S.hop.tr) {
-          S.hop.fx += row.v * dt;
-          S.hop.tx += row.v * dt;
+      if (t >= 0) {
+        const ev = stepRunner(rows, R, tw - Math.min(dt, tw), Math.min(dt, 0.1));
+        if (ev === 'car' || ev === 'water') {
+          dieFx(f, ev);
+          sfx.bad();
+          vibrate(ev === 'car' ? [80, 40, 80] : 60);
+          flash(ev === 'car' ? 'Autsch! Zurück zur Wiese' : 'Platsch! Zurück zur Wiese');
+          queued = false;
+          send(true);
+        } else if (ev === 'goal') {
+          sfx.win();
+          vibrate([40, 40, 120]);
+          fx.burst(new THREE.Vector3(R.x, 1, -R.row), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 40, 5, 6);
+          flash(`Im Ziel nach ${(R.fin! / 1000).toFixed(1).replace('.', ',')} s!`, 99999);
+          send(true);
+          ctx.finish(score());
+        } else if (ev === 'land') send(true);
+        if (queued && !R.hop && R.stun <= 0) {
+          queued = false;
+          if (tryHop(rows, R, tw)) sfx.step();
         }
-        S.hop.t += dt / HOP;
-        const k = Math.min(1, S.hop.t);
-        S.x = S.hop.fx + (S.hop.tx - S.hop.fx) * k;
-        f.body.position.y = Math.sin(Math.PI * k) * 0.45;
-        f.body.rotation.y = S.hop.tx < S.hop.fx - 0.3 ? -Math.PI / 2 : S.hop.tx > S.hop.fx + 0.3 ? Math.PI / 2 : Math.PI;
-        f.z = -(S.hop.fr + (S.hop.tr - S.hop.fr) * k);
-        if (k >= 1) {
-          S.row = S.hop.tr;
-          S.x = S.hop.tx;
-          S.hop = null;
-          f.body.position.y = 0;
-          land(tw);
-        }
-      } else if (S.fin === null && S.stun <= 0) {
-        const row = rows[S.row];
-        if (row.kind === 'river') {
-          if (platformAt(row, S.x, tw)) {
-            S.x += row.v * dt;
-            // erst weit draußen fällt man runter, sonst wird man an den Rand geschoben
-            if (Math.abs(S.x) > CROSS.cols + 1.3) die('water');
-          } else die('water');
-        } else if (row.kind === 'road' && carHits(row, S.x, tw)) die('car');
-        f.z = -S.row;
-        if (S.queue.length && !S.hop) tryMove(S.queue.shift()!);
-      } else {
-        f.z = -S.row;
-        if (S.queue.length && S.stun <= 0 && !S.hop) tryMove(S.queue.shift()!);
       }
-      f.body.rotation.z *= 0.8;
-      if (S.fin !== null) f.body.position.y = Math.abs(Math.sin(tw * 8)) * 0.3;
-      f.g.position.set(S.x, 0, f.z);
+      if (R.stun > 0) f.g.visible = Math.floor(R.stun * 12) % 2 === 0;
+      else f.g.visible = true;
+      const k = R.hop ? Math.min(1, R.hop.t) : 1;
+      f.z = R.hop ? -(R.hop.fr + (R.hop.tr - R.hop.fr) * k) : -R.row;
+      f.body.position.y = R.hop ? Math.sin(Math.PI * k) * 0.45 : R.fin !== null ? Math.abs(Math.sin(tw * 8)) * 0.3 : 0;
+      f.g.position.set(R.x, 0, f.z);
       send(false);
     }
+    // Bots weiterrechnen (feste Schritte, damit alle Geräte dasselbe sehen)
+    for (const [id, b] of bots) {
+      advanceBot(rows, b, Math.max(0, tw - BOT_DT));
+      if (b.ev === 'car' || b.ev === 'water') {
+        dieFx(figs.get(id)!, b.ev);
+        b.ev = null;
+      }
+    }
     // Die anderen
-    const ms = Math.max(0, t * 1000);
     for (const [id, f] of figs) {
       if (id === me) continue;
-      const o = otherState(id, ms);
-      if (o.row !== f.lastRow) {
-        f.hopT = 0;
-        f.lastRow = o.row;
+      const o = otherState(id);
+      if (o.z !== null) {
+        // Bot: genaue Position
+        f.z = o.z;
+        f.x = o.x;
+        const h = bots.get(id)!.R.hop!;
+        f.body.position.y = Math.sin(Math.PI * Math.min(1, h.t)) * 0.4;
+      } else {
+        if (o.row !== f.lastRow) {
+          f.hopT = 0;
+          f.lastRow = o.row;
+        }
+        f.hopT = Math.min(1, f.hopT + dt / HOP);
+        const jump = Math.abs(-o.row - f.z) > 2.5;
+        f.x += (o.x - f.x) * (jump ? 1 : Math.min(1, dt * 14));
+        f.z += (-o.row - f.z) * (jump ? 1 : Math.min(1, dt * 14));
+        f.body.position.y = f.hopT < 1 && !jump ? Math.sin(Math.PI * f.hopT) * 0.4 : o.row >= GOAL ? Math.abs(Math.sin(tw * 8)) * 0.25 : 0;
       }
-      f.hopT = Math.min(1, f.hopT + dt / HOP);
-      f.x += (o.x - f.x) * Math.min(1, dt * 14);
-      f.z += (-o.row - f.z) * Math.min(1, dt * 14);
-      f.body.position.y = f.hopT < 1 ? Math.sin(Math.PI * f.hopT) * 0.4 : o.row >= GOAL ? Math.abs(Math.sin(tw * 8)) * 0.25 : 0;
+      f.g.visible = !o.stun || Math.floor(tw * 12) % 2 === 0;
       f.g.position.set(f.x, 0, f.z);
       f.row = o.row;
     }
     // HUD
     timeEl.textContent = `${Math.max(0, Math.ceil(CROSS.duration / 1000 - tw))} s`;
-    const myRow = me ? S.row : Math.max(...[...figs.values()].map((f) => f.row));
-    rowEl.textContent = me ? (S.fin !== null ? 'Im Ziel!' : `Reihe ${S.row} / ${GOAL}`) : `Vorne: Reihe ${myRow}`;
+    const lead = Math.max(...[...figs.values()].map((f) => f.row));
+    rowEl.textContent = me ? (R.fin !== null ? 'Im Ziel!' : `Reihe ${R.row} / ${GOAL}`) : `Vorne: Reihe ${lead}`;
     if (performance.now() > msgUntil) msgEl.hidden = true;
-    // Kamera folgt der eigenen Figur (Zuschauer: der vordersten)
-    const focus = me ? figs.get(me)!.z : -myRow;
+    // Kamera: in der Mitte über allen Bahnen, folgt der eigenen Figur (Zuschauer: der vordersten)
+    const focus = me ? figs.get(me)!.z : -lead;
     camZ += (focus - camZ) * Math.min(1, dt * 4);
-    const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.3 : 1.15;
-    // seitlich mitgehen, damit man sich im Hochformat immer in der Mitte sieht
-    const wantX = me && aspect < 1.2 ? figs.get(me)!.g.position.x * 0.85 : 0;
-    camX += (wantX - camX) * Math.min(1, dt * 5);
-    st.camera.position.set(camX, 6.8 * back, camZ + 5.2 * back);
-    st.camera.lookAt(camX, 0, camZ - 2.4);
+    const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.1 : 1.1;
+    st.camera.position.set(0, 6.6 * back, camZ + 5.0 * back);
+    st.camera.lookAt(0, 0, camZ - 2.4);
   });
 
   return {
     stop() {
       ctx.root.removeEventListener('pointerdown', onDown);
-      ctx.root.removeEventListener('pointerup', onUp);
       removeEventListener('keydown', onKey);
       ctx.root.style.touchAction = prevTouch;
       st.stop();
     },
     score,
-    live: () => {
-      const ms = Math.max(0, gtime() * 1000);
-      return Object.fromEntries(ids.map((id) => [id, id === me ? score() : otherState(id, ms).sc]));
-    },
+    live: () => Object.fromEntries(ids.map((id) => [id, id === me ? score() : otherState(id).sc])),
   };
 };

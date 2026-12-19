@@ -349,6 +349,40 @@ describe('Hüpf-Parcours', () => {
   });
 });
 
+describe('Hüpf-Parcours: Bahnen und Bots', () => {
+  it('auf jeder Bahn kommt man mit gutem Timing nur geradeaus ins Ziel', async () => {
+    const { crossCourse, newRunner, stepRunner, tryHop, canReachSafe, BOT_DT, LANES, CROSS } = await import('../minigames/crossCourse');
+    const { makeRng } = await import('./rng');
+    for (let seed = 1; seed <= 30; seed++) {
+      const rows = crossCourse(makeRng(seed));
+      for (const lane of LANES) {
+        const R = newRunner(lane);
+        let deaths = 0;
+        for (let k = 0; k * BOT_DT < CROSS.duration / 1000 && R.fin === null; k++) {
+          if (!R.hop && R.stun <= 0 && canReachSafe(rows, lane, R.row + 1, k + 5)) tryHop(rows, R, k * BOT_DT);
+          const ev = stepRunner(rows, R, k * BOT_DT, BOT_DT);
+          if (ev === 'car' || ev === 'water') deaths++;
+        }
+        expect(R.fin, `seed ${seed} lane ${lane}`).not.toBeNull();
+        expect(deaths).toBe(0);
+      }
+    }
+  }, 60000);
+  it('Bots: Anzeige (in Häppchen gerechnet) und Wertung der Engine stimmen überein', async () => {
+    const { crossCourse, newBot, advanceBot, runnerScore, botRng, crossBotScore, laneOf } = await import('../minigames/crossCourse');
+    const { makeRng } = await import('./rng');
+    const players = { h: { bot: false }, b1: { bot: true }, b2: { bot: true } };
+    const ids = ['b1', 'h', 'b2'];
+    expect(laneOf('h', ids, players)).toBe(-0.5);
+    for (const seed of [3, 17, 99]) {
+      const rows = crossCourse(makeRng(seed));
+      const b = newBot(laneOf('b2', ids, players), 'medium', botRng(seed, 'b2'));
+      for (let t = 0; t < 41; t += 0.017 + (t % 0.05)) advanceBot(rows, b, t);
+      expect(runnerScore(b.R)).toBe(crossBotScore('medium', seed, 'b2', ids, players));
+    }
+  });
+});
+
 describe('Übungsmodus', () => {
   const toIntro = (practice: boolean) => {
     const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);

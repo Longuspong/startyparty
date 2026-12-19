@@ -53,12 +53,13 @@ export interface CrankCourse {
 /** Strecke und Rollen: auf allen Geräten gleich, weil der Seed gleich ist (muss als Erstes gezogen werden) */
 export function crankCourse(rng: Rng, teams: string[][]): CrankCourse {
   const obs: Obs[] = [];
-  const kinds: ObsKind[] = ['rock', 'gap', 'mound'];
+  // nur Felsen und Gräben (Erdhaufen gibt es nicht mehr); selten zweimal dasselbe hintereinander
+  const kinds: ObsKind[] = ['rock', 'gap'];
   let z = -10;
   let prev = -1;
   for (let i = 0; i < CRANK.nObs; i++) {
-    let k = rng.int(0, 2);
-    if (k === prev) k = (k + 1 + rng.int(0, 1)) % 3;
+    let k = rng.int(0, 1);
+    if (k === prev && rng.chance(0.7)) k = 1 - k;
     prev = k;
     const kind = kinds[k];
     obs.push({ z: r2(z), x: kind === 'gap' ? 0 : r2((rng.next() - 0.5) * 0.8), kind });

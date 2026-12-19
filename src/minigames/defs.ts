@@ -1,6 +1,6 @@
-import type { Difficulty, MgCat } from '../core/types';
+import type { Difficulty, MgCat, Player } from '../core/types';
 import type { Rng } from '../core/rng';
-import { CROSS } from './crossCourse';
+import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
 import { RPS } from './rpsPlan';
 import { crankSim } from './rt/crankSim';
@@ -57,6 +57,8 @@ export interface MinigameDef {
   /** Zwischenstand eines Bots nach ms Spielzeit (Standard: gleichmäßig bis zum Endergebnis) */
   botLive?: (final: number, ms: number) => number;
   bot: (diff: Difficulty, rng: Rng) => number;
+  /** Bot-Ergebnis, das von der Strecke abhängt (die Spiele rechnen genauso, damit Anzeige und Wertung gleich sind) */
+  botRun?: (diff: Difficulty, seed: number, id: string, ids: string[], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
 }
@@ -181,8 +183,8 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Hüpf-Parcours',
     cat: 'ffa',
     shared: true,
-    rules: 'Alle hüpfen gleichzeitig los: über Straßen voller Autos und durch den Fluss auf Baumstämmen und Fässern (die tauchen ab und zu unter!). Zurück geht nicht. Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese. Man kommt immer auch geradeaus durch, Seitschritte sind nur ein Extra. Wer zuerst im Ziel ist, gewinnt.',
-    controls: 'Tippen = hüpfen · nach links/rechts wischen = zur Seite',
+    rules: 'Alle hüpfen gleichzeitig los, jeder auf seiner eigenen Bahn: über Straßen voller Autos und durch den Fluss auf Baumstämmen und Fässern (die tauchen ab und zu unter!). Jedes Tippen ist ein Hüpfer nach vorn, zurück oder zur Seite geht nicht – also auf die Lücke warten! Auf einem Stamm treibt man mit, der nächste Hüpfer bringt einen zurück in die Bahn. Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese. Wer zuerst im Ziel ist, gewinnt.',
+    controls: 'Tippen = eine Reihe nach vorn hüpfen',
     duration: CROSS.duration,
     higherBetter: true,
     worst: 0,
@@ -194,8 +196,9 @@ export const MINIGAMES: MinigameDef[] = [
       const fin = CROSS.duration - (v - 1000) * 100;
       return ms >= fin ? v : Math.min(CROSS.rows - 1, Math.floor((CROSS.rows * ms) / fin));
     },
+    botRun: crossBotScore,
     bot: (d, r) => {
-      // Zeit bis ins Ziel; leichte Bots schaffen es manchmal nicht
+      // nur als Ersatz (z. B. Übernahme nach Verbindungsabbruch); sonst spielt der Bot die Strecke wirklich
       const t = r.gauss(pick(d, 35000, 28500, 23000), pick(d, 4500, 3000, 2000));
       if (t >= CROSS.duration) return Math.round(clamp(r.gauss(19, 3), 6, CROSS.rows - 1));
       return 1000 + Math.round((CROSS.duration - Math.max(15000, t)) / 100);
@@ -260,8 +263,8 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'crank',
     name: 'Kurbel-Express',
     cat: '2v2',
-    rules: 'Teamarbeit! Einer kurbelt den Wagen (mit dem Finger im Kreis drehen), der andere hüpft von selbst voraus und räumt die Hindernisse weg: Felsbrocken aufmeißeln (auf den leuchtenden Punkt hauen), Bretter über den Graben ziehen, Erdhaufen wegwischen. Fährt der Wagen in ein Hindernis, kracht es. Welches Team zuerst im Ziel ist, gewinnt.',
-    controls: 'Kurbler: im Kreis wischen · Bauer: hauen, Bretter ziehen, wischen',
+    rules: 'Teamarbeit! Einer kurbelt den Wagen (mit dem Finger im Kreis drehen), der andere hüpft von selbst voraus und räumt die Hindernisse weg: Felsbrocken aufmeißeln (auf die leuchtenden Punkte hauen) und Bretter über den Graben ziehen. Fährt der Wagen in ein Hindernis, kracht es. Welches Team zuerst im Ziel ist, gewinnt.',
+    controls: 'Kurbler: im Kreis wischen · Bauer: hauen, Bretter ziehen',
     duration: 60000,
     higherBetter: true,
     worst: 0,
