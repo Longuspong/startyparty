@@ -2090,3 +2090,54 @@ body.fullon .mghead {
 .pillowpad > div.hold {
   background: rgba(255, 209, 102, 0.22);
 }
+
+/* ---------- Notizen und Spiel-Logs ---------- */
+.notesheet {
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.notesheet .banner h2 {
+  font-size: 30px;
+}
+.notesheet .tags {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.notesheet .tags .btn {
+  min-height: 40px;
+  padding: 4px 12px;
+  font-size: 15px;
+}
+.notesheet .tags .btn.on {
+  background: var(--sun);
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.notesheet textarea {
+  font: 700 16px var(--body);
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  width: 100%;
+  resize: none;
+  margin-bottom: 12px;
+}
+.loglist {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.loglist li {
+  padding: 8px 0;
+  border-bottom: 2px dashed rgba(0, 0, 0, 0.15);
+}
+.loglist li small {
+  display: block;
+  font-weight: 600;
+  opacity: 0.7;
+}

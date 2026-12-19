@@ -6,6 +6,7 @@ export const ICON = {
   sound: `<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d1b26"/><path d="M16 8a5 5 0 0 1 0 8M18.5 5.5a8.5 8.5 0 0 1 0 13" stroke="#1d1b26" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`,
   mute: `<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d1b26"/><path d="M16 9l6 6M22 9l-6 6" stroke="#1d1b26" stroke-width="2.4" stroke-linecap="round"/></svg>`,
   exit: `<svg viewBox="0 0 24 24"><path d="M14 4h6v16h-6M10 8l-4 4 4 4M6 12h10" stroke="#1d1b26" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  note: `<svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z" fill="#ffd166" stroke="#1d1b26" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 7l3 3" stroke="#1d1b26" stroke-width="2.2"/></svg>`,
   full: `<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" stroke="#1d1b26" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>`,
 };
 
