@@ -49,7 +49,7 @@ Minispiele:
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
-| Eisscholle | Jeder gegen jeden | Andere von der schrumpfenden Scholle rempeln |
+| Eisscholle | Jeder gegen jeden | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
 | Seilschaft | 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seiner Bahn (Menschen in der Mitte) über Straßen und Flüsse; tippen = vor, kein Zurück, keine Seitwechsel; Bots spielen die Strecke wirklich |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |

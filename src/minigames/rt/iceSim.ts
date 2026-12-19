@@ -4,7 +4,7 @@ import { BOT_SKILL, clampLen, r2, type RtInput, type RtSim, type RtSnap } from '
 
 /**
  * Eisscholle: Alle stehen auf einer rutschigen, schrumpfenden Scholle.
- * Mit dem Rempler (Knopf) schubst man die anderen ins Wasser.
+ * Mit dem Stoß-Impuls (Knopf) schleudert man alle in der Nähe rundum weg.
  * Wer am längsten oben bleibt, gewinnt.
  */
 
@@ -18,24 +18,19 @@ export const ICE = {
   accel: 8.5,
   drag: 1.3,
   maxSpeed: 4.3,
-  /** Rempler: kurzer Schubser nach vorne (kein Sprint) */
+  /** Stoß-Impuls: kreisrunde Druckwelle, schleudert alle in der Nähe weg */
   shove: {
-    /** kleiner Ausfallschritt */
-    lunge: 2.4,
-    /** so lange ist der Schubser "scharf" (s) */
-    dur: 0.2,
-    /** Reichweite (Abstand der Mittelpunkte) und Kegel nach vorne */
-    reach: 1.45,
-    cone: 0.95,
-    /** Rückstoß für den Getroffenen */
-    knock: 4.0,
-    cd: 1.1,
+    /** so lange ist die Welle sichtbar (s) */
+    dur: 0.25,
+    /** Reichweite (Abstand der Mittelpunkte) */
+    reach: 1.9,
+    /** Rückstoß direkt neben einem, nach außen hin schwächer */
+    knock: 4.6,
+    minKnock: 2.2,
+    cd: 1.5,
   },
   /** So lange schlittert der Getroffene fast hilflos */
   stun: 0.4,
-  /** Zielhilfe: Rempler dreht sich zu einem Gegner in der Nähe */
-  aimDist: 2.4,
-  aimAngle: 0.8,
 };
 
 interface Body {
@@ -121,26 +116,21 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
       }
       // Rempeln, wenn das Ziel nah ist und eher am Rand steht, oder wenn es selbst angerutscht kommt
       const coming = (tg.vx * -dx + tg.vz * -dz) / dist > 1.5 && rng.chance(1 - sk.noise * 2);
-      dash = dist < 1.5 && (tgEdge > d - 0.4 || coming) && rng.chance(1 - sk.noise * 0.8);
+      // Impuls trifft rundum: zählt, wer in Reichweite ist und eher am Rand steht als man selbst
+      const inReach = foes.filter((o) => Math.hypot(o.x - b.x, o.z - b.z) < ICE.shove.reach - 0.25);
+      const good = inReach.some((o) => Math.hypot(o.x, o.z) > d - 0.4);
+      dash = b.cd <= 0 && inReach.length > 0 && (good || coming || inReach.length > 1) && rng.chance(1 - sk.noise * 0.8);
     }
-    // Ausweichen: rempelt jemand auf mich zu, seitlich wegrutschen (gute Bots öfter)
+    // Ausweichen: hat ein Gegner in der Nähe seinen Impuls bereit, nicht zwischen ihm und dem Rand kleben (gute Bots öfter)
     for (const o of foes) {
-      if (o.dashT <= 0) continue;
+      if (o.cd > 0.3) continue;
       const dx = b.x - o.x;
       const dz = b.z - o.z;
       const dd = Math.hypot(dx, dz) || 1;
-      const toward = (o.vx * dx + o.vz * dz) / dd;
-      if (dd < 3.5 && toward > 2 && rng.chance(0.75 - sk.noise * 1.2)) {
-        // zur Mitte hin ausweichen, nicht Richtung Rand
-        let px = -dz / dd;
-        let pz = dx / dd;
-        if (px * b.x + pz * b.z > 0) {
-          px = -px;
-          pz = -pz;
-        }
-        wx = px * 1.5;
-        wz = pz * 1.5;
-        dash = false;
+      if (dd < ICE.shove.reach + 0.3 && Math.hypot(o.x, o.z) < d && rng.chance(0.6 - sk.noise * 1.2) && !dash) {
+        // Richtung Mitte an ihm vorbei
+        wx = -b.x / (d || 1) * 1.2 + (-dz / dd) * 0.6;
+        wz = -b.z / (d || 1) * 1.2 + (dx / dd) * 0.6;
         b.think = sk.react;
         break;
       }
@@ -163,6 +153,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
   return {
     step(dt, inputs: Record<string, RtInput>, bots) {
       t += dt * 1000;
+      const pulses: Body[] = [];
       const R = radiusAt(t);
       for (const b of bodies) {
         if (b.fell !== null) continue;
@@ -186,26 +177,9 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
         b.hit = Math.max(0, b.hit - dt);
         if (Math.hypot(ix, iz) > 0.15) b.face = Math.atan2(ix, iz);
         if (press && b.cd <= 0) {
-          // Zielhilfe: steht ein Gegner ungefähr in Blickrichtung, geht der Rempler genau auf ihn
-          let best: Body | null = null;
-          let bestA = ICE.aimAngle;
-          for (const o of bodies) {
-            if (o === b || o.fell !== null || (teams.length < ids.length && o.team === b.team)) continue;
-            const dx = o.x - b.x;
-            const dz = o.z - b.z;
-            if (Math.hypot(dx, dz) > ICE.aimDist) continue;
-            let da = Math.atan2(dx, dz) - b.face;
-            da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
-            if (da < bestA) {
-              bestA = da;
-              best = o;
-            }
-          }
-          if (best) b.face = Math.atan2(best.x - b.x, best.z - b.z);
-          b.vx += Math.sin(b.face) * ICE.shove.lunge;
-          b.vz += Math.cos(b.face) * ICE.shove.lunge;
           b.cd = ICE.shove.cd;
           b.dashT = ICE.shove.dur;
+          pulses.push(b);
         }
         const ctl = b.hit > 0 ? 0.2 : 1;
         b.vx += ix * ICE.accel * ctl * dt;
@@ -214,7 +188,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
         b.vx *= drag;
         b.vz *= drag;
         const sp = Math.hypot(b.vx, b.vz);
-        const cap = b.dashT > 0 || b.hit > 0 ? ICE.maxSpeed + ICE.shove.knock : ICE.maxSpeed;
+        const cap = b.hit > 0 ? ICE.maxSpeed + ICE.shove.knock : ICE.maxSpeed;
         if (sp > cap) {
           b.vx *= cap / sp;
           b.vz *= cap / sp;
@@ -248,36 +222,25 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
             c.vz += j2 * nz;
           }
         }
-      // Schubser: wer in Reichweite direkt vor einem steht, fliegt weg und schlittert kurz hilflos
-      for (const a of al) {
-        if (a.dashT <= 0) continue;
-        let hitAny = false;
+      // Stoß-Impuls: alle Gegner im Umkreis fliegen radial weg und schlittern kurz hilflos
+      for (const a of pulses) {
+        if (a.fell !== null) continue;
         for (const c of al) {
           if (c === a || (teams.length < ids.length && c.team === a.team)) continue;
           const dx = c.x - a.x;
           const dz = c.z - a.z;
           const d = Math.hypot(dx, dz);
-          if (d > ICE.shove.reach || d === 0) continue;
-          let da = Math.atan2(dx, dz) - a.face;
-          da = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
-          if (da > ICE.shove.cone) continue;
-          const nx = dx / d;
-          const nz = dz / d;
-          // etwas Schwung des Schubsers geht mit
-          const own = Math.max(0, a.vx * nx + a.vz * nz);
-          const k = ICE.shove.knock + own * 0.25;
+          if (d > ICE.shove.reach) continue;
+          const nx = d > 0 ? dx / d : 1;
+          const nz = d > 0 ? dz / d : 0;
+          const f = Math.max(0, (d - ICE.r * 2) / (ICE.shove.reach - ICE.r * 2));
+          const k = ICE.shove.minKnock + (ICE.shove.knock - ICE.shove.minKnock) * (1 - f);
           const along = c.vx * nx + c.vz * nz;
           if (along < k) {
             c.vx += nx * (k - along);
             c.vz += nz * (k - along);
           }
           c.hit = ICE.stun;
-          hitAny = true;
-        }
-        if (hitAny) {
-          a.dashT = 0;
-          a.vx *= 0.3;
-          a.vz *= 0.3;
         }
       }
       for (const b of al) if (Math.hypot(b.x, b.z) > R + 0.15) b.fell = t;
