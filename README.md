@@ -26,6 +26,7 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 - Vor jedem Minispiel drehen zwei Slot-Räder: erst der Modus (Jeder gegen jeden, 2 gegen 2, 1 gegen 3), dann das Spiel.
 - Nach jedem Minispiel: erst das Ergebnis (Konfetti-Knall bei jedem Gewinn), dann der Zwischenstand. Dort zählt das Konfetti hoch und die Plätze rutschen sichtbar um.
 - Weiter per Antippen: Textboxen auf dem Brett und die Auswertung bleiben stehen, bis man „Weiter“ tippt. Bei der Auswertung geht es weiter, wenn alle getippt haben (Notbremse nach 90 s). Bei Bot-Zügen darf jeder Mensch weitertippen.
+- Beim Countdown vor Echtzeit-Spielen ist die Szene schon grau zu sehen, so weiß man gleich, wo man steht.
 - Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben.
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
@@ -62,10 +63,10 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
 | Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, aufs untere Ende springen = stolpern |
-| Tandem-Tour | Alle gegen alle / Duell / 2 gegen 2 | Radrennen über Hügel: linkes und rechtes Pedal abwechselnd im Takt tippen; im Team auf dem Tandem gibt Gleichtakt Extra-Schwung |
+| Tandem-Tour | Alle gegen alle / Duell / 2 gegen 2 | Trial-Rennen von der Seite über Hügel, Stufen und Schanzen: nur Gas (Nase hoch) und Bremse (Nase runter), gerade landen, sonst Sturz und zurück zum Fähnchen; im Tandem gibt einer Gas, der andere bremst |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
-| Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher |
+| Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
 | Kissen-Kanone | 1 gegen 3 | Seitenansicht: Die Kanone schießt tiefe oder hohe Kissen (oben/unten tippen), die anderen springen (oben tippen) oder ducken sich (unten halten); zwei Herzen pro Person |
 
 Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfotografieren), bei abgestürzter 3D-Grafik einen Neu-laden-Knopf.
