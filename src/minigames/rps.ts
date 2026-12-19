@@ -70,9 +70,9 @@ const miniGolem = () => {
 };
 
 /**
- * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell über fünf Runden.
- * 1 gegen 1, im 2 gegen 2 als Doppel-Duell. Alle wählen gleichzeitig innerhalb von 3 Sekunden,
- * dann zeigen beide ihr Zeichen. Mehr Rundensiege gewinnt das Duell.
+ * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell, 1 gegen 1, Best of 3.
+ * Beide wählen gleichzeitig innerhalb von 3 Sekunden, dann zeigen beide ihr Zeichen.
+ * Wer zuerst 2 Runden gewinnt, gewinnt das Duell.
  */
 export const rps: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
@@ -105,15 +105,21 @@ export const rps: MgStart = (ctx) => {
   const tally = (a: string, b: string) => {
     let w = 0;
     let l = 0;
+    /** Runde, in der das Duell entschieden wurde (-1 = noch offen) */
+    let done = -1;
     for (let k = 0; k < RPS.rounds; k++) {
       const x = pickOf(a, k);
       const y = pickOf(b, k);
-      if (x === undefined || y === undefined) continue;
+      if (x === undefined || y === undefined) break;
       const r = roundResult(x, y);
       if (r > 0) w++;
       else if (r < 0) l++;
+      if (w >= RPS.need || l >= RPS.need) {
+        done = k;
+        break;
+      }
     }
-    return { w, l };
+    return { w, l, done };
   };
   const send = (force: boolean) => {
     if (!me) return;
@@ -220,7 +226,7 @@ export const rps: MgStart = (ctx) => {
   let revealed = -1;
   let finished = false;
   const choose = (s: number) => {
-    if (!me || cur < 0 || myLocked > cur) return;
+    if (!me || cur < 0 || myLocked > cur || finished) return;
     const { open, close } = roundTimes(cur);
     const now = gms();
     if (now < open || now >= close) return;
@@ -255,9 +261,9 @@ export const rps: MgStart = (ctx) => {
     // aktuelle Runde
     let k = -1;
     for (let i = 0; i < RPS.rounds; i++) if (now >= roundTimes(i).open - 400) k = i;
-    if (k !== cur && k >= 0) {
+    if (k !== cur && k >= 0 && !finished) {
       cur = k;
-      titleEl.textContent = `Runde ${k + 1} von ${RPS.rounds}`;
+      titleEl.textContent = `Runde ${k + 1} · wer zuerst 2 gewinnt`;
       if (me) {
         setBtns(true, NONE);
         subEl.textContent = 'Wähle dein Zeichen!';
@@ -268,7 +274,7 @@ export const rps: MgStart = (ctx) => {
           setTag(s, null);
         }
     }
-    if (cur >= 0) {
+    if (cur >= 0 && !finished) {
       const { close } = roundTimes(cur);
       // Schnick … Schnack … Schnuck! in der letzten Sekunde vor dem Zeigen
       const left = close - now;
@@ -322,10 +328,14 @@ export const rps: MgStart = (ctx) => {
       const { w, l } = tally(me, d.b.id);
       scoreEl.textContent = `Du ${w} : ${l} ${nameOf(d.b.id)}`;
     } else scoreEl.textContent = '';
-    // Ende: nach der letzten Runde, sobald alle Zeichen bekannt sind
-    if (now >= rpsEnd() && !finished) {
+    // Ende: sobald jemand 2 Runden gewonnen hat (nach dem Zeigen), spätestens nach der letzten Runde
+    if (!finished) {
+      const decided = duels.every((d) => {
+        const t = tally(d.a.id, d.b.id);
+        return t.done >= 0 && now >= roundTimes(t.done).end;
+      });
       const allKnown = duels.every((d) => known(d.a.id).every((v) => v !== undefined) && known(d.b.id).every((v) => v !== undefined));
-      if (allKnown || now > rpsEnd() + 6000) {
+      if (decided || (now >= rpsEnd() && (allKnown || now > rpsEnd() + 6000))) {
         finished = true;
         chantEl.textContent = '';
         titleEl.textContent = 'Duell vorbei!';

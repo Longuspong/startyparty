@@ -51,10 +51,11 @@ Minispiele:
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
 | Eisscholle | Jeder gegen jeden | Andere mit einem kreisrunden Stoß-Impuls von der schrumpfenden Scholle schleudern |
 | Seilschaft | 2 gegen 2 | Tauziehen über den Bach |
-| Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seiner Bahn (Menschen in der Mitte) über Straßen und Flüsse; tippen = vor, kein Zurück, keine Seitwechsel; Bots spielen die Strecke wirklich |
+| Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen = vor, kein Zurück; Bots spielen die Strecke wirklich |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
-| Schnick-Schnack | 1 gegen 1 / 2 gegen 2 | Klassisches Schere-Stein-Papier-Duell über fünf Runden; im 2 gegen 2 als Doppel-Duell (1 gegen 3, 2 gegen 4), Gleichstand = alle bekommen Punkte |
+| Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt |
+| Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Kurbel-Express | 2 gegen 2 | Einer kurbelt den Wagen, der andere hüpft voraus und räumt per Touch-Aufgabe ab: Fels aufmeißeln, Bretter über den Graben ziehen |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/rng';
 import type { CharId } from '../core/types';
+import { CHAR_BY_ID } from '../core/chars';
 import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
@@ -30,8 +31,9 @@ import type { MgStart } from './types';
 const CAR_COLS = ['#ef476f', '#3a86ff', '#ffd166', '#2bd46f', '#9b5de5', '#ff9f1c'];
 
 /**
- * Hüpf-Parcours: Alle hüpfen gleichzeitig über Straßen und Flüsse zum Ziel, jeder auf seiner Bahn
- * (Menschen in der Mitte, Bots außen). Tippen = eine Reihe vor. Zurück oder zur Seite geht nicht.
+ * Hüpf-Parcours: Alle hüpfen gleichzeitig über Straßen und Flüsse zum Ziel, jeder auf seinem eigenen
+ * Spielfeld (man sieht nur sich selbst; die anderen als Punkte auf der Leiste am Rand).
+ * Tippen = eine Reihe vor. Zurück oder zur Seite geht nicht.
  * Wer angefahren wird oder ins Wasser fällt, muss zurück zur letzten Wiese.
  * Bots spielen dieselben Regeln wirklich durch (auf allen Geräten gleich gerechnet).
  */
@@ -151,24 +153,6 @@ export const cross: MgStart = (ctx) => {
       });
     }
   });
-  // Bahnen: außerhalb abgedunkelt, dazwischen gestrichelte Linien
-  const used = new Set(ids.map(lane));
-  const half = Math.max(...[...used].map((x) => Math.abs(x))) + 0.5;
-  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.3, depthWrite: false });
-  for (const side of [-1, 1]) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(8, 3, rows.length + 12), shadeM);
-    b.position.set(side * (half + 4), 1.2, -rows.length / 2 + 2);
-    sc.add(b);
-  }
-  const lineM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55 });
-  for (let x = -half + 1; x < half - 0.01; x += 1)
-    rows.forEach((row, r) => {
-      if (row.kind === 'river') return;
-      const d = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.45), lineM);
-      d.position.set(x, row.kind === 'road' ? 0.0 : 0.01, -r);
-      sc.add(d);
-    });
-
   // ---------- Figuren ----------
   type Fig = { g: THREE.Group; body: THREE.Group; x: number; z: number; row: number; hopT: number; lastRow: number };
   const figs = new Map<string, Fig>();
@@ -188,9 +172,19 @@ export const cross: MgStart = (ctx) => {
   }
 
   // ---------- HUD ----------
+  // Fortschrittsleiste am rechten Rand: Ziel oben, jeder Spieler ein Punkt
+  const colOf = (id: string) => CHAR_BY_ID[ctx.players[id]?.char as CharId]?.color ?? '#ffffff';
+  const focusId0 = me || pup || '';
+  const dots = ids
+    .map(
+      (id, i) =>
+        `<i class="xdot${id === focusId0 ? ' me' : ''}" data-dot="${id}" style="background:${colOf(id)};left:calc(50% + ${id === focusId0 ? 0 : (i % 2 ? 1 : -1) * (4 + 5 * Math.floor(i / 2))}px)"><b>${id === me ? 'Du' : (ctx.players[id]?.name ?? '?').slice(0, 1)}</b></i>`,
+    )
+    .join('');
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-row></span></div><div class="hudmsg" data-msg>${
     me ? 'Tippen = hüpfen' : 'Wer kommt zuerst ins Ziel?'
-  }</div>`;
+  }</div><div class="xbar"><span class="xflag">🏁</span><div class="xtrack">${dots}</div></div>`;
+  const dotEls = new Map(ids.map((id) => [id, st.hud.querySelector<HTMLElement>(`[data-dot="${id}"]`)!]));
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const rowEl = st.hud.querySelector<HTMLElement>('[data-row]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('[data-msg]')!;
@@ -257,6 +251,7 @@ export const cross: MgStart = (ctx) => {
     fx.burst(f.g.position.clone().setY(0.4), why === 'car' ? ['#ffffff', '#ffd166'] : ['#bfe6ff', '#ffffff', '#3f8fd0'], 14, 3, 7);
 
   let camZ = 0;
+  let camX = me ? lane(me) : pup ? lane(pup) : 0;
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
@@ -339,17 +334,33 @@ export const cross: MgStart = (ctx) => {
       f.g.position.set(f.x, 0, f.z);
       f.row = o.row;
     }
+    // Eigenes Spielfeld: nur die eigene (bzw. beobachtete) Figur ist zu sehen
+    let lead = 0;
+    let leadId = ids[0];
+    for (const [id, f] of figs)
+      if (f.row > lead || (id === me && R.row > lead)) {
+        lead = id === me ? R.row : f.row;
+        leadId = id;
+      }
+    const focusId = me || pup || leadId;
+    for (const [id, f] of figs) {
+      if (id !== focusId) f.g.visible = false;
+      const row = id === me ? R.row : f.row;
+      const el = dotEls.get(id)!;
+      el.style.bottom = `${(Math.min(GOAL, row) / GOAL) * 100}%`;
+      el.classList.toggle('fin', row >= GOAL);
+    }
     // HUD
     timeEl.textContent = `${Math.max(0, Math.ceil(CROSS.duration / 1000 - tw))} s`;
-    const lead = Math.max(...[...figs.values()].map((f) => f.row));
     rowEl.textContent = me ? (R.fin !== null ? 'Im Ziel!' : `Reihe ${R.row} / ${GOAL}`) : `Vorne: Reihe ${lead}`;
     if (performance.now() > msgUntil) msgEl.hidden = true;
     // Kamera: in der Mitte über allen Bahnen, folgt der eigenen Figur (Zuschauer: der vordersten)
-    const focus = me ? figs.get(me)!.z : -lead;
-    camZ += (focus - camZ) * Math.min(1, dt * 4);
+    const ff = figs.get(focusId)!;
+    camZ += (ff.z - camZ) * Math.min(1, dt * 4);
+    camX += (ff.x - camX) * Math.min(1, dt * 3);
     const back = aspect < 0.8 ? 1 + (0.8 - aspect) * 1.1 : 1.1;
-    st.camera.position.set(0, 6.6 * back, camZ + 5.0 * back);
-    st.camera.lookAt(0, 0, camZ - 2.4);
+    st.camera.position.set(camX, 6.6 * back, camZ + 5.0 * back);
+    st.camera.lookAt(camX, 0, camZ - 2.4);
   });
 
   return {

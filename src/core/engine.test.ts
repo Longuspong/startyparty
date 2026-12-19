@@ -443,7 +443,10 @@ describe('Schnick-Schnack', () => {
     expect(beats(1, 0) || beats(0, 0)).toBe(false);
     expect(roundResult(-1, 2)).toBe(-1);
     expect(roundResult(-1, -1)).toBe(0);
-    expect(duelScore([0, 0, 0, 0, 0], [1, 1, 2, 2, 0]).score).toBe(1);
+    // Best of 3: nach 2 Siegen ist Schluss, Gleichstand-Runden zählen nicht
+    expect(duelScore([0, 0, 0, 0, 0, 0], [1, 1, 2, 2, 0, 0])).toMatchObject({ w: 2, l: 0, last: 1, score: 2 });
+    expect(duelScore([0, 0, 0, 0], [0, 2, 1, 2])).toMatchObject({ w: 1, l: 2, last: 3, score: 0 });
+    expect(duelScore([0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]).score).toBe(1);
     expect(rpsEnd()).toBeLessThan(RPS.duration);
     // Doppel-Duell: 1 gegen 3, 2 gegen 4
     expect(pairsOf([['p1', 'p2'], ['p3', 'p4']])).toEqual([['p1', 'p3'], ['p2', 'p4']]);
@@ -460,13 +463,51 @@ describe('Schnick-Schnack', () => {
     const s = rpsSettle({ h: 2, b3: 1 }, [['h', 'b1'], ['b3', 'b2']], (id) => id !== 'h');
     expect(s.b3).toBe(0);
   });
-  it('kommt nur im 1 gegen 1 und 2 gegen 2 dran', async () => {
+  it('kommt nur im 1 gegen 1 dran', async () => {
     const { minigamePool } = await import('../minigames/defs');
     const has = (t: string[][], c: 'ffa' | '2v2' | '1v3' | 'any') => minigamePool(c, t).some((m) => m.id === 'rps');
+    expect(has([['a'], ['b']], 'ffa')).toBe(true);
+    expect(has([['a', 'b'], ['c', 'd']], '2v2')).toBe(false);
+    expect(has([['a'], ['b'], ['c'], ['d']], 'ffa')).toBe(false);
+    expect(has([['a'], ['b', 'c', 'd']], '1v3')).toBe(false);
+    expect(has([['a'], ['b'], ['c']], 'ffa')).toBe(false);
+  });
+});
+
+describe('Luft-Hockey', () => {
+  it('kommt im 1 gegen 1 und 2 gegen 2 dran, nicht jeder gegen jeden zu viert', async () => {
+    const { minigamePool } = await import('../minigames/defs');
+    const has = (t: string[][], c: 'ffa' | '2v2' | '1v3' | 'any') => minigamePool(c, t).some((m) => m.id === 'hockey');
     expect(has([['a'], ['b']], 'ffa')).toBe(true);
     expect(has([['a', 'b'], ['c', 'd']], '2v2')).toBe(true);
     expect(has([['a'], ['b'], ['c'], ['d']], 'ffa')).toBe(false);
     expect(has([['a'], ['b', 'c', 'd']], '1v3')).toBe(false);
-    expect(has([['a'], ['b'], ['c']], 'ffa')).toBe(false);
+  });
+  it('Bots schießen Tore, leichte verlieren gegen schwere', async () => {
+    const { hockeySim, HOCKEY } = await import('../minigames/rt/hockeySim');
+    const { makeRng } = await import('./rng');
+    let goals = 0;
+    let hardWins = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const sim = hockeySim([['a'], ['b']], makeRng(seed), { a: 'easy', b: 'hard' }, HOCKEY.duration);
+      const bots = new Set(['a', 'b']);
+      for (let n = 0; n < 2000 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
+      const sc = sim.scores();
+      goals += sc.a + sc.b;
+      if (sc.b > sc.a) hardWins++;
+      expect(Math.max(sc.a, sc.b)).toBeLessThanOrEqual(HOCKEY.winGoals);
+    }
+    expect(goals).toBeGreaterThan(10);
+    expect(hardWins).toBeGreaterThanOrEqual(8);
+  });
+  it('Eingabe aus eigener Sicht landet in der eigenen Hälfte', async () => {
+    const { inputToWorld, worldToInput } = await import('../minigames/rt/hockeySim');
+    for (const team of [0, 1]) {
+      const [x, z] = inputToWorld(team, 0.3, -0.5);
+      expect(team === 0 ? z > 0 : z < 0).toBe(true);
+      const [lx, ly] = worldToInput(team, x, z);
+      expect(lx).toBeCloseTo(0.3);
+      expect(ly).toBeCloseTo(-0.5);
+    }
   });
 });

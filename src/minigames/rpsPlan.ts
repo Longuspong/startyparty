@@ -3,7 +3,7 @@ import type { Difficulty, Player } from '../core/types';
 
 /*
  * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell (rein, ohne Grafik).
- * 1 gegen 1, im 2 gegen 2 als Doppel-Duell (je einer aus jedem Team gegeneinander).
+ * Nur 1 gegen 1, Best of 3: wer zuerst 2 Runden gewinnt (Gleichstand-Runden werden wiederholt).
  * Zeichen: 0 = Stein, 1 = Schere, 2 = Papier. -1 = nichts gewählt (verliert die Runde).
  */
 export type Sign = 0 | 1 | 2;
@@ -11,7 +11,8 @@ export const SIGN_NAMES = ['Stein', 'Schere', 'Papier'] as const;
 export const SIGN_EMOJI = ['✊', '✌️', '✋'] as const;
 export const NONE = -1;
 
-export const RPS = { rounds: 5, lead: 900, choose: 3000, show: 2000, duration: 30000 };
+/** rounds = höchstens so viele Runden (wenn oft Gleichstand), need = Siege zum Duell-Gewinn */
+export const RPS = { rounds: 6, need: 2, lead: 900, choose: 3000, show: 2000, duration: 32000 };
 /** Wer übrig bleibt (ungerade Zahl), spielt gegen den Steinriesen */
 export const FAUSTUS = '_faustus';
 
@@ -31,16 +32,24 @@ export const roundResult = (a: number, b: number) => {
   if (b < 0) return 1;
   return beats(a, b) ? 1 : beats(b, a) ? -1 : 0;
 };
-/** Duell-Wertung: 2 gewonnen, 1 unentschieden, 0 verloren */
+/**
+ * Duell-Wertung (Best of 3): 2 gewonnen, 1 unentschieden, 0 verloren.
+ * last = Runde, in der es entschieden wurde (sonst die letzte Runde).
+ */
 export const duelScore = (a: number[], b: number[]) => {
   let w = 0;
   let l = 0;
+  let last = RPS.rounds - 1;
   for (let k = 0; k < RPS.rounds; k++) {
     const r = roundResult(a[k] ?? NONE, b[k] ?? NONE);
     if (r > 0) w++;
     else if (r < 0) l++;
+    if (w >= RPS.need || l >= RPS.need) {
+      last = k;
+      break;
+    }
   }
-  return { w, l, score: w > l ? 2 : w === l ? 1 : 0 };
+  return { w, l, last, score: w > l ? 2 : w === l ? 1 : 0 };
 };
 
 /** Paarungen: zwei Teams → jeweils i-ter gegen i-ten; sonst der Reihe nach; Übrige gegen Faustus */

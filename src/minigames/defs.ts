@@ -5,6 +5,7 @@ import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
 import { crankSim } from './rt/crankSim';
 import { frostSim } from './rt/frostSim';
+import { HOCKEY, hockeySim } from './rt/hockeySim';
 import { iceSim } from './rt/iceSim';
 import type { RtFactory } from './rt/types';
 
@@ -61,8 +62,10 @@ export interface MinigameDef {
   botRun?: (diff: Difficulty, seed: number, id: string, teams: string[][], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
   /** Am Ende Ergebnisse angleichen (z. B. Bot gegen Mensch im Duell: Nullsumme) */
   settle?: (scores: Record<string, number>, teams: string[][], botLike: (id: string) => boolean) => Record<string, number>;
-  /** Duell-Spiel Mann gegen Mann: nur 1 gegen 1 oder 2 gegen 2 (Doppel-Duell) */
+  /** Duell-Spiel: nur 1 gegen 1 oder 2 gegen 2 */
   pairs?: boolean;
+  /** Nur 1 gegen 1 (kein 2 gegen 2) */
+  soloDuel?: boolean;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
   botTick?: (diff: Difficulty, rng: Rng, dt: number) => number;
 }
@@ -230,8 +233,9 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Schnick-Schnack',
     cat: '2v2',
     pairs: true,
+    soloDuel: true,
     shared: true,
-    rules: 'Das klassische Duell: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Fünf Runden, in jeder hast du drei Sekunden zum Wählen – bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Wer nichts wählt, verliert die Runde. Mehr Rundensiege gewinnt das Duell. Im 2 gegen 2 gibt es zwei Duelle gleichzeitig (je einer aus jedem Team), beide zählen fürs Team. Bei Gleichstand bekommen alle Punkte.',
+    rules: 'Das klassische Duell, 1 gegen 1: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Best of 3 – wer zuerst zwei Runden gewinnt, hat das Duell gewonnen. In jeder Runde hast du drei Sekunden zum Wählen, bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Gleiches Zeichen? Dann einfach nochmal. Wer nichts wählt, verliert die Runde.',
     controls: 'Stein, Schere oder Papier antippen',
     duration: RPS.duration,
     higherBetter: true,
@@ -242,6 +246,23 @@ export const MINIGAMES: MinigameDef[] = [
     botRun: rpsBotRun,
     settle: rpsSettle,
     bot: (_d, r) => r.int(0, 2),
+  },
+  {
+    id: 'hockey',
+    name: 'Luft-Hockey',
+    cat: '2v2',
+    pairs: true,
+    needsTwoTeams: true,
+    shared: true,
+    rules: `Das klassische Duell am Luftkissen-Tisch! Dein Schläger folgt deinem Finger – schieß den Puck ins Tor der anderen und verteidige dein eigenes. Wer zuerst ${HOCKEY.winGoals} Tore hat oder nach einer Minute vorne liegt, gewinnt. Im 2 gegen 2 spielt einer hinten in der Abwehr, einer vorne im Sturm.`,
+    controls: 'Finger aufs Spielfeld legen und den Schläger schieben',
+    duration: HOCKEY.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Tore',
+    rt: hockeySim,
+    fmt: (v) => `${v} ${v === 1 ? 'Tor' : 'Tore'}`,
+    bot: () => 0,
   },
   {
     id: 'climb',
@@ -324,7 +345,8 @@ export function catOfTeams(teams: string[][], playerCount: number): MgCat {
 export function minigamePool(cat: MgCat | 'any', teams: string[][]): MinigameDef[] {
   // Duell-Spiele nur, wenn es genau zwei gleich große Teams mit höchstens zwei Leuten gibt
   const pairOk = teams.length === 2 && teams[0].length === teams[1].length && teams[0].length <= 2;
-  const ok = (m: MinigameDef) => (!m.needsTwoTeams || teams.length === 2) && (!m.pairs || pairOk);
+  const soloOk = pairOk && teams[0].length === 1;
+  const ok = (m: MinigameDef) => (!m.needsTwoTeams || teams.length === 2) && (!m.pairs || pairOk) && (!m.soloDuel || soloOk);
   let pool = MINIGAMES.filter((m) => ok(m) && (cat === 'any' || m.cat === cat || (m.pairs && pairOk)));
   if (!pool.length) pool = MINIGAMES.filter(ok);
   return pool;
