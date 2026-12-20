@@ -335,6 +335,8 @@ export const cross: MgStart = (ctx) => {
       let da = faceY - f.body.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       f.body.rotation.y += da * Math.min(1, dt * 18);
+      // f.x mitführen: daran hängt die Kamera (sonst läuft man seitlich aus dem Bild)
+      f.x = R.x;
       f.g.position.set(R.x, 0, f.z);
       send(false);
     }
