@@ -64,6 +64,8 @@ function phaseKey(ph: Phase) {
     case 'turn':
     case 'branch':
     case 'trophy':
+    case 'shop':
+    case 'bee':
     case 'duel':
       return `${ph.k}:${ph.pid}`;
     case 'roll':
@@ -209,6 +211,12 @@ export class GameLogger {
         break;
       case 'event':
         this.add('event', { pid: ph.pid, stage: ph.stage, kind: ph.kind, text: ph.text, quick: ph.quick });
+        break;
+      case 'shop':
+        this.add('shop', { pid: ph.pid });
+        break;
+      case 'bee':
+        this.add('bee', { pid: ph.pid, options: ph.options });
         break;
       case 'duel':
         this.add('duel', { pid: ph.pid, stake: ph.trophy ? 'trophy' : ph.stake });

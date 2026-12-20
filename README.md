@@ -16,17 +16,23 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
-## Spielbretter
+## Spielbrett: Konfetti-Insel
 
-In Solo und Lobby unter „Spielbrett“ wählbar:
+Tropische Insel mit Teich, rundem Rundkurs und vier Orten:
 
-- **Konfetti-Insel:** grüne Insel mit Teich, runder Rundkurs und eine riskante Abkürzung quer über die Insel.
-- **Frostgipfel:** verschneite Insel mit Berg in der Mitte, eckigerer Rundkurs mit zwei Abzweigungen: der Eisweg über den gefrorenen See (Minus, Item, Duell) und der Gipfelpass am Berg vorbei (eher freundlich, mit Ereignis).
+- **Startbucht:** Start mit Steg und Boot.
+- **Palmenhain:** der längere, sichere Außenweg im Westen.
+- **Konfetti-Markt:** Marktstand mit großen Würfeln und dem **Würfelshop** (türkises Feld). Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items landen im Inventar und werden wie gefundene Items vor dem Würfeln eingesetzt.
+- **Hummelhügel:** das Nest der **Schummelhummel** und der **Hummelgang**, die Abkürzung quer über die Insel (Minus, Hummel, Item, Plus, Minus). Kürzer, aber riskant.
+
+**Schummelhummel** (gelb-schwarzes Feld im Hummelgang): „Pssst … brauchst du einen Pokal?“ Für 20 Konfetti klaut sie einem Mitspieler einen Pokal und bringt ihn dir. Freiwillig. Bestohlen werden darf nur, wer mehr Pokale hat als man selbst und mindestens zwei (der letzte Pokal ist sicher); im Teammodus nur das andere Team. Gibt es kein Ziel oder fehlt das Konfetti, summt sie nur vorbei. Der Host prüft Preis und Ziel, Bots handeln mit.
+
+Weitere Bretter können später dazukommen (die Auswahl „Spielbrett“ erscheint in Solo und Lobby, sobald es mehr als eins gibt).
 
 ## Regeln in Kürze
 
 - Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
-- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell.
+- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Türkis mit Würfel: Würfelshop. Gelb-schwarz gestreift: Schummelhummel.
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Erst dreht das Einsatz-Rad: 10 Konfetti, 20 Konfetti oder ein Pokal (der Pokal kommt nur aufs Rad, wenn jemand Beteiligtes einen hat). Dann fordert man jemanden heraus, und ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt den Einsatz vom anderen; beim Pokal-Duell nimmt er ihm einen Pokal ab (hat der keinen: 20 Konfetti).
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.

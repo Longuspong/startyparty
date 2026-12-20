@@ -458,7 +458,7 @@ function renderLobby(force: boolean) {
         ${teams ? '<p class="muted">Tippe bei einem Spieler auf Blau/Rot, um das Team zu wechseln. Bots füllen auf 2 gegen 2 auf.</p>' : `<h3>Spieler insgesamt (Rest sind Bots)</h3>${opts('total', [[2, '2'], [3, '3'], [4, '4']], s.settings.total, (v) => v < humans.length)}`}
         <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
         <h3>${s.settings.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
-        ${s.settings.mgOnly ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
+        ${s.settings.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
         ${testSettings(s.settings.mgOnly, s.settings.mgPick)}
       </div>
       <button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
@@ -565,7 +565,7 @@ function go(to: string, msg = '') {
         <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
         <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
         <h3>${soloCfg.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
-        ${soloCfg.mgOnly ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? 'insel')}`}
+        ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? 'insel')}`}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '')}
       </div>
       <button class="btn big pink" data-start>Los geht's!</button>

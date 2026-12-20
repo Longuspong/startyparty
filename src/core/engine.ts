@@ -1,9 +1,11 @@
 import { BOARD, BOARDS, setBoard } from './board';
-import { botBranch, botBuy, botDuel, botItem } from './bots';
+import { botBee, botBranch, botBuy, botDuel, botItem, botShop } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
+  BEE_PRICE,
   DUEL_STAKES,
+  SHOP,
   MAX_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
@@ -50,6 +52,8 @@ export const T = {
   eventSwap: 3400,
   eventLong: 4200,
   trophyInfo: 3400,
+  /** Schummelhummel fliegt zum Opfer und zurück */
+  beeSteal: 2600,
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
@@ -277,6 +281,12 @@ export class Engine {
       case 'buy':
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
+      case 'shop':
+        if (ph.k === 'shop' && ph.pid === from) this.resolveShop(a.item);
+        return;
+      case 'bee':
+        if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
+        return;
       case 'duel':
         if (ph.k === 'duel' && ph.spun && ph.pid === from && ph.options.includes(a.pid)) this.startDuel(ph.pid, a.pid);
         return;
@@ -335,7 +345,7 @@ export class Engine {
     if (c) return;
     const ph = this.s.phase;
     // Ein Bot übernimmt, bis der Spieler zurück ist
-    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'duel') && ph.pid === pid) this.drive();
+    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'bee' || ph.k === 'duel') && ph.pid === pid) this.drive();
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
@@ -467,6 +477,14 @@ export class Engine {
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveTrophy(botBuy(this.s, ph.pid, this.rng)));
         else this.after(T.afkChoice, () => this.resolveTrophy(true));
         break;
+      case 'shop':
+        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveShop(botShop(this.s, ph.pid, this.rng)));
+        else this.after(T.afkChoice, () => this.resolveShop(null));
+        break;
+      case 'bee':
+        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveBee(botBee(this.s, ph.pid, ph.options, this.rng)));
+        else this.after(T.afkChoice, () => this.resolveBee(null));
+        break;
       case 'event':
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
         // Mit Menschen am Tisch: weiter erst, wenn getippt wurde (Zeit zum Lesen)
@@ -525,7 +543,7 @@ export class Engine {
     // Nach einem Neuladen des Hosts: in einen sicheren Zustand zurückspringen
     const ph = this.s.phase;
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
-    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'event') {
+    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'bee' || ph.k === 'event') {
       const pid = this.s.order[this.s.turnIdx];
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
@@ -618,7 +636,84 @@ export class Engine {
     p.pos = to;
     left -= 1;
     if (to === this.s.trophyAt) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
+    else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
     else this.setPhase({ k: 'move', pid, left: Math.max(0, left) });
+  }
+
+  // ---------- Würfelshop ----------
+
+  /** Lohnt sich der Halt am Shop? (Platz in der Tasche und genug für das billigste Item) */
+  private canShop(p: Player) {
+    return p.items.length < MAX_ITEMS && SHOP.some((o) => p.confetti >= o.price);
+  }
+
+  private resolveShop(item: ItemId | null) {
+    const ph = this.s.phase;
+    if (ph.k !== 'shop') return;
+    const p = this.s.players[ph.pid];
+    const offer = SHOP.find((o) => o.item === item);
+    let bought: ItemId | null = null;
+    if (offer && p.confetti >= offer.price && p.items.length < MAX_ITEMS) {
+      p.confetti -= offer.price;
+      p.items.push(offer.item);
+      bought = offer.item;
+      this.fx('item', p.id, 0, itemName(offer.item));
+    }
+    if (ph.left > 0) {
+      this.setPhase({ k: 'move', pid: p.id, left: ph.left });
+      return;
+    }
+    p.color = 'green';
+    this.setPhase({ k: 'event', pid: p.id, text: bought ? `Gekauft: ${itemName(bought)}` : 'Würfelshop: heute nichts gekauft.', tone: 'green', quick: true });
+  }
+
+  // ---------- Schummelhummel ----------
+
+  /** Wem darf die Hummel einen Pokal klauen? Nur wer mehr Pokale hat und mindestens zwei (der letzte ist sicher). */
+  beeTargets(pid: string): string[] {
+    const p = this.s.players[pid];
+    return Object.values(this.s.players)
+      .filter((o) => o.id !== pid && (this.s.settings.mode === 'ffa' || o.team !== p.team) && o.trophies >= 2 && o.trophies > p.trophies)
+      .map((o) => o.id);
+  }
+
+  private meetBee(p: Player) {
+    p.stats.events++;
+    p.color = 'green';
+    const options = this.beeTargets(p.id);
+    if (options.length && p.confetti >= BEE_PRICE) {
+      this.setPhase({ k: 'bee', pid: p.id, options });
+      return;
+    }
+    const why = options.length
+      ? `„Pssst … für ${BEE_PRICE} Konfetti klau ich dir einen Pokal. Komm wieder, wenn du flüssig bist!“`
+      : '„Pssst … heute hat keiner genug Pokale für mich. Bis bald!“';
+    this.setPhase({ k: 'event', pid: p.id, title: 'Schummelhummel', text: why, tone: 'green', kind: 'bee', stage: 'result' });
+  }
+
+  private resolveBee(victim: string | null) {
+    const ph = this.s.phase;
+    if (ph.k !== 'bee') return;
+    const p = this.s.players[ph.pid];
+    // Der Host prüft alles noch einmal: Preis und Ziel müssen jetzt noch gelten
+    const ok = !!victim && ph.options.includes(victim) && this.beeTargets(p.id).includes(victim) && p.confetti >= BEE_PRICE;
+    if (!ok) {
+      this.setPhase({ k: 'event', pid: p.id, title: 'Schummelhummel', text: 'Die Hummel summt beleidigt davon.', tone: 'green', kind: 'bee', stage: 'result' });
+      return;
+    }
+    const o = this.s.players[victim!];
+    // Bezahlung und Pokal wechseln sofort (ein Neuladen des Hosts kann nichts halb erledigen), die Anzeige folgt nach dem Flug
+    p.confetti -= BEE_PRICE;
+    o.trophies--;
+    p.trophies++;
+    this.fx('confetti', p.id, -BEE_PRICE, `-${BEE_PRICE}`);
+    const base = { k: 'event', pid: p.id, title: 'Schummelhummel', tone: 'green', kind: 'bee', other: o.id } as const;
+    this.setPhase({ ...base, text: `Die Hummel schwirrt zu ${o.name} …`, stage: 'announce' });
+    this.after(T.beeSteal, () => {
+      this.fx('trophy', o.id, -1, '−1 Pokal');
+      this.fx('trophy', p.id, 1, '+1 Pokal');
+      this.setPhase({ ...base, text: `Die Hummel klaut ${o.name} einen Pokal und bringt ihn ${p.name}!`, stage: 'result' });
+    });
   }
 
   private moveTrophy() {
@@ -697,6 +792,16 @@ export class Engine {
         });
         return;
       }
+      case 'shop':
+        if (this.canShop(p)) {
+          this.setPhase({ k: 'shop', pid, left: 0 });
+          return;
+        }
+        text = p.items.length >= MAX_ITEMS ? 'Würfelshop: deine Tasche ist voll.' : 'Würfelshop: zu wenig Konfetti.';
+        break;
+      case 'bee':
+        this.meetBee(p);
+        return;
       case 'duel': {
         const options = Object.values(this.s.players)
           .filter((o) => o.id !== pid && (this.s.settings.mode === 'ffa' || o.team !== p.team))

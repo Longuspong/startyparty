@@ -9,6 +9,8 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   event: ['#2bb673', '#1d8a55'],
   item: ['#9b5de5', '#7139b8'],
   duel: ['#ff9f1c', '#d07a0a'],
+  shop: ['#14b8a6', '#0e8a7d'],
+  bee: ['#ffc23d', '#3a2f1e'],
 };
 
 const R = 30;
@@ -33,6 +35,10 @@ function icon(type: SpaceType, x: number, y: number) {
       return `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="${w}" font-family="inherit">?</text>`;
     case 'item':
       return `<rect x="${x - 10}" y="${y - 4}" width="20" height="14" fill="${w}"/><rect x="${x - 12}" y="${y - 9}" width="24" height="6" fill="#f3ecff"/><rect x="${x - 2.5}" y="${y - 9}" width="5" height="19" fill="#ff5d8f"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x - 10},${y - 16} ${x - 8},${y - 8}"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x + 10},${y - 16} ${x + 8},${y - 8}"/>`;
+    case 'shop':
+      return `<rect x="${x - 10}" y="${y - 10}" width="20" height="20" rx="4" fill="${w}"/><circle cx="${x - 4}" cy="${y - 4}" r="2.5" fill="#0e8a7d"/><circle cx="${x + 4}" cy="${y + 4}" r="2.5" fill="#0e8a7d"/>`;
+    case 'bee':
+      return `<rect x="${x - 12}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x - 2.5}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x + 7}" y="${y - 8}" width="5" height="16" fill="#2b2340"/>`;
     case 'start':
       return `<path d="M${x - 8} ${y + 11}V${y - 12}l16 6-12 5" fill="none" stroke="#5a3d00" stroke-width="3" stroke-linejoin="round"/>`;
   }

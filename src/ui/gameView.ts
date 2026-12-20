@@ -1,7 +1,7 @@
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { BEE_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
 import { makeRng } from '../core/rng';
@@ -111,6 +111,8 @@ export class GameView {
     else if (act === 'branch') this.v.send({ t: 'branch', to: Number(b.dataset.to) });
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
+    else if (act === 'shop') this.v.send({ t: 'shop', item: (b.dataset.item || null) as ItemId | null });
+    else if (act === 'bee') this.v.send({ t: 'bee', pid: b.dataset.pid || null });
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'practice') this.startPractice();
     else if (act === 'skip') this.v.send({ t: 'skip' });
@@ -174,7 +176,9 @@ export class GameView {
       }
       if (ph.k === 'roll') sfx.dice();
       if (ph.k === 'order' && ph.ranking) sfx.win();
-      if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
+      if (ph.k === 'bee' || (ph.k === 'event' && ph.kind === 'bee')) sfx.buzz();
+      else if (ph.k === 'shop') sfx.item();
+      else if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
     }
@@ -253,7 +257,7 @@ export class GameView {
           ? status('Wähle deinen Weg') +
             `<div class="row">${ph.options
               .map((o, i) => `<button class="btn ${i ? 'pink' : 'blue'}" data-act="branch" data-to="${o}">${esc(BOARD.spaces[o].label ?? 'Weg ' + (i + 1))}</button>`)
-              .join('')}</div><div class="muted" style="text-align:center">Die Abkürzung ist kürzer, hat aber mehr rote Felder.</div>`
+              .join('')}</div><div class="muted" style="text-align:center">Der Hummelgang ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen liegt der Würfelshop.</div>`
           : status(`${esc(this.name(ph.pid))} wählt einen Weg…`);
         break;
       case 'trophy':
@@ -263,6 +267,28 @@ export class GameView {
             `<div class="row"><button class="btn big green" data-act="buy" data-yes="1">Kaufen!</button><button class="btn white" data-act="buy" data-yes="0">Nein danke</button></div>`;
         else if (mine) html = status('Zu wenig Konfetti', `Ein Pokal kostet ${TROPHY_PRICE}`) + OK_BTN;
         else html = status(`${esc(this.name(ph.pid))} ist am Pokal`, ph.canBuy ? 'überlegt…' : `hat zu wenig Konfetti`) + (!ph.canBuy && this.mayOk(s, ph.pid) ? OK_BTN : '');
+        break;
+      case 'shop':
+        if (mine) {
+          const full = p!.items.length >= MAX_ITEMS;
+          html =
+            status('Würfelshop', `Du hast ${p!.confetti} Konfetti`) +
+            `<div class="row">${SHOP.map(
+              (o) =>
+                `<button class="btn shopbtn ${o.item === 'double' ? 'pink' : 'blue'}" data-act="shop" data-item="${o.item}" title="${esc(ITEMS[o.item].text)}"${p!.confetti < o.price || full ? ' disabled' : ''}>${ITEMS[o.item].name}<small>${o.price} Konfetti · ${o.item === 'double' ? '2–12' : '1–3'}</small></button>`,
+            ).join('')}</div><button class="btn white" data-act="shop" data-item="">Nichts kaufen</button>`;
+        } else html = status(`${esc(this.name(ph.pid))} stöbert im Würfelshop…`);
+        break;
+      case 'bee':
+        html = mine
+          ? status('„Pssst … brauchst du einen Pokal?“', `Die Schummelhummel klaut für ${BEE_PRICE} Konfetti einen Pokal`) +
+            `<div class="row">${ph.options
+              .map(
+                (o) =>
+                  `<button class="btn pink" data-act="bee" data-pid="${o}">${esc(s.players[o].name)} <small>(${s.players[o].trophies} Pokale)</small></button>`,
+              )
+              .join('')}</div><button class="btn white" data-act="bee" data-pid="">Nein danke</button>`
+          : status(`${esc(this.name(ph.pid))} verhandelt mit der Schummelhummel…`);
         break;
       case 'event':
         html = status(esc(ph.text)) + (ph.stage !== 'announce' && this.mayOk(s, ph.pid) ? OK_BTN : '');
@@ -323,7 +349,7 @@ export class GameView {
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
       }</div>`;
     } else if (ph.k === 'event') {
-      const cls = ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
+      const cls = ph.kind === 'bee' ? 'bee' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
       // Ereignisse mit Animation: Banner oben, damit man das Brett sieht
       html = ph.title
         ? `<div class="banner ${cls} slim"><h2>${esc(ph.title)}</h2><p>${esc(ph.text)}</p></div>`
@@ -333,6 +359,10 @@ export class GameView {
       html = ph.spun
         ? `<div class="banner red slim"><h2>Duell um ${esc(ph.trophy ? 'einen Pokal' : label)}!</h2><p>${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'darfst' : 'darf'} jemanden herausfordern.</p></div>`
         : `<div class="banner red slim duelwheel"><h2>Duell!</h2><p>Worum wird gespielt?</p><div class="slots">${this.slotHtml('Einsatz', ph.stakes, label, true)}</div></div>`;
+    } else if (ph.k === 'shop') {
+      html = `<div class="banner teal slim"><h2>Würfelshop</h2><p>${SHOP.map((o) => `${ITEMS[o.item].name}: ${o.price} Konfetti`).join(' · ')}</p></div>`;
+    } else if (ph.k === 'bee') {
+      html = `<div class="banner bee slim"><h2>Schummelhummel</h2><p>„Pssst … brauchst du einen Pokal?“</p></div>`;
     } else if (ph.k === 'trophy') {
       html = `<div class="banner sun"><h2>Pokal!</h2><p>${ph.canBuy ? `${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'kannst' : 'kann'} ihn für ${TROPHY_PRICE} Konfetti kaufen` : 'Leider zu wenig Konfetti'}</p></div>`;
     }

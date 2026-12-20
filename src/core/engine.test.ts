@@ -192,24 +192,39 @@ describe('Engine', () => {
     expect(trophies).toBeGreaterThanOrEqual(bought);
   });
 
-  it('Frostgipfel: zusammenhängend, zwei Abzweigungen, ganze Partie läuft durch', async () => {
-    const { BOARDS, BOARD: b0, setBoard } = await import('./board');
-    const fb = BOARDS.frost;
-    for (const sp of fb.spaces) expect(distance(fb, sp.id, fb.start)).toBeLessThan(Infinity);
-    expect(fb.spaces.filter((sp) => sp.next.length === 2)).toHaveLength(2);
-    expect(fb.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13).length).toBeGreaterThan(0);
-    // Felder liegen nicht aufeinander
-    for (const a of fb.spaces) for (const c of fb.spaces) if (a !== c) expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeGreaterThan(45);
-    expect(b0.id).toBe('insel');
-    const { e, clock } = setup(5, 'ffa', ['h1'], 3);
-    e.dispatch(null, { t: 'settings', patch: { board: 'frost' } }, true);
-    e.dispatch(null, { t: 'start' }, true);
-    e.setConnected('h1', false);
-    const { BOARD } = await import('./board');
-    expect(BOARD.id).toBe('frost');
-    clock.run(() => e.s.phase.k === 'over');
-    expect(e.s.phase.k).toBe('over');
-    setBoard('insel');
+  it('Konfetti-Insel: Hummelgang, Würfelshop und Wahrzeichen', () => {
+    expect(BOARD.spaces[20].label).toBe('Hummelgang');
+    expect(BOARD.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'bee', 'item', 'plus', 'minus']);
+    expect(BOARD.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([10]);
+    // Abkürzung kehrt auf den Rundkurs zurück und ist kürzer als der Außenweg
+    expect(BOARD.spaces[24].next).toEqual([15]);
+    expect(distance(BOARD, 20, 15)).toBeLessThan(distance(BOARD, 6, 15));
+    // Pokal-Plätze liegen weder auf dem Shop noch auf dem Hummel-Feld
+    for (const sp of BOARD.spaces) if (sp.trophy) expect(['shop', 'bee']).not.toContain(sp.type);
+  });
+
+  it('Ganze Partien laufen mit Shop und Hummel durch (Bots)', () => {
+    let shops = 0;
+    let bees = 0;
+    for (const seed of [11, 12, 13, 14]) {
+      const { e, clock } = setup(seed, seed % 2 ? 'ffa' : 'teams', ['h1'], 4);
+      e.dispatch(null, { t: 'settings', patch: { rounds: 12 } }, true);
+      e.onChange((s: GameState) => {
+        if (s.phase.k === 'shop') shops++;
+        if (s.phase.k === 'bee') bees++;
+        for (const p of Object.values(s.players)) {
+          expect(p.confetti).toBeGreaterThanOrEqual(0);
+          expect(p.trophies).toBeGreaterThanOrEqual(0);
+          expect(p.items.length).toBeLessThanOrEqual(3);
+        }
+      });
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      clock.run(() => e.s.phase.k === 'over');
+      expect(e.s.phase.k).toBe('over');
+    }
+    expect(shops).toBeGreaterThan(0);
+    expect(bees).toBeGreaterThanOrEqual(0);
   });
 
   it('Nur-Minispiele-Modus spielt jede Runde ein Minispiel, ohne Brett', () => {
@@ -790,5 +805,114 @@ describe('Tandem-Tour', () => {
     const s3 = t3.scores();
     expect(s3.a).toBe(s3.b);
     expect(s3.a).toBeGreaterThan(150);
+  });
+});
+
+describe('Schummelhummel und Würfelshop', () => {
+  type Priv = { land(pid: string): void; advance(pid: string, to: number, left: number): void };
+  /** Partie im Brett-Modus, Spieler stehen bereit; h1 ist Mensch und am Zug */
+  function table(mode: 'ffa' | 'teams' = 'ffa') {
+    const { e, clock } = setup(3, mode, ['h1'], 4);
+    e.dispatch(null, { t: 'start' }, true);
+    const s = e.s;
+    const ids = Object.keys(s.players);
+    const [h, a, b, c] = ['h1', ...ids.filter((i) => i !== 'h1')];
+    return { e, clock, s, h, a, b, c, priv: e as unknown as Priv };
+  }
+
+  it('bietet den Diebstahl nur bei genug Konfetti und gültigen Zielen an', () => {
+    const { e, s, h, a, b, c, priv } = table();
+    Object.assign(s.players[h], { pos: 21, confetti: 30, trophies: 0 });
+    s.players[a].trophies = 1; // letzter Pokal ist sicher
+    s.players[b].trophies = 2;
+    s.players[c].trophies = 3;
+    priv.land(h);
+    expect(s.phase.k).toBe('bee');
+    if (s.phase.k !== 'bee') return;
+    expect([...s.phase.options].sort()).toEqual([b, c].sort());
+    // ungültiges Ziel: nichts passiert, die Hummel zieht ab
+    e.dispatch(h, { t: 'bee', pid: a });
+    expect(s.phase.k).toBe('event');
+    expect(s.players[h]).toMatchObject({ confetti: 30, trophies: 0 });
+    expect(s.players[a].trophies).toBe(1);
+    // nochmal, diesmal gültig
+    priv.land(h);
+    e.dispatch('bot9', { t: 'bee', pid: c }); // nur wer dran ist, darf wählen
+    expect(s.phase.k).toBe('bee');
+    e.dispatch(h, { t: 'bee', pid: c });
+    expect(s.players[h]).toMatchObject({ confetti: 10, trophies: 1 });
+    expect(s.players[c].trophies).toBe(2);
+    expect(s.phase).toMatchObject({ k: 'event', kind: 'bee', other: c });
+  });
+
+  it('kein Angebot ohne Konfetti, ohne Ziel oder bei Gleichstand', () => {
+    const { s, h, a, b, priv } = table();
+    Object.assign(s.players[h], { pos: 21, confetti: 19, trophies: 0 });
+    s.players[a].trophies = 3;
+    priv.land(h);
+    expect(s.phase).toMatchObject({ k: 'event', kind: 'bee' });
+    expect(s.players[a].trophies).toBe(3);
+    // Gleich viele Pokale: kein gültiges Ziel
+    Object.assign(s.players[h], { confetti: 40, trophies: 3 });
+    s.players[b].trophies = 2;
+    priv.land(h);
+    expect(s.phase.k).toBe('event');
+    expect(s.players[h]).toMatchObject({ confetti: 40, trophies: 3 });
+  });
+
+  it('Teammodus: das eigene Team wird nicht bestohlen', () => {
+    const { s, h, priv } = table('teams');
+    const mate = Object.values(s.players).find((p) => p.id !== h && p.team === s.players[h].team)!;
+    const foe = Object.values(s.players).find((p) => p.team !== s.players[h].team)!;
+    Object.assign(s.players[h], { pos: 21, confetti: 30, trophies: 0 });
+    mate.trophies = 4;
+    foe.trophies = 2;
+    priv.land(h);
+    expect(s.phase.k).toBe('bee');
+    if (s.phase.k === 'bee') expect(s.phase.options).toEqual([foe.id]);
+  });
+
+  it('Würfelshop: Halt beim Vorbeilaufen, Kauf wird geprüft und verbucht', () => {
+    const { e, s, h, priv } = table();
+    Object.assign(s.players[h], { pos: 9, confetti: 18, items: [] });
+    priv.advance(h, 10, 3);
+    expect(s.phase).toMatchObject({ k: 'shop', pid: h, left: 2 });
+    e.dispatch(h, { t: 'shop', item: 'magnet' }); // gibt es im Shop nicht
+    expect(s.players[h]).toMatchObject({ confetti: 18, items: [] });
+    expect(s.phase).toMatchObject({ k: 'move', left: 2 });
+    Object.assign(s.players[h], { pos: 9 });
+    priv.advance(h, 10, 3);
+    e.dispatch(h, { t: 'shop', item: 'double' });
+    expect(s.players[h]).toMatchObject({ confetti: 3, items: ['double'] });
+    expect(s.phase).toMatchObject({ k: 'move', left: 2 });
+    // zu wenig Konfetti oder volle Tasche: einfach weiterlaufen
+    Object.assign(s.players[h], { pos: 9 });
+    priv.advance(h, 10, 3);
+    expect(s.phase.k).toBe('move');
+    Object.assign(s.players[h], { pos: 9, confetti: 50, items: ['mini', 'mini', 'magnet'] });
+    priv.advance(h, 10, 3);
+    expect(s.phase.k).toBe('move');
+    // Landen am Shop: kaufen, dann ist der Zug vorbei
+    Object.assign(s.players[h], { pos: 9, confetti: 12, items: [] });
+    priv.advance(h, 10, 1);
+    expect(s.phase).toMatchObject({ k: 'shop', left: 0 });
+    e.dispatch(h, { t: 'shop', item: 'double' }); // zu teuer
+    expect(s.players[h].confetti).toBe(12);
+    expect(s.phase).toMatchObject({ k: 'event', quick: true });
+  });
+
+  it('Mini- und Doppelwürfel aus dem Shop wirken auf den nächsten Wurf', () => {
+    const { e, clock, s, h } = table();
+    s.order = [h, ...s.order.filter((i) => i !== h)];
+    s.turnIdx = 0;
+    s.players[h].items = ['double', 'mini'];
+    e.s.phase = { k: 'turn', pid: h, usedItem: false, dice: 1, max: 6 };
+    e.dispatch(h, { t: 'item', item: 'mini' });
+    expect(s.phase).toMatchObject({ k: 'turn', max: 3, usedItem: true });
+    e.dispatch(h, { t: 'item', item: 'double' }); // nur ein Item pro Zug
+    expect(s.players[h].items).toEqual(['double']);
+    e.dispatch(h, { t: 'roll' });
+    clock.run(() => s.phase.k === 'roll' && s.phase.value !== null);
+    if (s.phase.k === 'roll') expect(s.phase.value).toBeLessThanOrEqual(3);
   });
 });

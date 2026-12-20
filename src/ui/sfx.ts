@@ -56,6 +56,8 @@ export const sfx = {
   turn: () => [0, 0.1].forEach((d, i) => tone(523 + i * 260, 0.12, 'square', 0.04, d)),
   go: () => tone(990, 0.25, 'square', 0.05),
   count: () => tone(520, 0.12, 'square', 0.04),
+  /** Schummelhummel: tiefes Summen */
+  buzz: () => [0, 0.16, 0.32].forEach((d, i) => tone(150 + i * 25, 0.18, 'sawtooth', 0.035, d, 40)),
   good: () => tone(1046, 0.08, 'triangle', 0.05),
   bad: () => tone(180, 0.18, 'sawtooth', 0.05),
   win: () => [0, 0.1, 0.2, 0.3, 0.45].forEach((d, i) => tone([523, 659, 784, 1046, 1318][i], 0.25, 'triangle', 0.06, d)),

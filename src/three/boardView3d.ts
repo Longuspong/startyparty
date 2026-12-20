@@ -5,11 +5,16 @@ import type { EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
 import { sfx } from '../ui/sfx';
 import {
+  animBee,
   animTornado,
+  buildBee,
   buildCannon,
   buildChar,
   buildDie,
   buildGift,
+  buildHive,
+  buildMarket,
+  buildPier,
   buildRainCloud,
   buildSpace,
   buildStone,
@@ -17,7 +22,7 @@ import {
   buildTrophy,
   dieFaceNormal,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildTerrain, mesh, textSprite, wx, wz } from './world';
+import { PLATEAU, Water, buildDecor, buildPond, buildTerrain, heightAt, mesh, textSprite, wx, wz } from './world';
 
 const OFFS: [number, number][][] = [
   [[0, 0]],
@@ -102,6 +107,15 @@ export class BoardView3D {
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
   private choices = new THREE.Group();
+  /** Schummelhummel: wohnt im Nest, fliegt zum Kunden, zum Opfer und mit dem Pokal zurück */
+  private bee: THREE.Group;
+  private beeHome = new THREE.Vector3();
+  private beeTo: { pid: string; carry: boolean } | null = null;
+  private beeLoot: THREE.Group;
+  /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
+  private beeGone = false;
+  private beeBack = 1;
+  private boat: THREE.Object3D | null = null;
   private raf = 0;
   private ro: ResizeObserver;
   private paused = false;
@@ -140,11 +154,10 @@ export class BoardView3D {
     parent.append(this.mapBtn);
 
     const sc = this.scene;
-    const frost = BOARD.theme === 'frost';
-    const sky = frost ? '#c4e2f4' : '#9fd8f5';
+    const sky = '#9fd8f5';
     sc.background = new THREE.Color(sky);
     sc.fog = new THREE.Fog(sky, 30, 70);
-    sc.add(new THREE.HemisphereLight('#dff3ff', frost ? '#9fb4c8' : '#6aa05a', frost ? 1.45 : 1.6));
+    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
     const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
@@ -153,11 +166,35 @@ export class BoardView3D {
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water(90, 40, frost ? '#2f7fb8' : undefined);
+    this.water = new Water(90, 40);
     sc.add(this.water.mesh, buildTerrain(), buildPond());
     const decor = buildDecor();
     decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));
     sc.add(decor);
+
+    // Wahrzeichen: Hummelnest auf dem Hummelhügel, Marktstand am Würfelshop, Steg in der Startbucht
+    const [hx, hz] = BOARD.marks.hive;
+    const hive = buildHive();
+    hive.position.set(hx, heightAt(hx, hz) - 0.08, hz);
+    hive.rotation.y = 0.3;
+    const [mx, mz] = BOARD.marks.market;
+    const market = buildMarket();
+    market.position.set(mx, heightAt(mx, mz) - 0.02, mz);
+    market.rotation.y = -0.25;
+    const [px, pz] = BOARD.marks.pier;
+    const pier = buildPier();
+    pier.position.set(px, PLATEAU - 0.04, pz);
+    this.boat = pier.userData.boat;
+    sc.add(hive, market, pier);
+    this.beeHome.set(hx, hive.position.y + 1.45, hz + 0.25);
+    this.bee = buildBee();
+    this.bee.position.copy(this.beeHome);
+    this.beeLoot = buildTrophy();
+    this.beeLoot.scale.setScalar(0.45);
+    this.beeLoot.position.set(0, -0.62, 0.25);
+    this.beeLoot.visible = false;
+    this.bee.add(this.beeLoot);
+    sc.add(this.bee);
 
     // Wegsteine und Felder
     for (const s of BOARD.spaces) {
@@ -248,6 +285,24 @@ export class BoardView3D {
     }
     this.trophyShake = ph.k === 'event' && ph.kind === 'trophy' && ph.stage === 'announce';
 
+    // Schummelhummel: Wohin fliegt sie gerade?
+    const beeTo =
+      ph.k === 'bee'
+        ? { pid: ph.pid, carry: false }
+        : ph.k === 'event' && ph.kind === 'bee'
+          ? ph.other && ph.stage === 'announce'
+            ? { pid: ph.other, carry: false }
+            : { pid: ph.pid, carry: !!ph.other }
+          : null;
+    if (!beeTo && this.beeGone) {
+      // Szene vorbei: zurück ins Nest, dort taucht sie wieder auf
+      this.beeGone = false;
+      this.bee.position.copy(this.beeHome);
+      this.beeBack = 0;
+    }
+    if (beeTo?.carry && !this.beeTo?.carry && !this.beeGone) this.beeLoot.visible = true;
+    this.beeTo = beeTo;
+
     this.updateOrder(s, now);
     // Beim Startwürfeln stehen alle nebeneinander am Start
     const lineup = new Map<string, THREE.Vector3>();
@@ -266,7 +321,7 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
-    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy';
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop';
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
@@ -339,7 +394,7 @@ export class BoardView3D {
         this.scene.remove(t.obj);
         this.tokens.delete(id);
       }
-    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'event', 'duel'].includes(ph.k);
+    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'bee', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
     // Würfel
@@ -359,7 +414,7 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' ? ph.left : -1;
+    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
       if (this.stepSprite) this.scene.remove(this.stepSprite);
@@ -789,9 +844,51 @@ export class BoardView3D {
     const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
     // Beim Spendieren fliegt die Kamera mit dem Geschenk zum Beschenkten
     const gift = this.ev?.gift && this.ev.giftTo && this.ev.gift.visible ? this.ev.gift.position : (this.giftHold ?? undefined);
-    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : gift;
+    // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
+    const beeFly = this.animBee(dt, t, activeId);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly);
     this.updateCamera(dt, act, look);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Bewegt die Hummel; gibt ihre Position zurück, wenn die Kamera ihr folgen soll */
+  private animBee(dt: number, t: number, activeId: string | null): THREE.Vector3 | undefined {
+    const b = this.bee;
+    animBee(b, t);
+    if (this.boat) {
+      this.boat.position.y = -0.36 + Math.sin(t * 1.3) * 0.04;
+      this.boat.rotation.z = Math.sin(t * 1.1) * 0.05;
+    }
+    if (this.beeGone) {
+      b.visible = false;
+      return undefined;
+    }
+    b.visible = true;
+    this.beeBack = Math.min(1, this.beeBack + dt * 1.5);
+    b.scale.setScalar(Math.max(0.01, easeOutBack(this.beeBack)) * 1.3);
+    const tk = this.beeTo ? this.tokens.get(this.beeTo.pid) : undefined;
+    const target = tk ? tk.to.clone().add(new THREE.Vector3(0.55, 1.35, 0.25)) : this.beeHome.clone().add(new THREE.Vector3(Math.sin(t * 0.7) * 0.5, 0, Math.cos(t * 0.9) * 0.35));
+    const prev = b.position.clone();
+    const d = b.position.distanceTo(target);
+    // schnell, aber nicht ruckartig; auf langen Wegen leicht im Bogen
+    const k = 1 - Math.exp(-dt * (d > 3 ? 2.2 : 3.2));
+    b.position.lerp(target, k);
+    b.position.y += Math.min(1, d / 6) * dt * 2;
+    const v = b.position.clone().sub(prev);
+    const want = v.lengthSq() > 1e-6 ? Math.atan2(v.x, v.z) : Math.atan2(this.camera.position.x - b.position.x, this.camera.position.z - b.position.z);
+    let dr = want - b.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    b.rotation.y += dr * Math.min(1, dt * 6);
+    // Lieferung: beim Auftraggeber angekommen, Pokal abgeben und in einer Konfettiwolke verschwinden
+    if (this.beeTo?.carry && tk && d < 0.35) {
+      this.beeLoot.visible = false;
+      this.beeGone = true;
+      this.fx.burst(b.position.clone(), ['#ffc23d', '#2b2340', '#ff5d8f', '#ffd166', '#ffffff'], 50, 4, 6);
+      sfx.trophy();
+      return undefined;
+    }
+    const flying = !!this.beeTo && (this.beeTo.pid !== activeId || this.beeTo.carry) && d > 0.5;
+    return flying ? b.position : undefined;
   }
 
   private animTrophy(now: number, dt: number, t: number) {
