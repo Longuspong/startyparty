@@ -13,6 +13,8 @@ export type ClientMsg =
   | { t: 'act'; a: Action }
   /** Spiegel des eigenen Minispiel-Stands für Zuschauer */
   | { t: 'mir'; d: unknown }
+  /** Spiel-Log: Notiz, Bildrate oder Fehler dieses Geräts (der Host schreibt mit) */
+  | { t: 'log'; d: unknown }
   | { t: 'ping' };
 
 export type HostMsg =
@@ -60,6 +62,8 @@ export class NetHost {
   private last: GameState | null = null;
   private closed = false;
   code = '';
+  /** Log-Meldung eines Mitspielers (wird erst im Log geprüft) */
+  onLog: (pid: string, d: unknown) => void = () => {};
   /** Spiegel-Stand eines Mitspielers ist angekommen */
   onMirror: (pid: string, d: unknown) => void = () => {};
 
@@ -134,6 +138,8 @@ export class NetHost {
         if (!mirOk(m.d)) return;
         this.onMirror(info.pid, m.d);
         this.broadcastMirror(info.pid, m.d);
+      } else if (m.t === 'log' && info.pid) {
+        if (mirOk(m.d)) this.onLog(info.pid, m.d);
       } else if (m.t === 'ping') {
         this.send(conn, { t: 'pong' });
       }
@@ -290,6 +296,17 @@ export class NetClient {
       } catch {
         /* nicht schlimm */
       }
+    }
+  }
+
+  /** Log-Meldung an den Host; false, wenn gerade keine Verbindung besteht */
+  log(d: unknown): boolean {
+    if (!this.conn?.open) return false;
+    try {
+      this.conn.send({ t: 'log', d } satisfies ClientMsg);
+      return true;
+    } catch {
+      return false;
     }
   }
 

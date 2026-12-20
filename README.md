@@ -71,6 +71,15 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 
 Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfotografieren), bei abgestürzter 3D-Grafik einen Neu-laden-Knopf.
 
+### Spiel-Logs
+
+Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät.
+
+- Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
+- Die Logs sammeln sich im Browser über beliebig viele Partien und Tage (bis ca. 3 MB, danach fallen die ältesten weg). Nach einem Reload wird dieselbe Partie weitergeschrieben.
+- **Hauptmenü → Spiel-Logs → Exportieren** teilt bzw. speichert alles als eine JSON-Datei. „Alle löschen“ leert den Speicher danach.
+- Code: `src/log/` (`gameLog.ts` = was mitgeschrieben wird, `logStore.ts` = Speichern/Export, `perf.ts` = Bildrate).
+
 Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`.
 
 ```bash
@@ -85,6 +94,7 @@ Ordner:
 - `src/core`: Spielregeln, Brett, Bots (ohne Grafik)
 - `src/minigames`: Minispiele (`defs.ts` = Regeln/Wertung, `rt/` = Physik der Echtzeit-Spiele, restliche Dateien = 3D-Darstellung)
 - `src/net`: Verbindung zwischen den Geräten
+- `src/log`: Spiel-Logs (Mitschrift, Notizen, Export)
 - `src/ui`: Menüs, Lobby, Spielansicht
 - `src/three`: 3D-Brett, Figuren, Würfel, Kamera
 - `src/art`: 2D-Porträts der Figuren und Icons

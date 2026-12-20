@@ -4,7 +4,11 @@ import { CHARS, DIFF_NAMES } from '../core/chars';
 import { Engine } from '../core/engine';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
-import { MINIGAMES } from '../minigames/defs';
+import { MINIGAMES, MG_BY_ID } from '../minigames/defs';
+import { GameLogger, cleanRemote, type RemoteLog } from '../log/gameLog';
+import { clearLogs, findOpenLog, loadLogs, logsSize, saveLog, shareOrDownload } from '../log/logStore';
+import { PerfTracker, deviceInfo } from '../log/perf';
+import { noteSheet } from './notes';
 import { $, esc, store } from './dom';
 import { GameView } from './gameView';
 import { ICON } from './icons';
@@ -127,9 +131,89 @@ document.addEventListener('click', (e) => {
     m.innerHTML = isMuted() ? ICON.mute : ICON.sound;
   }
   if (t.closest('[data-exit]')) void leave(true);
+  if (t.closest('[data-note]')) openNote();
 });
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('sp-menu', () => void leave(false));
+
+// ---------- Spiel-Log ----------
+
+/** Der Host (bzw. Solo) schreibt mit; Mitspieler schicken Notizen, Bildrate und Fehler an ihn */
+let logger: GameLogger | null = null;
+/** Beim Fortsetzen nach einem Reload: altes Log weiterschreiben */
+let resumeLog = false;
+let logSaveTimer: ReturnType<typeof setTimeout> | undefined;
+/** Meldungen, die gerade nicht an den Host geschickt werden konnten */
+let pendingLogs: RemoteLog[] = [];
+let errCount = 0;
+const perf = new PerfTracker();
+
+function flushLog() {
+  clearTimeout(logSaveTimer);
+  logSaveTimer = undefined;
+  if (logger) saveLog(logger.rec);
+}
+
+function observeLog(e: Engine, s: GameState) {
+  if (sess?.engine !== e || s.code === '') return;
+  if (s.phase.k === 'lobby') {
+    if (logger) {
+      logger.observe(s);
+      flushLog();
+      logger = null;
+    }
+    resumeLog = false;
+    return;
+  }
+  if (!logger) {
+    const old = resumeLog ? findOpenLog(s.code) : null;
+    resumeLog = false;
+    logger = new GameLogger(s, { role: sess.role === 'solo' ? 'solo' : 'host', device: deviceInfo(), build: __BUILD__ }, undefined, old ?? undefined);
+    logger.onDirty = () => {
+      if (!logSaveTimer) logSaveTimer = setTimeout(flushLog, 2500);
+    };
+  }
+  logger.observe(s);
+}
+
+/** Notiz, Bildrate oder Fehler dieses Geräts ins Log bringen */
+function logLocal(d: RemoteLog) {
+  if (sess?.engine) logger?.remote(sess.me, d, state);
+  else if (sess?.client) {
+    if (!sess.client.log(d)) pendingLogs.push(d);
+  }
+}
+
+function flushPending() {
+  if (!sess?.client || !pendingLogs.length) return;
+  const rest: RemoteLog[] = [];
+  for (const d of pendingLogs) if (!sess.client.log(d)) rest.push(d);
+  pendingLogs = rest.slice(-30);
+}
+
+/** Bildrate pro Minispiel messen (auf jedem Gerät) */
+function trackPerf(s: GameState) {
+  const game = s.phase.k === 'mgPlay' ? s.phase.game : '';
+  if (game === perf.running) return;
+  const r = perf.end();
+  if (r) logLocal({ e: 'perf', ...r, device: deviceInfo() });
+  if (game) perf.begin(game);
+}
+
+addEventListener('pagehide', flushLog);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushLog());
+const logErr = (msg: string) => {
+  if (sess && errCount++ < 20) logLocal({ e: 'err', msg: msg.slice(0, 300) });
+};
+addEventListener('error', (e) => logErr(`${e.message} @ ${(e.filename || '').split('/').pop()}:${e.lineno}`));
+addEventListener('unhandledrejection', (e) => logErr(String((e.reason as Error)?.message ?? e.reason)));
+
+function openNote() {
+  noteSheet((tags, text) => {
+    logLocal({ e: 'note', tags, text });
+    toast(sess?.client && pendingLogs.length ? 'Notiz wird gesendet, sobald die Verbindung steht' : 'Notiz gespeichert');
+  });
+}
 
 // ---------- Sitzung ----------
 
@@ -141,6 +225,7 @@ function attachEngine(e: Engine) {
   });
   e.onChange((s) => {
     state = s;
+    observeLog(e, s);
     sess?.host?.broadcast(s);
     if (!saveTimer)
       saveTimer = setTimeout(() => {
@@ -152,6 +237,10 @@ function attachEngine(e: Engine) {
 }
 
 function teardown() {
+  flushLog();
+  logger = null;
+  perf.end();
+  pendingLogs = [];
   sess?.engine?.destroy();
   sess?.host?.destroy();
   sess?.client?.destroy();
@@ -191,6 +280,7 @@ async function startHost(tv: boolean, restore?: Save) {
     ? new Engine({ code: restore.s.code, display: restore.s.display }, restore.s)
     : new Engine({ code: newCode(), display: tv ? 'tv' : 'player' });
   const me = restore ? restore.me : tv ? null : myId;
+  resumeLog = !!restore;
   sess = { role: e.s.code === 'SOLO' ? 'solo' : 'host', me, engine: e };
   attachEngine(e);
   if (!restore && me) e.addLocalPlayer(me, profile.name, profile.char);
@@ -204,6 +294,10 @@ async function startHost(tv: boolean, restore?: Save) {
       },
     );
     h.onMirror = (pid, d) => view?.onMirror(pid, d);
+    h.onLog = (pid, d) => {
+      const r = cleanRemote(d);
+      if (r) logger?.remote(pid, r, e.s);
+    };
     sess.host = h;
     go('wait', 'Raum wird geöffnet…');
     try {
@@ -229,6 +323,7 @@ function startClient(code: string) {
     () => ({ pid: myId, name: profile.name, char: profile.char }),
     (s) => {
       state = s;
+      flushPending();
       if (screen === 'wait') screen = '';
       render();
     },
@@ -269,6 +364,7 @@ function renderWarn() {
 
 function render(force = false) {
   if (!sess || !state) return;
+  trackPerf(state);
   if (state.phase.k === 'lobby') {
     if (view) {
       view.destroy();
@@ -278,7 +374,7 @@ function render(force = false) {
   } else {
     if (!view) {
       screen = 'game';
-      app.innerHTML = topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`);
+      app.innerHTML = topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button><button class="iconbtn" data-note aria-label="Notiz">${ICON.note}</button>`);
       const isTv = sess.role === 'host' && state.display === 'tv';
       view = new GameView(app, {
         me: sess.me,
@@ -422,6 +518,7 @@ function go(to: string, msg = '') {
       <button class="btn big" data-go="solo">Allein gegen Bots</button>
       <button class="btn big blue" data-go="create">Party erstellen</button>
       <button class="btn big pink" data-go="join">Party beitreten</button>
+      <button class="btn ghost" data-go="logs">Spiel-Logs${loadLogs().length ? ` (${loadLogs().length})` : ''}</button>
       ${err}
     </div></div>`;
     const nameI = $<HTMLInputElement>('#name')!;
@@ -540,6 +637,40 @@ function go(to: string, msg = '') {
     };
     $('[data-join]')!.addEventListener('click', doJoin);
     ci.addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
+    $('[data-back]')!.addEventListener('click', () => go('menu'));
+  } else if (to === 'logs') {
+    const logs = loadLogs();
+    const fmt = (ms: number) => new Date(ms).toLocaleString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const items = logs
+      .slice()
+      .reverse()
+      .map((l) => {
+        const names = l.players.map((p) => esc(p.name) + (p.bot ? ' (Bot)' : '')).join(', ');
+        const mgs = l.events.filter((x) => x.e === 'mgResult').length;
+        const notes = l.events.filter((x) => x.e === 'note').length;
+        const dur = Math.round(((l.end ?? l.start + (l.events.at(-1)?.t ?? 0)) - l.start) / 60000);
+        const one = l.settings.mgOnly && l.settings.mgPick ? ` · Test: ${esc(MG_BY_ID[l.settings.mgPick]?.name ?? l.settings.mgPick)}` : '';
+        return `<li>${fmt(l.start)} · ${dur} Min.${l.end ? '' : ' · abgebrochen'}${one}<small>${names}</small><small>${mgs} ${mgs === 1 ? 'Minispiel' : 'Minispiele'} · ${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}</small></li>`;
+      })
+      .join('');
+    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+      <div class="logo"><h1>Spiel-Logs</h1><p>Gesammelt auf diesem Gerät</p></div>
+      <div class="card">
+        ${logs.length ? `<ul class="loglist">${items}</ul><p class="muted">${logs.length} ${logs.length === 1 ? 'Partie' : 'Partien'}, ${Math.ceil(logsSize() / 1024)} KB</p>` : '<p>Noch keine Partien aufgezeichnet. Logs entstehen auf dem Gerät, das die Party erstellt (oder allein spielt).</p>'}
+        <p class="muted">Mitgeschrieben werden Spielablauf, Minispiel-Ergebnisse, Wartezeiten, Verbindungsabbrüche, Bildrate, Fehler und eure Notizen (Stift-Knopf im Spiel). Die Logs bleiben hier, bis du sie löschst.</p>
+      </div>
+      ${logs.length ? '<button class="btn big blue" data-export>Exportieren</button><button class="btn white" data-clear>Alle löschen</button>' : ''}
+      <button class="btn ghost" data-back>Zurück</button>
+    </div></div>`;
+    $('[data-export]')?.addEventListener('click', async () => {
+      const r = await shareOrDownload();
+      if (r !== 'cancelled') toast(r === 'shared' ? 'Geteilt' : 'Datei gespeichert');
+    });
+    $('[data-clear]')?.addEventListener('click', async () => {
+      if (!(await confirmBox('Alle Logs löschen? Vorher exportieren!'))) return;
+      clearLogs();
+      go('logs');
+    });
     $('[data-back]')!.addEventListener('click', () => go('menu'));
   } else if (to === 'wait') {
     app.innerHTML = `${topbar(`<button class="iconbtn" data-exit aria-label="Abbrechen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap"><div class="logo"><h1>Starty<span>Party</span></h1></div>${err || '<p class="muted" style="color:#fff;text-align:center">Einen Moment…</p>'}</div></div>`;
