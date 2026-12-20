@@ -53,7 +53,12 @@ export function botBuy(s: GameState, pid: string, rng: Rng): boolean {
 }
 
 /** Wen fordert der Bot zum Duell? Am liebsten jemanden mit viel Konfetti. */
-export function botDuel(s: GameState, pid: string, options: string[], rng: Rng): string {
+export function botDuel(s: GameState, pid: string, options: string[], rng: Rng, trophy = false): string {
   if (diffOf(s, pid) === 'easy') return rng.pick(options);
+  // Pokal-Duell: wer am meisten Pokale hat, ist das lohnendste Ziel
+  if (trophy) {
+    const best = [...options].sort((a, b) => s.players[b].trophies - s.players[a].trophies || s.players[b].confetti - s.players[a].confetti)[0];
+    if (s.players[best].trophies > 0) return best;
+  }
   return [...options].sort((a, b) => s.players[b].confetti - s.players[a].confetti)[0];
 }

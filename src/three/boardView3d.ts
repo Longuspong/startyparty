@@ -140,9 +140,11 @@ export class BoardView3D {
     parent.append(this.mapBtn);
 
     const sc = this.scene;
-    sc.background = new THREE.Color('#9fd8f5');
-    sc.fog = new THREE.Fog('#9fd8f5', 30, 70);
-    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
+    const frost = BOARD.theme === 'frost';
+    const sky = frost ? '#c4e2f4' : '#9fd8f5';
+    sc.background = new THREE.Color(sky);
+    sc.fog = new THREE.Fog(sky, 30, 70);
+    sc.add(new THREE.HemisphereLight('#dff3ff', frost ? '#9fb4c8' : '#6aa05a', frost ? 1.45 : 1.6));
     const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
@@ -151,7 +153,7 @@ export class BoardView3D {
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water();
+    this.water = new Water(90, 40, frost ? '#2f7fb8' : undefined);
     sc.add(this.water.mesh, buildTerrain(), buildPond());
     const decor = buildDecor();
     decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));

@@ -1,6 +1,59 @@
 import * as THREE from 'three';
 
 /**
+ * Ein WebGL-Renderer, den die Minispiele nacheinander wiederverwenden. Ein neuer Renderer heißt
+ * neuer WebGL-Kontext und alle Shader neu übersetzen: Das ist der Ruckler beim Spielstart.
+ * Mit dem geteilten Renderer bleiben einmal übersetzte Shader erhalten (auch vom Vorladen im Intro).
+ * Laufen mehrere Bühnen gleichzeitig (Zuschauen mit mehreren Handys, Üben), bekommen die übrigen
+ * einen eigenen Renderer wie früher.
+ */
+let shared: THREE.WebGLRenderer | null = null;
+let sharedBusy = false;
+let sharedOwner: Stage3D | null = null;
+
+function newRenderer() {
+  const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  r.shadowMap.type = THREE.PCFShadowMap;
+  r.domElement.className = 'mg3d';
+  return r;
+}
+
+function takeRenderer(): { r: THREE.WebGLRenderer; shared: boolean } {
+  if (!sharedBusy) {
+    if (!shared) {
+      shared = newRenderer();
+      const mine = shared;
+      mine.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (shared === mine) {
+          shared = null;
+          sharedBusy = false;
+        }
+        if (sharedOwner) sharedOwner.lost();
+      });
+    }
+    sharedBusy = true;
+    return { r: shared, shared: true };
+  }
+  return { r: newRenderer(), shared: false };
+}
+
+/** Szene aufräumen: Geometrien und Texturen freigeben (Materialien bleiben, damit ihre Shader im Cache bleiben) */
+function freeScene(scene: THREE.Scene) {
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose?.();
+    const mats = m.material as THREE.Material | THREE.Material[] | undefined;
+    if (!mats) return;
+    for (const x of Array.isArray(mats) ? mats : [mats]) {
+      for (const v of Object.values(x)) if (v instanceof THREE.Texture) v.dispose();
+    }
+  });
+  const bg = scene.background;
+  if (bg instanceof THREE.Texture) bg.dispose();
+}
+
+/**
  * Gemeinsame 3D-Bühne für alle Minispiele: Renderer, Licht, Kamera und eine
  * HTML-Ebene (HUD) für Punkte, Zeit und Knöpfe.
  */
@@ -15,21 +68,24 @@ export class Stage3D {
   private raf = 0;
   private ro: ResizeObserver;
   private onResize: ((aspect: number) => void) | null = null;
+  private isShared: boolean;
 
   constructor(
     private root: HTMLElement,
     o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number } = {},
   ) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      if (!this.stopped) dispatchEvent(new Event('sp-gl-lost'));
-    });
+    const got = takeRenderer();
+    this.renderer = got.r;
+    this.isShared = got.shared;
+    if (got.shared) sharedOwner = this;
+    else
+      this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.lost();
+      });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.canvas = this.renderer.domElement;
-    this.canvas.className = 'mg3d';
     this.camera = new THREE.PerspectiveCamera(o.fov ?? 45, 1, 0.1, 200);
     const bg = o.bg ?? '#9fd8f5';
     this.scene.background = new THREE.Color(bg);
@@ -49,6 +105,11 @@ export class Stage3D {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(root);
     this.resize();
+  }
+
+  /** WebGL-Kontext verloren (z. B. Handy hatte zu wenig Speicher) */
+  lost() {
+    if (!this.stopped) dispatchEvent(new Event('sp-gl-lost'));
   }
 
   /** Wird bei jeder Größenänderung mit dem Seitenverhältnis aufgerufen (Kamera anpassen) */
@@ -138,13 +199,23 @@ export class Stage3D {
   }
 
   stop() {
+    if (this.stopped) return;
     cancelAnimationFrame(this.raf);
     this.ro.disconnect();
-    this.renderer.dispose();
     this.stopped = true;
-    this.renderer.forceContextLoss();
     this.canvas.remove();
     this.hud.remove();
+    if (this.isShared) {
+      // Renderer behalten (mit seinen übersetzten Shadern), nur die Szene freigeben
+      freeScene(this.scene);
+      this.sun.shadow.map?.dispose();
+      this.renderer.renderLists.dispose();
+      if (sharedOwner === this) sharedOwner = null;
+      if (shared === this.renderer) sharedBusy = false;
+      return;
+    }
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }
 

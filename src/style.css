@@ -2177,3 +2177,23 @@ body.fullon .mghead {
   font-weight: 600;
   opacity: 0.7;
 }
+
+/* Unsichtbare Bühne zum Vorladen der nächsten Minispiel-Szene */
+.mgpreload {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* Einsatz-Rad beim Duell: im roten Banner */
+.duelwheel .slots {
+  margin-top: 8px;
+}
+.duelwheel .slot {
+  width: min(70vw, 300px);
+}

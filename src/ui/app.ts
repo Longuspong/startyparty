@@ -1,6 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { charSvg } from '../art/chars';
 import { CHARS, DIFF_NAMES } from '../core/chars';
+import { BOARD_LIST, setBoard } from '../core/board';
 import { Engine } from '../core/engine';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
@@ -365,6 +366,11 @@ function renderWarn() {
 function render(force = false) {
   if (!sess || !state) return;
   trackPerf(state);
+  // Brett der Partie (vor dem Aufbau der Ansicht)
+  if (setBoard(state.settings.board) && view && state.phase.k !== 'lobby') {
+    view.destroy();
+    view = null;
+  }
   if (state.phase.k === 'lobby') {
     if (view) {
       view.destroy();
@@ -452,6 +458,7 @@ function renderLobby(force: boolean) {
         ${teams ? '<p class="muted">Tippe bei einem Spieler auf Blau/Rot, um das Team zu wechseln. Bots füllen auf 2 gegen 2 auf.</p>' : `<h3>Spieler insgesamt (Rest sind Bots)</h3>${opts('total', [[2, '2'], [3, '3'], [4, '4']], s.settings.total, (v) => v < humans.length)}`}
         <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
         <h3>${s.settings.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
+        ${s.settings.mgOnly ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
         ${testSettings(s.settings.mgOnly, s.settings.mgPick)}
       </div>
       <button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
@@ -492,7 +499,7 @@ function renderLobby(force: boolean) {
 
 // ---------- Menüs ----------
 
-const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
+const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
 
 /** Testmodus: nur Minispiele, optional ein bestimmtes */
 function testSettings(on: boolean, pick: string) {
@@ -558,6 +565,7 @@ function go(to: string, msg = '') {
         <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
         <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
         <h3>${soloCfg.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
+        ${soloCfg.mgOnly ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? 'insel')}`}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '')}
       </div>
       <button class="btn big pink" data-start>Los geht's!</button>
@@ -565,7 +573,7 @@ function go(to: string, msg = '') {
     </div></div>`;
     app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
       b.addEventListener('click', () => {
-        const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick';
+        const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'board';
         (soloCfg as Record<string, unknown>)[k] = k === 'rounds' ? Number(b.dataset.v) : k === 'mgOnly' ? b.dataset.v === '1' : b.dataset.v;
         store.set('solo', soloCfg);
         go('solo');
@@ -580,6 +588,7 @@ function go(to: string, msg = '') {
         rounds: soloCfg.rounds,
         mgOnly: !!soloCfg.mgOnly,
         mgPick: soloCfg.mgPick ?? '',
+        board: soloCfg.board ?? 'insel',
       });
     });
     $('[data-back]')!.addEventListener('click', () => go('menu'));

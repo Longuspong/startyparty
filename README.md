@@ -16,12 +16,19 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
+## Spielbretter
+
+In Solo und Lobby unter „Spielbrett“ wählbar:
+
+- **Konfetti-Insel:** grüne Insel mit Teich, runder Rundkurs und eine riskante Abkürzung quer über die Insel.
+- **Frostgipfel:** verschneite Insel mit Berg in der Mitte, eckigerer Rundkurs mit zwei Abzweigungen: der Eisweg über den gefrorenen See (Minus, Item, Duell) und der Gipfelpass am Berg vorbei (eher freundlich, mit Ereignis).
+
 ## Regeln in Kürze
 
 - Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
 - Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell.
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
-- Duell: Man fordert jemanden heraus, ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt bis zu 10 Konfetti vom anderen.
+- Duell: Erst dreht das Einsatz-Rad: 10 Konfetti, 20 Konfetti oder ein Pokal (der Pokal kommt nur aufs Rad, wenn jemand Beteiligtes einen hat). Dann fordert man jemanden heraus, und ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt den Einsatz vom anderen; beim Pokal-Duell nimmt er ihm einen Pokal ab (hat der keinen: 20 Konfetti).
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.
 - Vor jedem Minispiel drehen zwei Slot-Räder: erst der Modus (Jeder gegen jeden, 2 gegen 2, 1 gegen 3), dann das Spiel.
 - Nach jedem Minispiel: erst das Ergebnis (Konfetti-Knall bei jedem Gewinn), dann der Zwischenstand. Dort zählt das Konfetti hoch und die Plätze rutschen sichtbar um.
