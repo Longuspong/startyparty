@@ -245,7 +245,7 @@ export const runnerScore = (R: Runner) => crossScore(R.maxRow, R.fin);
 /** Bot-Verstand: denkt in Abständen nach und hüpft, wenn es von dort einen sicheren Weg bis zur nächsten Wiese gibt */
 const BOT = {
   easy: { think: 2.0, fast: 0.14, err: 0.05 },
-  medium: { think: 1.5, fast: 0.1, err: 0.03 },
+  medium: { think: 1.75, fast: 0.12, err: 0.045 },
   hard: { think: 1.1, fast: 0.06, err: 0.015 },
 };
 export const BOT_DT = 1 / 30;

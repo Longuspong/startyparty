@@ -14,7 +14,12 @@ export const LEVER = {
   /** so schnell kippt die Wippe nach einem Sprung (Einheiten pro Sekunde, Weg -1..1) */
   swing: 7,
   /** Schub bei einem perfekten Sprung (m/s) */
-  push: 1.55,
+  push: 1.75,
+  /** Wippe ganz oben erwischt (Hebel voll ausgenutzt): Extra-Schub */
+  top: 0.93,
+  topBonus: 1.3,
+  /** Darunter ist das Ende noch zu tief: Sprung verpufft, man stolpert */
+  minGain: 0.55,
   drag: 0.32,
   air: 0.28,
   stumble: 0.6,
@@ -34,7 +39,7 @@ export const leverInput = (left: number, right: number) => ({ x: (left % 64) / 1
 
 const BOT: Record<Difficulty, { wait: number; jitter: number; miss: number }> = {
   easy: { wait: 0.3, jitter: 0.25, miss: 0.12 },
-  medium: { wait: 0.18, jitter: 0.14, miss: 0.06 },
+  medium: { wait: 0.24, jitter: 0.2, miss: 0.08 },
   hard: { wait: 0.08, jitter: 0.07, miss: 0.02 },
 };
 
@@ -80,10 +85,10 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     // Seite 0 (links) drückt die Wippe Richtung +1, Seite 1 Richtung -1
     const dir = side === 0 ? 1 : -1;
     const gain = Math.max(0, (1 - dir * tm.a) / 2);
-    if (gain < 0.25) {
-      // Ende war schon unten: stolpern
+    if (gain < LEVER.minGain) {
+      // Ende war noch nicht oben: stolpern (Dauer-Springen lohnt sich nicht)
       tm.trip[side] = LEVER.stumble;
-      tm.v *= 0.92;
+      tm.v *= 0.9;
       return;
     }
     // Wirkung erst, wenn die Figur aufkommt
@@ -96,7 +101,9 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     tm.land[side] = 0;
     if (tm.fin) return;
     tm.target = side === 0 ? 1 : -1;
-    tm.v = Math.min(LEVER.maxSpeed, tm.v + LEVER.push * gain * gain);
+    // Je höher das Ende stand, desto mehr Hebel: ganz oben gibt es extra Schub
+    const k = gain >= LEVER.top ? LEVER.topBonus : gain * gain * gain;
+    tm.v = Math.min(LEVER.maxSpeed, tm.v + LEVER.push * k);
   }
 
   return {

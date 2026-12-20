@@ -23,14 +23,20 @@ export const ICE = {
     /** so lange ist die Welle sichtbar (s) */
     dur: 0.25,
     /** Reichweite (Abstand der Mittelpunkte) */
-    reach: 1.9,
+    reach: 1.45,
     /** Rückstoß direkt neben einem, nach außen hin schwächer */
-    knock: 4.6,
-    minKnock: 2.2,
+    knock: 6.2,
+    minKnock: 3.4,
+    /** Anlauf: Eigenes Tempo in Richtung des Getroffenen geht so verstärkt mit in den Stoß */
+    run: 1.5,
+    /** ab diesem Tempo (in seine Richtung) zählt es als Anlauf */
+    runFrom: 1.2,
     cd: 1.5,
   },
   /** So lange schlittert der Getroffene fast hilflos */
   stun: 0.4,
+  /** mit vollem Anlauf schlittert der Getroffene länger */
+  runStun: 0.75,
 };
 
 interface Body {
@@ -94,7 +100,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
     const sk = BOT_SKILL[diffs[b.id] ?? 'medium'];
     b.think -= dt;
     if (b.think > 0) return;
-    b.think = sk.react * 0.65 * (0.6 + rng.next() * 0.8);
+    b.think = sk.react * 0.85 * (0.6 + rng.next() * 0.8);
     const R = radiusAt(t);
     const d = Math.hypot(b.x, b.z);
     const foes = alive().filter((o) => o !== b && (teams.length === ids.length || o.team !== b.team));
@@ -119,7 +125,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
       // Impuls trifft rundum: zählt, wer in Reichweite ist und eher am Rand steht als man selbst
       const inReach = foes.filter((o) => Math.hypot(o.x - b.x, o.z - b.z) < ICE.shove.reach - 0.25);
       const good = inReach.some((o) => Math.hypot(o.x, o.z) > d - 0.4);
-      dash = b.cd <= 0 && inReach.length > 0 && (good || coming || inReach.length > 1) && rng.chance(1 - sk.noise * 0.8);
+      dash = b.cd <= 0 && inReach.length > 0 && (good || coming || inReach.length > 1) && rng.chance(0.85 - sk.noise * 0.8);
     }
     // Ausweichen: hat ein Gegner in der Nähe seinen Impuls bereit, nicht zwischen ihm und dem Rand kleben (gute Bots öfter)
     for (const o of foes) {
@@ -188,7 +194,7 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
         b.vx *= drag;
         b.vz *= drag;
         const sp = Math.hypot(b.vx, b.vz);
-        const cap = b.hit > 0 ? ICE.maxSpeed + ICE.shove.knock : ICE.maxSpeed;
+        const cap = b.hit > 0 ? ICE.maxSpeed + ICE.shove.knock + ICE.maxSpeed * ICE.shove.run : ICE.maxSpeed;
         if (sp > cap) {
           b.vx *= cap / sp;
           b.vz *= cap / sp;
@@ -234,13 +240,15 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
           const nx = d > 0 ? dx / d : 1;
           const nz = d > 0 ? dz / d : 0;
           const f = Math.max(0, (d - ICE.r * 2) / (ICE.shove.reach - ICE.r * 2));
-          const k = ICE.shove.minKnock + (ICE.shove.knock - ICE.shove.minKnock) * (1 - f);
+          // Anlauf: wer schnell auf den anderen zuschlittert, stößt viel stärker
+          const runUp = Math.max(0, a.vx * nx + a.vz * nz - ICE.shove.runFrom);
+          const k = ICE.shove.minKnock + (ICE.shove.knock - ICE.shove.minKnock) * (1 - f) + runUp * ICE.shove.run;
           const along = c.vx * nx + c.vz * nz;
           if (along < k) {
             c.vx += nx * (k - along);
             c.vz += nz * (k - along);
           }
-          c.hit = ICE.stun;
+          c.hit = ICE.stun + (ICE.runStun - ICE.stun) * Math.min(1, runUp / (ICE.maxSpeed - ICE.shove.runFrom));
         }
       }
       for (const b of al) if (Math.hypot(b.x, b.z) > R + 0.15) b.fell = t;

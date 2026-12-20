@@ -211,7 +211,7 @@ export class GameLogger {
         this.add('event', { pid: ph.pid, stage: ph.stage, kind: ph.kind, text: ph.text, quick: ph.quick });
         break;
       case 'duel':
-        this.add('duel', { pid: ph.pid });
+        this.add('duel', { pid: ph.pid, stake: ph.trophy ? 'trophy' : ph.stake });
         break;
       case 'mgIntro':
         this.practiced.clear();
@@ -238,6 +238,7 @@ export class GameLogger {
             // Menschen ohne Ergebnis (nichts gemacht, Verbindung weg, …)
             missing: humans.filter((id) => !(id in ph.scores)),
             duel: ph.duel,
+            trophyMove: ph.trophyMove,
           });
         }
         break;

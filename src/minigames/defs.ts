@@ -103,13 +103,13 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'catcher',
     name: 'Konfetti-Kescher',
     cat: 'ffa',
-    rules: 'Fang mit deinem Kescher möglichst viel Konfetti. Finger weg von den grauen Gewitterwolken: Die kosten 2 Punkte!',
+    rules: 'Fang mit deinem Kescher möglichst viel Konfetti. Finger weg von den grauen Gewitterwolken: Ein Blitz kostet einen Punkt und lähmt dich 1,5 Sekunden lang!',
     controls: 'Finger nach links/rechts ziehen',
     duration: 20000,
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 17, 26, 32), 3), 0, 40)),
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 16, 25, 31), 3), 0, 40)),
   },
   {
     id: 'tug',
@@ -258,7 +258,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Schnick-Schnack',
     cat: '2v2',
     shared: true,
-    rules: 'Das klassische Duell, 1 gegen 1: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Best of 3 – wer zuerst zwei Runden gewinnt, hat das Duell gewonnen. In jeder Runde hast du drei Sekunden zum Wählen, bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Gleiches Zeichen? Dann einfach nochmal. Wer nichts wählt, verliert die Runde.',
+    rules: 'Das klassische Duell, 1 gegen 1: Schere schlägt Papier, Papier schlägt Stein, Stein schlägt Schere. Best of 3 – wer zuerst zwei Runden gewinnt, hat das Duell gewonnen. In jeder Runde läuft ein Countdown: So lange kannst du wählen und auch noch umentscheiden. Ist er abgelaufen, steht dein Zeichen fest, und bei „Schnick, Schnack, Schnuck!“ zeigen beide gleichzeitig. Gleiches Zeichen? Dann einfach nochmal. Wer nichts wählt, verliert die Runde.',
     controls: 'Stein, Schere oder Papier antippen',
     duration: RPS.duration,
     higherBetter: true,
@@ -321,25 +321,10 @@ export const MINIGAMES: MinigameDef[] = [
       return ms >= fin ? v : Math.min(CLIMB.height - 0.1, Math.round(((CLIMB.height * ms) / fin) * 10) / 10);
     },
     bot: (d, r) => {
-      const t = r.gauss(pick(d, 21000, 16000, 12500), pick(d, 3500, 2200, 1500));
+      const t = r.gauss(pick(d, 20000, 14500, 12000), pick(d, 3500, 2000, 1500));
       if (t >= CLIMB.duration) return Math.round(clamp(r.gauss(32, 4), 10, CLIMB.height - 1) * 10) / 10;
       return 1000 + Math.round((CLIMB.duration - Math.max(9000, t)) / 100);
     },
-  },
-  {
-    id: 'bike',
-    name: 'Tandem-Tour',
-    cat: 'ffa',
-    shared: true,
-    rules: 'Trial-Rennen über Hügel, Stufen und Schanzen! Es gibt nur Gas und Bremse. Gas hebt das Vorderrad (bergauf und beim Anfahren stark), Bremse drückt es wieder runter. In der Luft kippt Gas das Rad nach hinten und Bremse nach vorne: Lande möglichst gerade auf beiden Rädern. Wer sich überschlägt oder schief landet, stürzt und fährt ab dem letzten gelben Fähnchen weiter. Im 2 gegen 2 fahrt ihr Tandem: Einer gibt Gas, der andere bremst.',
-    controls: 'Gas halten (rechts) · Bremse halten (links); im Tandem nur deine Rolle',
-    duration: BIKE.duration,
-    higherBetter: true,
-    worst: 0,
-    unit: 'm',
-    rt: bikeSim,
-    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((BIKE.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geradelt`),
-    bot: () => 0,
   },
   {
     id: 'lever',
@@ -347,7 +332,7 @@ export const MINIGAMES: MinigameDef[] = [
     cat: '2v2',
     needsTwoTeams: true,
     shared: true,
-    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Sobald du landest, drückst du die Wippe runter und schiebst den Wagen an. Also erst springen, wenn die Wippe ganz gekippt ist. Wer auf das Ende springt, das schon unten ist, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
+    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Sobald du landest, drückst du die Wippe runter und schiebst den Wagen an. Je höher dein Ende steht, desto mehr Hebel: Warte, bis die Wippe ganz gekippt ist, dann gibt es Extra-Schub. Wer zu früh springt, solange das Ende noch tief steht, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
     controls: 'Tippen = springen (Duell: links und rechts abwechselnd)',
     duration: LEVER.duration,
     higherBetter: true,
@@ -361,7 +346,7 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'ice',
     name: 'Eisscholle',
     cat: 'ffa',
-    rules: 'Rutschpartie auf einer schrumpfenden Eisscholle! Dein Stoß-Impuls schleudert alle in deiner Nähe rundum weg – erwisch sie am Rand und halte dich selbst oben. Wer am längsten durchhält, gewinnt.',
+    rules: 'Rutschpartie auf einer schrumpfenden Eisscholle! Dein Stoß-Impuls schleudert alle dicht neben dir rundum weg. Mit Anlauf ist er viel stärker: Nimm Schwung, rutsch auf jemanden zu und drück dann. Erwisch sie am Rand und halte dich selbst oben. Wer am längsten durchhält, gewinnt.',
     controls: 'Joystick zum Rutschen, Knopf = Stoß-Impuls rundum',
     duration: 45000,
     higherBetter: true,
@@ -412,7 +397,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Kissen-Kanone',
     cat: '1v3',
     rules: 'Einer sitzt an der Kissen-Kanone und schießt, die anderen stehen in einer Reihe. Kommt ein tiefes Kissen: drüberspringen! Kommt ein hohes Kissen: ducken! Wer getroffen wird, verliert ein Herz, mit zwei Herzen weniger ist man raus. Sind alle raus, gewinnt die Kanone. Steht am Ende noch jemand, gewinnen die anderen.',
-    controls: 'Oben tippen = springen / hoch schießen · unten halten = ducken / tief schießen',
+    controls: 'Rechter Knopf = springen / hoch schießen · linker Knopf halten = ducken / tief schießen',
     duration: PILLOW.duration,
     higherBetter: true,
     worst: 0,
@@ -439,7 +424,29 @@ export const MINIGAMES: MinigameDef[] = [
   },
 ];
 
-export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries(MINIGAMES.map((m) => [m.id, m]));
+/**
+ * Vorerst aus dem Spiel genommen (kommt in keinem Rad und nicht in der Testauswahl vor).
+ * Code und Simulation bleiben, damit die Idee später wieder einsetzbar ist.
+ */
+export const PARKED: MinigameDef[] = [
+  {
+    id: 'bike',
+    name: 'Tandem-Tour',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Trial-Rennen über Hügel, Stufen und Schanzen! Es gibt nur Gas und Bremse. Gas hebt das Vorderrad (bergauf und beim Anfahren stark), Bremse drückt es wieder runter. In der Luft kippt Gas das Rad nach hinten und Bremse nach vorne: Lande möglichst gerade auf beiden Rädern. Wer sich überschlägt oder schief landet, stürzt und fährt ab dem letzten gelben Fähnchen weiter. Im 2 gegen 2 fahrt ihr Tandem: Einer gibt Gas, der andere bremst.',
+    controls: 'Gas halten (rechts) · Bremse halten (links); im Tandem nur deine Rolle',
+    duration: BIKE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    rt: bikeSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((BIKE.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geradelt`),
+    bot: () => 0,
+  },
+];
+
+export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries([...MINIGAMES, ...PARKED].map((m) => [m.id, m]));
 
 /** Die vier Kategorien: Jeder gegen jeden (3–4), Duell (1 gegen 1), 2 gegen 2, 1 gegen 3 (bzw. 1 gegen 2) */
 export type Slot = 'ffa' | 'duel' | '2v2' | '1v3';
@@ -469,7 +476,6 @@ export const SLOTS: Record<string, Slot[]> = {
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
   lever: ['duel', '2v2'],
-  bike: ['ffa', 'duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
   pillow: ['1v3'],

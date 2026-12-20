@@ -28,10 +28,41 @@ export function mesh(geo: THREE.BufferGeometry, color: string, shadow = true, op
 
 // ---------- Wege ----------
 
-const EDGES: [number, number, number, number][] = [];
-for (const s of BOARD.spaces) for (const n of s.next) EDGES.push([wx(s.x), wz(s.y), wx(BOARD.spaces[n].x), wz(BOARD.spaces[n].y)]);
+/** Wege, See und Hügel des aktuellen Bretts (werden beim Brettwechsel neu berechnet) */
+let geoFor = '';
+let EDGES: [number, number, number, number][] = [];
+let POND = { x: 0, z: 0, rx: 1, rz: 1 };
+function geo() {
+  if (geoFor === BOARD.id) return;
+  geoFor = BOARD.id;
+  EDGES = [];
+  for (const s of BOARD.spaces) for (const n of s.next) EDGES.push([wx(s.x), wz(s.y), wx(BOARD.spaces[n].x), wz(BOARD.spaces[n].y)]);
+  POND = { x: wx(BOARD.pond.x), z: wz(BOARD.pond.y), rx: BOARD.pond.rx * S, rz: BOARD.pond.ry * S };
+}
+
+/** Farben je Brett */
+const THEMES = {
+  insel: {
+    grass: ['#7cc464', '#72bb5a', '#86cc6b', '#6cb355', '#8fd172'],
+    hill: ['#5fa84f', '#69b257', '#57994a'],
+    peak: ['#5fa84f', '#69b257', '#57994a'],
+    sand: ['#f2dc9b', '#e9d08a', '#f6e4ad'],
+    wet: '#c9b46f',
+    pond: '#58bde6',
+  },
+  frost: {
+    grass: ['#f4f8fc', '#eaf1f8', '#ffffff', '#e2ebf4', '#f0f5fb'],
+    hill: ['#d3e0ee', '#dde7f2', '#c8d7e8'],
+    peak: ['#9aa7bd', '#a9b5c8', '#8e9bb2'],
+    sand: ['#cfdcea', '#c5d4e5', '#d9e4ef'],
+    wet: '#9fb4c8',
+    pond: '#bfe9ff',
+  },
+};
+export const theme = () => THEMES[BOARD.theme] ?? THEMES.insel;
 
 export function distToPath(x: number, z: number) {
+  geo();
   let best = Infinity;
   for (const [ax, az, bx, bz] of EDGES) {
     const dx = bx - ax;
@@ -42,18 +73,7 @@ export function distToPath(x: number, z: number) {
   return best;
 }
 
-const POND = { x: wx(BOARD.pond.x), z: wz(BOARD.pond.y), rx: BOARD.pond.rx * S, rz: BOARD.pond.ry * S };
-
 // ---------- Gelände ----------
-
-const HILLS: [number, number, number, number][] = [
-  // x, z, Radius, Höhe
-  [-7.6, -7.2, 2.6, 1.6],
-  [7.8, -6.8, 2.2, 1.3],
-  [8.4, 6.2, 2.0, 1.0],
-  [-8.6, 5.4, 1.8, 0.9],
-  [0.8, -1.6, 1.6, 0.7],
-];
 
 export function heightAt(x: number, z: number): number {
   const d = Math.hypot(x / 9.6, z / 9.4) + Math.sin(x * 0.9) * 0.025 + Math.cos(z * 1.1) * 0.025;
@@ -62,8 +82,9 @@ export function heightAt(x: number, z: number): number {
   else if (d > 0.93) h = PLATEAU - ((d - 0.93) / 0.13) * (PLATEAU + 0.6);
   else h = PLATEAU + Math.sin(x * 1.7 + z) * 0.05;
   const pd = distToPath(x, z);
+  geo();
   if (d < 0.95) {
-    for (const [hx, hz, r, hh] of HILLS) {
+    for (const [hx, hz, r, hh] of BOARD.hills) {
       const k = 1 - Math.hypot(x - hx, z - hz) / r;
       if (k > 0) h += hh * k * k * Math.min(1, Math.max(0, (pd - 0.9) / 1.2));
     }
@@ -89,13 +110,17 @@ export function buildTerrain(): THREE.Mesh {
   const geo = base.toNonIndexed();
   const p = geo.attributes.position;
   const colors = new Float32Array(p.count * 3);
-  const grass = ['#7cc464', '#72bb5a', '#86cc6b', '#6cb355', '#8fd172'].map((c) => new THREE.Color(c));
-  const hill = ['#5fa84f', '#69b257', '#57994a'].map((c) => new THREE.Color(c));
-  const sand = ['#f2dc9b', '#e9d08a', '#f6e4ad'].map((c) => new THREE.Color(c));
-  const wet = new THREE.Color('#c9b46f');
+  const th = theme();
+  const col = (l: string[]) => l.map((c) => new THREE.Color(c));
+  const grass = col(th.grass);
+  const hill = col(th.hill);
+  const peak = col(th.peak);
+  const sand = col(th.sand);
+  const wet = new THREE.Color(th.wet);
   for (let i = 0; i < p.count; i += 3) {
     const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
-    const c = y < -0.05 ? wet : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
+    // Frostgipfel: Felsflanken in der Mitte, oben wieder Schnee
+    const c = y < -0.05 ? wet : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 2.0 ? rng.pick(grass) : y > PLATEAU + 0.9 ? rng.pick(peak) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
     for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -128,9 +153,10 @@ export class Water {
 }
 
 export function buildPond() {
+  geo();
   const g = new THREE.CircleGeometry(1, 9);
   g.rotateX(-Math.PI / 2);
-  const m = mesh(g, '#58bde6', false, { transparent: true, opacity: 0.9 });
+  const m = mesh(g, theme().pond, false, { transparent: true, opacity: 0.9 });
   m.scale.set(POND.rx, 1, POND.rz);
   m.position.set(POND.x, PLATEAU - 0.08, POND.z);
   return m;
@@ -193,7 +219,61 @@ function bush(s: number) {
   return g;
 }
 
+/** Verschneite Tanne */
+function snowPine(s: number) {
+  const g = pine(s);
+  const caps: [number, number][] = [
+    [0.3, 0.98],
+    [0.22, 1.32],
+    [0.14, 1.6],
+  ];
+  for (const [r, y] of caps) {
+    const cap = mesh(new THREE.ConeGeometry(r, r * 0.9, 6), '#ffffff');
+    cap.position.y = y;
+    g.add(cap);
+  }
+  return g;
+}
+
+function snowman(s: number) {
+  const g = new THREE.Group();
+  const b1 = mesh(new THREE.IcosahedronGeometry(0.34, 1), '#ffffff');
+  b1.position.y = 0.3;
+  const b2 = mesh(new THREE.IcosahedronGeometry(0.25, 1), '#ffffff');
+  b2.position.y = 0.76;
+  const b3 = mesh(new THREE.IcosahedronGeometry(0.18, 1), '#ffffff');
+  b3.position.y = 1.1;
+  const nose = mesh(new THREE.ConeGeometry(0.05, 0.22, 5), '#ff8a1f', false);
+  nose.rotation.x = Math.PI / 2;
+  nose.position.set(0, 1.1, 0.24);
+  const hat = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.2, 8), '#2b2340');
+  hat.position.y = 1.32;
+  const brim = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 8), '#2b2340');
+  brim.position.y = 1.23;
+  const scarf = mesh(new THREE.TorusGeometry(0.2, 0.05, 4, 10), '#ef476f', false);
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 0.93;
+  g.add(b1, b2, b3, nose, hat, brim, scarf);
+  g.scale.setScalar(s);
+  return g;
+}
+
+function crystal(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 3; k++) {
+    const c = mesh(new THREE.OctahedronGeometry(0.16 + rng.next() * 0.08, 0), k % 2 ? '#9fe3ff' : '#c9f1ff', false, { emissive: '#1d4a66' });
+    c.scale.set(0.6, 1.8, 0.6);
+    c.position.set((k - 1) * 0.16, 0.25, (rng.next() - 0.5) * 0.15);
+    c.rotation.z = (k - 1) * 0.35;
+    g.add(c);
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+
 export function buildDecor() {
+  geo();
+  const frost = BOARD.theme === 'frost';
   const rng = makeRng(99);
   const g = new THREE.Group();
   const placed: [number, number][] = [];
@@ -204,10 +284,14 @@ export function buildDecor() {
     if (distToPath(x, z) < 1.5) continue;
     if (Math.hypot((x - POND.x) / (POND.rx + 0.6), (z - POND.z) / (POND.rz + 0.6)) < 1) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.95)) continue;
+    // Frostgipfel: Der Berg bleibt frei (nur oben ein paar Kristalle)
+    const high = frost && heightAt(x, z) > PLATEAU + 1.1;
+    if (high && rng.next() < 0.7) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
-    const k = rng.pick(['pine', 'pine', 'pine', 'tree', 'tree', 'rock', 'bush']);
-    const o = k === 'pine' ? pine(s) : k === 'tree' ? tree(s) : k === 'rock' ? rock(s, rng) : bush(s);
+    const k = high ? 'crystal' : frost ? rng.pick(['snowpine', 'snowpine', 'snowpine', 'snowpine', 'rock', 'crystal', 'snowman']) : rng.pick(['pine', 'pine', 'pine', 'tree', 'tree', 'rock', 'bush']);
+    const o =
+      k === 'pine' ? pine(s) : k === 'tree' ? tree(s) : k === 'rock' ? rock(s, rng) : k === 'snowpine' ? snowPine(s) : k === 'snowman' ? snowman(s * 0.9) : k === 'crystal' ? crystal(s, rng) : bush(s);
     o.position.set(x, heightAt(x, z) - 0.05, z);
     o.rotation.y = rng.next() * Math.PI * 2;
     g.add(o);

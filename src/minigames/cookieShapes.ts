@@ -8,7 +8,7 @@ import type { Rng } from '../core/rng';
  * need: so viel vom Umriss muss die eigene Linie abdecken; acc: ab dieser mittleren
  * Abweichung gibt es 0 % Genauigkeit (0 Abweichung = 100 %)
  */
-export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.95, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5, acc: 0.28 };
+export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.99, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5, acc: 0.28 };
 
 export type Pt = [number, number];
 export interface Shape {

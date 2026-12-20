@@ -119,7 +119,7 @@ export const row: MgStart = (ctx) => {
   gate(pts.length - 1, 'ZIEL', '#ffd166');
 
   // ---------- Boote ----------
-  type BoatView = { g: THREE.Group; oars: THREE.Group[]; team: number; bump: number; lastT: [number, number] };
+  type BoatView = { g: THREE.Group; oars: THREE.Group[]; team: number; bump: number; lastT: [number, number]; solo: boolean; useSide: number };
   const boats: BoatView[] = [];
   for (let tm = 0; tm < nT; tm++) {
     const g = new THREE.Group();
@@ -134,20 +134,32 @@ export const row: MgStart = (ctx) => {
     inner.scale.set(0.36, 1, 0.85);
     inner.position.y = 0.33;
     g.add(hull, rim, inner);
+    // Stechpaddel (wie im Kanu): fast senkrecht neben dem Boot, Griff oben, Blatt im Wasser.
+    // Im 2 gegen 2 paddelt jeder auf seiner Seite, allein wechselt man mit dem einen Paddel die Seite.
+    const crew = ctx.teams[tm];
+    const solo = crew.length < 2;
     const oars: THREE.Group[] = [];
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.4, 0.32, -0.05);
-      const shaft = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 5), '#b07a45', false);
-      shaft.rotation.z = Math.PI / 2;
-      shaft.position.x = side * 0.38;
-      const blade = mesh(new THREE.BoxGeometry(0.26, 0.03, 0.16), '#f4e2bd', false);
-      blade.position.x = side * 0.88;
-      pivot.add(shaft, blade);
+      const z = solo ? 0 : side < 0 ? -0.35 : 0.35;
+      pivot.position.set(side * 0.36, 0.9, z);
+      const paddle = new THREE.Group();
+      const shaft = mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.0, 5), '#b07a45', false);
+      shaft.position.y = -0.42;
+      const grip = mesh(new THREE.BoxGeometry(0.16, 0.05, 0.05), '#8a5a33', false);
+      grip.position.y = 0.08;
+      const blade = mesh(new THREE.BoxGeometry(0.035, 0.38, 0.2), '#f4e2bd', false);
+      blade.position.y = -0.98;
+      const tip = mesh(new THREE.BoxGeometry(0.036, 0.05, 0.12), '#e0c999', false);
+      tip.position.y = -1.18;
+      paddle.add(shaft, grip, blade, tip);
+      // Blatt schaut nach außen vom Boot weg
+      paddle.rotation.z = side * 0.32;
+      pivot.add(paddle);
       g.add(pivot);
       oars.push(pivot);
     }
-    const crew = ctx.teams[tm];
+    if (solo) oars[0].visible = false;
     crew.forEach((id, k) => {
       const body = buildChar((ctx.players[id]?.char as CharId) ?? 'penguin');
       body.scale.setScalar(0.45);
@@ -161,7 +173,7 @@ export const row: MgStart = (ctx) => {
       }
     });
     sc.add(g);
-    boats.push({ g, oars, team: tm, bump: 0, lastT: [9, 9] });
+    boats.push({ g, oars, team: tm, bump: 0, lastT: [9, 9], solo, useSide: 1 });
   }
 
   // ---------- Steuerung: nach unten ziehen = Ruderschlag ----------
@@ -302,16 +314,26 @@ export const row: MgStart = (ctx) => {
         if (since < b.lastT[side] - 0.05) {
           // Spritzer am Ruderblatt
           const sgn = side === 0 ? -1 : 1;
-          const off = new THREE.Vector3(sgn * 1.25, 0.1, 0).applyEuler(b.g.rotation).add(b.g.position);
+          const off = new THREE.Vector3(sgn * 0.75, 0.1, b.oars[side].position.z).applyEuler(b.g.rotation).add(b.g.position);
           fx.burst(off, ['#ffffff', '#bfe6ff'], 5, 1.8, 6, 0.7);
+          if (b.solo) b.useSide = side;
         }
         b.lastT[side] = since;
-        const k = Math.min(1, since / 0.5);
-        const sweep = since < 0.5 ? Math.sin(k * Math.PI) : 0;
-        const sgn = side === 0 ? -1 : 1;
         const o = b.oars[side];
-        o.rotation.y = sgn * (0.5 - sweep * 1.0);
-        o.rotation.z = sgn * (since < 0.5 ? -0.1 : 0.25);
+        if (b.solo) o.visible = side === b.useSide;
+        // Zug: Blatt von vorn (Bug) nach hinten durchs Wasser, dann angehoben zurück nach vorn
+        const stroke = 0.5;
+        const back = 0.35;
+        let a: number;
+        let lift = 0;
+        if (since < stroke) a = 0.6 - (since / stroke) * 1.15;
+        else if (since < stroke + back) {
+          const k = (since - stroke) / back;
+          a = -0.55 + k * 1.15;
+          lift = Math.sin(k * Math.PI) * 0.22;
+        } else a = 0.6;
+        o.rotation.x = a;
+        o.position.y = 0.9 + lift;
       }
       if (bump && !b.bump) {
         sfx.bad();

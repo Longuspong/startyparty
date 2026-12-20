@@ -39,6 +39,10 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 /** So lange versucht der Host nach einem Reload, seinen alten Code zurückzubekommen */
 const KEEP_CODE_MS = 25000;
 const KEEP_RETRY_MS = 2000;
+/** So lange darf ein Mitspieler weg sein, bevor er als offline gilt (kurze Wackler fallen nicht auf) */
+const GRACE_MS = 4000;
+/** Ein Verbindungsversuch, der so lange nicht aufgeht, gilt als gescheitert */
+const CONNECT_TIMEOUT_MS = 6000;
 
 export function newCode() {
   return Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
@@ -61,6 +65,8 @@ export class NetHost {
   private hb: ReturnType<typeof setInterval> | null = null;
   private last: GameState | null = null;
   private closed = false;
+  /** Wer gerade weg ist, aber noch in der Schonfrist steckt */
+  private grace = new Map<string, ReturnType<typeof setTimeout>>();
   code = '';
   /** Log-Meldung eines Mitspielers (wird erst im Log geprüft) */
   onLog: (pid: string, d: unknown) => void = () => {};
@@ -130,6 +136,11 @@ export class NetHost {
         // Gleiche Person auf neuer Verbindung: alte schließen
         for (const [c, i] of this.conns) if (c !== conn && i.pid === m.pid) this.drop(c, false);
         info.pid = m.pid;
+        const g = this.grace.get(m.pid);
+        if (g) {
+          clearTimeout(g);
+          this.grace.delete(m.pid);
+        }
         this.onAction(m.pid, { t: 'hello', name: m.name, char: m.char });
         if (this.last) this.send(conn, { t: 'state', s: this.last });
       } else if (m.t === 'act' && info.pid) {
@@ -156,7 +167,20 @@ export class NetHost {
     } catch {
       /* egal */
     }
-    if (notify && info?.pid && ![...this.conns.values()].some((i) => i.pid === info.pid)) this.onDisconnect(info.pid);
+    const pid = info?.pid;
+    if (!notify || !pid || this.alive(pid) || this.grace.has(pid)) return;
+    // Erst nach einer Schonfrist melden: Wer sich gleich neu verbindet, war nie weg
+    this.grace.set(
+      pid,
+      setTimeout(() => {
+        this.grace.delete(pid);
+        if (!this.closed && !this.alive(pid)) this.onDisconnect(pid);
+      }, GRACE_MS),
+    );
+  }
+
+  private alive(pid: string) {
+    return [...this.conns.values()].some((i) => i.pid === pid);
   }
 
   private heartbeat() {
@@ -196,6 +220,7 @@ export class NetHost {
   destroy() {
     this.closed = true;
     if (this.hb) clearInterval(this.hb);
+    for (const g of this.grace.values()) clearTimeout(g);
     for (const c of this.conns.keys()) c.close();
     this.peer?.destroy();
   }
@@ -206,6 +231,8 @@ export type ClientStatus = 'connecting' | 'online' | 'reconnecting' | 'failed';
 export class NetClient {
   private peer: Peer | null = null;
   private conn: DataConnection | null = null;
+  /** Wann der laufende Verbindungsversuch begann (0 = keiner offen) */
+  private connecting = 0;
   private lastMsg = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private closed = false;
@@ -223,12 +250,15 @@ export class NetClient {
   start() {
     this.onStatus('connecting');
     this.peer = new Peer(peerOptions());
-    this.peer.on('open', () => this.connect());
+    // 'open' kommt auch nach jedem Neuanmelden beim Vermittlungsdienst. Eine laufende
+    // Verbindung zum Host bleibt dann bestehen (sonst flackert man ständig offline).
+    this.peer.on('open', () => this.ensure());
     this.peer.on('error', (err: { type?: string }) => {
       if (err.type === 'peer-unavailable') {
         this.failures++;
         this.onStatus(this.failures > 4 ? 'failed' : 'reconnecting', 'Raum nicht gefunden. Ist der Code richtig und der Host online?');
-        setTimeout(() => this.connect(), 2500);
+        this.connecting = 0;
+        setTimeout(() => this.ensure(), 2500);
       } else if (err.type === 'disconnected' || err.type === 'network' || err.type === 'socket-error') {
         this.onStatus('reconnecting', 'Netzwerkproblem…');
       }
@@ -239,12 +269,23 @@ export class NetClient {
     this.timer = setInterval(() => this.tick(), 2000);
   }
 
+  /** Verbinden, außer es steht schon eine Verbindung oder ein Versuch läuft noch */
+  private ensure() {
+    if (this.conn?.open) return;
+    if (this.connecting && Date.now() - this.connecting < CONNECT_TIMEOUT_MS) return;
+    this.connect();
+  }
+
   private connect() {
     if (this.closed || !this.peer || this.peer.destroyed || this.peer.disconnected) return;
-    this.conn?.close();
+    const old = this.conn;
     const conn = this.peer.connect(PREFIX + this.code, { reliable: true });
     this.conn = conn;
+    this.connecting = Date.now();
+    old?.close();
     conn.on('open', () => {
+      if (this.conn !== conn) return conn.close();
+      this.connecting = 0;
       this.failures = 0;
       this.lastMsg = Date.now();
       conn.send({ t: 'hello', ...this.hello() } satisfies ClientMsg);
@@ -259,14 +300,19 @@ export class NetClient {
     });
     conn.on('close', () => {
       if (this.conn === conn && !this.closed) {
+        this.connecting = 0;
         this.onStatus('reconnecting', 'Verbindung unterbrochen, verbinde neu…');
-        setTimeout(() => this.connect(), 1200);
+        setTimeout(() => this.ensure(), 1200);
       }
     });
   }
 
   private tick() {
-    if (!this.conn?.open) return;
+    if (!this.conn?.open) {
+      // Hängender Versuch (kein open, kein close): nach Ablauf neu probieren
+      if (!this.closed && this.connecting && Date.now() - this.connecting > CONNECT_TIMEOUT_MS) this.connect();
+      return;
+    }
     try {
       this.conn.send({ t: 'ping' } satisfies ClientMsg);
     } catch {
@@ -312,7 +358,8 @@ export class NetClient {
 
   /** z.B. wenn das Handy aus dem Standby zurückkommt */
   poke() {
-    if (!this.conn?.open) this.connect();
+    if (this.peer?.disconnected && !this.peer.destroyed) this.peer.reconnect();
+    else this.ensure();
   }
 
   destroy() {

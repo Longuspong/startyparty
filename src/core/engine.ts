@@ -1,9 +1,9 @@
-import { BOARD } from './board';
+import { BOARD, BOARDS, setBoard } from './board';
 import { botBranch, botBuy, botDuel, botItem } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
-  DUEL_STAKE,
+  DUEL_STAKES,
   MAX_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
@@ -63,6 +63,8 @@ export const T = {
   /** Slot-Räder: nur das Spiel-Rad bzw. erst Modus, dann Spiel */
   wheel: 4400,
   wheel2: 7400,
+  /** Einsatz-Rad beim Duell */
+  duelWheel: 4000,
   mgGrace: 9000,
   /** Pause, nachdem der Letzte fertig ist, bevor die Auswertung kommt */
   mgDoneHold: 1600,
@@ -112,7 +114,7 @@ export class Engine {
       code: o.code,
       display: o.display,
       hostPid: null,
-      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '' },
+      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', board: 'insel' },
       round: 0,
       order: [],
       turnIdx: 0,
@@ -123,6 +125,9 @@ export class Engine {
       lastGames: [],
       rev: 0,
     };
+    // Ältere Spielstände kennen noch kein Brett
+    if (!BOARDS[this.s.settings.board]) this.s.settings.board = 'insel';
+    setBoard(this.s.settings.board);
     if (restore) this.resume();
   }
 
@@ -244,7 +249,9 @@ export class Engine {
         if (!['easy', 'medium', 'hard'].includes(st.botDiff)) st.botDiff = 'medium';
         st.mgOnly = !!st.mgOnly;
         if (typeof st.mgPick !== 'string' || (st.mgPick && !MG_BY_ID[st.mgPick])) st.mgPick = '';
+        if (!BOARDS[st.board]) st.board = 'insel';
         s.settings = st;
+        setBoard(st.board);
         this.emit();
         return;
       }
@@ -271,7 +278,7 @@ export class Engine {
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
       case 'duel':
-        if (ph.k === 'duel' && ph.pid === from && ph.options.includes(a.pid)) this.startDuel(ph.pid, a.pid);
+        if (ph.k === 'duel' && ph.spun && ph.pid === from && ph.options.includes(a.pid)) this.startDuel(ph.pid, a.pid);
         return;
       case 'input':
         if (ph.k === 'mgPlay' && from && this.rt && ph.teams.flat().includes(from)) this.rtInputs[from] = cleanInput(a);
@@ -355,6 +362,7 @@ export class Engine {
 
   private startGame() {
     const s = this.s;
+    setBoard(s.settings.board);
     for (const p of Object.values(s.players)) if (p.bot) delete s.players[p.id];
     const total = Math.max(s.settings.total, this.humans.length);
     if (s.settings.mode === 'teams') {
@@ -469,7 +477,15 @@ export class Engine {
         }
         break;
       case 'duel':
-        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.startDuel(ph.pid, botDuel(this.s, ph.pid, ph.options, this.rng)));
+        // Erst dreht das Einsatz-Rad, dann wird der Gegner gewählt
+        if (!ph.spun) {
+          this.after(T.duelWheel, () => {
+            const cur = this.s.phase;
+            if (cur.k === 'duel' && cur.pid === ph.pid) this.setPhase({ ...cur, spun: true });
+          });
+          break;
+        }
+        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.startDuel(ph.pid, botDuel(this.s, ph.pid, ph.options, this.rng, ph.trophy)));
         else this.after(T.afkChoice, () => this.startDuel(ph.pid, this.rng.pick(ph.options)));
         break;
       case 'mgIntro':
@@ -514,7 +530,7 @@ export class Engine {
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
     } else if (ph.k === 'mgPlay') {
-      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [], pool: [ph.game], duel: ph.duel });
+      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [], pool: [ph.game], duel: ph.duel, trophy: ph.trophy });
     } else if (ph.k !== 'lobby' && ph.k !== 'over') {
       this.setPhase(ph);
     }
@@ -687,7 +703,12 @@ export class Engine {
           .map((o) => o.id);
         p.color = 'green';
         if (options.length) {
-          this.setPhase({ k: 'duel', pid, options });
+          // Pokal kommt nur aufs Rad, wenn überhaupt jemand Beteiligtes einen hat
+          const anyTrophy = [pid, ...options].some((id) => this.s.players[id].trophies > 0);
+          const wheel = DUEL_STAKES.filter((d) => !d.trophy || anyTrophy);
+          let r = this.rng.next() * wheel.reduce((a, d) => a + d.w, 0);
+          const pick = wheel.find((d) => (r -= d.w) < 0) ?? wheel[0];
+          this.setPhase({ k: 'duel', pid, options, stake: pick.stake, trophy: pick.trophy, stakes: wheel.map((d) => d.label) });
           return;
         }
         text = 'Niemand zum Duellieren da.';
@@ -882,7 +903,7 @@ export class Engine {
     const fresh = pool.filter((m) => !this.s.lastGames.includes(m.id));
     const def = this.rng.pick(fresh.length ? fresh : pool);
     const ready = teams.flat().filter((i) => this.botLike(i));
-    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes: ['Duell'], mode: 'Duell', duel: DUEL_STAKE });
+    this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes: ['Duell'], mode: 'Duell', duel: ph.stake, trophy: ph.trophy });
   }
 
   private checkReady() {
@@ -903,6 +924,7 @@ export class Engine {
       scores: {},
       live: {},
       duel: ph.duel,
+      trophy: ph.trophy,
     });
   }
 
@@ -1036,16 +1058,24 @@ export class Engine {
     if (def.settle) scores = def.settle(scores, ph.teams, (id) => this.botLike(id));
     const out = evaluate(def, ph.teams, scores);
     let rewards = out.rewards;
+    let trophyMove: { from: string; to: string } | undefined;
     if (ph.duel) {
-      // Duell: Der Sieger nimmt dem Verlierer den Einsatz ab
+      // Duell: Der Sieger nimmt dem Verlierer den Einsatz ab (Pokal, sonst Konfetti)
       rewards = {};
       if (out.winners.length === 1) {
         const w = this.s.players[out.winners[0]];
         const l = this.s.players[ph.teams.flat().find((i) => i !== w.id)!];
-        const n = -this.gain(l, -ph.duel);
-        this.gain(w, n);
-        rewards[w.id] = n;
-        rewards[l.id] = -n;
+        if (ph.trophy && l.trophies > 0) {
+          l.trophies--;
+          w.trophies++;
+          trophyMove = { from: l.id, to: w.id };
+          this.fx('trophy', w.id, 1, '+1 Pokal');
+        } else {
+          const n = -this.gain(l, -ph.duel);
+          this.gain(w, n);
+          rewards[w.id] = n;
+          rewards[l.id] = -n;
+        }
       }
     } else for (const [pid, n] of Object.entries(rewards)) if (n) this.gain(this.s.players[pid], n);
     for (const pid of out.winners) this.s.players[pid].stats.mgWins++;
@@ -1057,6 +1087,8 @@ export class Engine {
       winners: out.winners,
       rewards,
       duel: ph.duel,
+      trophy: ph.trophy,
+      trophyMove,
     });
   }
 

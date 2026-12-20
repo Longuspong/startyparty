@@ -34,6 +34,10 @@ export interface BoardDef {
   start: number;
   spaces: Space[];
   pond: { x: number; y: number; rx: number; ry: number };
+  /** Aussehen der Insel (Farben, Deko) */
+  theme: 'insel' | 'frost';
+  /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
+  hills: [number, number, number, number][];
 }
 
 export interface PlayerStats {
@@ -68,6 +72,8 @@ export interface Settings {
   mgOnly: boolean;
   /** Im Testmodus: nur dieses Minispiel ('' = alle der Reihe nach) */
   mgPick: string;
+  /** Spielbrett (siehe BOARDS) */
+  board: string;
 }
 
 export type Phase =
@@ -102,7 +108,19 @@ export type Phase =
       /** Einfache Meldung (z. B. „+3 Konfetti“): geht auch mit Menschen von selbst weiter */
       quick?: boolean;
     }
-  | { k: 'duel'; pid: string; options: string[] }
+  | {
+      k: 'duel';
+      pid: string;
+      options: string[];
+      /** Einsatz in Konfetti (beim Pokal-Duell: Ersatz, falls der Verlierer keinen Pokal hat) */
+      stake: number;
+      /** Es geht um einen Pokal */
+      trophy?: boolean;
+      /** Einträge auf dem Einsatz-Rad */
+      stakes: string[];
+      /** Rad ist fertig gedreht, jetzt wird der Gegner gewählt */
+      spun?: boolean;
+    }
   | {
       k: 'mgIntro';
       game: string;
@@ -115,6 +133,8 @@ export type Phase =
       mode?: string;
       /** Einsatz, falls es ein Duell ist */
       duel?: number;
+      /** Duell um einen Pokal */
+      trophy?: boolean;
       /** Wer gerade übt (dann startet das Spiel nicht automatisch) */
       practicing?: string[];
     }
@@ -128,6 +148,7 @@ export type Phase =
       /** Endergebnisse der Bots (stehen vorab fest), damit man sie im Spiel mitlaufen sehen kann */
       bots?: Record<string, number>;
       duel?: number;
+      trophy?: boolean;
     }
   | {
       k: 'mgResult';
@@ -137,6 +158,9 @@ export type Phase =
       winners: string[];
       rewards: Record<string, number>;
       duel?: number;
+      trophy?: boolean;
+      /** Pokal-Duell: Wer hat wem einen Pokal abgenommen */
+      trophyMove?: { from: string; to: string };
       /** Erst das Ergebnis, dann (step 'stand') der Zwischenstand */
       step?: 'stand';
       /** Wer schon auf Weiter getippt hat */
@@ -200,3 +224,9 @@ export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;
 export const MAX_ITEMS = 3;
 export const DUEL_STAKE = 10;
+/** Einsatz-Rad beim Duell: 10 oder 20 Konfetti oder ein Pokal (Gewichte für die Ziehung) */
+export const DUEL_STAKES: { label: string; stake: number; trophy?: boolean; w: number }[] = [
+  { label: '10 Konfetti', stake: 10, w: 45 },
+  { label: '20 Konfetti', stake: 20, w: 35 },
+  { label: 'Pokal', stake: 20, trophy: true, w: 20 },
+];

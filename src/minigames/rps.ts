@@ -71,7 +71,8 @@ const miniGolem = () => {
 
 /**
  * Schnick-Schnack: klassisches Schere-Stein-Papier-Duell, 1 gegen 1, Best of 3.
- * Beide wählen gleichzeitig innerhalb von 3 Sekunden, dann zeigen beide ihr Zeichen.
+ * Beide wählen gleichzeitig, solange der Countdown läuft. Danach steht das Zeichen fest,
+ * „Schnick, Schnack, Schnuck!“, und beide zeigen.
  * Wer zuerst 2 Runden gewinnt, gewinnt das Duell.
  */
 export const rps: MgStart = (ctx) => {
@@ -205,7 +206,7 @@ export const rps: MgStart = (ctx) => {
   });
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-self:start;margin-top:6px"><span class="hudpill" data-score></span></div><div class="hudbottom"><div class="hudbig" data-chant style="font-size:clamp(30px,9vw,52px)"></div><div class="hudsub" data-sub></div><div class="rpsbtns" data-btns>${[0, 1, 2]
+  st.hud.innerHTML = `<div class="hudtitle" data-title></div><div class="hudrow" style="justify-content:center;align-self:start;margin-top:6px"><span class="hudpill" data-score></span></div><div class="hudbottom"><div class="hudbig" data-chant style="font-size:clamp(30px,9vw,52px)"></div><div class="rpsbar" style="visibility:hidden"><i data-timer></i></div><div class="hudsub" data-sub></div><div class="rpsbtns" data-btns>${[0, 1, 2]
     .map((s) => `<button class="rpsbtn" data-s="${s}"><b>${SIGN_EMOJI[s]}</b><span>${SIGN_NAMES[s]}</span></button>`)
     .join('')}</div></div>`;
   const q = (k: string) => st.hud.querySelector<HTMLElement>(`[data-${k}]`)!;
@@ -214,6 +215,7 @@ export const rps: MgStart = (ctx) => {
   const chantEl = q('chant');
   const subEl = q('sub');
   const btnsEl = q('btns');
+  const timerEl = q('timer');
   const btns = [...btnsEl.querySelectorAll<HTMLButtonElement>('.rpsbtn')];
   if (!me) btnsEl.style.display = 'none';
   const setBtns = (on: boolean, sel = NONE) => {
@@ -227,9 +229,10 @@ export const rps: MgStart = (ctx) => {
   let finished = false;
   const choose = (s: number) => {
     if (!me || cur < 0 || myLocked > cur || finished) return;
-    const { open, close } = roundTimes(cur);
+    const { open, lock } = roundTimes(cur);
     const now = gms();
-    if (now < open || now >= close) return;
+    // Die Knöpfe gehen kurz vor dem Rundenstart an: ab da zählt jedes Tippen
+    if (now < open - 450 || now >= lock) return;
     myPicks[cur] = s;
     setBtns(true, s);
     sfx.tap();
@@ -266,7 +269,7 @@ export const rps: MgStart = (ctx) => {
       titleEl.textContent = `Runde ${k + 1} · wer zuerst 2 gewinnt`;
       if (me) {
         setBtns(true, NONE);
-        subEl.textContent = 'Wähle dein Zeichen!';
+        subEl.textContent = 'Wähle dein Zeichen! Bis der Balken leer ist, kannst du noch wechseln.';
       } else subEl.textContent = '';
       for (const d of duels)
         for (const s of [d.a, d.b]) {
@@ -275,14 +278,27 @@ export const rps: MgStart = (ctx) => {
         }
     }
     if (cur >= 0 && !finished) {
-      const { close } = roundTimes(cur);
-      // Schnick … Schnack … Schnuck! in der letzten Sekunde vor dem Zeigen
+      const { open, lock, close } = roundTimes(cur);
+      // Erst der Countdown zum Wählen, dann Schnick … Schnack … Schnuck!
       const left = close - now;
-      chantEl.textContent = left > 1200 || left <= -1200 ? '' : left > 800 ? 'Schnick …' : left > 400 ? 'Schnack …' : left > 0 ? 'Schnuck!' : '';
-      if (me && myLocked <= cur && now >= close) {
+      const third = RPS.chant / 3;
+      if (now < lock) {
+        const sec = Math.ceil((lock - Math.max(now, open)) / 1000);
+        chantEl.textContent = `${sec}`;
+        chantEl.classList.add('rpstime');
+        chantEl.classList.toggle('hurry', sec <= 3);
+        timerEl.style.transform = `scaleX(${Math.max(0, Math.min(1, (lock - now) / RPS.choose))})`;
+        timerEl.parentElement!.style.visibility = 'visible';
+      } else {
+        chantEl.classList.remove('rpstime', 'hurry');
+        timerEl.parentElement!.style.visibility = 'hidden';
+        chantEl.textContent = left <= 0 ? '' : left > third * 2 ? 'Schnick …' : left > third ? 'Schnack …' : 'Schnuck!';
+      }
+      if (me && myLocked <= cur && now >= lock) {
         // festlegen und verschicken
         myLocked = cur + 1;
         setBtns(false, myPicks[cur]);
+        subEl.textContent = myPicks[cur] >= 0 ? `Du zeigst ${SIGN_NAMES[myPicks[cur]]}!` : 'Nichts gewählt!';
         send(true);
       }
       // Zeigen, sobald beide Zeichen bekannt sind
@@ -354,8 +370,8 @@ export const rps: MgStart = (ctx) => {
       }
     }
     // Animation
-    const pump = cur >= 0 && now < roundTimes(cur).close && now > roundTimes(cur).close - 1200;
-    const bob = pump ? Math.abs(Math.sin(((roundTimes(cur).close - now) / 400) * Math.PI)) * 0.3 : 0;
+    const pump = cur >= 0 && now < roundTimes(cur).close && now >= roundTimes(cur).lock;
+    const bob = pump ? Math.abs(Math.sin(((roundTimes(cur).close - now) / (RPS.chant / 3)) * Math.PI)) * 0.3 : 0;
     for (const d of duels)
       for (const s of [d.a, d.b]) {
         s.hand.position.y = 1.95 + bob;

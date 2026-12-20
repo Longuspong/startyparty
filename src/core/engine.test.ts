@@ -192,6 +192,26 @@ describe('Engine', () => {
     expect(trophies).toBeGreaterThanOrEqual(bought);
   });
 
+  it('Frostgipfel: zusammenhängend, zwei Abzweigungen, ganze Partie läuft durch', async () => {
+    const { BOARDS, BOARD: b0, setBoard } = await import('./board');
+    const fb = BOARDS.frost;
+    for (const sp of fb.spaces) expect(distance(fb, sp.id, fb.start)).toBeLessThan(Infinity);
+    expect(fb.spaces.filter((sp) => sp.next.length === 2)).toHaveLength(2);
+    expect(fb.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13).length).toBeGreaterThan(0);
+    // Felder liegen nicht aufeinander
+    for (const a of fb.spaces) for (const c of fb.spaces) if (a !== c) expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeGreaterThan(45);
+    expect(b0.id).toBe('insel');
+    const { e, clock } = setup(5, 'ffa', ['h1'], 3);
+    e.dispatch(null, { t: 'settings', patch: { board: 'frost' } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    e.setConnected('h1', false);
+    const { BOARD } = await import('./board');
+    expect(BOARD.id).toBe('frost');
+    clock.run(() => e.s.phase.k === 'over');
+    expect(e.s.phase.k).toBe('over');
+    setBoard('insel');
+  });
+
   it('Nur-Minispiele-Modus spielt jede Runde ein Minispiel, ohne Brett', () => {
     const { e, clock } = setup(5, 'ffa', ['h1'], 4);
     e.dispatch(null, { t: 'settings', patch: { mgOnly: true, rounds: 8 } }, true);
@@ -284,6 +304,39 @@ describe('Engine', () => {
       clock.run(() => e.s.phase.k === 'over');
     }
     expect(found).toBe(true);
+  });
+
+  it('Duell: erst das Einsatz-Rad, dann die Gegnerwahl; beim Pokal-Duell wandert ein Pokal', () => {
+    let wheels = 0;
+    let trophyDuels = 0;
+    for (let seed = 1; seed <= 60 && trophyDuels < 1; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 3);
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      // alle haben schon Pokale, damit der Pokal aufs Rad kommt
+      for (const p of Object.values(e.s.players)) p.trophies = 2;
+      let before: Record<string, number> = {};
+      e.onChange((s: GameState) => {
+        const ph = s.phase;
+        if (ph.k === 'mgPlay') before = Object.fromEntries(Object.values(s.players).map((p) => [p.id, p.trophies]));
+        if (ph.k === 'duel' && !ph.spun) {
+          wheels++;
+          expect(ph.stakes).toContain('Pokal');
+          expect([10, 20]).toContain(ph.stake);
+          // vor dem Ende des Rads wird noch niemand herausgefordert
+          e.dispatch(ph.pid, { t: 'duel', pid: ph.options[0] });
+          expect(e.s.phase.k).toBe('duel');
+        }
+        if (ph.k === 'mgResult' && !ph.step && ph.trophy && ph.trophyMove) {
+          trophyDuels++;
+          expect(s.players[ph.trophyMove.to].trophies).toBe(before[ph.trophyMove.to] + 1);
+          expect(s.players[ph.trophyMove.from].trophies).toBe(before[ph.trophyMove.from] - 1);
+        }
+      });
+      clock.run(() => e.s.phase.k === 'final' || e.s.phase.k === 'over');
+    }
+    expect(wheels).toBeGreaterThan(0);
+    expect(trophyDuels).toBeGreaterThan(0);
   });
 });
 
