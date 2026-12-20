@@ -321,25 +321,10 @@ export const MINIGAMES: MinigameDef[] = [
       return ms >= fin ? v : Math.min(CLIMB.height - 0.1, Math.round(((CLIMB.height * ms) / fin) * 10) / 10);
     },
     bot: (d, r) => {
-      const t = r.gauss(pick(d, 21000, 16000, 12500), pick(d, 3500, 2200, 1500));
+      const t = r.gauss(pick(d, 20000, 14500, 12000), pick(d, 3500, 2000, 1500));
       if (t >= CLIMB.duration) return Math.round(clamp(r.gauss(32, 4), 10, CLIMB.height - 1) * 10) / 10;
       return 1000 + Math.round((CLIMB.duration - Math.max(9000, t)) / 100);
     },
-  },
-  {
-    id: 'bike',
-    name: 'Tandem-Tour',
-    cat: 'ffa',
-    shared: true,
-    rules: 'Trial-Rennen über Hügel, Stufen und Schanzen! Es gibt nur Gas und Bremse. Gas hebt das Vorderrad (bergauf und beim Anfahren stark), Bremse drückt es wieder runter. In der Luft kippt Gas das Rad nach hinten und Bremse nach vorne: Lande möglichst gerade auf beiden Rädern. Wer sich überschlägt oder schief landet, stürzt und fährt ab dem letzten gelben Fähnchen weiter. Im 2 gegen 2 fahrt ihr Tandem: Einer gibt Gas, der andere bremst.',
-    controls: 'Gas halten (rechts) · Bremse halten (links); im Tandem nur deine Rolle',
-    duration: BIKE.duration,
-    higherBetter: true,
-    worst: 0,
-    unit: 'm',
-    rt: bikeSim,
-    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((BIKE.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geradelt`),
-    bot: () => 0,
   },
   {
     id: 'lever',
@@ -361,7 +346,7 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'ice',
     name: 'Eisscholle',
     cat: 'ffa',
-    rules: 'Rutschpartie auf einer schrumpfenden Eisscholle! Dein Stoß-Impuls schleudert alle in deiner Nähe rundum weg – erwisch sie am Rand und halte dich selbst oben. Wer am längsten durchhält, gewinnt.',
+    rules: 'Rutschpartie auf einer schrumpfenden Eisscholle! Dein Stoß-Impuls schleudert alle dicht neben dir rundum weg. Mit Anlauf ist er viel stärker: Nimm Schwung, rutsch auf jemanden zu und drück dann. Erwisch sie am Rand und halte dich selbst oben. Wer am längsten durchhält, gewinnt.',
     controls: 'Joystick zum Rutschen, Knopf = Stoß-Impuls rundum',
     duration: 45000,
     higherBetter: true,
@@ -439,7 +424,29 @@ export const MINIGAMES: MinigameDef[] = [
   },
 ];
 
-export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries(MINIGAMES.map((m) => [m.id, m]));
+/**
+ * Vorerst aus dem Spiel genommen (kommt in keinem Rad und nicht in der Testauswahl vor).
+ * Code und Simulation bleiben, damit die Idee später wieder einsetzbar ist.
+ */
+export const PARKED: MinigameDef[] = [
+  {
+    id: 'bike',
+    name: 'Tandem-Tour',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Trial-Rennen über Hügel, Stufen und Schanzen! Es gibt nur Gas und Bremse. Gas hebt das Vorderrad (bergauf und beim Anfahren stark), Bremse drückt es wieder runter. In der Luft kippt Gas das Rad nach hinten und Bremse nach vorne: Lande möglichst gerade auf beiden Rädern. Wer sich überschlägt oder schief landet, stürzt und fährt ab dem letzten gelben Fähnchen weiter. Im 2 gegen 2 fahrt ihr Tandem: Einer gibt Gas, der andere bremst.',
+    controls: 'Gas halten (rechts) · Bremse halten (links); im Tandem nur deine Rolle',
+    duration: BIKE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    rt: bikeSim,
+    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((BIKE.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geradelt`),
+    bot: () => 0,
+  },
+];
+
+export const MG_BY_ID: Record<string, MinigameDef> = Object.fromEntries([...MINIGAMES, ...PARKED].map((m) => [m.id, m]));
 
 /** Die vier Kategorien: Jeder gegen jeden (3–4), Duell (1 gegen 1), 2 gegen 2, 1 gegen 3 (bzw. 1 gegen 2) */
 export type Slot = 'ffa' | 'duel' | '2v2' | '1v3';
@@ -469,7 +476,6 @@ export const SLOTS: Record<string, Slot[]> = {
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
   lever: ['duel', '2v2'],
-  bike: ['ffa', 'duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
   pillow: ['1v3'],

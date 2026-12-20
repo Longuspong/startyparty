@@ -31,7 +31,7 @@ const SPAWN: [number, number, number][] = [0, Math.PI, Math.PI / 2, -Math.PI / 2
 
 const BOT: Record<Difficulty, { look: number; react: number; noise: number; chase: number }> = {
   easy: { look: 1.1, react: 0.38, noise: 0.9, chase: 0 },
-  medium: { look: 1.7, react: 0.26, noise: 0.5, chase: 0 },
+  medium: { look: 1.4, react: 0.32, noise: 0.65, chase: 0 },
   hard: { look: 3, react: 0.07, noise: 0.05, chase: 0 },
 };
 
