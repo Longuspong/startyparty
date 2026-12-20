@@ -99,6 +99,8 @@ export type Phase =
       kind?: EventKind;
       /** Zweiter beteiligter Spieler (Platztausch, Geschenk) */
       other?: string;
+      /** Einfache Meldung (z. B. „+3 Konfetti“): geht auch mit Menschen von selbst weiter */
+      quick?: boolean;
     }
   | { k: 'duel'; pid: string; options: string[] }
   | {

@@ -207,7 +207,7 @@ async function startHost(tv: boolean, restore?: Save) {
     sess.host = h;
     go('wait', 'Raum wird geöffnet…');
     try {
-      const code = await h.start(e.s.code);
+      const code = await h.start(e.s.code, !!restore);
       e.s.code = code;
     } catch (err) {
       teardown();

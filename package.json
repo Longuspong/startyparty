@@ -11,6 +11,8 @@
     "peer": "peerjs --port 9000 --path /"
   },
   "dependencies": {
+    "@fontsource/lilita-one": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
     "peerjs": "^1.5.5",
     "qrcode-generator": "^2.0.4",
     "three": "^0.187.0"

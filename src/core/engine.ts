@@ -50,6 +50,8 @@ export const T = {
   eventSwap: 3400,
   eventLong: 4200,
   trophyInfo: 3400,
+  /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
+  quickInfo: 2200,
   botThink: 2000,
   afkTurn: 35000,
   afkChoice: 20000,
@@ -453,7 +455,7 @@ export class Engine {
         else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
-        if (!ph.canBuy) this.after(this.humansOn().length ? T.afkRead : T.trophyInfo, () => this.resolveTrophy(false));
+        if (!ph.canBuy) this.after(this.humansOn().length ? T.quickInfo : T.trophyInfo, () => this.resolveTrophy(false));
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveTrophy(botBuy(this.s, ph.pid, this.rng)));
         else this.after(T.afkChoice, () => this.resolveTrophy(true));
         break;
@@ -461,7 +463,8 @@ export class Engine {
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
         // Mit Menschen am Tisch: weiter erst, wenn getippt wurde (Zeit zum Lesen)
         if (ph.stage !== 'announce') {
-          if (this.humansOn().length) this.after(T.afkRead, () => this.endTurn());
+          if (ph.quick) this.after(T.quickInfo, () => this.endTurn());
+          else if (this.humansOn().length) this.after(T.afkRead, () => this.endTurn());
           else this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
         }
         break;
@@ -626,6 +629,7 @@ export class Engine {
         pid: p.id,
         text: bought ? `${p.name} schnappt sich den Pokal!` : 'Gelandet am Pokal.',
         tone: 'green',
+        quick: !bought,
       });
     } else this.setPhase({ k: 'move', pid: p.id, left: ph.left });
   }
@@ -691,7 +695,8 @@ export class Engine {
       }
     }
     p.color = tone;
-    this.setPhase({ k: 'event', pid, text, tone });
+    // Nach diesem switch landen nur schlichte Feld-Meldungen (Konfetti, Item, kein Duell)
+    this.setPhase({ k: 'event', pid, text, tone, quick: true });
   }
 
   /** Ereignis auswählen; der Effekt passiert erst in apply() (nach der Ankündigung). */
