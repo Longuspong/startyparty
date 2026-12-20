@@ -19,11 +19,12 @@ export const HOCKEY = {
   goalW: 1.8,
   /** Schläger: Höchstgeschwindigkeit (Einheiten/s) */
   malletSpeed: 13,
-  puckMax: 14,
+  puckMax: 11.5,
   /** Reibung des Pucks (pro Sekunde) */
-  drag: 0.1,
-  wallBounce: 0.9,
-  hitBounce: 0.95,
+  drag: 0.16,
+  /** Schwerer Puck: prallt weniger ab und nimmt weniger Schwung vom Schläger mit */
+  wallBounce: 0.82,
+  hitBounce: 0.72,
   winGoals: 5,
   duration: 60000,
   /** Pause nach einem Tor (ms) */

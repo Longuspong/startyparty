@@ -131,10 +131,10 @@ export const pillow: MgStart = (ctx) => {
       !playing
         ? 'Kanone gegen den Rest'
         : amCannon
-          ? 'Du bist die Kanone! Oben tippen = hohes Kissen, unten tippen = tiefes Kissen. Triff alle!'
-          : 'Tiefes Kissen: oben tippen = springen. Hohes Kissen: unten gedrückt halten = ducken.'
+          ? 'Du bist die Kanone! Rechts = hohes Kissen, links = tiefes Kissen. Triff alle!'
+          : 'Tiefes Kissen: rechts = springen. Hohes Kissen: links gedrückt halten = ducken.'
     }</div>
-    ${playing ? `<div class="pillowpad"><div data-up>${amCannon ? '▲ hoch schießen' : '▲ springen'}</div><div data-down>${amCannon ? '▼ tief schießen' : '▼ ducken (halten)'}</div></div>` : ''}`;
+    ${playing ? `<div class="pillowpad"><button data-down><b>▼</b>${amCannon ? 'tief schießen' : 'ducken (halten)'}</button><button data-up><b>▲</b>${amCannon ? 'hoch schießen' : 'springen'}</button></div>` : ''}`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const leftEl = st.hud.querySelector<HTMLElement>('[data-left]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;
@@ -142,7 +142,7 @@ export const pillow: MgStart = (ctx) => {
   const downEl = st.hud.querySelector<HTMLElement>('[data-down]');
   setTimeout(() => (msgEl.hidden = true), 7000);
 
-  // ---------- Steuerung: obere oder untere Bildschirmhälfte ----------
+  // ---------- Steuerung: zwei Knöpfe unten (links = unten/ducken, rechts = oben/springen) ----------
   let seq = 0;
   let duckPtr: number | null = null;
   let duckKey = false;
@@ -171,9 +171,10 @@ export const pillow: MgStart = (ctx) => {
   };
   const onDown = (e: PointerEvent) => {
     if (!playing) return;
+    const b = (e.target as Element).closest('.pillowpad > button') as HTMLElement | null;
+    if (!b) return;
     e.preventDefault();
-    const r = ctx.root.getBoundingClientRect();
-    const up = e.clientY - r.top < r.height / 2;
+    const up = b.hasAttribute('data-up');
     if (!up && !amCannon) {
       duckPtr = e.pointerId;
       downEl?.classList.add('hold');

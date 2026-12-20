@@ -48,7 +48,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Spiel | Art | Kurz |
 |---|---|---|
 | Blitzklatscher | Jeder gegen jeden | Alle um einen Kristall: hauen, sobald er grün wird |
-| Konfetti-Kescher | Jeder gegen jeden | Konfetti fangen, Gewitterwolken meiden |
+| Konfetti-Kescher | Jeder gegen jeden | Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt 1,5 s) |
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
@@ -58,15 +58,15 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
-| Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt |
+| Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt; ein Balken zählt die Wahlzeit herunter, danach steht das Zeichen fest |
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
-| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, aufs untere Ende springen = stolpern |
+| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, ganz oben abspringen gibt Extra-Schub, zu früh springen = stolpern |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
-| Kissen-Kanone | 1 gegen 3 | Seitenansicht: Die Kanone schießt tiefe oder hohe Kissen (oben/unten tippen), die anderen springen (oben tippen) oder ducken sich (unten halten); zwei Herzen pro Person |
+| Kissen-Kanone | 1 gegen 3 | Seitenansicht: Die Kanone schießt tiefe oder hohe Kissen (zwei Knöpfe unten), die anderen springen (rechter Knopf) oder ducken sich (linken Knopf halten); zwei Herzen pro Person |
 
 Vorerst aus dem Spiel genommen (Code bleibt für später): Tandem-Tour (Trial-Rennen mit Gas und Bremse).
 

@@ -8,6 +8,8 @@ import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
 const DURATION = 20000;
+/** Wer einen Blitz fängt, kann sich so lange nicht bewegen (ms) */
+const STUN = 1500;
 const COLORS = ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5', '#ff8a1f'];
 /** Spiel-Koordinaten wie früher (400 × 600) → Welt */
 const X = (x: number) => (x - 200) / 36;
@@ -25,7 +27,7 @@ interface Drop {
   done: boolean;
 }
 
-/** Konfetti-Kescher: Konfetti fangen, Gewitterwolken meiden */
+/** Konfetti-Kescher: Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt kurz) */
 export const catcher: MgStart = (ctx) => {
   const rng = makeRng(ctx.seed);
   const drops: Drop[] = [];
@@ -105,6 +107,8 @@ export const catcher: MgStart = (ctx) => {
   let target = 200;
   let score = 0;
   let ended = false;
+  /** bis wann (Spielzeit) man vom Blitz gelähmt ist */
+  let stunUntil = 0;
   const keys = { l: false, r: false };
   const onMove = (e: PointerEvent) => {
     e.preventDefault();
@@ -172,13 +176,23 @@ export const catcher: MgStart = (ctx) => {
     if (ended) return;
     const dt = dts * 1000;
     const t = performance.now() - t0;
-    if (keys.l) target = Math.max(40, target - dt * 0.6);
-    if (keys.r) target = Math.min(360, target + dt * 0.6);
+    if (keys.l && t >= stunUntil) target = Math.max(40, target - dt * 0.6);
+    if (keys.r && t >= stunUntil) target = Math.min(360, target + dt * 0.6);
     const prev = bx;
-    bx += (target - bx) * Math.min(1, dt / 45);
-    fig.g.position.set(X(bx), 0, 0.3);
-    fig.g.rotation.z = THREE.MathUtils.clamp((prev - bx) * 0.02, -0.25, 0.25);
-    fig.body.position.y = Math.abs(Math.sin(tt * 8)) * (Math.abs(prev - bx) > 0.5 ? 0.1 : 0);
+    const stunned = t < stunUntil;
+    if (stunned) {
+      // gelähmt: Figur zittert auf der Stelle, Ziel bleibt, wo sie steht
+      target = bx;
+      fig.g.position.set(X(bx) + Math.sin(tt * 70) * 0.05, 0, 0.3);
+      fig.g.rotation.z = Math.sin(tt * 45) * 0.12;
+      fig.body.position.y = 0;
+      if (Math.floor(t / 120) % 3 === 0) fx.burst(new THREE.Vector3(X(bx), 2.4, 0.3), ['#ffe14d', '#ffffff'], 1, 1.2, 2);
+    } else {
+      bx += (target - bx) * Math.min(1, dt / 45);
+      fig.g.position.set(X(bx), 0, 0.3);
+      fig.g.rotation.z = THREE.MathUtils.clamp((prev - bx) * 0.02, -0.25, 0.25);
+      fig.body.position.y = Math.abs(Math.sin(tt * 8)) * (Math.abs(prev - bx) > 0.5 ? 0.1 : 0);
+    }
     for (const [i, d] of drops.entries()) {
       if (d.done || t < d.at) continue;
       if (!d.m) {
@@ -194,7 +208,8 @@ export const catcher: MgStart = (ctx) => {
         caught.push(i);
         mir(true);
         if (d.bad) {
-          score = Math.max(0, score - 2);
+          score = Math.max(0, score - 1);
+          stunUntil = t + STUN;
           sfx.bad();
           vibrate(80);
           fx.burst(d.m.position.clone(), ['#6b7080', '#ffe14d'], 14, 3, 6);

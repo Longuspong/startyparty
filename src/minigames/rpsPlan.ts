@@ -11,15 +11,23 @@ export const SIGN_NAMES = ['Stein', 'Schere', 'Papier'] as const;
 export const SIGN_EMOJI = ['✊', '✌️', '✋'] as const;
 export const NONE = -1;
 
-/** rounds = höchstens so viele Runden (wenn oft Gleichstand), need = Siege zum Duell-Gewinn */
-export const RPS = { rounds: 6, need: 2, lead: 900, choose: 3000, show: 2000, duration: 32000 };
+/**
+ * rounds = höchstens so viele Runden (wenn oft Gleichstand), need = Siege zum Duell-Gewinn.
+ * Ablauf einer Runde: choose (Zeit zum Wählen, sichtbarer Countdown) → Zeichen steht fest →
+ * chant („Schnick, Schnack, Schnuck!“, Hände wippen) → show (beide Zeichen sichtbar).
+ */
+const R0 = { rounds: 6, need: 2, lead: 900, choose: 8000, chant: 1500, show: 2000 };
+export const RPS = { ...R0, duration: R0.lead + R0.rounds * (R0.choose + R0.chant + R0.show) + 1100 };
 /** Wer übrig bleibt (ungerade Zahl), spielt gegen den Steinriesen */
 export const FAUSTUS = '_faustus';
 
 export const roundTimes = (k: number) => {
-  const open = RPS.lead + k * (RPS.choose + RPS.show);
-  const close = open + RPS.choose;
-  return { open, close, end: close + RPS.show };
+  const open = RPS.lead + k * (RPS.choose + RPS.chant + RPS.show);
+  /** ab hier steht das Zeichen fest */
+  const lock = open + RPS.choose;
+  /** hier zeigen beide */
+  const close = lock + RPS.chant;
+  return { open, lock, close, end: close + RPS.show };
 };
 export const rpsEnd = () => roundTimes(RPS.rounds - 1).end;
 

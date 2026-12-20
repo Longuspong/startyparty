@@ -1829,6 +1829,29 @@ body.fullon .mghead {
   background: #e6e2ef;
 }
 
+.rpstime {
+  color: #fff;
+  -webkit-text-stroke: 2px var(--ink);
+}
+.rpstime.hurry {
+  color: var(--sun);
+}
+.rpsbar {
+  width: min(70vw, 320px);
+  height: 12px;
+  margin: 4px auto 2px;
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  background: #fff;
+  overflow: hidden;
+}
+.rpsbar i {
+  display: block;
+  height: 100%;
+  background: var(--sun);
+  transform-origin: left center;
+}
+
 /* Hüpf-Parcours: Fortschrittsleiste am Rand */
 .xbar {
   position: absolute;
@@ -2064,31 +2087,44 @@ body.fullon .mghead {
   background: #ef476f;
 }
 
-/* Kissen-Kanone: obere/untere Hälfte als Tipp-Flächen */
+/* Kissen-Kanone: zwei große Knöpfe unten */
 .pillowpad {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: grid;
-  grid-template-rows: 1fr 1fr;
-  pointer-events: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 0 12px calc(14px + env(safe-area-inset-bottom));
+  pointer-events: auto;
 }
-.pillowpad > div {
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  padding: 10px 14px;
-  font: 800 15px var(--body);
-  color: rgba(29, 27, 38, 0.6);
-  transition: background 0.12s;
+.pillowpad > button {
+  height: min(24vh, 150px);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.35);
+  font: 400 17px var(--head);
+  color: var(--ink);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.06s;
 }
-.pillowpad > div[data-up] {
-  align-items: flex-start;
-  padding-top: 62px;
-  border-bottom: 2px dashed rgba(29, 27, 38, 0.18);
+.pillowpad > button b {
+  font-size: clamp(30px, 10vw, 48px);
+  line-height: 1;
 }
-.pillowpad > div.on,
-.pillowpad > div.hold {
-  background: rgba(255, 209, 102, 0.22);
+.pillowpad > button.on,
+.pillowpad > button.hold {
+  background: var(--sun);
+  transform: translateY(5px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 
 /* ---------- Notizen und Spiel-Logs ---------- */

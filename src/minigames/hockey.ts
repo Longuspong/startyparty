@@ -100,11 +100,15 @@ export const hockey: MgStart = (ctx) => {
 
   // Puck
   const puck = new THREE.Group();
-  const pd = mesh(new THREE.CylinderGeometry(H.puckR, H.puckR, 0.07, 18), '#1d1b26');
-  pd.position.y = 0.035;
+  // dicker, dunkler Puck mit Metallrand: wirkt schwer
+  const pd = mesh(new THREE.CylinderGeometry(H.puckR, H.puckR, 0.12, 18), '#1d1b26');
+  pd.position.y = 0.06;
+  const rim = mesh(new THREE.CylinderGeometry(H.puckR * 1.02, H.puckR * 1.02, 0.04, 18), '#8d93a8', false);
+  rim.position.y = 0.06;
+  puck.add(rim);
   const pr = new THREE.Mesh(new THREE.RingGeometry(H.puckR * 0.45, H.puckR * 0.7, 18), new THREE.MeshBasicMaterial({ color: '#ffd166', side: THREE.DoubleSide }));
   pr.rotation.x = -Math.PI / 2;
-  pr.position.y = 0.075;
+  pr.position.y = 0.125;
   puck.add(pd, pr);
   sc.add(puck);
   const fx = new Particles();
