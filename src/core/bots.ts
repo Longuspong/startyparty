@@ -1,6 +1,6 @@
 import { BOARD, distance } from './board';
 import type { Rng } from './rng';
-import { MAX_ITEMS, SHOP, TROPHY_PRICE, type Difficulty, type GameState, type ItemId } from './types';
+import { FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Difficulty, type GameState, type ItemId } from './types';
 
 function diffOf(s: GameState, pid: string): Difficulty {
   const p = s.players[pid];
@@ -38,8 +38,10 @@ export function botBranch(s: GameState, pid: string, options: number[], rng: Rng
   }
   let best = options[0];
   let bestD = Infinity;
+  // Mit genug Konfetti zählt die Fähre am Steg mit
+  const ferry = p.confetti >= FERRY_PRICE + TROPHY_PRICE - 6;
   for (const o of options) {
-    const d = distance(BOARD, o, s.trophyAt);
+    const d = distance(BOARD, o, s.trophyAt, ferry);
     if (d < bestD) {
       bestD = d;
       best = o;
@@ -86,4 +88,18 @@ export function botBee(s: GameState, pid: string, options: string[], rng: Rng): 
   if (diff === 'easy') return rng.chance(0.5) ? rng.pick(options) : null;
   if (diff === 'medium' && !rng.chance(0.8)) return null;
   return [...options].sort((a, b) => s.players[b].trophies - s.players[a].trophies || s.players[b].confetti - s.players[a].confetti)[0];
+}
+
+/** Fähre: Setzt der Bot über? Nur wenn es zum Pokal kürzer ist und danach noch Geld für den Pokal bleibt. */
+export function botFerry(s: GameState, pid: string, to: number, rng: Rng): boolean {
+  const p = s.players[pid];
+  if (p.confetti < FERRY_PRICE) return false;
+  const diff = diffOf(s, pid);
+  if (diff === 'easy') return rng.chance(0.4);
+  const here = BOARD.spaces[p.pos];
+  const stay = Math.min(...here.next.map((n) => distance(BOARD, n, s.trophyAt) + 1));
+  const go = distance(BOARD, to, s.trophyAt);
+  const rich = p.confetti - FERRY_PRICE >= TROPHY_PRICE;
+  if (go + 2 >= stay) return false;
+  return rich || (diff === 'medium' ? rng.chance(0.35) : p.confetti - FERRY_PRICE >= TROPHY_PRICE - 6);
 }

@@ -1,7 +1,7 @@
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { BEE_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { BEE_PRICE, FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
 import { makeRng } from '../core/rng';
@@ -112,6 +112,7 @@ export class GameView {
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
     else if (act === 'shop') this.v.send({ t: 'shop', item: (b.dataset.item || null) as ItemId | null });
+    else if (act === 'ferry') this.v.send({ t: 'ferry', yes: b.dataset.yes === '1' });
     else if (act === 'bee') this.v.send({ t: 'bee', pid: b.dataset.pid || null });
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'practice') this.startPractice();
@@ -178,6 +179,7 @@ export class GameView {
       if (ph.k === 'order' && ph.ranking) sfx.win();
       if (ph.k === 'bee' || (ph.k === 'event' && ph.kind === 'bee')) sfx.buzz();
       else if (ph.k === 'shop') sfx.item();
+      else if (ph.k === 'ferry') sfx.go();
       else if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
@@ -212,7 +214,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -257,7 +259,7 @@ export class GameView {
           ? status('Wähle deinen Weg') +
             `<div class="row">${ph.options
               .map((o, i) => `<button class="btn ${i ? 'pink' : 'blue'}" data-act="branch" data-to="${o}">${esc(BOARD.spaces[o].label ?? 'Weg ' + (i + 1))}</button>`)
-              .join('')}</div><div class="muted" style="text-align:center">Der Hummelgang ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen liegt der Würfelshop.</div>`
+              .join('')}</div>${BOARD.hint ? `<div class="muted" style="text-align:center">${esc(BOARD.hint)}</div>` : ''}`
           : status(`${esc(this.name(ph.pid))} wählt einen Weg…`);
         break;
       case 'trophy':
@@ -279,6 +281,16 @@ export class GameView {
             ).join('')}</div><button class="btn white" data-act="shop" data-item="">Nichts kaufen</button>`;
         } else html = status(`${esc(this.name(ph.pid))} stöbert im Würfelshop…`);
         break;
+      case 'ferry': {
+        const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
+        if (ph.ride) html = status(`${ph.pid === me ? 'Du fährst' : `${esc(this.name(ph.pid))} fährt`} mit der Fähre`, where);
+        else if (mine)
+          html =
+            status(`Fähre ${where}?`, `Kostet ${FERRY_PRICE} Konfetti, du hast ${p!.confetti}${ph.left > 0 ? ` · danach noch ${ph.left} ${ph.left === 1 ? 'Feld' : 'Felder'}` : ''}`) +
+            `<div class="row"><button class="btn big blue" data-act="ferry" data-yes="1">Übersetzen!</button><button class="btn white" data-act="ferry" data-yes="0">${ph.left > 0 ? 'Weiterlaufen' : 'Nein danke'}</button></div>`;
+        else html = status(`${esc(this.name(ph.pid))} steht am Steg…`, `Fähre ${where}?`);
+        break;
+      }
       case 'bee':
         html = mine
           ? status('„Pssst … brauchst du einen Pokal?“', `Die Schummelhummel klaut für ${BEE_PRICE} Konfetti einen Pokal`) +
@@ -329,7 +341,7 @@ export class GameView {
 
   private renderOverlay(s: GameState) {
     const ph = s.phase;
-    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round, ph.k === 'order' ? [ph.tie, ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0]);
+    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round, ph.k === 'order' ? [ph.tie, ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0, ph.k === 'ferry' ? ph.ride : 0]);
     if (key === this.keys.overlay) return;
     this.keys.overlay = key;
     if (this.diceTimer) {
@@ -361,6 +373,11 @@ export class GameView {
         : `<div class="banner red slim duelwheel"><h2>Duell!</h2><p>Worum wird gespielt?</p><div class="slots">${this.slotHtml('Einsatz', ph.stakes, label, true)}</div></div>`;
     } else if (ph.k === 'shop') {
       html = `<div class="banner teal slim"><h2>Würfelshop</h2><p>${SHOP.map((o) => `${ITEMS[o.item].name}: ${o.price} Konfetti`).join(' · ')}</p></div>`;
+    } else if (ph.k === 'ferry') {
+      const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
+      html = ph.ride
+        ? `<div class="banner blue slim"><h2>Leinen los!</h2><p>Die Fähre fährt ${where}.</p></div>`
+        : `<div class="banner blue slim"><h2>Fähre</h2><p>${where[0].toUpperCase() + where.slice(1)} für ${FERRY_PRICE} Konfetti</p></div>`;
     } else if (ph.k === 'bee') {
       html = `<div class="banner bee slim"><h2>Schummelhummel</h2><p>„Pssst … brauchst du einen Pokal?“</p></div>`;
     } else if (ph.k === 'trophy') {

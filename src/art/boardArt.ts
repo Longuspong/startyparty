@@ -11,6 +11,7 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   duel: ['#ff9f1c', '#d07a0a'],
   shop: ['#14b8a6', '#0e8a7d'],
   bee: ['#ffc23d', '#3a2f1e'],
+  ferry: ['#c8955a', '#94643a'],
 };
 
 const R = 30;
@@ -39,6 +40,8 @@ function icon(type: SpaceType, x: number, y: number) {
       return `<rect x="${x - 10}" y="${y - 10}" width="20" height="20" rx="4" fill="${w}"/><circle cx="${x - 4}" cy="${y - 4}" r="2.5" fill="#0e8a7d"/><circle cx="${x + 4}" cy="${y + 4}" r="2.5" fill="#0e8a7d"/>`;
     case 'bee':
       return `<rect x="${x - 12}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x - 2.5}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x + 7}" y="${y - 8}" width="5" height="16" fill="#2b2340"/>`;
+    case 'ferry':
+      return `<path d="M${x - 12} ${y + 3}h24l-5 7h-14z" fill="${w}"/><path d="M${x} ${y - 13}v14h9z" fill="${w}"/>`;
     case 'start':
       return `<path d="M${x - 8} ${y + 11}V${y - 12}l16 6-12 5" fill="none" stroke="#5a3d00" stroke-width="3" stroke-linejoin="round"/>`;
   }
@@ -101,6 +104,7 @@ function terrain(): string {
 }
 
 function pond() {
+  if (!BOARD.pond) return '';
   const { x, y, rx, ry } = BOARD.pond;
   const rng = makeRng(7);
   const ring = (k: number) =>
@@ -129,8 +133,10 @@ function decor(): string {
     const y = 60 + rng.next() * 880;
     if (Math.hypot((x - 500) / 470, (y - 500) / 460) > 0.92) continue;
     if (edges.some((e) => distSeg(x, y, e) < 62)) continue;
-    const { x: px, y: py, rx, ry } = BOARD.pond;
-    if (Math.hypot((x - px) / (rx + 40), (y - py) / (ry + 40)) < 1) continue;
+    if (BOARD.pond) {
+      const { x: px, y: py, rx, ry } = BOARD.pond;
+      if (Math.hypot((x - px) / (rx + 40), (y - py) / (ry + 40)) < 1) continue;
+    }
     if (items.some((o) => Math.hypot(o.x - x, o.y - y) < 46)) continue;
     items.push({ x, y, k: rng.pick(['pine', 'pine', 'tree', 'rock', 'bush']), s: 0.8 + rng.next() * 0.5 });
   }

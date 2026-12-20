@@ -83,6 +83,16 @@ export function buildSpace(type: SpaceType) {
       st.position.set(x, y, 0);
       g.add(st);
     }
+  } else if (type === 'ferry') {
+    // Steg: kleines Boot mit Segel
+    const hull = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.2), W, false);
+    hull.position.y = 0.34;
+    const mast = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 4), '#5a3d00', false);
+    mast.position.set(0, 0.55, 0);
+    const sail = mesh(new THREE.ConeGeometry(0.14, 0.3, 3), W, false);
+    sail.scale.set(1, 1, 0.2);
+    sail.position.set(0.08, 0.56, 0);
+    g.add(hull, mast, sail);
   } else if (type === 'start') {
     const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), '#5a3d00');
     pole.position.set(-0.2, 0.7, 0);
@@ -570,6 +580,109 @@ export function buildMarket(): THREE.Group {
   return g;
 }
 
+/** Holzsteg in +z-Richtung, len lang (für den Fähranleger) */
+export function buildJetty(len: number): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.max(2, Math.round(len / 0.34));
+  for (let i = 0; i < n; i++) {
+    const plank = mesh(new THREE.BoxGeometry(0.9, 0.06, 0.3), i % 2 ? '#c08a55' : '#b07a48');
+    plank.position.set(0, 0, (i + 0.5) * (len / n));
+    g.add(plank);
+  }
+  for (let z = 0.6; z < len; z += 1.1)
+    for (const x of [-0.42, 0.42]) {
+      const post = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 5), '#7a4a2a');
+      post.position.set(x, -0.35, z);
+      g.add(post);
+    }
+  // Poller am Ende
+  for (const x of [-0.38, 0.38]) {
+    const b = mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 6), '#2b2340');
+    b.position.set(x, 0.12, len - 0.15);
+    g.add(b);
+  }
+  return g;
+}
+
+/** Fähre: flaches Boot mit Kabine und Wimpel. Fahrtrichtung +z. */
+export function buildFerry(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const hull = mesh(new THREE.BoxGeometry(0.85, 0.26, 1.4), color);
+  hull.position.y = 0.0;
+  const bow = mesh(new THREE.BoxGeometry(0.6, 0.26, 0.6), color);
+  bow.rotation.y = Math.PI / 4;
+  bow.position.z = 0.7;
+  const deck = mesh(new THREE.BoxGeometry(0.75, 0.04, 1.3), '#c08a55', false);
+  deck.position.y = 0.14;
+  const cabin = mesh(new THREE.BoxGeometry(0.5, 0.36, 0.42), '#ffffff');
+  cabin.position.set(0, 0.34, -0.42);
+  const roof = mesh(new THREE.BoxGeometry(0.58, 0.06, 0.5), color);
+  roof.position.set(0, 0.55, -0.42);
+  const mast = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4), '#5a3d00', false);
+  mast.position.set(0, 0.82, -0.42);
+  const flag = mesh(new THREE.BoxGeometry(0.02, 0.14, 0.24), '#ffd166', false);
+  flag.position.set(0, 0.98, -0.3);
+  g.add(hull, bow, deck, cabin, roof, mast, flag);
+  return g;
+}
+
+/** Brücke von a nach b (Weltpunkte auf Wegehöhe): Bohlen, Geländer, Pfosten */
+export function buildBridge(a: THREE.Vector3, b: THREE.Vector3): THREE.Group {
+  const g = new THREE.Group();
+  const len = a.distanceTo(b);
+  const n = Math.max(2, Math.round(len / 0.3));
+  for (let i = 0; i < n; i++) {
+    const plank = mesh(new THREE.BoxGeometry(1.0, 0.07, 0.26), i % 2 ? '#c08a55' : '#a8743f');
+    plank.position.set(0, 0, (i + 0.5) * (len / n) - len / 2);
+    plank.rotation.y = (i % 3) * 0.02;
+    g.add(plank);
+  }
+  for (const x of [-0.5, 0.5]) {
+    const rail = mesh(new THREE.BoxGeometry(0.06, 0.06, len), '#7a4a2a');
+    rail.position.set(x, 0.42, 0);
+    g.add(rail);
+    for (let z = -len / 2 + 0.2; z <= len / 2 - 0.1; z += 0.6) {
+      const post = mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 5), '#7a4a2a');
+      post.position.set(x, -0.1, z);
+      g.add(post);
+    }
+  }
+  g.position.lerpVectors(a, b, 0.5);
+  g.lookAt(b.x, g.position.y, b.z);
+  return g;
+}
+
+/** Runde Holzplattform unter einem Feld auf der Brücke */
+export function buildPlatform(): THREE.Group {
+  const g = new THREE.Group();
+  const top = mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 10), '#b07a48');
+  const ring = mesh(new THREE.TorusGeometry(0.95, 0.05, 4, 12), '#7a4a2a');
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(top, ring);
+  for (let k = 0; k < 4; k++) {
+    const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5), '#7a4a2a');
+    post.position.set(Math.cos((k * Math.PI) / 2 + 0.5) * 0.75, -0.55, Math.sin((k * Math.PI) / 2 + 0.5) * 0.75);
+    g.add(post);
+  }
+  return g;
+}
+
+/** Kleines Marktzelt */
+export function buildTent(): THREE.Group {
+  const g = new THREE.Group();
+  const cols = ['#ffd166', '#3a86ff', '#ffd166', '#3a86ff', '#ffd166', '#3a86ff'];
+  for (let k = 0; k < 6; k++) {
+    const side = mesh(new THREE.ConeGeometry(0.75, 1.0, 6, 1, true, (k * Math.PI) / 3, Math.PI / 3), cols[k], true, { side: THREE.DoubleSide });
+    side.position.y = 0.5;
+    g.add(side);
+  }
+  const tip = mesh(new THREE.OctahedronGeometry(0.08), '#ef476f', false);
+  tip.position.y = 1.05;
+  g.add(tip);
+  return g;
+}
+
 /** Steg mit Boot in der Startbucht */
 export function buildPier(): THREE.Group {
   const g = new THREE.Group();
@@ -600,4 +713,3 @@ export function buildPier(): THREE.Group {
   g.add(boat);
   return g;
 }
-

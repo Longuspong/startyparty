@@ -42,7 +42,7 @@ function setup(seed: number, mode: 'ffa' | 'teams', humans: string[], total: num
 describe('Brett', () => {
   it('ist zusammenhängend und jedes Feld führt zurück zum Start', () => {
     for (const sp of BOARD.spaces) expect(distance(BOARD, sp.id, BOARD.start)).toBeLessThan(Infinity);
-    expect(BOARD.spaces[5].next).toHaveLength(2);
+    expect(BOARD.spaces.filter((sp) => sp.next.length === 2).length).toBeGreaterThan(0);
   });
 });
 
@@ -192,26 +192,69 @@ describe('Engine', () => {
     expect(trophies).toBeGreaterThanOrEqual(bought);
   });
 
-  it('Konfetti-Insel: Hummelgang, Würfelshop und Wahrzeichen', () => {
-    expect(BOARD.spaces[20].label).toBe('Hummelgang');
-    expect(BOARD.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'bee', 'item', 'plus', 'minus']);
-    expect(BOARD.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([10]);
-    // Abkürzung kehrt auf den Rundkurs zurück und ist kürzer als der Außenweg
-    expect(BOARD.spaces[24].next).toEqual([15]);
-    expect(distance(BOARD, 20, 15)).toBeLessThan(distance(BOARD, 6, 15));
-    // Pokal-Plätze liegen weder auf dem Shop noch auf dem Hummel-Feld
-    for (const sp of BOARD.spaces) if (sp.trophy) expect(['shop', 'bee']).not.toContain(sp.type);
+  it('Konfetti-Inseln: vier Inseln, Brücken, Stege mit Fähre', async () => {
+    const { BOARDS } = await import('./board');
+    const b = BOARDS.konfetti;
+    expect(b.areas.map((a) => a.name)).toEqual(['Startbucht', 'Palmenhain', 'Konfetti-Markt', 'Hummelhügel']);
+    // Rundkurs 0–31 (sieben Felder je Insel plus Brücke), Stege 32–35
+    for (let i = 0; i < 32; i++) expect(b.spaces[i].next).toContain((i + 1) % 32);
+    expect(b.spaces.filter((sp) => sp.area === 0 && sp.type !== 'ferry')).toHaveLength(7);
+    const piers = b.spaces.filter((sp) => sp.type === 'ferry');
+    expect(piers.map((sp) => sp.id)).toEqual([32, 33, 34, 35]);
+    for (const p of piers) {
+      // Fähre fährt zur gegenüberliegenden Insel und wieder zurück
+      const o = b.spaces[p.ferry!];
+      expect(o.type).toBe('ferry');
+      expect(o.ferry).toBe(p.id);
+      expect((o.area! - p.area! + 4) % 4).toBe(2);
+      // Der Weg über den Steg ist nicht länger als der Inselweg
+      const fork = b.spaces.find((sp) => sp.next.includes(p.id))!;
+      expect(distance(b, fork.id, p.next[0])).toBe(2);
+    }
+    expect(b.spaces.filter((sp) => sp.next.length === 2)).toHaveLength(4);
+    // Mit Fähre ist die gegenüberliegende Insel viel näher
+    expect(distance(b, 31, 18, true)).toBe(3);
+    expect(distance(b, 31, 18)).toBe(19);
+    expect(b.spaces.find((sp) => sp.type === 'shop')!.area).toBe(2);
+    expect(b.spaces.find((sp) => sp.type === 'bee')!.area).toBe(3);
+    for (const sp of b.spaces) {
+      expect(distance(b, sp.id, b.start)).toBeLessThan(Infinity);
+      if (sp.trophy) expect(['shop', 'bee', 'ferry']).not.toContain(sp.type);
+    }
+    for (const a of b.spaces) for (const c of b.spaces) if (a !== c) expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeGreaterThan(70);
+    // Small Lake Island: eine Insel mit Hummelgang und Würfelshop, ohne Fähre
+    const lake = BOARDS.insel;
+    expect(lake.name).toBe('Small Lake Island');
+    expect(lake.spaces[20].label).toBe('Hummelgang');
+    expect(lake.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'bee', 'item', 'plus', 'minus']);
+    expect(lake.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([10]);
+    expect(lake.spaces[24].next).toEqual([15]);
+    expect(lake.spaces.some((sp) => sp.type === 'ferry')).toBe(false);
+    for (const sp of lake.spaces) if (sp.trophy) expect(['shop', 'bee']).not.toContain(sp.type);
   });
 
-  it('Ganze Partien laufen mit Shop und Hummel durch (Bots)', () => {
+  it('Small Lake Island: ganze Partie läuft durch', async () => {
+    const { setBoard } = await import('./board');
+    const { e, clock } = setup(8, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'settings', patch: { board: 'insel' } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    e.setConnected('h1', false);
+    clock.run(() => e.s.phase.k === 'over');
+    expect(e.s.phase.k).toBe('over');
+    setBoard('konfetti');
+  });
+
+  it('Ganze Partien laufen mit Shop, Fähre und Hummel durch (Bots)', () => {
     let shops = 0;
     let bees = 0;
+    let rides = 0;
     for (const seed of [11, 12, 13, 14]) {
       const { e, clock } = setup(seed, seed % 2 ? 'ffa' : 'teams', ['h1'], 4);
       e.dispatch(null, { t: 'settings', patch: { rounds: 12 } }, true);
       e.onChange((s: GameState) => {
         if (s.phase.k === 'shop') shops++;
         if (s.phase.k === 'bee') bees++;
+        if (s.phase.k === 'ferry' && s.phase.ride) rides++;
         for (const p of Object.values(s.players)) {
           expect(p.confetti).toBeGreaterThanOrEqual(0);
           expect(p.trophies).toBeGreaterThanOrEqual(0);
@@ -224,6 +267,7 @@ describe('Engine', () => {
       expect(e.s.phase.k).toBe('over');
     }
     expect(shops).toBeGreaterThan(0);
+    expect(rides).toBeGreaterThan(0);
     expect(bees).toBeGreaterThanOrEqual(0);
   });
 
@@ -822,7 +866,7 @@ describe('Schummelhummel und Würfelshop', () => {
 
   it('bietet den Diebstahl nur bei genug Konfetti und gültigen Zielen an', () => {
     const { e, s, h, a, b, c, priv } = table();
-    Object.assign(s.players[h], { pos: 21, confetti: 30, trophies: 0 });
+    Object.assign(s.players[h], { pos: 25, confetti: 30, trophies: 0 });
     s.players[a].trophies = 1; // letzter Pokal ist sicher
     s.players[b].trophies = 2;
     s.players[c].trophies = 3;
@@ -847,7 +891,7 @@ describe('Schummelhummel und Würfelshop', () => {
 
   it('kein Angebot ohne Konfetti, ohne Ziel oder bei Gleichstand', () => {
     const { s, h, a, b, priv } = table();
-    Object.assign(s.players[h], { pos: 21, confetti: 19, trophies: 0 });
+    Object.assign(s.players[h], { pos: 25, confetti: 19, trophies: 0 });
     s.players[a].trophies = 3;
     priv.land(h);
     expect(s.phase).toMatchObject({ k: 'event', kind: 'bee' });
@@ -864,7 +908,7 @@ describe('Schummelhummel und Würfelshop', () => {
     const { s, h, priv } = table('teams');
     const mate = Object.values(s.players).find((p) => p.id !== h && p.team === s.players[h].team)!;
     const foe = Object.values(s.players).find((p) => p.team !== s.players[h].team)!;
-    Object.assign(s.players[h], { pos: 21, confetti: 30, trophies: 0 });
+    Object.assign(s.players[h], { pos: 25, confetti: 30, trophies: 0 });
     mate.trophies = 4;
     foe.trophies = 2;
     priv.land(h);
@@ -874,27 +918,27 @@ describe('Schummelhummel und Würfelshop', () => {
 
   it('Würfelshop: Halt beim Vorbeilaufen, Kauf wird geprüft und verbucht', () => {
     const { e, s, h, priv } = table();
-    Object.assign(s.players[h], { pos: 9, confetti: 18, items: [] });
-    priv.advance(h, 10, 3);
+    Object.assign(s.players[h], { pos: 16, confetti: 18, items: [] });
+    priv.advance(h, 17, 3);
     expect(s.phase).toMatchObject({ k: 'shop', pid: h, left: 2 });
     e.dispatch(h, { t: 'shop', item: 'magnet' }); // gibt es im Shop nicht
     expect(s.players[h]).toMatchObject({ confetti: 18, items: [] });
     expect(s.phase).toMatchObject({ k: 'move', left: 2 });
-    Object.assign(s.players[h], { pos: 9 });
-    priv.advance(h, 10, 3);
+    Object.assign(s.players[h], { pos: 12 });
+    priv.advance(h, 17, 3);
     e.dispatch(h, { t: 'shop', item: 'double' });
     expect(s.players[h]).toMatchObject({ confetti: 3, items: ['double'] });
     expect(s.phase).toMatchObject({ k: 'move', left: 2 });
     // zu wenig Konfetti oder volle Tasche: einfach weiterlaufen
-    Object.assign(s.players[h], { pos: 9 });
-    priv.advance(h, 10, 3);
+    Object.assign(s.players[h], { pos: 12 });
+    priv.advance(h, 17, 3);
     expect(s.phase.k).toBe('move');
-    Object.assign(s.players[h], { pos: 9, confetti: 50, items: ['mini', 'mini', 'magnet'] });
-    priv.advance(h, 10, 3);
+    Object.assign(s.players[h], { pos: 16, confetti: 50, items: ['mini', 'mini', 'magnet'] });
+    priv.advance(h, 17, 3);
     expect(s.phase.k).toBe('move');
     // Landen am Shop: kaufen, dann ist der Zug vorbei
-    Object.assign(s.players[h], { pos: 9, confetti: 12, items: [] });
-    priv.advance(h, 10, 1);
+    Object.assign(s.players[h], { pos: 16, confetti: 12, items: [] });
+    priv.advance(h, 17, 1);
     expect(s.phase).toMatchObject({ k: 'shop', left: 0 });
     e.dispatch(h, { t: 'shop', item: 'double' }); // zu teuer
     expect(s.players[h].confetti).toBe(12);
@@ -914,5 +958,39 @@ describe('Schummelhummel und Würfelshop', () => {
     e.dispatch(h, { t: 'roll' });
     clock.run(() => s.phase.k === 'roll' && s.phase.value !== null);
     if (s.phase.k === 'roll') expect(s.phase.value).toBeLessThanOrEqual(3);
+  });
+
+  it('Fähre: bezahlen, übersetzen, danach weiterlaufen; ablehnen oder zu wenig Konfetti', () => {
+    const { e, clock, s, h, priv } = table();
+    // Steg der Startbucht (32) liegt gegenüber vom Konfetti-Markt (34)
+    Object.assign(s.players[h], { pos: 31, confetti: 15 });
+    priv.advance(h, 32, 4);
+    expect(s.phase).toMatchObject({ k: 'ferry', pid: h, from: 32, to: 34, left: 3 });
+    e.dispatch('bot1', { t: 'ferry', yes: true }); // nur wer dran ist
+    expect(s.players[h].confetti).toBe(15);
+    e.dispatch(h, { t: 'ferry', yes: true });
+    expect(s.players[h]).toMatchObject({ confetti: 5, pos: 34 });
+    expect(s.phase).toMatchObject({ k: 'ferry', ride: true });
+    e.dispatch(h, { t: 'ferry', yes: true }); // während der Fahrt nichts doppelt
+    expect(s.players[h].confetti).toBe(5);
+    clock.run(() => s.phase.k === 'move');
+    expect(s.phase).toMatchObject({ k: 'move', left: 3 });
+    // Ablehnen: weiterlaufen, nichts bezahlt
+    Object.assign(s.players[h], { pos: 31, confetti: 15 });
+    priv.advance(h, 32, 4);
+    e.dispatch(h, { t: 'ferry', yes: false });
+    expect(s.players[h]).toMatchObject({ confetti: 15, pos: 32 });
+    expect(s.phase).toMatchObject({ k: 'move', left: 3 });
+    // Zu wenig Konfetti: gar nicht erst gefragt
+    Object.assign(s.players[h], { pos: 31, confetti: 9 });
+    priv.advance(h, 32, 4);
+    expect(s.phase.k).toBe('move');
+    // Auf dem Steg landen und übersetzen: Zug endet drüben
+    Object.assign(s.players[h], { pos: 31, confetti: 10 });
+    priv.advance(h, 32, 1);
+    e.dispatch(h, { t: 'ferry', yes: true });
+    clock.run(() => s.phase.k !== 'ferry');
+    expect(s.players[h]).toMatchObject({ pos: 34, confetti: 0 });
+    expect(s.phase).toMatchObject({ k: 'event', quick: true });
   });
 });

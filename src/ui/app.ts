@@ -1,7 +1,7 @@
 import qrcode from 'qrcode-generator';
 import { charSvg } from '../art/chars';
 import { CHARS, DIFF_NAMES } from '../core/chars';
-import { BOARD_LIST, setBoard } from '../core/board';
+import { BOARD_LIST, DEFAULT_BOARD, setBoard } from '../core/board';
 import { Engine } from '../core/engine';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
@@ -565,7 +565,7 @@ function go(to: string, msg = '') {
         <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
         <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
         <h3>${soloCfg.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
-        ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? 'insel')}`}
+        ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? DEFAULT_BOARD)}`}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '')}
       </div>
       <button class="btn big pink" data-start>Los geht's!</button>
@@ -588,7 +588,7 @@ function go(to: string, msg = '') {
         rounds: soloCfg.rounds,
         mgOnly: !!soloCfg.mgOnly,
         mgPick: soloCfg.mgPick ?? '',
-        board: soloCfg.board ?? 'insel',
+        board: soloCfg.board ?? DEFAULT_BOARD,
       });
     });
     $('[data-back]')!.addEventListener('click', () => go('menu'));

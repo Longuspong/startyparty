@@ -1,10 +1,11 @@
-import { BOARD, BOARDS, setBoard } from './board';
-import { botBee, botBranch, botBuy, botDuel, botItem, botShop } from './bots';
+import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
+import { botBee, botBranch, botBuy, botDuel, botFerry, botItem, botShop } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
   BEE_PRICE,
   DUEL_STAKES,
+  FERRY_PRICE,
   SHOP,
   MAX_ITEMS,
   START_CONFETTI,
@@ -54,6 +55,8 @@ export const T = {
   trophyInfo: 3400,
   /** Schummelhummel fliegt zum Opfer und zurück */
   beeSteal: 2600,
+  /** Überfahrt mit der Fähre (einsteigen, fahren, anlegen) */
+  ferryRide: 3600,
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
@@ -118,7 +121,7 @@ export class Engine {
       code: o.code,
       display: o.display,
       hostPid: null,
-      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', board: 'insel' },
+      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', board: DEFAULT_BOARD },
       round: 0,
       order: [],
       turnIdx: 0,
@@ -130,7 +133,7 @@ export class Engine {
       rev: 0,
     };
     // Ältere Spielstände kennen noch kein Brett
-    if (!BOARDS[this.s.settings.board]) this.s.settings.board = 'insel';
+    if (!BOARDS[this.s.settings.board]) this.s.settings.board = DEFAULT_BOARD;
     setBoard(this.s.settings.board);
     if (restore) this.resume();
   }
@@ -253,7 +256,7 @@ export class Engine {
         if (!['easy', 'medium', 'hard'].includes(st.botDiff)) st.botDiff = 'medium';
         st.mgOnly = !!st.mgOnly;
         if (typeof st.mgPick !== 'string' || (st.mgPick && !MG_BY_ID[st.mgPick])) st.mgPick = '';
-        if (!BOARDS[st.board]) st.board = 'insel';
+        if (!BOARDS[st.board]) st.board = DEFAULT_BOARD;
         s.settings = st;
         setBoard(st.board);
         this.emit();
@@ -286,6 +289,9 @@ export class Engine {
         return;
       case 'bee':
         if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
+        return;
+      case 'ferry':
+        if (ph.k === 'ferry' && !ph.ride && ph.pid === from) this.resolveFerry(a.yes);
         return;
       case 'duel':
         if (ph.k === 'duel' && ph.spun && ph.pid === from && ph.options.includes(a.pid)) this.startDuel(ph.pid, a.pid);
@@ -345,7 +351,7 @@ export class Engine {
     if (c) return;
     const ph = this.s.phase;
     // Ein Bot übernimmt, bis der Spieler zurück ist
-    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'bee' || ph.k === 'duel') && ph.pid === pid) this.drive();
+    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'duel') && ph.pid === pid) this.drive();
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
@@ -481,6 +487,11 @@ export class Engine {
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveShop(botShop(this.s, ph.pid, this.rng)));
         else this.after(T.afkChoice, () => this.resolveShop(null));
         break;
+      case 'ferry':
+        if (ph.ride) this.after(T.ferryRide, () => this.arriveFerry());
+        else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveFerry(botFerry(this.s, ph.pid, ph.to, this.rng)));
+        else this.after(T.afkChoice, () => this.resolveFerry(false));
+        break;
       case 'bee':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveBee(botBee(this.s, ph.pid, ph.options, this.rng)));
         else this.after(T.afkChoice, () => this.resolveBee(null));
@@ -543,7 +554,7 @@ export class Engine {
     // Nach einem Neuladen des Hosts: in einen sicheren Zustand zurückspringen
     const ph = this.s.phase;
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
-    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'bee' || ph.k === 'event') {
+    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'event') {
       const pid = this.s.order[this.s.turnIdx];
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
@@ -637,7 +648,42 @@ export class Engine {
     left -= 1;
     if (to === this.s.trophyAt) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
     else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
+    else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
+      this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
     else this.setPhase({ k: 'move', pid, left: Math.max(0, left) });
+  }
+
+  // ---------- Fähre ----------
+
+  private resolveFerry(yes: boolean) {
+    const ph = this.s.phase;
+    if (ph.k !== 'ferry' || ph.ride) return;
+    const p = this.s.players[ph.pid];
+    if (yes && p.confetti >= FERRY_PRICE) {
+      // Bezahlen und übersetzen passieren sofort (sicher bei einem Neuladen), das Boot fährt danach sichtbar hinüber
+      p.confetti -= FERRY_PRICE;
+      this.fx('confetti', p.id, -FERRY_PRICE, `-${FERRY_PRICE}`);
+      p.pos = ph.to;
+      this.setPhase({ ...ph, ride: true });
+      return;
+    }
+    if (ph.left > 0) this.setPhase({ k: 'move', pid: p.id, left: ph.left });
+    else {
+      p.color = 'green';
+      this.setPhase({ k: 'event', pid: p.id, text: 'Am Steg: heute keine Überfahrt.', tone: 'green', quick: true });
+    }
+  }
+
+  private arriveFerry() {
+    const ph = this.s.phase;
+    if (ph.k !== 'ferry' || !ph.ride) return;
+    const p = this.s.players[ph.pid];
+    const where = BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.name ?? 'drüben';
+    if (ph.left > 0) this.setPhase({ k: 'move', pid: p.id, left: ph.left });
+    else {
+      p.color = 'green';
+      this.setPhase({ k: 'event', pid: p.id, text: `Angekommen: ${where}`, tone: 'green', quick: true });
+    }
   }
 
   // ---------- Würfelshop ----------
@@ -802,6 +848,13 @@ export class Engine {
       case 'bee':
         this.meetBee(p);
         return;
+      case 'ferry':
+        if (sp.ferry !== undefined && p.confetti >= FERRY_PRICE) {
+          this.setPhase({ k: 'ferry', pid, left: 0, from: sp.id, to: sp.ferry });
+          return;
+        }
+        text = `Am Steg: Die Fähre kostet ${FERRY_PRICE} Konfetti.`;
+        break;
       case 'duel': {
         const options = Object.values(this.s.players)
           .filter((o) => o.id !== pid && (this.s.settings.mode === 'ffa' || o.team !== p.team))

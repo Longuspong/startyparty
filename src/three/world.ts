@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOARD } from '../core/board';
 import { makeRng } from '../core/rng';
+import type { AreaTheme } from '../core/types';
 
 /** Brett-Koordinaten (0–1000) in Weltkoordinaten (etwa −10…10) */
 export const S = 1 / 50;
@@ -31,13 +32,28 @@ export function mesh(geo: THREE.BufferGeometry, color: string, shadow = true, op
 /** Wege, See und Hügel des aktuellen Bretts (werden beim Brettwechsel neu berechnet) */
 let geoFor = '';
 let EDGES: [number, number, number, number][] = [];
-let POND = { x: 0, z: 0, rx: 1, rz: 1 };
+let POND: { x: number; z: number; rx: number; rz: number } | null = null;
 function geo() {
   if (geoFor === BOARD.id) return;
   geoFor = BOARD.id;
   EDGES = [];
   for (const s of BOARD.spaces) for (const n of s.next) EDGES.push([wx(s.x), wz(s.y), wx(BOARD.spaces[n].x), wz(BOARD.spaces[n].y)]);
-  POND = { x: wx(BOARD.pond.x), z: wz(BOARD.pond.y), rx: BOARD.pond.rx * S, rz: BOARD.pond.ry * S };
+  const pd = BOARD.pond;
+  POND = pd ? { x: wx(pd.x), z: wz(pd.y), rx: pd.rx * S, rz: pd.ry * S } : null;
+}
+
+/** Wie weit innen liegt (x, z) im Land? d < 0.93 ist festes Land, > 1.06 Meer. area = nächstgelegene Insel. */
+export function landAt(x: number, z: number): { d: number; area: number } {
+  let d = Infinity;
+  let area = 0;
+  for (const l of BOARD.lands) {
+    const k = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz);
+    if (k < d) {
+      d = k;
+      area = l.area;
+    }
+  }
+  return { d: d + Math.sin(x * 0.9) * 0.025 + Math.cos(z * 1.1) * 0.025, area };
 }
 
 export function distToPath(x: number, z: number) {
@@ -55,7 +71,7 @@ export function distToPath(x: number, z: number) {
 // ---------- Gelände ----------
 
 export function heightAt(x: number, z: number): number {
-  const d = Math.hypot(x / 9.6, z / 9.4) + Math.sin(x * 0.9) * 0.025 + Math.cos(z * 1.1) * 0.025;
+  const { d } = landAt(x, z);
   let h: number;
   if (d > 1.06) h = -0.6;
   else if (d > 0.93) h = PLATEAU - ((d - 0.93) / 0.13) * (PLATEAU + 0.6);
@@ -68,15 +84,18 @@ export function heightAt(x: number, z: number): number {
       if (k > 0) h += hh * k * k * Math.min(1, Math.max(0, (pd - 0.9) / 1.2));
     }
   }
-  const pk = Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
-  if (pk < 1.25) h = Math.min(h, PLATEAU - 0.25 * (1 - Math.max(0, pk - 1) * 4));
+  if (POND) {
+    const pk = Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
+    if (pk < 1.25) h = Math.min(h, PLATEAU - 0.25 * (1 - Math.max(0, pk - 1) * 4));
+  }
   if (pd < 0.7 && d < 0.95) h = PLATEAU;
   return h;
 }
 
 export function buildTerrain(): THREE.Mesh {
-  const size = 24;
-  const seg = 48;
+  const ext = BOARD.extent ?? 10;
+  const size = ext * 2.4;
+  const seg = Math.round(ext * 4.8 * (BOARD.lands.length > 1 ? 1.25 : 1));
   const rng = makeRng(4);
   const base = new THREE.PlaneGeometry(size, size, seg, seg);
   base.rotateX(-Math.PI / 2);
@@ -90,13 +109,15 @@ export function buildTerrain(): THREE.Mesh {
   const p = geo.attributes.position;
   const colors = new Float32Array(p.count * 3);
   const col = (l: string[]) => l.map((c) => new THREE.Color(c));
-  const grass = col(['#7cc464', '#72bb5a', '#86cc6b', '#6cb355', '#8fd172']);
-  const hill = col(['#5fa84f', '#69b257', '#57994a']);
-  const sand = col(['#f2dc9b', '#e9d08a', '#f6e4ad']);
+  const pals = BOARD.areas.map((a) => ({ grass: col(GROUND[a.theme].grass), hill: col(GROUND[a.theme].hill), sand: col(GROUND[a.theme].sand) }));
   const wet = new THREE.Color('#c9b46f');
+  const deep = new THREE.Color(SEA_FLOOR);
   for (let i = 0; i < p.count; i += 3) {
     const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
-    const c = y < -0.05 ? wet : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
+    const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
+    const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    const { grass, hill, sand } = pals[landAt(cx, cz).area] ?? pals[0];
+    const c = y < -0.45 ? deep : y < -0.05 ? wet : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
     for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -104,6 +125,31 @@ export function buildTerrain(): THREE.Mesh {
   m.receiveShadow = true;
   return m;
 }
+
+/** Meeresgrund: gleiche Farbe unter dem Gelände und weit draußen, damit keine Kante durchs Wasser scheint */
+export const SEA_FLOOR = '#2c86b8';
+
+/** Großer Meeresboden unter allem */
+export function buildSeaFloor() {
+  const g = new THREE.PlaneGeometry(120, 120);
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: SEA_FLOOR }));
+  m.position.y = -0.64;
+  return m;
+}
+
+/** Bodenfarben je Inseltyp */
+const GROUND: Record<AreaTheme, { grass: string[]; hill: string[]; sand: string[] }> = {
+  classic: { grass: ['#7cc464', '#72bb5a', '#86cc6b', '#6cb355', '#8fd172'], hill: ['#5fa84f', '#69b257', '#57994a'], sand: ['#f2dc9b', '#e9d08a', '#f6e4ad'] },
+  // Startbucht: viel heller Sand, dazwischen helles Gras
+  beach: { grass: ['#f2dc9b', '#f6e4ad', '#b9dd7f', '#e9d08a', '#c6e38c', '#f6e4ad'], hill: ['#b9dd7f', '#a9d36f'], sand: ['#f8eabd', '#f2dc9b', '#fbf0cf'] },
+  // Palmenhain: sattes, dunkles Grün
+  jungle: { grass: ['#3f9a45', '#4aa64e', '#378c3d', '#52ad55', '#2f8240'], hill: ['#2f7d39', '#367f3c', '#2a7034'], sand: ['#e5cf8a', '#dcc47c'] },
+  // Konfetti-Markt: bunte Pastellwiese
+  market: { grass: ['#f3c6d8', '#c9e7a4', '#f7d4e2', '#cfe0ff', '#fde3b3', '#e4d0f5'], hill: ['#e9aecb', '#c0d5f5'], sand: ['#f6e4ad', '#f2dc9b'] },
+  // Hummelhügel: goldene Blumenwiese
+  bee: { grass: ['#e6c34a', '#dcb63e', '#eccd5a', '#d4ad35', '#a8c24a'], hill: ['#c99a2e', '#d4a838', '#b98b26'], sand: ['#f2dc9b', '#e9d08a'] },
+};
 
 export class Water {
   mesh: THREE.Mesh;
@@ -128,8 +174,9 @@ export class Water {
   }
 }
 
-export function buildPond() {
+export function buildPond(): THREE.Object3D {
   geo();
+  if (!POND) return new THREE.Group();
   const g = new THREE.CircleGeometry(1, 9);
   g.rotateX(-Math.PI / 2);
   const m = mesh(g, '#58bde6', false, { transparent: true, opacity: 0.9 });
@@ -222,26 +269,174 @@ function buildPalm(s: number, lean = 0): THREE.Group {
   return g;
 }
 
+/** Sonnenschirm (Startbucht) */
+export function umbrella(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 5), '#f4f1ea');
+  pole.position.y = 0.55;
+  const col = rng.pick(['#ef476f', '#3a86ff', '#ffd166', '#2bb673']);
+  const top = mesh(new THREE.ConeGeometry(0.6, 0.3, 8), col);
+  top.position.y = 1.15;
+  const stripe = mesh(new THREE.ConeGeometry(0.62, 0.12, 8), '#ffffff');
+  stripe.position.y = 1.03;
+  const towel = mesh(new THREE.BoxGeometry(0.4, 0.02, 0.75), rng.pick(['#3a86ff', '#ff9f1c', '#9b5de5']), false);
+  towel.position.set(0.45, 0.02, 0.1);
+  g.add(pole, top, stripe, towel);
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Muschel bzw. Seestern am Strand */
+function starfish(s: number) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 5; k++) {
+    const arm = mesh(new THREE.BoxGeometry(0.06, 0.04, 0.22), '#ff7b54', false);
+    arm.geometry.translate(0, 0, 0.11);
+    arm.rotation.y = (k / 5) * Math.PI * 2;
+    arm.position.y = 0.03;
+    g.add(arm);
+  }
+  g.scale.setScalar(s * 1.6);
+  return g;
+}
+
+/** Großblättrige Dschungelpflanze */
+function fern(s: number) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 6; k++) {
+    const leaf = mesh(new THREE.BoxGeometry(0.55, 0.03, 0.22), k % 2 ? '#2f8f4e' : '#3aa35b');
+    leaf.geometry.translate(0.27, 0, 0);
+    leaf.rotation.set(0, (k / 6) * Math.PI * 2, -0.6);
+    leaf.position.y = 0.12;
+    g.add(leaf);
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Bunter Wimpel-Mast mit Fähnchen (Konfetti-Markt) */
+function bunting(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const pole = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 5), '#7a4a2a');
+  pole.position.y = 0.8;
+  g.add(pole);
+  const cols = ['#ef476f', '#ffd166', '#3a86ff', '#2bb673', '#9b5de5'];
+  for (let k = 0; k < 5; k++) {
+    const f = mesh(new THREE.ConeGeometry(0.1, 0.22, 3), cols[(k + rng.int(0, 4)) % 5], false);
+    f.rotation.z = Math.PI;
+    f.position.set(0.12 + k * 0.17, 1.5 - k * 0.12, 0);
+    g.add(f);
+  }
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Kleiner Stapel bunter Geschenke / Kisten */
+function crates(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const cols = ['#ef476f', '#ffd166', '#3a86ff', '#2bb673', '#9b5de5'];
+  for (let k = 0; k < 3; k++) {
+    const sz = 0.26 - k * 0.05;
+    const b = mesh(new THREE.BoxGeometry(sz, sz, sz), rng.pick(cols));
+    b.position.set((k - 1) * 0.12, sz / 2 + (k === 2 ? 0.2 : 0), k === 2 ? 0 : (k - 0.5) * 0.15);
+    b.rotation.y = k;
+    g.add(b);
+  }
+  g.scale.setScalar(s * 1.3);
+  return g;
+}
+
+/** Blumenbeet (Hummelhügel) */
+function flowers(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 5; k++) {
+    const stem = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 4), '#3d9035', false);
+    const x = (rng.next() - 0.5) * 0.5;
+    const z = (rng.next() - 0.5) * 0.5;
+    stem.position.set(x, 0.15, z);
+    const head = mesh(new THREE.OctahedronGeometry(0.08), rng.pick(['#ffffff', '#ff6b8b', '#ffd166', '#c9a2ff']), false);
+    head.position.set(x, 0.32, z);
+    g.add(stem, head);
+  }
+  g.scale.setScalar(s * 1.2);
+  return g;
+}
+
+/** Sonnenblume */
+function sunflower(s: number) {
+  const g = new THREE.Group();
+  const stem = mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.9, 5), '#3d9035');
+  stem.position.y = 0.45;
+  const head = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 10), '#ffc23d', false);
+  head.rotation.x = Math.PI / 2 - 0.3;
+  head.position.set(0, 0.95, 0.04);
+  const mid = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8), '#6b4320', false);
+  mid.rotation.x = Math.PI / 2 - 0.3;
+  mid.position.set(0, 0.96, 0.07);
+  const leaf = mesh(new THREE.BoxGeometry(0.25, 0.02, 0.1), '#3d9035', false);
+  leaf.position.set(0.1, 0.45, 0);
+  leaf.rotation.z = 0.4;
+  g.add(stem, head, mid, leaf);
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Deko-Mischung je Inseltyp */
+const DECOR: Record<AreaTheme, string[]> = {
+  classic: ['pine', 'pine', 'tree', 'tree', 'palm', 'rock', 'bush'],
+  beach: ['palm', 'palm', 'starfish', 'rock', 'bush', 'starfish', 'umbrella'],
+  jungle: ['palm', 'palm', 'palm', 'fern', 'fern', 'tree', 'bush'],
+  market: ['bunting', 'crates', 'tree', 'bush', 'crates'],
+  bee: ['flowers', 'flowers', 'sunflower', 'sunflower', 'bush', 'tree'],
+};
+
 export function buildDecor() {
   geo();
   const rng = makeRng(99);
   const g = new THREE.Group();
   const placed: [number, number][] = [];
-  for (let tries = 0; tries < 2500 && placed.length < 60; tries++) {
-    const x = (rng.next() - 0.5) * 19;
-    const z = (rng.next() - 0.5) * 19;
-    if (Math.hypot(x / 9.6, z / 9.4) > 0.9) continue;
-    if (distToPath(x, z) < 1.5) continue;
-    if (Math.hypot((x - POND.x) / (POND.rx + 0.6), (z - POND.z) / (POND.rz + 0.6)) < 1) continue;
-    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.95)) continue;
-    // Platz für die Wahrzeichen (Hummelnest, Marktstand, Steg)
-    if (Object.values(BOARD.marks).some(([mx, mz]) => Math.hypot(mx - x, mz - z) < 1.6)) continue;
+  const many = BOARD.lands.length > 1;
+  const ext = BOARD.extent ?? 10;
+  for (let tries = 0; tries < 5000 && placed.length < (many ? 110 : 60); tries++) {
+    const x = (rng.next() - 0.5) * ext * 2.1;
+    const z = (rng.next() - 0.5) * ext * 2.1;
+    const land = landAt(x, z);
+    if (land.d > (many ? 0.86 : 0.9)) continue;
+    if (distToPath(x, z) < (many ? 1.4 : 1.5)) continue;
+    if (POND && Math.hypot((x - POND.x) / (POND.rx + 0.6), (z - POND.z) / (POND.rz + 0.6)) < 1) continue;
+    if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
+    // Platz für die Wahrzeichen
+    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.5)) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
-    // Palmenhain im Westen (Außenweg), sonst gemischter Wald mit ein paar Palmen
-    const grove = x < -3.2 && z < 1.5;
-    const k = grove ? rng.pick(['palm', 'palm', 'palm', 'bush']) : rng.pick(['pine', 'pine', 'tree', 'tree', 'palm', 'rock', 'bush']);
-    const o = k === 'palm' ? buildPalm(s, (rng.next() - 0.5) * 0.8) : k === 'pine' ? pine(s) : k === 'tree' ? tree(s) : k === 'rock' ? rock(s, rng) : bush(s);
+    const theme = BOARD.areas[land.area]?.theme ?? 'classic';
+    // Small Lake Island: Palmenhain im Westen (Außenweg)
+    const grove = theme === 'classic' && x < -3.2 && z < 1.5;
+    const k = grove ? rng.pick(['palm', 'palm', 'palm', 'bush']) : rng.pick(DECOR[theme]);
+    const o =
+      k === 'palm'
+        ? buildPalm(s, (rng.next() - 0.5) * 0.8)
+        : k === 'pine'
+          ? pine(s)
+          : k === 'tree'
+            ? tree(s)
+            : k === 'rock'
+              ? rock(s, rng)
+              : k === 'umbrella'
+                ? umbrella(s, rng)
+                : k === 'starfish'
+                  ? starfish(s)
+                  : k === 'fern'
+                    ? fern(s * 1.2)
+                    : k === 'bunting'
+                      ? bunting(s, rng)
+                      : k === 'crates'
+                        ? crates(s, rng)
+                        : k === 'flowers'
+                          ? flowers(s, rng)
+                          : k === 'sunflower'
+                            ? sunflower(s)
+                            : bush(s);
     o.position.set(x, heightAt(x, z) - 0.05, z);
     o.rotation.y = rng.next() * Math.PI * 2;
     g.add(o);
@@ -255,7 +450,7 @@ export function buildDecor() {
       c.add(puff);
     }
     const a = rng.next() * Math.PI * 2;
-    const r = 14 + rng.next() * 8;
+    const r = ext * 1.4 + rng.next() * 8;
     c.position.set(Math.cos(a) * r, 2.5 + rng.next() * 1.5, Math.sin(a) * r);
     c.userData.cloud = 0.2 + rng.next() * 0.3;
     g.add(c);
