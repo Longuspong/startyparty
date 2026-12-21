@@ -104,8 +104,9 @@ function terrain(): string {
 }
 
 function pond() {
-  if (!BOARD.pond) return '';
-  const { x, y, rx, ry } = BOARD.pond;
+  const pd = BOARD.ponds?.[0];
+  if (!pd) return '';
+  const [x, y, rx, ry] = [pd.x * 50 + 500, pd.z * 50 + 500, pd.rx * 50, pd.rz * 50];
   const rng = makeRng(7);
   const ring = (k: number) =>
     Array.from({ length: 9 }, (_, i) => {
@@ -133,10 +134,7 @@ function decor(): string {
     const y = 60 + rng.next() * 880;
     if (Math.hypot((x - 500) / 470, (y - 500) / 460) > 0.92) continue;
     if (edges.some((e) => distSeg(x, y, e) < 62)) continue;
-    if (BOARD.pond) {
-      const { x: px, y: py, rx, ry } = BOARD.pond;
-      if (Math.hypot((x - px) / (rx + 40), (y - py) / (ry + 40)) < 1) continue;
-    }
+    if ((BOARD.ponds ?? []).some((p) => Math.hypot((x - (p.x * 50 + 500)) / (p.rx * 50 + 40), (y - (p.z * 50 + 500)) / (p.rz * 50 + 40)) < 1)) continue;
     if (items.some((o) => Math.hypot(o.x - x, o.y - y) < 46)) continue;
     items.push({ x, y, k: rng.pick(['pine', 'pine', 'tree', 'rock', 'bush']), s: 0.8 + rng.next() * 0.5 });
   }

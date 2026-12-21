@@ -32,14 +32,36 @@ export function mesh(geo: THREE.BufferGeometry, color: string, shadow = true, op
 /** Wege, See und Hügel des aktuellen Bretts (werden beim Brettwechsel neu berechnet) */
 let geoFor = '';
 let EDGES: [number, number, number, number][] = [];
-let POND: { x: number; z: number; rx: number; rz: number } | null = null;
 function geo() {
   if (geoFor === BOARD.id) return;
   geoFor = BOARD.id;
   EDGES = [];
-  for (const s of BOARD.spaces) for (const n of s.next) EDGES.push([wx(s.x), wz(s.y), wx(BOARD.spaces[n].x), wz(BOARD.spaces[n].y)]);
-  const pd = BOARD.pond;
-  POND = pd ? { x: wx(pd.x), z: wz(pd.y), rx: pd.rx * S, rz: pd.ry * S } : null;
+  for (const s of BOARD.spaces)
+    s.next.forEach((_, k) => {
+      const pts = edgePoints(s.id, k);
+      for (let i = 1; i < pts.length; i++) EDGES.push([pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]]);
+    });
+}
+
+/** Weg von Feld id zum k-ten Nachfolger als Weltpunkte [x, z], inklusive Start, Zwischenpunkten und Ziel */
+export function edgePoints(id: number, k: number): [number, number][] {
+  const s = BOARD.spaces[id];
+  const t = BOARD.spaces[s.next[k]];
+  return [[wx(s.x), wz(s.y)], ...(s.via?.[k] ?? []).map(([x, y]) => [wx(x), wz(y)] as [number, number]), [wx(t.x), wz(t.y)]];
+}
+
+/** Wie tief im See liegt (x, z)? < 1 ist Wasser (kleinster Ellipsen-Abstand über alle Teiche) */
+export function pondK(x: number, z: number) {
+  let k = Infinity;
+  for (const p of BOARD.ponds ?? []) k = Math.min(k, Math.hypot((x - p.x) / p.rx, (z - p.z) / p.rz));
+  return k;
+}
+
+/** Wie weit innen im Sandstrand liegt (x, z)? < 1 ist Strand */
+export function sandK(x: number, z: number) {
+  let k = Infinity;
+  for (const [sx, sz, r] of BOARD.sands ?? []) k = Math.min(k, Math.hypot(x - sx, z - sz) / r);
+  return k + Math.sin(x * 2.3 + z) * 0.06;
 }
 
 /** Wie weit innen liegt (x, z) im Land? d < 0.93 ist festes Land, > 1.06 Meer. area = nächstgelegene Insel. */
@@ -84,11 +106,10 @@ export function heightAt(x: number, z: number): number {
       if (k > 0) h += hh * k * k * Math.min(1, Math.max(0, (pd - 0.9) / 1.2));
     }
   }
-  if (POND) {
-    const pk = Math.hypot((x - POND.x) / POND.rx, (z - POND.z) / POND.rz);
-    if (pk < 1.25) h = Math.min(h, PLATEAU - 0.25 * (1 - Math.max(0, pk - 1) * 4));
-  }
-  if (pd < 0.7 && d < 0.95) h = PLATEAU;
+  const pk = pondK(x, z) + Math.sin(x * 1.9 + z * 1.3) * 0.04;
+  if (pk < 1.25) h = Math.min(h, PLATEAU - 0.4 * Math.min(1, (1.25 - pk) * 4));
+  // Wege sind eben, außer wo sie als Brücke übers Wasser führen
+  if (pd < 0.7 && d < 0.95 && pk > 1.2) h = PLATEAU;
   return h;
 }
 
@@ -112,12 +133,16 @@ export function buildTerrain(): THREE.Mesh {
   const pals = BOARD.areas.map((a) => ({ grass: col(GROUND[a.theme].grass), hill: col(GROUND[a.theme].hill), sand: col(GROUND[a.theme].sand) }));
   const wet = new THREE.Color('#c9b46f');
   const deep = new THREE.Color(SEA_FLOOR);
+  const lakeBed = new THREE.Color('#5aa9a0');
+  const SAND = col(['#f8eabd', '#f2dc9b', '#fbf0cf', '#f6e4ad']);
   for (let i = 0; i < p.count; i += 3) {
     const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
     const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
     const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
     const { grass, hill, sand } = pals[landAt(cx, cz).area] ?? pals[0];
-    const c = y < -0.45 ? deep : y < -0.05 ? wet : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
+    const beach = BOARD.sands && sandK(cx, cz) < 1;
+    const lake = BOARD.ponds && y < PLATEAU - 0.05 && pondK(cx, cz) < 1.3;
+    const c = y < -0.45 ? deep : y < -0.05 ? wet : lake ? (y < PLATEAU - 0.2 ? lakeBed : rng.pick(sand)) : beach && y < PLATEAU + 0.2 ? rng.pick(SAND) : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
     for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -174,15 +199,18 @@ export class Water {
   }
 }
 
+/** Wasserfläche des Sees: je Teich eine Ellipse, etwas größer als die Mulde (das Ufer verdeckt den Rand) */
 export function buildPond(): THREE.Object3D {
-  geo();
-  if (!POND) return new THREE.Group();
-  const g = new THREE.CircleGeometry(1, 9);
-  g.rotateX(-Math.PI / 2);
-  const m = mesh(g, '#58bde6', false, { transparent: true, opacity: 0.9 });
-  m.scale.set(POND.rx, 1, POND.rz);
-  m.position.set(POND.x, PLATEAU - 0.08, POND.z);
-  return m;
+  const g = new THREE.Group();
+  for (const p of BOARD.ponds ?? []) {
+    const c = new THREE.CircleGeometry(1, 18);
+    c.rotateX(-Math.PI / 2);
+    const m = mesh(c, '#4cbfe0', false);
+    m.scale.set(p.rx * 1.25, 1, p.rz * 1.25);
+    m.position.set(p.x, PLATEAU - 0.12, p.z);
+    g.add(m);
+  }
+  return g;
 }
 
 // ---------- Deko ----------
@@ -383,7 +411,7 @@ function sunflower(s: number) {
 
 /** Deko-Mischung je Inseltyp */
 const DECOR: Record<AreaTheme, string[]> = {
-  classic: ['pine', 'pine', 'tree', 'tree', 'palm', 'rock', 'bush'],
+  classic: ['tree', 'bush', 'fern', 'flowers', 'palm', 'bush', 'fern'],
   beach: ['palm', 'palm', 'starfish', 'rock', 'bush', 'starfish', 'umbrella'],
   jungle: ['palm', 'palm', 'palm', 'fern', 'fern', 'tree', 'bush'],
   market: ['bunting', 'crates', 'tree', 'bush', 'crates'],
@@ -397,22 +425,30 @@ export function buildDecor() {
   const placed: [number, number][] = [];
   const many = BOARD.lands.length > 1;
   const ext = BOARD.extent ?? 10;
-  for (let tries = 0; tries < 5000 && placed.length < (many ? 150 : 60); tries++) {
+  for (let tries = 0; tries < 14000 && placed.length < (many ? 200 : 60); tries++) {
     const x = (rng.next() - 0.5) * ext * 2.1;
     const z = (rng.next() - 0.5) * ext * 2.1;
     const land = landAt(x, z);
     if (land.d > (many ? 0.86 : 0.9)) continue;
-    if (distToPath(x, z) < (many ? 1.4 : 1.5)) continue;
-    if (POND && Math.hypot((x - POND.x) / (POND.rx + 0.6), (z - POND.z) / (POND.rz + 0.6)) < 1) continue;
+    if (distToPath(x, z) < (many ? 1.1 : 1.5)) continue;
+    if (pondK(x, z) < 1.45) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
     // Platz für die Wahrzeichen
     if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.5)) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
     const theme = BOARD.areas[land.area]?.theme ?? 'classic';
-    // Small Lake Island: Palmenhain im Westen (Außenweg)
-    const grove = theme === 'classic' && x < -3.2 && z < 1.5;
-    const k = grove ? rng.pick(['palm', 'palm', 'palm', 'bush']) : rng.pick(DECOR[theme]);
+    // Small Lake Island: Palmenhain im Nordwesten, Blumenwiese am Hummelhang, Seesterne am Strand
+    const grove = theme === 'classic' && x < -2.5 && z < -1;
+    const meadow = theme === 'classic' && x > 2.5 && z < -1.5;
+    const k =
+      BOARD.sands && sandK(x, z) < 1
+        ? rng.pick(['starfish', 'palm', 'palm', 'rock', 'bush'])
+        : grove
+          ? rng.pick(['palm', 'palm', 'palm', 'fern', 'fern', 'bush'])
+          : meadow
+            ? rng.pick(['flowers', 'flowers', 'sunflower', 'bush', 'tree'])
+            : rng.pick(DECOR[theme]);
     const o =
       k === 'palm'
         ? buildPalm(s, (rng.next() - 0.5) * 0.8)
@@ -441,6 +477,7 @@ export function buildDecor() {
     o.rotation.y = rng.next() * Math.PI * 2;
     g.add(o);
   }
+  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng);
   // Wolken über dem Meer, außerhalb der Insel
   for (let i = 0; i < 7; i++) {
     const c = new THREE.Group();
@@ -454,6 +491,90 @@ export function buildDecor() {
     c.position.set(Math.cos(a) * r, 2.5 + rng.next() * 1.5, Math.sin(a) * r);
     c.userData.cloud = 0.2 + rng.next() * 0.3;
     g.add(c);
+  }
+  return g;
+}
+
+/** Seerosen und Schilf im See, große Felsen rund um die Küste */
+function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
+  const ext = BOARD.extent ?? 10;
+  const used: [number, number][] = [];
+  const free = (x: number, z: number, r: number) => !used.some(([px, pz]) => Math.hypot(px - x, pz - z) < r);
+  for (let tries = 0; tries < 1500 && used.length < 34; tries++) {
+    const x = (rng.next() - 0.5) * ext * 2;
+    const z = (rng.next() - 0.5) * ext * 2;
+    const pk = pondK(x, z);
+    if (pk > 1.15 || distToPath(x, z) < 0.9 || !free(x, z, 0.7)) continue;
+    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.4)) continue;
+    used.push([x, z]);
+    if (pk < 0.85) {
+      const o = lily(0.8 + rng.next() * 0.5, rng);
+      o.position.set(x, PLATEAU - 0.1, z);
+      o.rotation.y = rng.next() * 6.3;
+      g.add(o);
+    } else {
+      const o = reeds(0.8 + rng.next() * 0.4, rng);
+      o.position.set(x, heightAt(x, z) - 0.05, z);
+      g.add(o);
+    }
+  }
+  // Küstenfelsen: rund um jede Insel dort, wo das Land ins Meer abfällt
+  for (let area = 0; area < BOARD.areas.length; area++) {
+    const ls = BOARD.lands.filter((l) => l.area === area);
+    const cx = ls.reduce((a, l) => a + l.x, 0) / ls.length;
+    const cz = ls.reduce((a, l) => a + l.z, 0) / ls.length;
+    const n = Math.round(46 / Math.sqrt(BOARD.areas.length));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rng.next() * 0.08;
+      let r = 0.5;
+      while (r < ext && landAt(cx + Math.cos(a) * r, cz + Math.sin(a) * r).d < 0.97) r += 0.1;
+      if (BOARD.sands && sandK(cx + Math.cos(a) * r, cz + Math.sin(a) * r) < 1.2 && rng.next() < 0.75) continue;
+      if (rng.next() < 0.25) continue;
+      const rr = r + (rng.next() - 0.3) * 0.7;
+      const x = cx + Math.cos(a) * rr;
+      const z = cz + Math.sin(a) * rr;
+      if (landAt(x, z).area !== area && landAt(x, z).d < 1.1) continue;
+      if (distToPath(x, z) < 1.2) continue;
+      if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.6)) continue;
+      const o = rock(1.3 + rng.next() * 1.1, rng);
+      o.position.set(x, Math.max(-0.45, heightAt(x, z) - 0.25), z);
+      o.rotation.y = rng.next() * 6.3;
+      g.add(o);
+    }
+  }
+}
+
+function lily(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const n = 1 + Math.floor(rng.next() * 3);
+  for (let i = 0; i < n; i++) {
+    const pad = mesh(new THREE.CircleGeometry(0.22 * s, 7, 0.4, Math.PI * 2 - 0.5), i % 2 ? '#4fa844' : '#5cb84d', false, { side: THREE.DoubleSide });
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set((rng.next() - 0.5) * 0.6 * s, 0.01 * i, (rng.next() - 0.5) * 0.6 * s);
+    g.add(pad);
+  }
+  if (rng.next() < 0.6) {
+    const fl = mesh(new THREE.ConeGeometry(0.09 * s, 0.12 * s, 6), rng.pick(['#ff8fb3', '#ffffff', '#ffb3c8']), false);
+    fl.position.y = 0.06;
+    g.add(fl);
+  }
+  return g;
+}
+
+function reeds(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) {
+    const h = (0.5 + rng.next() * 0.35) * s;
+    const st = mesh(new THREE.CylinderGeometry(0.015, 0.02, h, 4), '#6aa84f', false);
+    const x = (rng.next() - 0.5) * 0.35;
+    const z = (rng.next() - 0.5) * 0.35;
+    st.position.set(x, h / 2, z);
+    g.add(st);
+    if (i % 2 === 0) {
+      const cob = mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.14, 5), '#8a5a2b', false);
+      cob.position.set(x, h - 0.05, z);
+      g.add(cob);
+    }
   }
   return g;
 }

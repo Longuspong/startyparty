@@ -10,7 +10,7 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
   - *Jeder am eigenen Handy:* Alle sehen das Brett auf ihrem Handy.
 - **Party beitreten:** 4-Buchstaben-Code eingeben oder den QR-Code scannen.
 
-**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen, auf Wunsch immer dasselbe.
+**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Pool (laut `SLOTS`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind.
 
 **Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen, und das Spiel wartet mit dem automatischen Start (höchstens 3 Minuten).
 
@@ -20,16 +20,16 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 In Solo und Lobby unter „Spielbrett“ wählbar.
 
-**Konfetti-Inseln** (Standard): vier Inseln im Kreis, jede mit sieben Feldern und eigenem Aussehen.
+**Konfetti-Inseln** (Standard): vier Inseln in den Ecken, jede mit sieben Feldern, bunten Wegplatten und eigener Form, eigenem Wegverlauf und eigenen Wahrzeichen.
 
-- **Startbucht** (Süden): heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
-- **Palmenhain** (Westen): dichter, dunkelgrüner Dschungel mit Palmen und Farnen.
-- **Konfetti-Markt** (Norden): bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
-- **Hummelhügel** (Osten): goldene Blumenwiese mit Sonnenblumen und großem Hügel mit dem Nest der **Schummelhummel**.
+- **Startbucht** (unten links): breite, flache Bucht; der Weg wellt sich am Strand entlang. Strandhütte, Sandburg, heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
+- **Palmenhain** (oben links): schmale, hohe Felseninsel mit Serpentinenweg; dichter Dschungel mit Palmen und Farnen, Wasserfall in einen kleinen Teich und eine Tempelruine.
+- **Konfetti-Markt** (oben rechts): große, eckige Insel; der Weg führt einmal um den Marktplatz, der Weg zum Steg mitten hindurch. Bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
+- **Hummelhügel** (unten rechts): lange Insel schräg nach außen; goldene Blumenwiese mit Sonnenblumen, ganz außen der große Hügel mit dem Nest der **Schummelhummel**.
 
-Die vier Inseln liegen in einem unregelmäßigen Rundgang (kein exakter Kreis). Im Uhrzeigersinn führt von jeder Insel eine Brücke (mit einem Feld darauf) zur nächsten. Auf jeder Insel zweigt ein Weg nach innen zum **Steg** ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
+Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld in der Mitte) zur nächsten. Auf jeder Insel zweigt ein Weg zum **Steg** an der Innenseite ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
 
-**Small Lake Island:** die runde Insel mit Teich, Hummelgang (Abkürzung mit Schummelhummel), Würfelshop am Außenweg, Hummelnest, Marktstand, Steg mit Boot und Palmenhain.
+**Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Marktstand mit dem Würfelshop, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
 
 **Würfelshop** (türkises Feld): Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
 

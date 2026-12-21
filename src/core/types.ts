@@ -21,6 +21,10 @@ export interface Space {
   ferry?: number;
   /** Zu welcher Insel (Index in BoardDef.areas) das Feld gehört */
   area?: number;
+  /** Wegpunkte (Brettkoordinaten) bis zum jeweiligen Feld in next, gleiche Reihenfolge: Auf langen Wegen hüpft man öfter */
+  via?: [number, number][][];
+  /** Weg ab diesem Feld als Trampelpfad statt Steinplatten */
+  dirt?: boolean;
 }
 
 /** Aussehen einer Insel: Bodenfarben und Deko */
@@ -40,8 +44,12 @@ export interface BoardDef {
   h: number;
   start: number;
   spaces: Space[];
-  /** Teich in der Mitte (Brettkoordinaten) */
-  pond?: { x: number; y: number; rx: number; ry: number };
+  /** See bzw. Teiche als Ellipsen in Weltkoordinaten (zusammen eine Wasserfläche) */
+  ponds?: { x: number; z: number; rx: number; rz: number }[];
+  /** Aussehen der Wege: Trittsteine (Standard), Steinplatten oder bunte Platten */
+  paving?: 'stones' | 'slabs' | 'pastel';
+  /** Sandstrände in Weltkoordinaten: x, z, Radius */
+  sands?: [number, number, number][];
   /** Land als Ellipsen in Weltkoordinaten; area = Index in areas */
   lands: { x: number; z: number; rx: number; rz: number; area: number }[];
   /** Inseln bzw. Gebiete mit Namen und Aussehen */
@@ -49,7 +57,7 @@ export interface BoardDef {
   /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
   hills: [number, number, number, number][];
   /** Wahrzeichen in Weltkoordinaten */
-  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier'; x: number; z: number; rot?: number }[];
+  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
@@ -88,6 +96,8 @@ export interface Settings {
   mgOnly: boolean;
   /** Im Testmodus: nur dieses Minispiel ('' = alle der Reihe nach) */
   mgPick: string;
+  /** Im Testmodus: nur Spiele dieser Kategorie, in ihrer Aufstellung ('' = alle) */
+  mgCat?: '' | 'ffa' | 'duel' | '2v2' | '1v3';
   /** Spielbrett (siehe BOARDS) */
   board: string;
 }
