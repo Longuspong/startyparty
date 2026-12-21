@@ -397,7 +397,7 @@ export function buildDecor() {
   const placed: [number, number][] = [];
   const many = BOARD.lands.length > 1;
   const ext = BOARD.extent ?? 10;
-  for (let tries = 0; tries < 5000 && placed.length < (many ? 110 : 60); tries++) {
+  for (let tries = 0; tries < 5000 && placed.length < (many ? 150 : 60); tries++) {
     const x = (rng.next() - 0.5) * ext * 2.1;
     const z = (rng.next() - 0.5) * ext * 2.1;
     const land = landAt(x, z);

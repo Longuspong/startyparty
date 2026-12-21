@@ -101,76 +101,102 @@ const ARCH_RING: SpaceType[] = [
   'plus', 'plus', 'minus',
 ];
 const ARCH_TROPHY = new Set([3, 5, 8, 10, 14, 18, 21, 24, 26, 29]);
-/** Felder je Insel und Radius des Rundkurses (Welt) */
+/** Felder je Insel und mittlerer Radius des Rundgangs (Welt) */
 const PER_ISLAND = 7;
-const RING_R = 9.2;
-/** Winkelabstand der Felder auf einer Insel (≈ 1,75 Welteinheiten) */
-const STEP = 1.75 / RING_R;
+const RING_R = 11.1;
+/** Abstand der Felder auf einer Insel (Welt) */
+const GAP = 2.25;
+/** Felder auf dem Weg zum Steg und zurück (je Insel: hin, zurück) */
+const SPUR: [SpaceType, SpaceType][] = [
+  ['plus', 'minus'],
+  ['item', 'plus'],
+  ['plus', 'event'],
+  ['minus', 'plus'],
+];
 
 function buildArchipel(): BoardDef {
   const toB = (v: number) => Math.round(500 + v * 50);
+  const deg = Math.PI / 180;
   const spaces: Space[] = [];
   const half = (PER_ISLAND - 1) / 2;
-  // Winkel der Ringfelder: Insel i liegt bei 90° + 90°·i (Süden, Westen, Norden, Osten)
-  const angles: { th: number; area: number | undefined }[] = [];
+  const step = GAP / RING_R;
+  /** Kein perfekter Kreis: der Radius schwankt, auf den Inseln schlängelt sich der Weg */
+  const radius = (th: number, k: number | null, i: number) =>
+    RING_R + 0.55 * Math.sin(3 * th + 0.6) + 0.35 * Math.cos(5 * th + 1.3) + (k === null ? 0 : 0.55 * Math.sin(k * 1.4 + i * 1.9) * (1 - Math.abs(k) / (half + 1)));
+  const pos = (th: number, r: number) => ({ x: Math.cos(th) * r, z: Math.sin(th) * r });
+  // Ringfelder: Insel i liegt bei 90° + 90°·i (Süden, Westen, Norden, Osten), dazwischen je ein Brückenfeld
+  const ring: { x: number; z: number; th: number; area: number | undefined }[] = [];
   for (let i = 0; i < 4; i++) {
     const A = Math.PI / 2 + (i * Math.PI) / 2;
-    for (let k = -half; k <= half; k++) angles.push({ th: A + k * STEP, area: i });
-    angles.push({ th: A + Math.PI / 4, area: undefined });
+    for (let k = -half; k <= half; k++) {
+      const th = A + k * step;
+      ring.push({ ...pos(th, radius(th, k, i)), th, area: i });
+    }
+    const tb = A + Math.PI / 4;
+    ring.push({ ...pos(tb, radius(tb, null, i)), th: tb, area: undefined });
   }
   // Start in der Mitte der Startbucht: die Felder davor ans Ende
-  const ring = [...angles.slice(half), ...angles.slice(0, half)];
+  const order = [...ring.slice(half), ...ring.slice(0, half)];
   const per = PER_ISLAND + 1;
-  ring.forEach(({ th, area }, i) => {
-    spaces.push({
-      id: i,
-      x: toB(Math.cos(th) * RING_R),
-      y: toB(Math.sin(th) * RING_R),
-      type: ARCH_RING[i],
-      next: [(i + 1) % ring.length],
-      area,
-    });
+  order.forEach((r, i) => {
+    spaces.push({ id: i, x: toB(r.x), y: toB(r.z), type: ARCH_RING[i], next: [(i + 1) % order.length], area: r.area });
   });
-  // Stege: Abzweig beim Feld vor der Inselmitte, zurück beim Feld danach
+  const lands: BoardDef['lands'] = [];
+  const blob = (x: number, z: number, r: number, area: number) => lands.push({ x, z, rx: r, rz: r, area });
+  const out = (p: { x: number; z: number }, d: number) => {
+    const l = Math.hypot(p.x, p.z);
+    return { x: p.x + (p.x / l) * d, z: p.z + (p.z / l) * d };
+  };
+  // Land: um jedes Inselfeld ein Kreis, nach außen etwas Platz für Deko; die Enden schmal (Brücken)
+  order.forEach((r, i) => {
+    if (r.area === undefined) return;
+    const k = ((i - r.area * per + half + order.length) % order.length) - half;
+    const tip = Math.abs(k) === half;
+    const o = out(r, 0.4);
+    blob(o.x, o.z, tip ? 1.3 : 2.3, r.area);
+    if (!tip) {
+      const o2 = out(r, 1.7);
+      blob(o2.x, o2.z, 1.75, r.area);
+    }
+  });
+  // Weg zum Steg: Abzweig beim Feld vor der Inselmitte, hin, Steg am Innenufer, zurück zum Feld nach der Mitte
   const piers: number[] = [];
   for (let i = 0; i < 4; i++) {
-    const A = Math.PI / 2 + (i * Math.PI) / 2;
-    const mid = (i * per) % ring.length;
-    const fork = (mid + ring.length - 1) % ring.length;
-    const back = (mid + 1) % ring.length;
+    const mid = (i * per) % order.length;
+    const fork = (mid + order.length - 1) % order.length;
+    const back = (mid + 1) % order.length;
+    const c = order[mid];
+    const rc = Math.hypot(c.x, c.z);
+    const thL = order[fork].th + (c.th - order[fork].th) * 0.25;
+    const thR = order[back].th + (c.th - order[back].th) * 0.25;
+    const a1 = pos(thL, rc - 2.2);
+    const pier = pos(c.th, rc - 3.9);
+    const a2 = pos(thR, rc - 2.2);
     const id = spaces.length;
-    spaces.push({ id, x: toB(Math.cos(A) * (RING_R - 1.9)), y: toB(Math.sin(A) * (RING_R - 1.9)), type: 'ferry', next: [back], area: i, label: 'Fähre' });
+    spaces.push({ id, x: toB(a1.x), y: toB(a1.z), type: SPUR[i][0], next: [id + 1], area: i, label: 'Zum Steg' });
+    spaces.push({ id: id + 1, x: toB(pier.x), y: toB(pier.z), type: 'ferry', next: [id + 2], area: i });
+    spaces.push({ id: id + 2, x: toB(a2.x), y: toB(a2.z), type: SPUR[i][1], next: [back], area: i });
     spaces[fork].next = [mid, id];
     spaces[mid].label = 'Inselweg';
-    piers.push(id);
+    piers.push(id + 1);
+    blob(a1.x, a1.z, 1.9, i);
+    blob(a2.x, a2.z, 1.9, i);
+    blob((a1.x + a2.x) / 2, (a1.z + a2.z) / 2, 1.9, i);
+    blob(pier.x, pier.z, 1.25, i);
   }
   for (let i = 0; i < 4; i++) spaces[piers[i]].ferry = piers[(i + 2) % 4];
   for (const s of spaces) if (ARCH_TROPHY.has(s.id)) s.trophy = true;
-  // Land: jede Insel aus fünf Kreisen entlang des Rundkurses, etwas unterschiedlich geformt
-  const shape: [number, number, number, number][] = [
-    // Mitte, innere Seiten, äußere Spitzen, Radialversatz der Mitte
-    [3.7, 3.1, 2.1, 0.3],
-    [3.9, 3.2, 2.2, 0],
-    [3.6, 3.0, 2.0, 0.2],
-    [4.0, 3.2, 2.1, 0.1],
-  ];
-  const lands: BoardDef['lands'] = [];
-  const deg = Math.PI / 180;
-  for (let i = 0; i < 4; i++) {
-    const A = Math.PI / 2 + (i * Math.PI) / 2;
-    const [rm, rs, rt, off] = shape[i];
-    lands.push({ x: Math.cos(A) * (RING_R + off), z: Math.sin(A) * (RING_R + off), rx: rm, rz: rm, area: i });
-    for (const s of [-1, 1]) {
-      for (const [a, r, ro] of [[15, rs, 0.15], [27, rt, 0]] as [number, number, number][]) {
-        const th = A + s * a * deg;
-        lands.push({ x: Math.cos(th) * (RING_R + ro), z: Math.sin(th) * (RING_R + ro), rx: r, rz: r, area: i });
-      }
-    }
-  }
-  const at = (d: number, r: number): [number, number] => [Math.cos(d * deg) * r, Math.sin(d * deg) * r];
-  const [hx, hz] = at(-5, RING_R + 2.1);
-  const [mx, mz] = at(278, RING_R + 2.15);
-  const [m2x, m2z] = at(258, RING_R + 2.2);
+  /** Punkt außen neben einem Ringfeld (für Hügel und Wahrzeichen) */
+  const beside = (id: number, d: number, shift = 0): [number, number] => {
+    const r = order[id];
+    const th = r.th + shift * deg;
+    const rr = Math.hypot(r.x, r.z) + d;
+    return [Math.cos(th) * rr, Math.sin(th) * rr];
+  };
+  const [hx, hz] = beside(24, 2.0, -2);
+  const [mx, mz] = beside(17, 2.0, 2);
+  const [m2x, m2z] = beside(14, 2.0, -3);
+  const extent = Math.max(...lands.map((l) => Math.hypot(l.x, l.z) + l.rx)) + 0.3;
   return {
     id: 'konfetti',
     name: 'Konfetti-Inseln',
@@ -180,24 +206,24 @@ function buildArchipel(): BoardDef {
     spaces,
     lands,
     areas: ARCH_AREAS,
-    extent: 13.4,
+    extent,
     hint: `Am Steg fährt für 10 Konfetti eine Fähre zur gegenüberliegenden Insel.`,
     hills: [
       // Hummelhügel: großer Hügel mit dem Nest
       [hx, hz, 2.3, 1.9],
-      [...at(14, RING_R + 2.3), 1.4, 0.8] as [number, number, number, number],
+      [...beside(21, 1.9), 1.4, 0.8] as [number, number, number, number],
       // Palmenhain: kleine Kuppen
-      [...at(170, RING_R + 2.2), 1.5, 0.8] as [number, number, number, number],
-      [...at(192, RING_R + 2.2), 1.3, 0.6] as [number, number, number, number],
+      [...beside(6, 2.0), 1.5, 0.8] as [number, number, number, number],
+      [...beside(10, 2.0), 1.3, 0.6] as [number, number, number, number],
       // Startbucht: Düne
-      [...at(100, RING_R + 2.4), 1.4, 0.4] as [number, number, number, number],
+      [...beside(2, 2.0), 1.4, 0.4] as [number, number, number, number],
     ],
     marks: [
       { kind: 'hive', x: hx, z: hz },
       { kind: 'market', x: mx, z: mz, rot: 0.1 },
       { kind: 'tent', x: m2x, z: m2z, rot: -0.2 },
-      { kind: 'umbrella', ...xz(at(74, RING_R + 2.1)) },
-      { kind: 'umbrella', ...xz(at(108, RING_R + 2.1)) },
+      { kind: 'umbrella', ...xz(beside(30, 1.9)) },
+      { kind: 'umbrella', ...xz(beside(3, 1.9)) },
     ],
   };
 }

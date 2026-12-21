@@ -369,7 +369,9 @@ export class BoardView3D {
       const dest = this.ferries.get(riding.to);
       const tk = this.tokens.get(riding.pid);
       if (f && dest && tk) {
-        const ride = { pid: riding.pid, from: f.boat.position.clone(), to: dest.dock.clone(), start: now, wait: 0.7, dur: 2.6, back: false };
+        const from = f.boat.position.clone();
+        // Fahrzeit nach Strecke, passt in die Überfahrt der Engine (4,6 s)
+        const ride = { pid: riding.pid, from, to: dest.dock.clone(), start: now, wait: 0.7, dur: Math.min(3.6, Math.max(2.2, from.distanceTo(dest.dock) / 3.6)), back: false };
         f.ride = ride;
         const board = tk.obj.position.clone();
         const boat = f.boat;

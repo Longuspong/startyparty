@@ -56,7 +56,7 @@ export const T = {
   /** Schummelhummel fliegt zum Opfer und zurück */
   beeSteal: 2600,
   /** Überfahrt mit der Fähre (einsteigen, fahren, anlegen) */
-  ferryRide: 3600,
+  ferryRide: 4600,
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
