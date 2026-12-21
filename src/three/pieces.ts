@@ -714,3 +714,127 @@ export function buildPier(): THREE.Group {
   g.add(boat);
   return g;
 }
+
+/** Flache Wegplatte (Small Lake Island); dirt: Trampelpfad mit Holzstufe */
+export function buildSlab(dirt: boolean, rng: () => number): THREE.Object3D {
+  if (dirt) {
+    const g = new THREE.Group();
+    const patch = mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 7), rng() < 0.5 ? '#a8764a' : '#9c6c42', false);
+    patch.position.y = 0.02;
+    patch.scale.set(1, 1, 0.8);
+    g.add(patch);
+    const step = mesh(new THREE.BoxGeometry(0.7, 0.08, 0.12), '#7a4a2a', false);
+    step.position.set(0, 0.06, 0.18);
+    g.add(step);
+    return g;
+  }
+  const w = 0.72 + rng() * 0.08;
+  const s = mesh(new THREE.BoxGeometry(w, 0.08, 0.34 + rng() * 0.04), rng() < 0.5 ? '#e9d2a0' : '#dcc08a', false);
+  s.position.y = 0.035;
+  return s;
+}
+
+/** Wasserfall: Felsstufe mit herabfallendem Wasser und Gischt; die Gruppe schaut mit +z zum See */
+export function buildWaterfall(): THREE.Group {
+  const g = new THREE.Group();
+  const rocks: [number, number, number, number][] = [
+    [-1.1, 0.35, -0.3, 0.75],
+    [1.1, 0.35, -0.3, 0.8],
+    [-0.75, 1.0, -0.55, 0.62],
+    [0.8, 1.0, -0.5, 0.65],
+    [0, 0.5, -0.75, 0.85],
+    [0, 1.35, -0.85, 0.6],
+    [-1.6, 0.15, 0.2, 0.5],
+    [1.6, 0.15, 0.2, 0.55],
+  ];
+  rocks.forEach(([x, y, z, r], i) => {
+    const m = mesh(new THREE.DodecahedronGeometry(r, 0), i % 2 ? '#9a9ca8' : '#b0b2bc');
+    m.position.set(x, y, z);
+    m.rotation.set(i, i * 2, 0);
+    m.scale.y = 0.85;
+    g.add(m);
+  });
+  for (const [x, z] of [[-1.3, -0.1], [1.2, 0.1], [-0.5, -0.9], [0.6, -1.0]]) {
+    const moss = mesh(new THREE.IcosahedronGeometry(0.28, 0), '#5cb84d');
+    moss.position.set(x, 1.25, z - 0.2);
+    moss.scale.y = 0.5;
+    g.add(moss);
+  }
+  const fall = new THREE.Group();
+  for (let k = 0; k < 2; k++) {
+    const sheet = mesh(new THREE.PlaneGeometry(0.62 - k * 0.2, 1.55, 1, 4), k ? '#e9fbff' : '#9fe3f5', false, { transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    sheet.position.set(0, 0.85, -0.18 + k * 0.03);
+    fall.add(sheet);
+  }
+  g.add(fall);
+  g.userData.fall = fall;
+  const foam: THREE.Mesh[] = [];
+  for (let k = 0; k < 5; k++) {
+    const f = mesh(new THREE.IcosahedronGeometry(0.14 + (k % 2) * 0.06, 0), '#ffffff', false);
+    f.position.set(-0.35 + k * 0.17, 0.05, 0.05 + (k % 2) * 0.12);
+    foam.push(f);
+    g.add(f);
+  }
+  g.userData.foam = foam;
+  return g;
+}
+
+/** Wasser und Gischt bewegen sich */
+export function animWaterfall(g: THREE.Group, t: number) {
+  (g.userData.foam as THREE.Mesh[]).forEach((f, k) => {
+    const s = 0.8 + Math.abs(Math.sin(t * 5 + k * 1.7)) * 0.5;
+    f.scale.setScalar(s);
+  });
+  (g.userData.fall as THREE.Group).scale.x = 1 + Math.sin(t * 9) * 0.04;
+}
+
+/** Großer Blütenbaum (beim Hummelnest) */
+export function buildBigTree(): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = mesh(new THREE.CylinderGeometry(0.22, 0.38, 1.6, 7), '#8a5a3a');
+  trunk.position.y = 0.8;
+  trunk.rotation.z = 0.08;
+  g.add(trunk);
+  for (const s of [-1, 1]) {
+    const branch = mesh(new THREE.CylinderGeometry(0.08, 0.13, 0.9, 5), '#8a5a3a');
+    branch.position.set(s * 0.35, 1.55, 0);
+    branch.rotation.z = -s * 0.8;
+    g.add(branch);
+  }
+  const blobs: [number, number, number, number][] = [
+    [0, 2.15, 0, 0.95],
+    [-0.85, 1.85, 0.2, 0.7],
+    [0.85, 1.9, -0.1, 0.72],
+    [0.1, 1.95, 0.75, 0.65],
+    [-0.2, 2.0, -0.7, 0.7],
+  ];
+  blobs.forEach(([x, y, z, r], i) => {
+    const c = mesh(new THREE.IcosahedronGeometry(r, 0), i % 2 ? '#58b04a' : '#6cc45b');
+    c.position.set(x, y, z);
+    g.add(c);
+  });
+  for (let k = 0; k < 14; k++) {
+    const a = k * 2.4;
+    const f = mesh(new THREE.IcosahedronGeometry(0.07, 0), k % 3 ? '#ffffff' : '#ffd1e0', false);
+    const b = blobs[k % blobs.length];
+    f.position.set(b[0] + Math.cos(a) * b[3] * 0.9, b[1] + Math.sin(k) * b[3] * 0.5, b[2] + Math.sin(a) * b[3] * 0.9);
+    g.add(f);
+  }
+  return g;
+}
+
+/** Holzzaun mit Seil, entlang der lokalen x-Achse */
+export function buildFence(len: number): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.max(2, Math.round(len / 0.7) + 1);
+  for (let i = 0; i < n; i++) {
+    const post = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.55, 5), '#8a5a3a');
+    post.position.set(-len / 2 + (len * i) / (n - 1), 0.27, 0);
+    g.add(post);
+  }
+  const rope = mesh(new THREE.CylinderGeometry(0.018, 0.018, len, 4), '#d9b77a', false);
+  rope.rotation.z = Math.PI / 2;
+  rope.position.y = 0.42;
+  g.add(rope);
+  return g;
+}

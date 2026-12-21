@@ -46,6 +46,8 @@ export const T = {
   rollSpin: 1500,
   rollShow: 1700,
   step: 650,
+  /** jeder weitere Hüpfer auf einem langen Weg zwischen zwei Feldern */
+  hop: 470,
   landPause: 1000,
   eventShort: 3000,
   eventAnnounce: 2800,
@@ -469,10 +471,14 @@ export class Engine {
           });
         } else this.after(T.afkTurn, () => this.doRoll());
         break;
-      case 'move':
-        if (ph.left <= 0) this.after(T.landPause, () => this.land(ph.pid));
-        else this.after(T.step, () => this.step());
+      case 'move': {
+        // Auf langen Wegen hüpft die Figur mehrmals: so lange warten
+        const extra = (this.lastHops - 1) * T.hop;
+        this.lastHops = 1;
+        if (ph.left <= 0) this.after(T.landPause + extra, () => this.land(ph.pid));
+        else this.after(T.step + extra, () => this.step());
         break;
+      }
       case 'branch':
         if (this.botLike(ph.pid))
           this.after(T.botThink, () => this.advance(ph.pid, botBranch(this.s, ph.pid, ph.options, this.rng), ph.left));
@@ -633,6 +639,9 @@ export class Engine {
     });
   }
 
+  /** Hüpfer des letzten Schritts (für die Wartezeit bis zum nächsten) */
+  private lastHops = 1;
+
   private step() {
     const ph = this.s.phase;
     if (ph.k !== 'move' || ph.left <= 0) return;
@@ -644,6 +653,8 @@ export class Engine {
 
   private advance(pid: string, to: number, left: number) {
     const p = this.s.players[pid];
+    const from = BOARD.spaces[p.pos];
+    this.lastHops = (from.via?.[from.next.indexOf(to)]?.length ?? 0) + 1;
     p.pos = to;
     left -= 1;
     if (to === this.s.trophyAt) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });

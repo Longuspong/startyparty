@@ -1,47 +1,104 @@
 import type { BoardDef, Space, SpaceType } from './types';
 
 /**
- * Brett "Small Lake Island": eine runde Insel mit Teich.
- * Ein Rundkurs (0–19, im Uhrzeigersinn) und der Hummelgang (20–24), eine riskante Abkürzung
- * quer über die Insel, die bei Feld 5 abzweigt und bei Feld 15 wieder einmündet.
- * Auf dem Außenweg liegt der Würfelshop (Feld 10), im Hummelgang wartet die Schummelhummel (Feld 21).
+ * Brett "Small Lake Island": eine Insel mit großem See in der Mitte, Wasserfall im Norden,
+ * Marktstand im Westen, Strand im Südwesten, Steg im Südosten und Hummelbaum im Nordosten.
+ * Ein Rundkurs (0–19, im Uhrzeigersinn) windet sich um den See. Der Hummelgang (20–24) zweigt bei Feld 5
+ * am Markt ab, führt über eine Holzbrücke und einen Trampelpfad den Hügel hinauf und mündet bei Feld 15
+ * am Hummelbaum wieder ein. Auf dem Außenweg liegt der Würfelshop (Feld 6), im Hummelgang die Schummelhummel (Feld 23).
  */
 const MAIN: SpaceType[] = [
-  'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'item', 'plus', 'minus',
-  'shop', 'duel', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'plus',
+  'start', 'plus', 'plus', 'event', 'plus', 'minus', 'shop', 'item', 'plus', 'minus',
+  'plus', 'duel', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'plus',
 ];
-const SHORTCUT: SpaceType[] = ['minus', 'bee', 'item', 'plus', 'minus'];
+const SHORTCUT: SpaceType[] = ['minus', 'item', 'plus', 'bee', 'minus'];
 const TROPHY_SPOTS = new Set([4, 8, 12, 17, 22, 1]);
+/** So weit darf ein einzelner Hüpfer höchstens gehen (Welt); längere Wege bekommen Zwischenhüpfer */
+const HOP = 2.45;
+
+type P2 = [number, number];
+/** Weiche Kurve (Catmull-Rom) durch die Stützpunkte, fein abgetastet */
+function curve(ctrl: P2[]): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < ctrl.length - 1; i++) {
+    const p0 = ctrl[Math.max(0, i - 1)];
+    const p1 = ctrl[i];
+    const p2 = ctrl[i + 1];
+    const p3 = ctrl[Math.min(ctrl.length - 1, i + 2)];
+    for (let k = 0; k < 12; k++) {
+      const t = k / 12;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  out.push(ctrl[ctrl.length - 1]);
+  return out;
+}
+/** Punkt bei Bogenlänge-Anteil t (0–1) auf der Kurve */
+function along(poly: P2[], t: number): P2 {
+  const len: number[] = [0];
+  for (let i = 1; i < poly.length; i++) len.push(len[i - 1] + Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]));
+  const want = t * len[len.length - 1];
+  let i = 1;
+  while (i < poly.length - 1 && len[i] < want) i++;
+  const u = (want - len[i - 1]) / (len[i] - len[i - 1] || 1);
+  return [poly[i - 1][0] + (poly[i][0] - poly[i - 1][0]) * u, poly[i - 1][1] + (poly[i][1] - poly[i - 1][1]) * u];
+}
+function arcLen(poly: P2[]) {
+  let l = 0;
+  for (let i = 1; i < poly.length; i++) l += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
+  return l;
+}
+const toBoard = ([x, z]: P2): P2 => [Math.round(x * 50 + 500), Math.round(z * 50 + 500)];
+
+/**
+ * Verteilt n Felder gleichmäßig auf eine Kurve (das erste liegt am Anfang, das Ende gehört schon zum nächsten Feld)
+ * und liefert je Feld die Wegpunkte bis zum nächsten.
+ */
+function lay(ctrl: P2[], n: number) {
+  const poly = curve(ctrl);
+  const pos: P2[] = [];
+  const via: P2[][] = [];
+  for (let k = 0; k < n; k++) {
+    pos.push(along(poly, k / n));
+    const a = k / n;
+    const b = (k + 1) / n;
+    const seg = arcLen(poly) / n;
+    const hops = Math.ceil(seg / HOP - 0.08);
+    via.push(Array.from({ length: hops - 1 }, (_, j) => toBoard(along(poly, a + ((b - a) * (j + 1)) / hops))));
+  }
+  return { pos, via };
+}
 
 function buildLake(): BoardDef {
-  const cx = 500;
-  const cy = 500;
-  const spaces: Space[] = [];
-  MAIN.forEach((type, i) => {
-    const th = Math.PI / 2 + (i * 2 * Math.PI) / MAIN.length;
-    const wob = 1 + 0.07 * Math.sin(3 * th + 0.6) + 0.03 * Math.cos(5 * th);
-    spaces.push({
-      id: i,
-      x: Math.round(cx + Math.cos(th) * 370 * wob),
-      y: Math.round(cy + Math.sin(th) * 360 * wob),
-      type,
-      next: [(i + 1) % MAIN.length],
-    });
+  // Rundweg in drei Stücken: Start → Markt (0–5), Markt → Hummelbaum über den Norden (5–15), Hummelbaum → Start über den Steg (15–20)
+  const START: P2 = [0.2, 7.1];
+  const FORK: P2 = [-6.5, 0.9];
+  const HIVE: P2 = [5.9, -5.2];
+  const west = lay([START, [-1.6, 7.5], [-3.6, 6.9], [-5.2, 5.4], [-5.8, 3.4], [-6.0, 2.0], FORK], 5);
+  const north = lay(
+    [FORK, [-7.3, -0.9], [-7.0, -3.0], [-5.6, -4.9], [-3.8, -5.6], [-2.6, -7.0], [-0.8, -7.5], [0.9, -6.7], [2.4, -6.4], [3.6, -7.6], [5.0, -7.0], HIVE],
+    10,
+  );
+  const east = lay([HIVE, [7.0, -3.6], [6.4, -1.7], [7.2, 0.3], [6.8, 2.4], [5.3, 3.6], [4.4, 5.4], [2.6, 6.3], START], 5);
+  const ring = [...west.pos, ...north.pos, ...east.pos];
+  const ringVia = [...west.via, ...north.via, ...east.via];
+  const spaces: Space[] = MAIN.map((type, i) => {
+    const [x, y] = toBoard(ring[i]);
+    return { id: i, x, y, type, next: [(i + 1) % MAIN.length], via: [ringVia[i]] };
   });
-  const a = spaces[5];
-  const b = spaces[15];
+  // Hummelgang: über die Brücke am Markt, dann als Trampelpfad schräg den Hügel hinauf
+  // Erst mit zwei Hüpfern über die Brücke, dann gleichmäßig den Hang hinauf
+  const cut = lay([[-2.5, -0.1], [-0.8, -1.1], [1.1, -2.2], [2.8, -3.3], [4.3, -4.4], HIVE], 5);
   SHORTCUT.forEach((type, j) => {
-    const t = (j + 1) / (SHORTCUT.length + 1);
     const id = MAIN.length + j;
-    spaces.push({
-      id,
-      x: Math.round(a.x + (b.x - a.x) * t),
-      y: Math.round(a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 90),
-      type,
-      next: [j === SHORTCUT.length - 1 ? 15 : id + 1],
-    });
+    const [x, y] = toBoard(cut.pos[j]);
+    spaces.push({ id, x, y, type, next: [j === SHORTCUT.length - 1 ? 15 : id + 1], via: [cut.via[j]], dirt: true });
   });
   spaces[5].next = [6, 20];
+  spaces[5].via = [ringVia[5], [toBoard([-4.5, 0.5])]];
   spaces[6].label = 'Außenweg';
   spaces[20].label = 'Hummelgang';
   for (const s of spaces) if (TROPHY_SPOTS.has(s.id)) s.trophy = true;
@@ -52,24 +109,53 @@ function buildLake(): BoardDef {
     h: 1000,
     start: 0,
     spaces,
-    pond: { x: 500, y: 690, rx: 95, ry: 55 },
-    lands: [{ x: 0, z: 0, rx: 9.6, rz: 9.4, area: 0 }],
-    areas: [{ name: 'Small Lake Island', theme: 'classic' }],
-    // Hummelnest auf dem Hügel, Marktstand beim Würfelshop, Steg mit Boot in der Startbucht
-    marks: [
-      { kind: 'hive', x: -2.2, z: -3.9, rot: 0.3 },
-      { kind: 'market', x: 0.9, z: -5.8, rot: -0.25 },
-      { kind: 'pier', x: 1.3, z: 8.5 },
+    // Großer See: oben das Becken unter dem Wasserfall, links der Kanal unter der Brücke, unten und rechts der Seerosenteich
+    ponds: [
+      { x: -1.7, z: -3.7, rx: 2.7, rz: 1.45 },
+      { x: -3.7, z: -2.7, rx: 1.2, rz: 1.1 },
+      { x: -4.3, z: -0.5, rx: 1.05, rz: 1.9 },
+      { x: -3.3, z: 1.7, rx: 1.3, rz: 1.1 },
+      { x: -0.7, z: 3.0, rx: 3.3, rz: 1.75 },
+      { x: 2.5, z: 1.0, rx: 2.0, rz: 2.3 },
     ],
-    hint: 'Der Hummelgang ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen liegt der Würfelshop.',
+    sands: [
+      [-5.2, 7.6, 2.6],
+      [-7.6, 5.6, 1.6],
+    ],
+    lands: [
+      { x: 0, z: 0, rx: 9.0, rz: 8.7, area: 0 },
+      { x: 6.2, z: 5.6, rx: 3.2, rz: 2.8, area: 0 },
+      { x: -8.2, z: 0.6, rx: 2.2, rz: 3.2, area: 0 },
+      { x: 6.4, z: -6.0, rx: 3.3, rz: 3.0, area: 0 },
+      { x: -5.6, z: -6.2, rx: 3.4, rz: 2.9, area: 0 },
+      { x: -5.0, z: 6.6, rx: 3.6, rz: 2.8, area: 0 },
+      { x: 0.2, z: -8.4, rx: 3.2, rz: 1.8, area: 0 },
+      { x: 1.2, z: 8.6, rx: 3.0, rz: 1.5, area: 0 },
+    ],
+    areas: [{ name: 'Small Lake Island', theme: 'classic' }],
+    marks: [
+      // Hummelnest unter dem großen Baum oben rechts
+      { kind: 'bigtree', x: 7.9, z: -6.4 },
+      { kind: 'hive', x: 7.6, z: -4.9, rot: -0.9 },
+      // Marktstand links am Abzweig
+      { kind: 'market', x: -8.6, z: 0.7, rot: Math.PI / 2 },
+      // Wasserfall in das obere Becken
+      { kind: 'waterfall', x: -1.6, z: -5.6 },
+      // Steg mit Ruderboot unten rechts
+      { kind: 'pier', x: 6.4, z: 6.9, rot: 0.75 },
+      // Holzzaun am Hang zum Hummelbaum
+      { kind: 'fence', x: 7.6, z: -2.6, rot: 0.25, len: 2.6 },
+      { kind: 'fence', x: 3.9, z: -8.7, rot: 1.45, len: 2.2 },
+    ],
+    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen liegt der Würfelshop.',
     hills: [
       // x, z (Welt), Radius, Höhe
-      [-7.6, -7.2, 2.6, 1.6],
-      [7.8, -6.8, 2.2, 1.3],
-      [8.4, 6.2, 2.0, 1.0],
-      [-8.6, 5.4, 1.8, 0.9],
-      // Hummelhügel mit dem Nest der Schummelhummel
-      [-2.2, -3.9, 1.9, 1.3],
+      [-7.4, -6.6, 2.4, 1.4],
+      [7.6, -6.8, 2.6, 1.2],
+      [8.2, 2.0, 1.8, 0.8],
+      [-2.2, -8.6, 2.0, 1.0],
+      // Rücken zwischen den Becken, über den der Hummelgang läuft
+      [1.4, -3.9, 1.6, 0.9],
     ],
   };
 }

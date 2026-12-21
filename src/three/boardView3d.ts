@@ -12,6 +12,11 @@ import {
   buildChar,
   buildDie,
   buildBridge,
+  buildBigTree,
+  buildFence,
+  buildSlab,
+  buildWaterfall,
+  animWaterfall,
   buildFerry,
   buildGift,
   buildHive,
@@ -27,8 +32,11 @@ import {
   buildTrophy,
   dieFaceNormal,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, heightAt, landAt, mesh, textSprite, umbrella, wx, wz } from './world';
+import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
 import { makeRng } from '../core/rng';
+
+/** Dauer eines Zwischenhüpfers (s); passt zu T.hop im Spielablauf */
+const HOP_S = 0.44;
 
 const OFFS: [number, number][][] = [
   [[0, 0]],
@@ -60,6 +68,10 @@ interface Tok {
   hold: ((now: number) => THREE.Vector3 | null) | null;
   /** Nächster Flug startet hier (z. B. oben aus der Kanone) */
   launch: THREE.Vector3 | null;
+  /** Weitere Hüpfer auf einem langen Weg (Zwischenpunkte, zuletzt das Feld) */
+  queue: THREE.Vector3[];
+  /** Auf welchem Feld die Figur zuletzt stand */
+  space: number;
 }
 
 /** Laufende Ereignis-Animation auf dem Brett */
@@ -130,6 +142,7 @@ export class BoardView3D {
   private rider: string | null = null;
   /** Ruderboot am Steg (Small Lake Island) */
   private boat: THREE.Object3D | null = null;
+  private falls: THREE.Group[] = [];
   private fog: THREE.Fog;
   private raf = 0;
   private ro: ResizeObserver;
@@ -193,8 +206,33 @@ export class BoardView3D {
     const mrng = makeRng(5);
     for (const m of BOARD.marks) {
       const o =
-        m.kind === 'hive' ? buildHive() : m.kind === 'market' ? buildMarket() : m.kind === 'tent' ? buildTent() : m.kind === 'pier' ? buildPier() : umbrella(0.85, mrng);
-      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : heightAt(m.x, m.z) - 0.05, m.z);
+        m.kind === 'hive'
+          ? buildHive()
+          : m.kind === 'market'
+            ? buildMarket()
+            : m.kind === 'tent'
+              ? buildTent()
+              : m.kind === 'pier'
+                ? buildPier()
+                : m.kind === 'waterfall'
+                  ? buildWaterfall()
+                  : m.kind === 'bigtree'
+                    ? buildBigTree()
+                    : m.kind === 'fence'
+                      ? buildFence(m.len ?? 2)
+                      : umbrella(0.85, mrng);
+      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : m.kind === 'waterfall' ? PLATEAU - 0.12 : heightAt(m.x, m.z) - 0.05, m.z);
+      if (m.kind === 'waterfall') o.scale.setScalar(1.45);
+      if (m.kind === 'pier') {
+        // Steg beginnt an der Küste und ragt in Blickrichtung aufs Meer
+        const dx = Math.sin(m.rot ?? 0);
+        const dz = Math.cos(m.rot ?? 0);
+        let k = 0;
+        while (k < 6 && landAt(m.x + dx * k, m.z + dz * k).d < 0.9) k += 0.1;
+        o.position.x = m.x + dx * (k - 0.5);
+        o.position.z = m.z + dz * (k - 0.5);
+      }
+      if (m.kind === 'waterfall') this.falls.push(o as THREE.Group);
       if (m.kind === 'pier') this.boat = o.userData.boat;
       // zur Inselmitte bzw. Kamera drehen
       o.rotation.y = m.rot ?? 0;
@@ -242,33 +280,55 @@ export class BoardView3D {
       });
 
     // Wegsteine, Brücken und Felder
-    const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9;
+    const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9 || pondK(v.x, v.z) < 1.12;
+    const slabs = !!BOARD.ponds;
+    const prng = makeRng(17);
     for (const s of BOARD.spaces) {
       if (wet(spacePos(s.id))) {
         const pl = buildPlatform();
         pl.position.set(wx(s.x), PLATEAU - 0.12, wz(s.y));
         sc.add(pl);
       }
-      for (const n of s.next) {
-        const a = spacePos(s.id);
-        const b = spacePos(n);
-        const len = a.distanceTo(b);
-        // Führt der Weg übers Wasser, wird er zur Brücke
-        const overWater = [0.25, 0.5, 0.75].some((t) => wet(a.clone().lerp(b, t)));
-        if (overWater) {
-          const br = buildBridge(a.clone().setY(PLATEAU - 0.06), b.clone().setY(PLATEAU - 0.06));
-          sc.add(br);
-          continue;
+      s.next.forEach((_, k) => {
+        const pts = edgePoints(s.id, k).map(([x, z]) => new THREE.Vector3(x, PLATEAU, z));
+        // Weg als Folge von Stücken; Anfang und Ende bleiben fürs Feld frei
+        const lens = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
+        const total = lens.reduce((a, b) => a + b, 0);
+        const at = (d: number) => {
+          let i = 0;
+          while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+          return { p: pts[i].clone().lerp(pts[i + 1], Math.min(1, d / lens[i])), dir: pts[i + 1].clone().sub(pts[i]).normalize() };
+        };
+        // Führt ein Stück übers Wasser, wird es zur Brücke
+        const bridged: [number, number][] = [];
+        let d0 = -1;
+        for (let d = 0.6; d <= total - 0.6 + 1e-6; d += 0.15) {
+          const w = wet(at(d).p);
+          if (w && d0 < 0) d0 = d;
+          if (!w && d0 >= 0) {
+            bridged.push([d0, d]);
+            d0 = -1;
+          }
         }
-        const steps = Math.floor((len - 1.2) / 0.5);
+        if (d0 >= 0) bridged.push([d0, total - 0.6]);
+        for (const [a, b] of bridged) {
+          const br = buildBridge(at(Math.max(0.5, a - 0.5)).p.setY(PLATEAU - 0.06), at(Math.min(total - 0.5, b + 0.5)).p.setY(PLATEAU - 0.06));
+          sc.add(br);
+        }
+        const onBridge = (d: number) => bridged.some(([a, b]) => d > a - 0.6 && d < b + 0.6);
+        const gap = slabs ? 0.4 : 0.5;
+        const inner = total - (slabs ? 1.0 : 1.2);
+        const steps = Math.floor(inner / gap);
         for (let i = 1; i <= steps; i++) {
-          const st = buildStone();
-          st.position.lerpVectors(a, b, 0.6 / len + ((len - 1.2) / len) * (i / (steps + 1)));
-          st.position.y = PLATEAU;
-          st.rotation.y = i;
+          const d = (slabs ? 0.5 : 0.6) + inner * (i / (steps + 1));
+          if (onBridge(d)) continue;
+          const { p, dir } = at(d);
+          const st = slabs ? buildSlab(!!s.dirt, () => prng.next()) : buildStone();
+          st.position.copy(p);
+          st.rotation.y = slabs ? Math.atan2(dir.x, dir.z) + (prng.next() - 0.5) * 0.12 : i;
           sc.add(st);
         }
-      }
+      });
       const sp = buildSpace(s.type);
       sp.position.set(wx(s.x), PLATEAU - 0.05, wz(s.y));
       sc.add(sp);
@@ -418,7 +478,11 @@ export class BoardView3D {
         const target = lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz));
         const tok = this.token(id, s);
         tok.hopping = walkPhase && ph.pid === id;
-        if (tok.to.distanceTo(target) > 0.01) {
+        const prev = tok.space;
+        tok.space = pos;
+        const goal = tok.queue.length ? tok.queue[tok.queue.length - 1] : tok.to;
+        if (goal.distanceTo(target) > 0.01) {
+          tok.queue = [];
           const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
           // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
           tok.from.set(tok.obj.position.x, target.y, tok.obj.position.z);
@@ -443,10 +507,18 @@ export class BoardView3D {
             tok.dur = Math.min(2, 1.1 + dist * 0.06);
             tok.h = 1.6;
           } else if (walking && dist > 0.8) {
-            // Ein Zug-Schritt ist immer ein Sackhüpfer, egal wie weit die Felder auseinander liegen
+            // Ein Zug-Schritt ist ein Sackhüpfer; auf langen Wegen hüpft man über die Zwischenpunkte mehrmals
             tok.mode = 'hop';
             tok.dur = 0.56;
             tok.h = 0.55;
+            const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
+            const via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
+            if (via?.length) {
+              tok.queue = [...via.map(([x, y]) => new THREE.Vector3(wx(x), target.y, wz(y))), target.clone()];
+              tok.to.copy(tok.queue.shift()!);
+              tok.dur = HOP_S;
+              tok.h = 0.45;
+            }
           } else if (tok.spin) {
             // Wirbelwind auf demselben Feld: im Bogen drehend auf den anderen Platz
             tok.mode = 'fly';
@@ -462,7 +534,7 @@ export class BoardView3D {
             tok.dur = Math.min(1.8, 0.8 + dist * 0.07);
             tok.h = Math.min(2.2, 0.6 + dist * 0.12);
           }
-          if (dist > 0.05) tok.facing = Math.atan2(target.x - tok.from.x, target.z - tok.from.z);
+          if (dist > 0.05) tok.facing = Math.atan2(tok.to.x - tok.from.x, tok.to.z - tok.from.z);
         }
       });
     }
@@ -568,6 +640,8 @@ export class BoardView3D {
       spin: false,
       hold: null,
       launch: null,
+      queue: [],
+      space: s.players[id]?.pos ?? BOARD.start,
     };
     this.tokens.set(id, t);
     return t;
@@ -847,6 +921,17 @@ export class BoardView3D {
     for (const [id, tk] of this.tokens) {
       const held = tk.hold?.(now);
       const sc = 0.85;
+      if (!held && tk.t >= 1 && tk.queue.length) {
+        // nächster Hüpfer auf dem langen Weg
+        tk.from.copy(tk.to);
+        tk.to.copy(tk.queue.shift()!);
+        tk.t = 0;
+        tk.start = now;
+        tk.mode = 'hop';
+        tk.dur = HOP_S;
+        tk.h = 0.45;
+        tk.facing = Math.atan2(tk.to.x - tk.from.x, tk.to.z - tk.from.z);
+      }
       if (held) {
         tk.obj.position.copy(held);
         tk.body.scale.setScalar(sc);
@@ -938,6 +1023,7 @@ export class BoardView3D {
     // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
     const beeFly = this.animBee(dt, t, activeId);
     this.animFerries(now, t);
+    for (const f of this.falls) animWaterfall(f, t);
     const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly);
     this.updateCamera(dt, act, look);
     this.renderer.render(this.scene, this.camera);

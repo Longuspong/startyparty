@@ -232,8 +232,24 @@ describe('Engine', () => {
     const lake = BOARDS.insel;
     expect(lake.name).toBe('Small Lake Island');
     expect(lake.spaces[20].label).toBe('Hummelgang');
-    expect(lake.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'bee', 'item', 'plus', 'minus']);
-    expect(lake.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([10]);
+    expect(lake.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'item', 'plus', 'bee', 'minus']);
+    expect(lake.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([6]);
+    // Wege: jeder Hüpfer (Feld → Zwischenpunkte → Feld) ist weder zu kurz noch zu lang, keine Felder im See
+    let multi = 0;
+    for (const sp of lake.spaces) {
+      expect(sp.via).toHaveLength(sp.next.length);
+      sp.next.forEach((n, k) => {
+        const pts = [[sp.x, sp.y], ...sp.via![k], [lake.spaces[n].x, lake.spaces[n].y]];
+        if (pts.length > 2) multi++;
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          expect(d).toBeGreaterThan(70);
+          expect(d).toBeLessThan(135);
+        }
+      });
+      for (const p of lake.ponds!) expect(Math.hypot(((sp.x - 500) / 50 - p.x) / p.rx, ((sp.y - 500) / 50 - p.z) / p.rz)).toBeGreaterThan(1.3);
+    }
+    expect(multi).toBeGreaterThan(3);
     expect(lake.spaces[24].next).toEqual([15]);
     expect(lake.spaces.some((sp) => sp.type === 'ferry')).toBe(false);
     for (const sp of lake.spaces) if (sp.trophy) expect(['shop', 'bee']).not.toContain(sp.type);

@@ -29,7 +29,7 @@ In Solo und Lobby unter „Spielbrett“ wählbar.
 
 Die vier Inseln liegen in einem unregelmäßigen Rundgang (kein exakter Kreis). Im Uhrzeigersinn führt von jeder Insel eine Brücke (mit einem Feld darauf) zur nächsten. Auf jeder Insel zweigt ein Weg nach innen zum **Steg** ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
 
-**Small Lake Island:** die runde Insel mit Teich, Hummelgang (Abkürzung mit Schummelhummel), Würfelshop am Außenweg, Hummelnest, Marktstand, Steg mit Boot und Palmenhain.
+**Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Marktstand mit dem Würfelshop, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
 
 **Würfelshop** (türkises Feld): Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
 
