@@ -281,7 +281,8 @@ export class BoardView3D {
 
     // Wegsteine, Brücken und Felder
     const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9 || pondK(v.x, v.z) < 1.12;
-    const slabs = !!BOARD.ponds;
+    const slabs = BOARD.paving === 'slabs' || BOARD.paving === 'pastel';
+    const PASTEL = ['#f7c6d9', '#fde3a7', '#c9e4ff', '#d9f2c4', '#ead7f7', '#f6e4ad', '#f6e4ad'];
     const prng = makeRng(17);
     for (const s of BOARD.spaces) {
       if (wet(spacePos(s.id))) {
@@ -323,7 +324,7 @@ export class BoardView3D {
           const d = (slabs ? 0.5 : 0.6) + inner * (i / (steps + 1));
           if (onBridge(d)) continue;
           const { p, dir } = at(d);
-          const st = slabs ? buildSlab(!!s.dirt, () => prng.next()) : buildStone();
+          const st = slabs ? buildSlab(!!s.dirt, () => prng.next(), BOARD.paving === 'pastel' ? PASTEL[Math.floor(prng.next() * PASTEL.length)] : undefined) : buildStone();
           st.position.copy(p);
           st.rotation.y = slabs ? Math.atan2(dir.x, dir.z) + (prng.next() - 0.5) * 0.12 : i;
           sc.add(st);

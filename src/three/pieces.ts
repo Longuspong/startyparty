@@ -716,7 +716,7 @@ export function buildPier(): THREE.Group {
 }
 
 /** Flache Wegplatte (Small Lake Island); dirt: Trampelpfad mit Holzstufe */
-export function buildSlab(dirt: boolean, rng: () => number): THREE.Object3D {
+export function buildSlab(dirt: boolean, rng: () => number, color?: string): THREE.Object3D {
   if (dirt) {
     const g = new THREE.Group();
     const patch = mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 7), rng() < 0.5 ? '#a8764a' : '#9c6c42', false);
@@ -729,7 +729,7 @@ export function buildSlab(dirt: boolean, rng: () => number): THREE.Object3D {
     return g;
   }
   const w = 0.72 + rng() * 0.08;
-  const s = mesh(new THREE.BoxGeometry(w, 0.08, 0.34 + rng() * 0.04), rng() < 0.5 ? '#e9d2a0' : '#dcc08a', false);
+  const s = mesh(new THREE.BoxGeometry(w, 0.08, 0.34 + rng() * 0.04), color ?? (rng() < 0.5 ? '#e9d2a0' : '#dcc08a'), false);
   s.position.y = 0.035;
   return s;
 }

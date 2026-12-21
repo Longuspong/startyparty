@@ -20,14 +20,14 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 In Solo und Lobby unter „Spielbrett“ wählbar.
 
-**Konfetti-Inseln** (Standard): vier Inseln im Kreis, jede mit sieben Feldern und eigenem Aussehen.
+**Konfetti-Inseln** (Standard): vier Inseln in den Ecken, jede mit sieben Feldern, bunten Wegplatten und eigenem Aussehen.
 
-- **Startbucht** (Süden): heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
-- **Palmenhain** (Westen): dichter, dunkelgrüner Dschungel mit Palmen und Farnen.
-- **Konfetti-Markt** (Norden): bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
-- **Hummelhügel** (Osten): goldene Blumenwiese mit Sonnenblumen und großem Hügel mit dem Nest der **Schummelhummel**.
+- **Startbucht** (unten links): heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
+- **Palmenhain** (oben links): dichter, dunkelgrüner Dschungel mit Palmen, Farnen und einem Wasserfall in einen kleinen Teich.
+- **Konfetti-Markt** (oben rechts): bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
+- **Hummelhügel** (unten rechts): goldene Blumenwiese mit Sonnenblumen und großem Hügel mit dem Nest der **Schummelhummel**.
 
-Die vier Inseln liegen in einem unregelmäßigen Rundgang (kein exakter Kreis). Im Uhrzeigersinn führt von jeder Insel eine Brücke (mit einem Feld darauf) zur nächsten. Auf jeder Insel zweigt ein Weg nach innen zum **Steg** ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
+Auf jeder Insel schwingt sich der Weg im Bogen an der Außenseite entlang. Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld in der Mitte) zur nächsten. Auf jeder Insel zweigt ein Weg quer über die Insel zum **Steg** an der Innenseite ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
 
 **Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Marktstand mit dem Würfelshop, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
 

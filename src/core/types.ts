@@ -46,6 +46,8 @@ export interface BoardDef {
   spaces: Space[];
   /** See bzw. Teiche als Ellipsen in Weltkoordinaten (zusammen eine Wasserfläche) */
   ponds?: { x: number; z: number; rx: number; rz: number }[];
+  /** Aussehen der Wege: Trittsteine (Standard), Steinplatten oder bunte Platten */
+  paving?: 'stones' | 'slabs' | 'pastel';
   /** Sandstrände in Weltkoordinaten: x, z, Radius */
   sands?: [number, number, number][];
   /** Land als Ellipsen in Weltkoordinaten; area = Index in areas */

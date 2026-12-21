@@ -425,12 +425,12 @@ export function buildDecor() {
   const placed: [number, number][] = [];
   const many = BOARD.lands.length > 1;
   const ext = BOARD.extent ?? 10;
-  for (let tries = 0; tries < 5000 && placed.length < (many ? 150 : 60); tries++) {
+  for (let tries = 0; tries < 14000 && placed.length < (many ? 200 : 60); tries++) {
     const x = (rng.next() - 0.5) * ext * 2.1;
     const z = (rng.next() - 0.5) * ext * 2.1;
     const land = landAt(x, z);
     if (land.d > (many ? 0.86 : 0.9)) continue;
-    if (distToPath(x, z) < (many ? 1.4 : 1.5)) continue;
+    if (distToPath(x, z) < (many ? 1.1 : 1.5)) continue;
     if (pondK(x, z) < 1.45) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
     // Platz für die Wahrzeichen
@@ -477,7 +477,7 @@ export function buildDecor() {
     o.rotation.y = rng.next() * Math.PI * 2;
     g.add(o);
   }
-  if (BOARD.ponds) lakeDecor(g, rng);
+  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng);
   // Wolken über dem Meer, außerhalb der Insel
   for (let i = 0; i < 7; i++) {
     const c = new THREE.Group();
@@ -518,20 +518,29 @@ function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
       g.add(o);
     }
   }
-  // Küstenfelsen: rundherum dort, wo das Land ins Meer abfällt
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2 + rng.next() * 0.08;
-    let r = 4;
-    while (r < ext * 1.3 && landAt(Math.cos(a) * r, Math.sin(a) * r).d < 0.97) r += 0.1;
-    if (BOARD.sands && sandK(Math.cos(a) * r, Math.sin(a) * r) < 1.2 && rng.next() < 0.75) continue;
-    const rr = r + (rng.next() - 0.3) * 0.7;
-    const x = Math.cos(a) * rr;
-    const z = Math.sin(a) * rr;
-    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.6)) continue;
-    const o = rock(1.3 + rng.next() * 1.1, rng);
-    o.position.set(x, Math.max(-0.45, heightAt(x, z) - 0.25), z);
-    o.rotation.y = rng.next() * 6.3;
-    g.add(o);
+  // Küstenfelsen: rund um jede Insel dort, wo das Land ins Meer abfällt
+  for (let area = 0; area < BOARD.areas.length; area++) {
+    const ls = BOARD.lands.filter((l) => l.area === area);
+    const cx = ls.reduce((a, l) => a + l.x, 0) / ls.length;
+    const cz = ls.reduce((a, l) => a + l.z, 0) / ls.length;
+    const n = Math.round(46 / Math.sqrt(BOARD.areas.length));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rng.next() * 0.08;
+      let r = 0.5;
+      while (r < ext && landAt(cx + Math.cos(a) * r, cz + Math.sin(a) * r).d < 0.97) r += 0.1;
+      if (BOARD.sands && sandK(cx + Math.cos(a) * r, cz + Math.sin(a) * r) < 1.2 && rng.next() < 0.75) continue;
+      if (rng.next() < 0.25) continue;
+      const rr = r + (rng.next() - 0.3) * 0.7;
+      const x = cx + Math.cos(a) * rr;
+      const z = cz + Math.sin(a) * rr;
+      if (landAt(x, z).area !== area && landAt(x, z).d < 1.1) continue;
+      if (distToPath(x, z) < 1.2) continue;
+      if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.6)) continue;
+      const o = rock(1.3 + rng.next() * 1.1, rng);
+      o.position.set(x, Math.max(-0.45, heightAt(x, z) - 0.25), z);
+      o.rotation.y = rng.next() * 6.3;
+      g.add(o);
+    }
   }
 }
 
