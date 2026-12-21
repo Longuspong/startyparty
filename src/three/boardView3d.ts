@@ -81,7 +81,7 @@ interface Tok {
   queue: THREE.Vector3[];
   /** Auf welchem Feld die Figur zuletzt stand */
   space: number;
-  /** Steht am Würfelshop (zwischen zwei Feldern) */
+  /** Steht am Geschenkeladen (zwischen zwei Feldern) */
   atShop: boolean;
   /** Blickrichtung im Stehen (z. B. zum Händler), sonst null */
   look: number | null;
@@ -158,7 +158,7 @@ export class BoardView3D {
   /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
   private beeGone = false;
   private beeBack = 1;
-  /** Händler am Würfelshop mit Sprechblase */
+  /** Händler am Geschenkeladen mit Sprechblase */
   private keeper: THREE.Group | null = null;
   private keeperBubble: THREE.Sprite | null = null;
   private shopOn = false;
@@ -304,11 +304,11 @@ export class BoardView3D {
       sc.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
-    // Würfelshop: Der Waschbär steht vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
+    // Geschenkeladen: Der Papagei sitzt vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
     const shop = BOARD.shop;
     if (shop) {
       const k = buildShopkeeper();
-      k.scale.setScalar(0.8);
+      k.scale.setScalar(0.85);
       const [lx, lz] = [0.8, 0.6];
       const bx = shop.x + Math.cos(shop.rot) * lx + Math.sin(shop.rot) * lz;
       const bz = shop.z - Math.sin(shop.rot) * lx + Math.cos(shop.rot) * lz;
@@ -609,7 +609,7 @@ export class BoardView3D {
       bySpace.get(p.pos)!.push(id);
     }
     const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'plant';
-    // Würfelshop: Wer einkauft, steht auf dem Weg vor dem Stand und schaut zum Händler
+    // Geschenkeladen: Wer einkauft, steht auf dem Weg vor dem Stand und schaut zum Händler
     const shop = BOARD.shop;
     const shopper = shop && ph.k === 'shop' ? ph.pid : null;
     const shopStop = shop ? new THREE.Vector3(wx(shop.at[0]), groundY(wx(shop.at[0]), wz(shop.at[1])), wz(shop.at[1])) : null;
@@ -731,7 +731,7 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    // Am Würfelshop spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
+    // Am Geschenkeladen spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
     const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
@@ -1237,15 +1237,12 @@ export class BoardView3D {
   }
 
   /** Bewegt die Hummel; gibt ihre Position zurück, wenn die Kamera ihr folgen soll */
-  /** Händler: wippt leicht, winkt und spricht, solange jemand am Shop steht */
+  /** Papagei: wippt leicht, winkt mit dem Flügel und spricht, solange jemand am Laden steht */
   private animKeeper(t: number) {
     const k = this.keeper;
     if (!k) return;
-    const paw = k.getObjectByName('paw');
-    if (paw) {
-      paw.position.y = this.shopOn ? 1.05 + Math.sin(t * 9) * 0.08 : 0.75;
-      paw.position.x = this.shopOn ? 0.42 + Math.sin(t * 9) * 0.05 : 0.38;
-    }
+    const wing = k.getObjectByName('wave');
+    if (wing) wing.rotation.z = this.shopOn ? 2.2 + Math.sin(t * 10) * 0.45 : 0;
     const base = k.userData.y ?? (k.userData.y = k.position.y);
     k.position.y = base + (this.shopOn ? Math.abs(Math.sin(t * 5)) * 0.08 : Math.abs(Math.sin(t * 1.6)) * 0.02);
     if (this.keeperBubble) {

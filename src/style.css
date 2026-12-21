@@ -1073,6 +1073,21 @@ input.code {
   margin-top: 10px;
   width: 100%;
 }
+/* App aktualisieren: Version klein darunter, grün, wenn es eine neue gibt */
+.updbtn {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.15;
+}
+.updbtn small {
+  display: block;
+  font: 700 12px var(--body);
+  opacity: 0.75;
+}
+.updbtn.fresh {
+  background: var(--blue);
+  color: #fff;
+}
 .pauseov.soon .pausecard {
   padding: 10px 16px;
   min-width: 0;
@@ -2280,7 +2295,7 @@ body.fullon .mghead {
   width: min(70vw, 300px);
 }
 
-/* Würfelshop: Preis unter dem Namen */
+/* Geschenkeladen: Preis unter dem Namen */
 .btn.shopbtn {
   flex-direction: column;
   gap: 0;
@@ -2293,7 +2308,7 @@ body.fullon .mghead {
   opacity: 0.9;
   margin-top: 3px;
 }
-/* Würfelshop: Countdown, wenn der Host drängelt */
+/* Geschenkeladen: Countdown, wenn der Host drängelt */
 .rush {
   display: grid;
   gap: 4px;

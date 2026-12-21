@@ -5,7 +5,7 @@ import type { BoardDef, Space, SpaceType } from './types';
  * Marktstand im Westen, Strand im Südwesten, Steg im Südosten und Hummelbaum im Nordosten.
  * Ein Rundkurs (0–19, im Uhrzeigersinn) windet sich um den See. Der Hummelgang (20–24) zweigt bei Feld 5
  * am Markt ab, führt über eine Holzbrücke und einen Trampelpfad den Hügel hinauf und mündet bei Feld 15
- * am Hummelbaum wieder ein. Am Außenweg steht der Würfelshop (zwischen Feld 6 und 7), im Hummelgang die Schummelhummel (Feld 23).
+ * am Hummelbaum wieder ein. Am Außenweg steht der Geschenkeladen (zwischen Feld 6 und 7), im Hummelgang die Schummelhummel (Feld 23).
  */
 const MAIN: SpaceType[] = [
   'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'plus', 'item', 'minus',
@@ -55,7 +55,7 @@ const toBoard = ([x, z]: P2): P2 => [Math.round(x * 50 + 500), Math.round(z * 50
 const toWorld = ([x, y]: readonly number[]): P2 => [(x - 500) / 50, (y - 500) / 50];
 
 /**
- * Würfelshop als Halt auf dem Weg von Feld from zum nächsten: Haltepunkt in der Wegmitte, der Stand daneben
+ * Geschenkeladen als Halt auf dem Weg von Feld from zum nächsten: Haltepunkt in der Wegmitte, der Stand daneben
  * auf der Seite, die näher an toward liegt (Weltkoordinaten). Setzt b.shop und stellt den Marktstand auf.
  */
 function placeShop(b: BoardDef, from: number, toward: P2, dist = 1.75) {
@@ -181,7 +181,7 @@ function buildLake(): BoardDef {
       { kind: 'fence', x: 7.6, z: -2.6, rot: 0.25, len: 2.6 },
       { kind: 'fence', x: 3.9, z: -8.7, rot: 1.45, len: 2.2 },
     ],
-    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen steht der Würfelshop.',
+    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen steht der Geschenkeladen.',
     hills: [
       // x, z (Welt), Radius, Höhe
       [-7.4, -6.6, 2.4, 1.4],
@@ -192,14 +192,14 @@ function buildLake(): BoardDef {
       [1.4, -3.9, 1.6, 0.9],
     ],
   };
-  // Würfelshop außen am Weg, kurz hinter dem Abzweig
+  // Geschenkeladen außen am Weg, kurz hinter dem Abzweig
   placeShop(lake, 6, [-14, -2]);
   return lake;
 }
 
 /**
  * Brett "Konfetti-Inseln": vier Inseln in den Ecken, im Uhrzeigersinn durch lange Brücken verbunden.
- * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Würfelshop zwischen Feld 13 und 14),
+ * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Geschenkeladen zwischen Feld 13 und 14),
  * unten rechts: Hummelhügel (Schummelhummel).
  * Jede Insel hat einen Abzweig nach innen zum Steg: Dort fährt für Konfetti eine Fähre zur gegenüberliegenden Insel.
  *
@@ -395,7 +395,7 @@ function buildArchipel(): BoardDef {
     hills,
     marks,
   };
-  // Würfelshop zwischen den beiden blauen Feldern am Marktplatz, der Stand zur Inselmitte hin
+  // Geschenkeladen zwischen den beiden blauen Feldern am Marktplatz, der Stand zur Inselmitte hin
   placeShop(arch, 13, ARCH_ISLANDS[2].c, 1.5);
   return arch;
 }
@@ -569,7 +569,7 @@ function buildCake(): BoardDef {
       mk('umbrella', 12.5, 8.2),
     ],
   };
-  // Würfelshop außen am Rundweg zwischen zwei blauen Feldern
+  // Geschenkeladen außen am Rundweg zwischen zwei blauen Feldern
   placeShop(cakeBoard, 14, beside(14.5, 14));
   return cakeBoard;
 }

@@ -1,7 +1,7 @@
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, SHOP, SHOPKEEPER, SHOP_RUSH_MS, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
 import { makeRng } from '../core/rng';
@@ -42,7 +42,7 @@ export class GameView {
   private full: HTMLElement;
   private pill: HTMLElement;
   private keys = { panel: '', overlay: '', full: '' };
-  /** Seit wann (Uhr dieses Geräts) der Countdown im Würfelshop läuft */
+  /** Seit wann (Uhr dieses Geräts) der Countdown nach dem Drängeln läuft */
   private rushAt = 0;
   private lastFx = -1;
   private lastPhase = '';
@@ -220,7 +220,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, ph.k === 'shop' ? ph.hurry : 0, this.mapOn]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, 'hurry' in ph ? ph.hurry : 0, this.mapOn]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -280,17 +280,14 @@ export class GameView {
         if (mine) {
           const full = p!.items.length >= MAX_ITEMS;
           html =
-            status('„Möchtest du was kaufen?“', `${SHOPKEEPER} vom Würfelshop · Du hast ${p!.confetti} Konfetti`) +
-            this.rushBar(ph.hurry === 'on', 'Der Host drängelt!') +
+            status('„Möchtest du was kaufen?“', `${SHOPKEEPER} vom Geschenkeladen · Du hast ${p!.confetti} Konfetti`) +
             `<div class="row">${SHOP.map(
               (o) =>
                 `<button class="btn shopbtn ${o.item === 'double' ? 'pink' : 'blue'}" data-act="shop" data-item="${o.item}" title="${esc(ITEMS[o.item].text)}"${p!.confetti < o.price || full ? ' disabled' : ''}>${ITEMS[o.item].name}<small>${o.price} Konfetti · ${o.item === 'double' ? '2–12' : '1–3'}</small></button>`,
             ).join('')}</div><button class="btn white" data-act="shop" data-item="">Nichts kaufen</button>`;
         } else
           html =
-            status(`${esc(this.name(ph.pid))} stöbert im Würfelshop…`, ph.hurry === 'on' ? 'muss sich gleich entscheiden' : 'lässt sich in Ruhe beraten') +
-            this.rushBar(ph.hurry === 'on') +
-            (this.v.isHost && ph.hurry === 'can' ? HURRY_BTN : '');
+            status(`${esc(this.name(ph.pid))} stöbert im Geschenkeladen…`, ph.hurry === 'on' ? 'muss sich gleich entscheiden' : 'lässt sich in Ruhe beraten');
         break;
       case 'ferry': {
         const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
@@ -347,6 +344,12 @@ export class GameView {
       default:
         html = status('Finale');
     }
+    // Entscheidungen ohne Zeitlimit: Wer dran ist, sieht den Countdown, sobald der Host drängelt; der Host den Knopf dazu
+    if ('hurry' in ph) {
+      const deciding = ph.k === 'order' ? !!me && ph.need.includes(me) : mine;
+      if (deciding) html = this.rushBar(ph.hurry === 'on', 'Der Host drängelt!') + html;
+      else html += this.rushBar(ph.hurry === 'on') + (this.v.isHost && ph.hurry === 'can' && me ? HURRY_BTN : '');
+    }
     // Controller-Handy: Karte zum Selbst-Umschauen ein- und ausblenden
     if (this.v.controller) html = my + html + `<button class="btn white mapToggle" data-act="map">${this.mapOn ? 'Karte zu' : 'Karte ansehen'}</button>`;
     // Die Knopfleiste (Verlassen, Notiz, Ton) wohnt am Controller-Handy im Steuerfeld: beim Neuzeichnen behalten
@@ -366,15 +369,15 @@ export class GameView {
     this.renderPanel(this.s);
   }
 
-  /** Countdown-Balken im Würfelshop, wenn der Host drängelt (läuft auf jedem Gerät ab dem ersten Sehen) */
+  /** Countdown-Balken bei einer Entscheidung, wenn der Host drängelt (läuft auf jedem Gerät ab dem ersten Sehen) */
   private rushBar(on: boolean, label = '') {
     if (!on) {
       this.rushAt = 0;
       return '';
     }
     if (!this.rushAt) this.rushAt = performance.now();
-    const gone = Math.min(SHOP_RUSH_MS, performance.now() - this.rushAt);
-    return `<div class="rush">${label ? `<b>${label}</b>` : ''}<div class="rushbar"><i style="animation-duration:${SHOP_RUSH_MS}ms;animation-delay:-${Math.round(gone)}ms"></i></div></div>`;
+    const gone = Math.min(RUSH_MS, performance.now() - this.rushAt);
+    return `<div class="rush">${label ? `<b>${label}</b>` : ''}<div class="rushbar"><i style="animation-duration:${RUSH_MS}ms;animation-delay:-${Math.round(gone)}ms"></i></div></div>`;
   }
 
   private trophyHint(s: GameState, me: string) {
@@ -387,7 +390,7 @@ export class GameView {
 
   private renderOverlay(s: GameState) {
     const ph = s.phase;
-    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round, ph.k === 'order' ? [ph.tie, ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'shop' ? ph.hurry : 0]);
+    const key = JSON.stringify([ph.k, ph.k === 'roll' ? ph.value : 0, ph.k === 'event' ? ph.text : '', ph.k === 'trophy' ? ph.pid : '', s.round, ph.k === 'order' ? [ph.tie, ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0, ph.k === 'ferry' ? ph.ride : 0, 'hurry' in ph ? ph.hurry : 0]);
     if (key === this.keys.overlay) return;
     this.keys.overlay = key;
     if (this.diceTimer) {
@@ -424,9 +427,7 @@ export class GameView {
         ? `<div class="banner red slim"><h2>Duell um ${esc(ph.trophy ? 'einen Pokal' : label)}!</h2><p>${esc(this.name(ph.pid))} ${ph.pid === this.v.me ? 'darfst' : 'darf'} jemanden herausfordern.</p></div>`
         : `<div class="banner red slim duelwheel"><h2>Duell!</h2><p>Worum wird gespielt?</p><div class="slots">${this.slotHtml('Einsatz', ph.stakes, label, true)}</div></div>`;
     } else if (ph.k === 'shop') {
-      html = `<div class="banner teal slim"><h2>Würfelshop</h2><p>${SHOP.map((o) => `${ITEMS[o.item].name}: ${o.price} Konfetti`).join(' · ')}</p>${
-        !this.v.me && this.v.isHost && ph.hurry === 'can' ? HURRY_BTN : ''
-      }</div>`;
+      html = `<div class="banner teal slim"><h2>Geschenkeladen</h2><p>${SHOP.map((o) => `${ITEMS[o.item].name}: ${o.price} Konfetti`).join(' · ')}</p></div>`;
     } else if (ph.k === 'ferry') {
       const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
       html = ph.ride
@@ -441,6 +442,9 @@ export class GameView {
     }
     const tvOk = !this.v.me && this.v.isHost && ((ph.k === 'event' && ph.stage !== 'announce') || (ph.k === 'trophy' && !ph.canBuy));
     if (tvOk) html = html.replace(/<\/div>$/, `${OK_BTN}</div>`);
+    // Fernseher als Host: Drängeln-Knopf, wenn jemand lange überlegt
+    else if (!this.v.me && this.v.isHost && 'hurry' in ph && ph.hurry === 'can')
+      html = html ? html.replace(/<\/div>$/, `${HURRY_BTN}</div>`) : `<div class="banner sun slim">${HURRY_BTN}</div>`;
     this.overlay.innerHTML = html;
     this.overlay.classList.toggle('top', !!$('.slim', this.overlay));
     if (ph.k === 'duel' && !ph.spun) {
@@ -1410,5 +1414,5 @@ function confettiBurst(from: Element, n = 18, target?: Element) {
   }
 }
 
-const HURRY_BTN = `<div class="row"><button class="btn white" data-act="hurry">Drängeln: noch ${SHOP_RUSH_MS / 1000} s</button></div>`;
+const HURRY_BTN = `<div class="row"><button class="btn white" data-act="hurry">Drängeln: noch ${RUSH_MS / 1000} s</button></div>`;
 const OK_BTN = '<div class="row okrow"><button class="btn big green" data-act="ok">Weiter ▸</button></div>';

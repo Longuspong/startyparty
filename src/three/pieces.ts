@@ -371,12 +371,12 @@ export function animTornado(g: THREE.Group, t: number) {
 }
 
 /** Kleines Geschenk (Spendierlaune) */
-export function buildGift() {
+export function buildGift(color = '#3a86ff', ribbon = '#ffd166') {
   const g = new THREE.Group();
-  const box = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), '#3a86ff');
-  const r1 = mesh(new THREE.BoxGeometry(0.42, 0.31, 0.1), '#ffd166');
-  const r2 = mesh(new THREE.BoxGeometry(0.1, 0.31, 0.42), '#ffd166');
-  const bow = mesh(new THREE.OctahedronGeometry(0.12), '#ffd166');
+  const box = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), color);
+  const r1 = mesh(new THREE.BoxGeometry(0.42, 0.31, 0.1), ribbon);
+  const r2 = mesh(new THREE.BoxGeometry(0.1, 0.31, 0.42), ribbon);
+  const bow = mesh(new THREE.OctahedronGeometry(0.12), ribbon);
   bow.position.y = 0.2;
   bow.scale.set(1.6, 0.7, 0.8);
   g.add(box, r1, r2, bow);
@@ -543,7 +543,7 @@ export function buildHive(): THREE.Group {
   return g;
 }
 
-/** Marktstand mit übergroßen Würfeln als Ladenschild (Konfetti-Markt) */
+/** Geschenkeladen: Marktstand mit Geschenken als Ladenschild, auf der Theke Geschenke und Würfel */
 export function buildMarket(): THREE.Group {
   const g = new THREE.Group();
   const counter = mesh(new THREE.BoxGeometry(1.3, 0.45, 0.55), '#b9773f');
@@ -563,79 +563,96 @@ export function buildMarket(): THREE.Group {
     st.rotation.x = 0.25;
     g.add(st);
   }
-  // Ladenschild: zwei große Würfel
-  const big = (x: number, s: number, rx: number) => {
-    const d = buildDie(6);
-    d.scale.setScalar(s);
-    d.position.set(x, 1.72, -0.1);
-    d.rotation.set(rx, 0.5, 0.2);
-    d.castShadow = true;
-    g.add(d);
-  };
-  big(-0.22, 0.55, 0.4);
-  big(0.3, 0.45, -0.3);
-  // kleine Würfel auf der Theke
-  for (const [x, c] of [[-0.35, '#ffd166'], [0, '#3a86ff'], [0.35, '#ff5d8f']] as [number, string][]) {
-    const d = mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), c);
-    d.position.set(x, 0.54, 0.1);
-    d.rotation.y = x * 2;
-    g.add(d);
+  // Ladenschild: ein großes Geschenk, daneben ein kleineres
+  const sign = buildGift('#ef476f', '#ffd166');
+  sign.scale.setScalar(1.5);
+  sign.position.set(-0.15, 1.62, -0.1);
+  sign.rotation.set(0.15, 0.4, 0.1);
+  const sign2 = buildGift('#9b5de5', '#ffffff');
+  sign2.scale.setScalar(1.05);
+  sign2.position.set(0.38, 1.55, -0.05);
+  sign2.rotation.set(-0.1, -0.3, -0.15);
+  g.add(sign, sign2);
+  // Auf der Theke: zwei kleine Geschenke und ein Würfel (was es gerade gibt)
+  for (const [x, c] of [[-0.38, '#3a86ff'], [0.36, '#2bb673']] as [number, string][]) {
+    const gift = buildGift(c, '#ffd166');
+    gift.scale.setScalar(0.42);
+    gift.position.set(x, 0.53, 0.1);
+    gift.rotation.y = x * 2;
+    g.add(gift);
   }
+  const d = buildDie(6);
+  d.scale.setScalar(0.18);
+  d.position.set(0, 0.56, 0.12);
+  d.rotation.set(0.3, 0.6, 0);
+  g.add(d);
   return g;
 }
 
-/** Händler am Würfelshop: Waschbär mit Schürze, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
+/** Händler am Geschenkeladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
 export function buildShopkeeper(): THREE.Group {
   const g = new THREE.Group();
-  const fur = '#8d8f9a';
-  const light = '#e6e3dc';
-  const dark = '#3a3640';
-  const b = mesh(new THREE.IcosahedronGeometry(0.36, 1), fur);
-  b.scale.set(1.05, 1.05, 0.95);
-  b.position.y = 0.42;
-  // Schürze in Shop-Türkis
-  const apron = mesh(new THREE.BoxGeometry(0.42, 0.42, 0.05), '#14b8a6');
-  apron.position.set(0, 0.4, 0.33);
-  apron.rotation.x = -0.12;
-  const h = mesh(new THREE.IcosahedronGeometry(0.34, 1), fur);
-  h.scale.set(1.15, 0.95, 0.95);
-  h.position.y = 0.98;
-  // Augenmaske und helle Schnauze
-  const mask = mesh(new THREE.BoxGeometry(0.62, 0.15, 0.1), dark, false);
-  mask.position.set(0, 1.05, 0.27);
-  const snout = mesh(new THREE.IcosahedronGeometry(0.14, 0), light);
-  snout.scale.set(1.2, 0.8, 1.1);
-  snout.position.set(0, 0.9, 0.3);
-  const nose = mesh(new THREE.BoxGeometry(0.08, 0.06, 0.05), dark, false);
-  nose.position.set(0, 0.95, 0.45);
-  g.add(b, apron, h, mask, snout, nose);
+  const red = '#e63946';
+  const yellow = '#ffd166';
+  const blue = '#3a86ff';
+  // Füße auf einer kleinen Kiste, damit er über die Theke schaut
+  const crate = mesh(new THREE.BoxGeometry(0.5, 0.3, 0.5), '#b9773f');
+  crate.position.y = 0.15;
+  g.add(crate);
   for (const sd of [-1, 1]) {
-    const ear = mesh(new THREE.ConeGeometry(0.1, 0.2, 4), fur);
-    ear.position.set(sd * 0.22, 1.27, 0);
-    const brow = mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), light, false);
-    brow.position.set(sd * 0.14, 1.15, 0.3);
-    g.add(ear, brow);
+    const foot = mesh(new THREE.BoxGeometry(0.1, 0.06, 0.16), '#7a7f8c');
+    foot.position.set(sd * 0.1, 0.33, 0.05);
+    g.add(foot);
   }
-  // Augen auf der Maske (weiß umrandet)
+  const body = mesh(new THREE.IcosahedronGeometry(0.3, 1), red);
+  body.scale.set(0.95, 1.25, 0.9);
+  body.position.y = 0.68;
+  const belly = mesh(new THREE.IcosahedronGeometry(0.2, 1), yellow);
+  belly.scale.set(1, 1.3, 0.6);
+  belly.position.set(0, 0.62, 0.16);
+  const head = mesh(new THREE.IcosahedronGeometry(0.25, 1), red);
+  head.position.y = 1.1;
+  // Weißes Gesicht und großer, gebogener Schnabel
+  const face = mesh(new THREE.IcosahedronGeometry(0.13, 0), '#fffaf0');
+  face.scale.set(1.6, 0.9, 0.6);
+  face.position.set(0, 1.12, 0.17);
+  const beakTop = mesh(new THREE.ConeGeometry(0.09, 0.24, 5), '#f4f1e8');
+  beakTop.rotation.x = Math.PI / 2 + 0.6;
+  beakTop.position.set(0, 1.04, 0.29);
+  const beakLow = mesh(new THREE.ConeGeometry(0.06, 0.12, 5), '#3a3640');
+  beakLow.rotation.x = Math.PI / 2 - 0.4;
+  beakLow.position.set(0, 0.98, 0.24);
+  g.add(body, belly, head, face, beakTop, beakLow);
+  eyePair(g, 1.16, 0.24, 0.11, 0.06);
+  // Federschopf
+  for (const [x, rz] of [[-0.05, 0.3], [0.05, -0.3], [0, 0]] as [number, number][]) {
+    const f = mesh(new THREE.ConeGeometry(0.05, 0.22, 4), yellow);
+    f.position.set(x, 1.38, -0.04);
+    f.rotation.set(-0.4, 0, rz);
+    g.add(f);
+  }
+  // Langer Schwanz: rot, blau, gelb
+  [red, blue, yellow].forEach((c, i) => {
+    const t = mesh(new THREE.BoxGeometry(0.1, 0.55 - i * 0.08, 0.04), c);
+    t.position.set((i - 1) * 0.07, 0.38, -0.3);
+    t.rotation.set(-0.5, 0, (i - 1) * 0.15);
+    g.add(t);
+  });
+  // Flügel: links ruhig, rechts zum Winken (Drehpunkt an der Schulter)
   for (const sd of [-1, 1]) {
-    const w = mesh(new THREE.BoxGeometry(0.1, 0.1, 0.04), '#ffffff', false);
-    w.position.set(sd * 0.14, 1.05, 0.33);
-    const e = mesh(new THREE.BoxGeometry(0.06, 0.08, 0.04), dark, false);
-    e.position.set(sd * 0.14, 1.05, 0.35);
-    g.add(w, e);
+    const pivot = new THREE.Group();
+    pivot.position.set(sd * 0.27, 0.86, 0);
+    const wing = new THREE.Group();
+    const upper = mesh(new THREE.BoxGeometry(0.08, 0.32, 0.3), blue);
+    upper.position.y = -0.16;
+    const tip = mesh(new THREE.BoxGeometry(0.07, 0.14, 0.22), yellow);
+    tip.position.y = -0.36;
+    wing.add(upper, tip);
+    wing.rotation.z = sd * 0.12;
+    pivot.add(wing);
+    if (sd > 0) pivot.name = 'wave';
+    g.add(pivot);
   }
-  // Geringelter Schwanz
-  for (let i = 0; i < 4; i++) {
-    const ring = mesh(new THREE.CylinderGeometry(0.09 - i * 0.01, 0.1 - i * 0.01, 0.14, 6), i % 2 ? dark : fur);
-    ring.position.set(0.18 + i * 0.05, 0.25 + i * 0.1, -0.35 - i * 0.07);
-    ring.rotation.x = -0.9;
-    g.add(ring);
-  }
-  // Pfote zum Winken
-  const paw = mesh(new THREE.IcosahedronGeometry(0.09, 0), fur);
-  paw.position.set(0.38, 0.75, 0.12);
-  paw.name = 'paw';
-  g.add(paw);
   return g;
 }
 

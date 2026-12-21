@@ -66,7 +66,7 @@ export function botDuel(s: GameState, pid: string, options: string[], rng: Rng, 
   return [...options].sort((a, b) => s.players[b].confetti - s.players[a].confetti)[0];
 }
 
-/** Würfelshop: Kauft der Bot etwas? Er behält genug Konfetti für den Pokal, wenn der nah ist. */
+/** Geschenkeladen: Kauft der Bot etwas? Er behält genug Konfetti für den Pokal, wenn der nah ist. */
 export function botShop(s: GameState, pid: string, rng: Rng): ItemId | null {
   const p = s.players[pid];
   if (p.items.length >= MAX_ITEMS) return null;

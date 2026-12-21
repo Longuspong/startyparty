@@ -31,6 +31,14 @@ function fakeClock() {
   return { sched, run, now: () => now };
 }
 
+/** Ohne Zeitlimit wartet das Spiel auf Menschen: h1 würfelt am Start mit und nimmt an Abzweigungen den ersten Weg */
+function h1Acts(e: Engine) {
+  const ph = e.s.phase;
+  if (ph.k === 'order' && ph.need.includes('h1')) e.dispatch('h1', { t: 'roll' });
+  if (ph.k === 'branch' && ph.pid === 'h1') e.dispatch('h1', { t: 'branch', to: ph.options[0] });
+  return false;
+}
+
 function setup(seed: number, mode: 'ffa' | 'teams', humans: string[], total: number) {
   const clock = fakeClock();
   const e = new Engine({ code: 'TEST', display: 'tv', seed, scheduler: clock.sched });
@@ -123,7 +131,7 @@ describe('Engine', () => {
   it('wartet auf menschliche Eingaben und akzeptiert Würfeln/Kaufen', () => {
     const { e, clock } = setup(7, 'ffa', ['h1'], 2);
     e.dispatch(null, { t: 'start' }, true);
-    clock.run(() => e.s.phase.k === 'turn' && e.s.phase.pid === 'h1');
+    clock.run(() => h1Acts(e) || (e.s.phase.k === 'turn' && e.s.phase.pid === 'h1'));
     expect(e.s.phase.k).toBe('turn');
     e.dispatch('h1', { t: 'roll' });
     expect(e.s.phase.k).toBe('roll');
@@ -142,14 +150,14 @@ describe('Engine', () => {
       e.dispatch('h1', { t: 'join', name: 'h1', char: 'fox' });
       e.dispatch(null, { t: 'settings', patch: { mode: 'ffa', total: 2, rounds: 6 } }, true);
       e.dispatch(null, { t: 'start' }, true);
-      clock.run(() => e.s.phase.k === 'turn' && e.s.phase.pid === 'h1');
+      clock.run(() => h1Acts(e) || (e.s.phase.k === 'turn' && e.s.phase.pid === 'h1'));
       e.dispatch('h1', { t: 'roll' });
       const isMsg = () => {
         const ph = e.s.phase;
         // Pokalfeld ausnehmen: dort kommt keine Feld-Meldung
         return ph.k === 'event' && ph.pid === 'h1' && ph.stage !== 'announce' && e.s.players.h1.pos !== e.s.trophyAt;
       };
-      clock.run(isMsg);
+      clock.run(() => h1Acts(e) || isMsg());
       expect(isMsg()).toBe(true);
       const t0 = clock.now();
       clock.run(() => !isMsg());
@@ -170,8 +178,8 @@ describe('Engine', () => {
       if (ph.k === 'turn') e.dispatch(ph.pid, { t: 'roll' });
       else if (ph.k === 'order') for (const h of ph.need) e.dispatch(h, { t: 'roll' });
       else if (ph.k === 'branch') e.dispatch(ph.pid, { t: 'branch', to: ph.options[1] });
-      // Im Würfelshop trödeln alle, bis der Host drängelt
-      else if (ph.k === 'shop' && ph.hurry === 'can') e.dispatch(null, { t: 'hurry' }, true);
+      // Bei allen anderen Entscheidungen (Shop, Fähre, Kirsche, Hummel) trödeln alle, bis der Host drängelt
+      else if ('hurry' in ph && ph.hurry === 'can') e.dispatch(null, { t: 'hurry' }, true);
       else if (ph.k === 'duel') {
         e.dispatch(ph.pid, { t: 'duel', pid: ph.options[0] });
         duels++;
@@ -223,7 +231,7 @@ describe('Engine', () => {
     // Mit Fähre ist die gegenüberliegende Insel viel näher
     expect(distance(b, 31, 18, true)).toBe(5);
     expect(distance(b, 31, 18)).toBe(19);
-    // Würfelshop: Halt zwischen zwei blauen Feldern auf dem Konfetti-Markt, der Stand steht neben dem Weg
+    // Geschenkeladen: Halt zwischen zwei blauen Feldern auf dem Konfetti-Markt, der Stand steht neben dem Weg
     for (const bd of Object.values(BOARDS)) {
       const sh = bd.shop!;
       expect(bd.spaces[sh.from].next).toEqual([sh.to]);
@@ -238,7 +246,7 @@ describe('Engine', () => {
       if (sp.trophy) expect(['bee', 'ferry']).not.toContain(sp.type);
     }
     for (const a of b.spaces) for (const c of b.spaces) if (a !== c) expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeGreaterThan(90);
-    // Small Lake Island: eine Insel mit Hummelgang und Würfelshop, ohne Fähre
+    // Small Lake Island: eine Insel mit Hummelgang und Geschenkeladen, ohne Fähre
     const lake = BOARDS.insel;
     expect(lake.name).toBe('Small Lake Island');
     expect(lake.spaces[20].label).toBe('Hummelgang');
@@ -923,7 +931,7 @@ describe('Tandem-Tour', () => {
   });
 });
 
-describe('Schummelhummel und Würfelshop', () => {
+describe('Schummelhummel und Geschenkeladen', () => {
   type Priv = { land(pid: string): void; advance(pid: string, to: number, left: number): void; go(pid: string, to: number, left: number): void };
   /** Partie im Brett-Modus, Spieler stehen bereit; h1 ist Mensch und am Zug */
   function table(mode: 'ffa' | 'teams' = 'ffa') {
@@ -987,7 +995,7 @@ describe('Schummelhummel und Würfelshop', () => {
     if (s.phase.k === 'bee') expect(s.phase.options).toEqual([foe.id]);
   });
 
-  it('Würfelshop: Halt zwischen zwei Feldern, Kauf wird geprüft und verbucht', () => {
+  it('Geschenkeladen: Halt zwischen zwei Feldern, Kauf wird geprüft und verbucht', () => {
     const { e, s, h, priv } = table();
     const { from, to } = BOARD.shop!;
     Object.assign(s.players[h], { pos: from, confetti: 18, items: [] });
@@ -1019,7 +1027,7 @@ describe('Schummelhummel und Würfelshop', () => {
     expect(s.phase.k).toBe('move');
   });
 
-  it('Würfelshop: kein Zeitlimit für Menschen, erst der Host kann drängeln', () => {
+  it('Geschenkeladen: kein Zeitlimit für Menschen, erst der Host kann drängeln', () => {
     const { e, clock, s, h, priv } = table();
     const { from, to } = BOARD.shop!;
     Object.assign(s.players[h], { pos: from, confetti: 30, items: [] });
@@ -1053,6 +1061,31 @@ describe('Schummelhummel und Würfelshop', () => {
     e.setConnected(h, false);
     clock.run(() => s.phase.k !== 'shop');
     expect(s.players[h].pos).toBe(to);
+  });
+
+  it('Kein Zeitlimit bei allen Entscheidungen: Startwürfeln und Wegwahl warten, bis der Host drängelt', () => {
+    const { e, clock, s, h } = table();
+    // Startwürfeln: Bots würfeln, h1 lässt sich Zeit
+    clock.run(() => s.phase.k === 'order' && s.phase.hurry === 'can');
+    expect(s.phase).toMatchObject({ k: 'order', need: [h], hurry: 'can' });
+    clock.run(() => s.phase.k !== 'order');
+    expect(s.phase.k).toBe('order');
+    e.dispatch(null, { t: 'hurry' }, true);
+    clock.run(() => s.phase.k !== 'order' || !s.phase.need.includes(h));
+    expect(s.phase.k === 'order' ? s.phase.need : []).not.toContain(h);
+    // Wegwahl: auch hier kein Zeitlimit, nach dem Drängeln nimmt das Spiel den ersten Weg
+    const fork = BOARD.spaces.find((sp) => sp.next.length > 1)!;
+    e.s.order = [h, ...e.s.order.filter((i) => i !== h)];
+    e.s.turnIdx = 0;
+    s.players[h].pos = fork.id;
+    (e as unknown as { setPhase(p: unknown): void }).setPhase({ k: 'branch', pid: h, left: 2, options: fork.next });
+    clock.run(() => s.phase.k !== 'branch' || s.phase.hurry === 'can');
+    expect(s.phase).toMatchObject({ k: 'branch', hurry: 'can' });
+    clock.run(() => s.phase.k !== 'branch');
+    expect(s.phase.k).toBe('branch');
+    e.dispatch(null, { t: 'hurry' }, true);
+    clock.run(() => s.phase.k !== 'branch');
+    expect(s.players[h].pos).toBe(fork.next[0]);
   });
 
   it('Mini- und Doppelwürfel aus dem Shop wirken auf den nächsten Wurf', () => {

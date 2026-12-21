@@ -14,6 +14,7 @@ import { $, esc, store } from './dom';
 import { GameView } from './gameView';
 import { ICON } from './icons';
 import { isMuted, sfx, toggleMute, unlockAudio } from './sfx';
+import { cleanReloadParam, hardReload, markUpdates, updateButton } from './update';
 
 type Role = 'solo' | 'host' | 'client';
 
@@ -134,7 +135,21 @@ document.addEventListener('click', (e) => {
   if (t.closest('[data-exit]')) void leave(true);
   if (t.closest('[data-note]')) openNote();
   if (t.closest('[data-pause]') && state) send({ t: 'pause', on: !(state.paused || state.pauseNext) });
+  if (t.closest('[data-update]')) void askUpdate();
 });
+
+/** Neueste Version laden (ohne Browserdaten zu löschen). Mitten im Spiel erst nachfragen. */
+async function askUpdate() {
+  const inGame = !!state && screen === 'game' && state.phase.k !== 'over';
+  const host = !!sess?.engine;
+  if (
+    inGame &&
+    !(await confirmBox(host ? 'Neu laden? Danach geht es mit „Letzte Party fortsetzen“ weiter.' : 'Neu laden? Du kommst danach von selbst zurück in die Party.'))
+  )
+    return;
+  // Mitspieler kehren nach dem Neuladen von selbst in den Raum zurück
+  void hardReload(sess?.client && state ? state.code : undefined);
+}
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('sp-menu', () => void leave(false));
 
@@ -379,7 +394,8 @@ function renderPause() {
     ov.className = 'pauseov';
     ov.innerHTML = `<div class="pausecard"><h2>Pause</h2><p>${host ? 'Das Spiel ist für alle angehalten.' : 'Der Host hat das Spiel angehalten.'}</p>${
       host ? `<button class="btn big green" data-pause>Weiter</button>` : '<p class="muted">Gleich geht es weiter…</p>'
-    }<button class="btn white pauseleave" data-exit>Spiel verlassen</button></div>`;
+    }${updateButton('btn white pauseleave')}<button class="btn white pauseleave" data-exit>Spiel verlassen</button></div>`;
+    void markUpdates(ov);
   } else {
     ov.className = 'pauseov soon';
     ov.innerHTML = `<div class="pausecard"><p>Pause nach dem Minispiel</p>${host ? '<button class="btn white" data-pause>Doch nicht</button>' : ''}</div>`;
@@ -576,8 +592,10 @@ function go(to: string, msg = '') {
       <button class="btn big blue" data-go="create">Party erstellen</button>
       <button class="btn big pink" data-go="join">Party beitreten</button>
       <button class="btn ghost" data-go="logs">Spiel-Logs${loadLogs().length ? ` (${loadLogs().length})` : ''}</button>
+      ${updateButton('btn ghost')}
       ${err}
     </div></div>`;
+    void markUpdates(app);
     const nameI = $<HTMLInputElement>('#name')!;
     nameI.addEventListener('input', () => {
       profile.name = nameI.value.slice(0, 14);
@@ -740,6 +758,7 @@ function go(to: string, msg = '') {
 }
 
 export function boot() {
+  cleanReloadParam();
   const join = new URLSearchParams(location.search).get('join');
   // Nach dem Neuladen automatisch zurück in denselben Raum
   if (join && profile.name && store.get('lastCode', '') === join.toUpperCase()) startClient(join);
