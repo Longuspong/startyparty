@@ -268,7 +268,12 @@ export function iceSim(teams: string[][], rng: Rng, diffs: Record<string, Diffic
     scores() {
       const out: Record<string, number> = {};
       const end = Math.min(t, duration);
-      for (const b of bodies) out[b.id] = Math.round((b.fell === null ? Math.max(end, duration) : b.fell) / 100) / 10;
+      const sec = (ms: number) => Math.round(ms / 100) / 10;
+      for (const b of bodies) if (b.fell !== null) out[b.id] = sec(b.fell);
+      // Wer noch steht, bekommt die echte Spielzeit (endet die Runde früher, eben die kürzere Zeit),
+      // aber immer etwas mehr als der zuletzt Heruntergefallene, damit die Reihenfolge stimmt.
+      const lastFall = Math.max(0, ...Object.values(out));
+      for (const b of bodies) if (b.fell === null) out[b.id] = Math.max(sec(end), Math.round((lastFall + 0.1) * 10) / 10);
       return out;
     },
   };

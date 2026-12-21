@@ -451,6 +451,29 @@ describe('Echtzeit-Spiele', () => {
     expect(Object.values(sc).filter((v) => v < 45).length).toBeGreaterThan(0);
   });
 
+  it('Eisscholle: endet die Runde früh, steht beim Sieger die echte Zeit statt der vollen Dauer', async () => {
+    const { iceSim } = await import('../minigames/rt/iceSim');
+    const { makeRng } = await import('./rng');
+    let early = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const ids = ['a', 'b'];
+      const sim = iceSim(ids.map((i) => [i]), makeRng(seed), { a: 'hard', b: 'easy' }, 45000);
+      let t = 0;
+      while (!sim.done() && t < 46) {
+        sim.step(1 / 30, {}, new Set(ids));
+        t += 1 / 30;
+      }
+      const sc = sim.scores();
+      const [lo, hi] = [Math.min(sc.a, sc.b), Math.max(sc.a, sc.b)];
+      expect(hi).toBeGreaterThan(lo);
+      if (lo < 44) {
+        early++;
+        expect(hi).toBeLessThanOrEqual(Math.round(t * 10) / 10 + 0.15);
+      }
+    }
+    expect(early).toBeGreaterThan(0);
+  });
+
   it('Frostjagd: Ergebnis ist eindeutig (Jäger gegen Läufer)', async () => {
     const { frostSim } = await import('../minigames/rt/frostSim');
     const { makeRng } = await import('./rng');
