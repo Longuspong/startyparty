@@ -373,7 +373,6 @@ export const golf: MgStart = (ctx) => {
     ctx.root.addEventListener('pointermove', onMove);
     ctx.root.addEventListener('pointerup', onUp);
     ctx.root.addEventListener('pointercancel', onUp);
-    flash('Irgendwo hinfassen, zurückziehen, loslassen', 4000);
   }
 
   // Andere: Menschen über den Spiegel, Bots nach ihrem feststehenden Ergebnis

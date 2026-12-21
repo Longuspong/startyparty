@@ -112,7 +112,7 @@ export const stopwatch: MgStart = (ctx) => {
     clock.textContent = '0,00';
     shown = 0;
     msg.textContent = 'Gleich geht’s los…';
-    sub.textContent = 'Der grüne Strich zeigt das Ziel';
+    sub.textContent = '';
     mir();
     timer = setTimeout(() => {
       sfx.go();

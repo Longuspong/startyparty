@@ -127,13 +127,7 @@ export const pillow: MgStart = (ctx) => {
   });
 
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>${PILLOW.duration / 1000}</span><span class="hudpill" data-left></span></div>
-    <div class="hudmsg">${
-      !playing
-        ? 'Kanone gegen den Rest'
-        : amCannon
-          ? 'Du bist die Kanone! Rechts = hohes Kissen, links = tiefes Kissen. Triff alle!'
-          : 'Tiefes Kissen: rechts = springen. Hohes Kissen: links gedrückt halten = ducken.'
-    }</div>
+    <div class="hudmsg" ${playing ? '' : 'hidden'}>${!playing ? '' : amCannon ? 'Du bist die Kanone!' : 'Weich den Kissen aus!'}</div>
     ${playing ? `<div class="pillowpad"><button data-down><b>▼</b>${amCannon ? 'tief schießen' : 'ducken (halten)'}</button><button data-up><b>▲</b>${amCannon ? 'hoch schießen' : 'springen'}</button></div>` : ''}`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const leftEl = st.hud.querySelector<HTMLElement>('[data-left]')!;

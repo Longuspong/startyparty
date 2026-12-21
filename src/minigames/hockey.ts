@@ -111,6 +111,8 @@ export const hockey: MgStart = (ctx) => {
   pr.position.y = 0.125;
   puck.add(pd, pr);
   sc.add(puck);
+  /** Farbe des Puck-Rings je Tempostufe */
+  const LV_COL = ['#ffd166', '#ffa94d', '#ff7043', '#ef476f'];
   const fx = new Particles();
   sc.add(fx.group);
 
@@ -167,7 +169,7 @@ export const hockey: MgStart = (ctx) => {
   const nameOf = (ti: number) => (solo ? ctx.players[ctx.teams[ti][0]].name : ti === 0 ? 'Blau' : 'Rot');
   const left = viewer ? myTeam : 0;
   const right = 1 - left;
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill hkscore" data-score></span></div><div class="hudbig" hidden></div><div class="hudmsg" data-hint ${playing ? '' : 'hidden'}>Finger aufs Feld: dein Schläger folgt</div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill hkscore" data-score></span></div><div class="hudbig" hidden></div><div class="hudmsg" data-hint hidden></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const scoreEl = st.hud.querySelector<HTMLElement>('[data-score]')!;
   const bigEl = st.hud.querySelector<HTMLElement>('.hudbig')!;
@@ -225,11 +227,24 @@ export const hockey: MgStart = (ctx) => {
   let lastWalls = 0;
   let lastGoals = [0, 0];
   let bigT = 0;
+  let lastLv = 0;
   st.start((dt, t) => {
     fx.update(dt);
     const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
     if (!snap) return;
-    const [px, pz, g0, g1, pause, hits, walls] = snap.w;
+    const [px, pz, g0, g1, pause, hits, walls, , lvRaw] = snap.w;
+    // Tempostufe: Ansage und Puck-Ring wird wärmer (gelb → orange → rot)
+    const lv = Math.round(lvRaw ?? 0);
+    if (lv > lastLv) {
+      lastLv = lv;
+      if (bigT <= 0) {
+        bigEl.hidden = false;
+        bigEl.textContent = 'Schneller!';
+        bigEl.style.color = '#ff8c42';
+        bigT = 1.2;
+      }
+      pr.material.color.set(LV_COL[Math.min(LV_COL.length - 1, lv)]);
+    }
     puck.position.set(px, 0, pz);
     puck.visible = !(pause > 0.5 && Math.sin(t * 18) < 0);
     const goals = [Math.round(g0), Math.round(g1)];
@@ -294,7 +309,7 @@ export const hockey: MgStart = (ctx) => {
       m.fig.position.z = sg * (H.L + 0.75);
       m.fig.position.y = -0.15 + Math.abs(Math.sin(t * 6 + m.slot)) * 0.04;
     }
-    const remain = Math.max(0, Math.ceil((H.duration - snap.t) / 1000));
+    const remain = Math.max(0, Math.min(H.duration / 1000, Math.ceil((H.duration - snap.t) / 1000)));
     timeEl.textContent = String(remain);
   });
 

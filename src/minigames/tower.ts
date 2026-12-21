@@ -52,7 +52,7 @@ export const tower: MgStart = (ctx) => {
   let figHop = 1;
 
   st.fit(() => undefined);
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg>Tippen zum Fallenlassen</div></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg></div></div>`;
   const scoreT = st.hud.querySelector<HTMLElement>('[data-score]')!;
   const timeT = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const msgT = st.hud.querySelector<HTMLElement>('[data-msg]')!;

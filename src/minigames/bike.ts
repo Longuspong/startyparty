@@ -204,14 +204,9 @@ export const bike: MgStart = (ctx) => {
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-prog></span></div>
     <div class="levbar"><span class="levflag">🏁</span>${ctx.teams.map((_, i) => `<i style="background:${colOf(i)}${i === myTeam ? ';border-color:#ffd166;z-index:2' : ''}"></i>`).join('')}</div>
     <div class="hudbig" data-big hidden></div>
-    <div class="hudmsg" data-msg>${
-      !playing
-        ? 'Wer ist zuerst im Ziel?'
-        : ctx.teams[myTeam].length > 1
-          ? ctx.teams[myTeam][0] === ctx.me
-            ? 'Ihr fahrt Tandem: Du gibst Gas (hebt die Nase), dein Partner bremst (senkt die Nase). Sprecht euch ab!'
-            : 'Ihr fahrt Tandem: Du bremst (senkt die Nase), dein Partner gibt Gas. In der Luft rettest du schiefe Sprünge!'
-          : 'Gas hebt das Vorderrad, Bremse senkt es. In der Luft: Gas kippt nach hinten, Bremse nach vorne. Gerade landen!'
+    <div class="hudmsg" data-msg ${playing && ctx.teams[myTeam].length > 1 ? '' : 'hidden'}>${
+      // Keine Erklärtexte im Spiel (dafür gibt es den Übungsmodus), nur die eigene Rolle im Tandem
+      playing && ctx.teams[myTeam].length > 1 ? (ctx.teams[myTeam][0] === ctx.me ? 'Tandem: Du gibst Gas' : 'Tandem: Du bremst') : ''
     }</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;

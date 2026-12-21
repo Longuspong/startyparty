@@ -190,14 +190,12 @@ export const cross: MgStart = (ctx) => {
         `<i class="xdot${id === focusId0 ? ' me' : ''}" data-dot="${id}" style="background:${colOf(id)};left:calc(50% + ${id === focusId0 ? 0 : (i % 2 ? 1 : -1) * (4 + 5 * Math.floor(i / 2))}px)"><b>${id === me ? 'Du' : (ctx.players[id]?.name ?? '?').slice(0, 1)}</b></i>`,
     )
     .join('');
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-row></span></div><div class="hudmsg" data-msg>${
-    me ? 'Tippen = hüpfen' : 'Wer kommt zuerst ins Ziel?'
-  }</div><div class="xbar"><span class="xflag">🏁</span><div class="xtrack">${dots}</div></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-row></span></div><div class="hudmsg" data-msg hidden></div><div class="xbar"><span class="xflag">🏁</span><div class="xtrack">${dots}</div></div>`;
   const dotEls = new Map(ids.map((id) => [id, st.hud.querySelector<HTMLElement>(`[data-dot="${id}"]`)!]));
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const rowEl = st.hud.querySelector<HTMLElement>('[data-row]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('[data-msg]')!;
-  let msgUntil = performance.now() + 5000;
+  let msgUntil = 0;
   const flash = (t: string, ms = 900) => {
     msgEl.textContent = t;
     msgEl.hidden = false;

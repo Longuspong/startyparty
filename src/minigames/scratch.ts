@@ -211,7 +211,7 @@ export const scratch: MgStart = (ctx) => {
     const pc = done ? 100 : Math.round(Math.min(1, cleared / (GX * GY) / NEED) * 100);
     barEl.textContent = `${pc} %`;
   };
-  subEl.textContent = pup ? '' : 'Rubbel das Los mit dem Finger frei!';
+  subEl.textContent = '';
 
   const cellsHex = () => {
     let s = '';

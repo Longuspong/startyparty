@@ -167,8 +167,8 @@ export const cookie: MgStart = (ctx) => {
     barEl.textContent = done ? `${Math.round(score())} von 300 Punkten` : `Umriss ${Math.floor(progress() * 100)} % · genau ${devN ? `${Math.round(precision())} %` : '–'}`;
     cracksEl.innerHTML = Array.from({ length: COOKIE.maxCracks }, (_, i) => `<i class="${i < cracks.length ? 'on' : ''}"></i>`).join('');
   };
-  const HINT = 'Zieh deine eigene Linie möglichst genau auf dem gestrichelten Umriss. Weit daneben oder zu schnell = Riss!';
-  subEl.textContent = pup ? '' : HINT;
+  // Keine Erklärtexte im Spiel: dafür gibt es den Übungsmodus
+  subEl.textContent = '';
 
   // Spiegel für Zuschauer
   const cutHex = () => {
