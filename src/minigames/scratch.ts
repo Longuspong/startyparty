@@ -90,7 +90,8 @@ export const scratch: MgStart = (ctx) => {
   let finishedAt = 0;
   let swap = 0;
   const pup = ctx.watch;
-  const t0 = performance.now();
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
 
   const drawPrizes = (ug: CanvasRenderingContext2D, n: number) => {
     ug.fillStyle = '#fffaf0';
@@ -292,10 +293,10 @@ export const scratch: MgStart = (ctx) => {
   const down = (e: PointerEvent) => {
     e.preventDefault();
     last = null;
-    rub(e);
+    if (performance.now() >= t0) rub(e);
   };
   const move = (e: PointerEvent) => {
-    if (e.buttons || e.pointerType === 'touch') rub(e);
+    if ((e.buttons || e.pointerType === 'touch') && performance.now() >= t0) rub(e);
   };
   const up = () => (last = null);
 

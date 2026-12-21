@@ -1083,6 +1083,11 @@ export class GameView {
       // Sicherheitsnetz, falls der Takt auf langsamen Geräten hinterherhinkt
       timers.push(setTimeout(() => game && finish(sim.scores()[me] ?? 0), COUNTDOWN_MS + def.duration + 2500));
     }
+    // Klassische Spiele stehen schon während des Countdowns da (man sieht, wo man steht), die Uhr läuft ab „Los“
+    if (!def.rt) {
+      ctx.start = performance.now() + COUNTDOWN_MS;
+      game = start(ctx);
+    }
     const cd = el('div', 'countdown', '3');
     stage.append(cd);
     sfx.count();
@@ -1098,8 +1103,6 @@ export class GameView {
         cd.remove();
         sfx.go();
         if (def.rt) return;
-        ctx.start = performance.now();
-        game = start(ctx);
         // Live-Spiele (z. B. Tauziehen): Bots legen hier selbst zu
         if (def.live && def.botTick)
           intervals.push(
@@ -1214,8 +1217,13 @@ export class GameView {
         delay: this.v.isHost ? 45 : 110,
       },
     };
-    // Echtzeit-Spiele bauen ihre 3D-Szene schon während des Countdowns auf
-    if (def.rt) game = start(ctx);
+    // Alle Spiele bauen ihre Szene schon während des Countdowns auf: so sieht man gleich, wo man steht.
+    // Klassische Spiele bekommen den Startzeitpunkt mit und lassen ihre Uhr erst ab „Los“ laufen.
+    if (!def.rt) {
+      this.playStart = performance.now() + COUNTDOWN_MS;
+      ctx.start = this.playStart;
+    }
+    game = start(ctx);
     stage.append(cd);
     sfx.count();
     for (const [i, t] of [[1, '2'], [2, '1']] as const)
@@ -1230,9 +1238,6 @@ export class GameView {
         cd.remove();
         sfx.go();
         if (def.rt) return;
-        this.playStart = performance.now();
-        ctx.start = this.playStart;
-        game = start(ctx);
         // Sicherheitsnetz, falls ein Spiel nicht von selbst endet
         timers.push(setTimeout(() => game && finish(game.score()), def.duration + 1500));
       }, COUNTDOWN_MS),

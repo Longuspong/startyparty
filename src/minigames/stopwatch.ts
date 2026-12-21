@@ -97,7 +97,7 @@ export const stopwatch: MgStart = (ctx) => {
   let fogOn = false;
   let press = 0;
 
-  const begin = () => {
+  const begin = (wait = 0) => {
     if (round >= ROUNDS) {
       done = true;
       msg.textContent = `${total} ms daneben`;
@@ -121,7 +121,7 @@ export const stopwatch: MgStart = (ctx) => {
       running = true;
       t0 = performance.now();
       mir();
-    }, 1200);
+    }, 1200 + wait);
   };
 
   const stopIt = () => {
@@ -171,7 +171,8 @@ export const stopwatch: MgStart = (ctx) => {
   if (pup) msg.textContent = '';
   else {
     ctx.root.addEventListener('pointerdown', onTap);
-    begin();
+    // Der Countdown läuft schon mit stehender Szene: erst danach geht der erste Versuch los
+    begin(Math.max(0, (ctx.start ?? 0) - performance.now()));
   }
 
   st.start((dt, t) => {

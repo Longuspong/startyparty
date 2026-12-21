@@ -166,7 +166,8 @@ export const catcher: MgStart = (ctx) => {
     timeT.textContent = String(Math.max(0, Math.ceil((DURATION - shownT) / 1000)));
   };
 
-  const t0 = performance.now();
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
   st.start((dts, tt) => {
     fx.update(dts);
     if (pup) {
@@ -176,6 +177,10 @@ export const catcher: MgStart = (ctx) => {
     if (ended) return;
     const dt = dts * 1000;
     const t = performance.now() - t0;
+    if (t < 0) {
+      fig.g.position.set(X(bx), 0, 0.3);
+      return;
+    }
     if (keys.l && t >= stunUntil) target = Math.max(40, target - dt * 0.6);
     if (keys.r && t >= stunUntil) target = Math.min(360, target + dt * 0.6);
     const prev = bx;

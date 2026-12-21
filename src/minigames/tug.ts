@@ -70,10 +70,12 @@ export const tug: MgStart = (ctx) => {
   let lastSent = 0;
   let shown = 0;
   let jerk = 0;
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
 
   const onTap = (e: PointerEvent) => {
     e.preventDefault();
-    if (ended) return;
+    if (ended || performance.now() < t0) return;
     taps++;
     jerk = 0.12;
     mine.textContent = String(taps);
@@ -87,7 +89,6 @@ export const tug: MgStart = (ctx) => {
   const avg = (ids: string[], live: Record<string, number>) =>
     ids.reduce((s, id) => s + (id === ctx.me && !pup ? taps : (live[id] ?? 0)), 0) / Math.max(1, ids.length);
 
-  const t0 = performance.now();
   st.start((dt, tt) => {
     water.update(tt);
     fx.update(dt);
@@ -101,7 +102,7 @@ export const tug: MgStart = (ctx) => {
       mine.textContent = String(Math.round(taps));
     }
     if (!ended) {
-      if (!pup && t - lastSent > 150) {
+      if (!pup && t >= 0 && t - lastSent > 150) {
         lastSent = t;
         ctx.sendLive(taps);
       }
@@ -111,7 +112,7 @@ export const tug: MgStart = (ctx) => {
       const target = Math.max(-150, Math.min(150, -diff * 6)) / 40;
       shown += (target - shown) * Math.min(1, dt * 9);
       ropeG.position.x = shown;
-      time.textContent = String(Math.max(0, Math.ceil((DURATION - t) / 1000)));
+      time.textContent = String(Math.max(0, Math.ceil((DURATION - Math.max(0, t)) / 1000)));
       if (t >= DURATION) {
         ended = true;
         if (!pup) {

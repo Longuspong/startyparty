@@ -34,6 +34,17 @@ body {
 }
 body {
   overflow: hidden;
+  /* Ein Spiel, keine Webseite: Texte lassen sich nicht markieren (langes Drücken öffnet kein Kopieren-Menü) */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 button {
   font: inherit;
@@ -794,20 +805,26 @@ input.code {
   z-index: 55;
 }
 .mghead span + span {
-  font: 800 14px var(--body);
-  text-align: right;
-  align-self: center;
-  opacity: 0.85;
+  font: 800 13px/1.2 var(--body);
+  opacity: 0.8;
 }
+/* Feste Höhe: Titel oben, Steuerung darunter, beide einzeilig (die Knöpfe oben rechts bekommen ihren Platz) */
 .mghead {
   background: var(--ink);
   color: #fff;
-  padding: 10px 16px;
+  height: 58px;
+  padding: 0 16px;
   font-family: var(--head);
   font-size: 22px;
+  line-height: 1.15;
   display: flex;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  justify-content: center;
+}
+.mghead span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mgstage {
   position: relative;
@@ -1249,6 +1266,7 @@ input.code {
   font-size: 22px;
   min-width: 48px;
   text-align: center;
+  white-space: nowrap;
 }
 .hudpill:empty {
   visibility: hidden;
@@ -1364,7 +1382,7 @@ body.fullon .boardwrap .topbar {
   z-index: 60;
 }
 body.fullon .mghead {
-  padding-right: 112px;
+  padding-right: calc(var(--tbw, 186px) + 8px);
 }
 .wheel.single {
   width: min(52vw, 210px, 30vh);
@@ -1410,12 +1428,6 @@ body.fullon .mghead {
 .hudbtn.on {
   transform: translateY(5px);
   box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-}
-.mghead span:first-child {
-  flex: none;
-}
-.mghead span + span {
-  min-width: 0;
 }
 
 /* ---------- Zuschauen bei Minispielen ---------- */
@@ -1625,20 +1637,50 @@ body.fullon .mghead {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .livestrip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
   gap: 5px;
   padding: 6px 8px;
   background: var(--ink);
 }
-.livestrip .wchip {
-  font-size: 13px;
-  padding: 2px 10px 2px 3px;
+/* Feste Plätze: alle in einer Zeile, jeder gleich breit, Name über dem Wert.
+   So rutscht nichts in eine zweite Zeile, wenn die Zahlen breiter werden. */
+.livestrip,
+.watchbar {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  height: 52px;
 }
-.livestrip .wchip svg {
-  width: 22px;
-  height: 22px;
+.livestrip .wchip,
+.watchbar .wchip {
+  flex: 1 1 0;
+  max-width: 150px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 5px;
+  align-content: center;
+  font-size: 13px;
+  line-height: 1.15;
+  padding: 2px 8px 2px 3px;
+  border-radius: 14px;
+}
+.livestrip .wchip svg,
+.watchbar .wchip svg {
+  grid-row: span 2;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+}
+.livestrip .wchip b,
+.watchbar .wchip b,
+.livestrip .wchip small,
+.watchbar .wchip small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.livestrip .wchip small,
+.watchbar .wchip small {
+  font-variant-numeric: tabular-nums;
 }
 .wchip.me {
   background: var(--sun);

@@ -455,6 +455,9 @@ function render(force = false) {
     const tb = $('.topbar', app);
     const host = $('.game.controller:not(.mapon) .panel', app) ?? $('.boardwrap', app);
     if (tb && host && tb.parentElement !== host) host.append(tb);
+    // Die Kopfleiste der Minispiele lässt genau so viel Platz frei, wie die Knöpfe oben rechts brauchen
+    const tbw = tb?.getBoundingClientRect().width ?? 0;
+    if (tbw > 0) document.body.style.setProperty('--tbw', `${Math.ceil(tbw)}px`);
   }
   renderPause();
   renderWarn();
