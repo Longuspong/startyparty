@@ -571,6 +571,12 @@ input.code {
   }
 }
 
+/* „Kamera folgt“: zurück zur automatischen Kamera nach dem Selbst-Umschauen */
+.followbtn {
+  left: auto;
+  right: 8px;
+  background: var(--sun);
+}
 /* Controller-Modus: Handy zeigt kein Brett */
 .game.controller {
   grid-template-rows: auto minmax(0, 1fr);
@@ -584,6 +590,20 @@ input.code {
   border: 0;
   align-content: center;
   padding: 20px;
+}
+/* Controller mit eingeblendeter Karte: wie im Handy-Modus */
+.game.controller.mapon {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'players' 'board' 'panel';
+}
+.game.controller.mapon .boardwrap {
+  display: block;
+}
+.game.controller.mapon .panel {
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+}
+.mapToggle {
+  justify-self: center;
 }
 .game.controller .mycard {
   display: none;
@@ -726,6 +746,11 @@ input.code {
   background: repeating-linear-gradient(135deg, #ffc23d 0 26px, #ffb31a 26px 52px);
   color: #2b2340;
   border-color: #2b2340;
+}
+/* Schnapp-Kirsche: Sahnerosa mit Kirschrot */
+.banner.cherry {
+  background: repeating-linear-gradient(135deg, #ff8fb8 0 26px, #ff7aa9 26px 52px);
+  color: #fff;
 }
 @keyframes pop {
   from {

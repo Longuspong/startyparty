@@ -1,9 +1,12 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
-import { botBee, botBranch, botBuy, botDuel, botFerry, botItem, botShop } from './bots';
+import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
   BEE_PRICE,
+  CHERRY_FINE,
+  CHERRY_MAX,
+  CHERRY_PRICE,
   DUEL_STAKES,
   FERRY_PRICE,
   SHOP,
@@ -59,6 +62,8 @@ export const T = {
   beeSteal: 2600,
   /** Überfahrt mit der Fähre (einsteigen, fahren, anlegen) */
   ferryRide: 4600,
+  /** Schnapp-Kirsche schnappt zu, dann fliegt der Pokal zum Besitzer */
+  cherrySnap: 2600,
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
@@ -295,6 +300,9 @@ export class Engine {
       case 'bee':
         if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
         return;
+      case 'plant':
+        if (ph.k === 'plant' && ph.pid === from) this.resolvePlant(a.yes);
+        return;
       case 'ferry':
         if (ph.k === 'ferry' && !ph.ride && ph.pid === from) this.resolveFerry(a.yes);
         return;
@@ -356,7 +364,7 @@ export class Engine {
     if (c) return;
     const ph = this.s.phase;
     // Ein Bot übernimmt, bis der Spieler zurück ist
-    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'duel') && ph.pid === pid) this.drive();
+    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'duel') && ph.pid === pid) this.drive();
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
@@ -420,7 +428,8 @@ export class Engine {
     s.turnIdx = 0;
     s.fx = [];
     s.lastGames = [];
-    s.trophyAt = this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
+    s.trophyAt = BOARD.fixedTrophy ?? this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
+    s.cherries = {};
     if (s.settings.mgOnly) this.startMgIntro();
     else {
       const rolls: Record<string, number[]> = {};
@@ -484,7 +493,7 @@ export class Engine {
       }
       case 'branch':
         if (this.botLike(ph.pid))
-          this.after(T.botThink, () => this.advance(ph.pid, botBranch(this.s, ph.pid, ph.options, this.rng), ph.left));
+          this.after(T.botThink, () => this.advance(ph.pid, botBranch(this.s, ph.pid, botAvoidCherries(this.s, ph.pid, ph.options, ph.left, this.rng), this.rng), ph.left));
         else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
@@ -504,6 +513,10 @@ export class Engine {
       case 'bee':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveBee(botBee(this.s, ph.pid, ph.options, this.rng)));
         else this.after(T.afkChoice, () => this.resolveBee(null));
+        break;
+      case 'plant':
+        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolvePlant(botPlant(this.s, ph.pid, this.rng)));
+        else this.after(T.afkChoice, () => this.resolvePlant(false));
         break;
       case 'event':
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
@@ -563,7 +576,7 @@ export class Engine {
     // Nach einem Neuladen des Hosts: in einen sicheren Zustand zurückspringen
     const ph = this.s.phase;
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
-    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'event') {
+    if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'event') {
       const pid = this.s.order[this.s.turnIdx];
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
@@ -576,6 +589,7 @@ export class Engine {
 
   private startTurn() {
     const pid = this.s.order[this.s.turnIdx];
+    this.plantedThisTurn = false;
     this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
   }
 
@@ -664,7 +678,86 @@ export class Engine {
     else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
       this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
+    // Beim Vorbeilaufen an einem freien Sahnetupfer: Kirsche pflanzen? (Beim Landen fragt land())
+    else if (left > 0 && this.canPlant(p, to)) this.setPhase({ k: 'plant', pid, left });
     else this.setPhase({ k: 'move', pid, left: Math.max(0, left) });
+  }
+
+  // ---------- Schnapp-Kirschen ----------
+
+  /** In diesem Zug schon gepflanzt (höchstens eine Kirsche pro Zug) */
+  private plantedThisTurn = false;
+
+  private get cherries() {
+    return (this.s.cherries ??= {});
+  }
+
+  /** Kirschen eines Spielers auf dem Brett */
+  cherryCount(pid: string) {
+    return Object.values(this.cherries).filter((o) => o === pid).length;
+  }
+
+  private canPlant(p: Player, at: number) {
+    return BOARD.spaces[at]?.type === 'cream' && !this.cherries[at] && p.confetti >= CHERRY_PRICE && this.cherryCount(p.id) < CHERRY_MAX && !this.plantedThisTurn;
+  }
+
+  /** Schnappt die Kirsche auf diesem Feld bei p zu? (fremde Kirsche, im Teammodus nur vom anderen Team) */
+  private snapper(p: Player, at: number): Player | null {
+    const o = this.s.players[this.cherries[at] ?? ''];
+    if (!o || o.id === p.id) return null;
+    if (this.s.settings.mode === 'teams' && o.team === p.team) return null;
+    return o;
+  }
+
+  private resolvePlant(yes: boolean) {
+    const ph = this.s.phase;
+    if (ph.k !== 'plant') return;
+    const p = this.s.players[ph.pid];
+    let planted = false;
+    // Der Host prüft noch einmal: Feld frei, genug Konfetti, Grenze nicht erreicht
+    if (yes && this.canPlant(p, p.pos)) {
+      p.confetti -= CHERRY_PRICE;
+      this.cherries[p.pos] = p.id;
+      this.plantedThisTurn = true;
+      planted = true;
+      this.fx('confetti', p.id, -CHERRY_PRICE, `-${CHERRY_PRICE}`);
+    }
+    if (ph.left > 0) {
+      this.setPhase({ k: 'move', pid: p.id, left: ph.left });
+      return;
+    }
+    // Gelandet: die +3 vom Sahnetupfer gab es schon
+    p.color = 'blue';
+    const n = 3 * (this.finale ? 2 : 1);
+    this.setPhase({ k: 'event', pid: p.id, text: planted ? `Schnapp-Kirsche gepflanzt! (+${n} Konfetti)` : `+${n} Konfetti`, tone: 'blue', quick: true });
+  }
+
+  /** Gelandet auf der Kirsche eines anderen: Sie schnappt zu und der Pokal (oder Konfetti) geht an den Besitzer */
+  private snap(p: Player, o: Player) {
+    p.stats.events++;
+    p.color = 'red';
+    delete this.cherries[p.pos];
+    // Alles wechselt sofort (sicher bei einem Neuladen des Hosts), die Anzeige folgt nach dem Zuschnappen
+    let text: string;
+    const trophy = p.trophies > 0;
+    if (trophy) {
+      p.trophies--;
+      o.trophies++;
+      text = `${p.name} gibt ${o.name} einen Pokal!`;
+    } else {
+      const n = -this.gain(p, -CHERRY_FINE);
+      this.gain(o, n);
+      text = n > 0 ? `${p.name} hat keinen Pokal und gibt ${o.name} ${n} Konfetti.` : `${p.name} hat nichts dabei. Die Kirsche welkt beleidigt.`;
+    }
+    const base = { k: 'event', pid: p.id, title: 'Schnapp-Kirsche!', tone: 'red', kind: 'cherry', other: o.id, loot: trophy ? 'trophy' : undefined } as const;
+    this.setPhase({ ...base, text: `${o.name}s Kirsche schnappt zu …`, stage: 'announce' });
+    this.after(T.cherrySnap, () => {
+      if (trophy) {
+        this.fx('trophy', p.id, -1, '−1 Pokal');
+        this.fx('trophy', o.id, 1, '+1 Pokal');
+      }
+      this.setPhase({ ...base, text, stage: 'result' });
+    });
   }
 
   // ---------- Fähre ----------
@@ -777,6 +870,11 @@ export class Engine {
   }
 
   private moveTrophy() {
+    // Fester Pokal (Riesentorte): ein neuer steht sofort wieder da
+    if (BOARD.fixedTrophy !== undefined) {
+      this.s.trophyAt = BOARD.fixedTrophy;
+      return;
+    }
     const spots = BOARD.spaces.filter((sp) => sp.trophy && sp.id !== this.s.trophyAt);
     this.s.trophyAt = this.rng.pick(spots).id;
   }
@@ -862,6 +960,23 @@ export class Engine {
       case 'bee':
         this.meetBee(p);
         return;
+      case 'cream': {
+        const o = this.snapper(p, sp.id);
+        if (o) {
+          this.snap(p, o);
+          return;
+        }
+        // Freier Sahnetupfer oder eigene Kirsche: wie ein blaues Feld, dazu darf man pflanzen
+        this.gain(p, 3 * mult);
+        if (this.canPlant(p, sp.id)) {
+          p.color = 'blue';
+          this.setPhase({ k: 'plant', pid, left: 0 });
+          return;
+        }
+        text = this.cherries[sp.id] ? `+${3 * mult} Konfetti · hier wartet ${this.cherries[sp.id] === pid ? 'deine' : 'eine befreundete'} Kirsche` : `+${3 * mult} Konfetti`;
+        tone = 'blue';
+        break;
+      }
       case 'ferry':
         if (sp.ferry !== undefined && p.confetti >= FERRY_PRICE) {
           this.setPhase({ k: 'ferry', pid, left: 0, from: sp.id, to: sp.ferry });
@@ -896,7 +1011,9 @@ export class Engine {
   private randomEvent(p: Player): { title: string; announce: string; kind: EventKind; other?: string; apply: () => string } {
     const others = Object.values(this.s.players).filter((o) => o.id !== p.id);
     const forced = ['rain', 'swap', 'trophy', 'donate', 'cannon'].indexOf(this.debug?.event ?? '');
-    const roll = forced >= 0 ? forced : this.rng.int(0, 4);
+    // Fester Pokal: keine Pokal-Wanderung
+    const rolls = BOARD.fixedTrophy !== undefined ? [0, 1, 3, 4] : [0, 1, 2, 3, 4];
+    const roll = forced >= 0 ? forced : this.rng.pick(rolls);
     if (roll === 0)
       return {
         title: 'Konfetti-Regen!',

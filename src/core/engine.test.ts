@@ -1064,3 +1064,148 @@ describe('Schummelhummel und Würfelshop', () => {
     expect(s.phase).toMatchObject({ k: 'event', quick: true });
   });
 });
+
+describe('Riesentorte', () => {
+  /** Partie auf der Torte, mitten im Zug von a (Mensch), b ist Gegner */
+  async function onCake(mode: 'ffa' | 'teams' = 'ffa') {
+    const { setBoard } = await import('./board');
+    const { e, clock } = setup(3, mode, ['a', 'b'], mode === 'teams' ? 4 : 2);
+    e.dispatch(null, { t: 'settings', patch: { board: 'torte' } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'turn');
+    const priv = e as unknown as { land(pid: string): void; advance(pid: string, to: number, left: number): void; startTurn(): void };
+    const done = () => setBoard('konfetti');
+    return { e, clock, priv, done };
+  }
+
+  it('Aufbau: Rundweg, Weg über die Torte, fester Pokal, sechs Sahnetupfer', async () => {
+    const { BOARDS, distance, spaceLevel } = await import('./board');
+    const b = BOARDS.torte;
+    expect(b.spaces.filter((sp) => sp.type === 'cream')).toHaveLength(6);
+    expect(b.spaces[4].next).toEqual([5, 18]);
+    expect(b.spaces[24].next).toEqual([14]);
+    // Über die Torte ist es kürzer und führt am Pokal vorbei
+    expect(distance(b, 18, 14)).toBeLessThan(distance(b, 5, 14));
+    expect(b.fixedTrophy).toBe(21);
+    for (let id = 19; id <= 23; id++) expect(spaceLevel(b, id)).toBeCloseTo(b.cake!.h);
+    // Treppenfelder liegen dazwischen, die Wiese unten
+    expect(spaceLevel(b, 18)).toBeGreaterThan(0.3);
+    expect(spaceLevel(b, 18)).toBeLessThan(b.cake!.h);
+    for (let id = 0; id < 18; id++) expect(spaceLevel(b, id)).toBeLessThan(0.02);
+    for (const sp of b.spaces)
+      sp.next.forEach((n, k) => {
+        const pts = [[sp.x, sp.y], ...sp.via![k], [b.spaces[n].x, b.spaces[n].y]];
+        for (let i = 1; i < pts.length; i++) expect(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])).toBeLessThan(135);
+      });
+  });
+
+  it('Pflanzen beim Landen und Vorbeilaufen, höchstens eine pro Zug und zwei je Spieler', async () => {
+    const { e, priv, done } = await onCake();
+    const a = e.s.players.a;
+    a.confetti = 50;
+    e.s.phase = { k: 'move', pid: 'a', left: 0 };
+    a.pos = 19;
+    priv.land('a');
+    expect(e.s.phase.k).toBe('plant');
+    e.dispatch('a', { t: 'plant', yes: true });
+    expect(e.s.cherries).toEqual({ 19: 'a' });
+    expect(a.confetti).toBe(50 + 3 - 10);
+    // Im selben Zug keine zweite
+    a.pos = 18;
+    priv.advance('a', 20, 3);
+    expect(e.s.phase.k).toBe('move');
+    // Nächster Zug: beim Vorbeilaufen fragen, danach geht es mit den restlichen Schritten weiter
+    priv.startTurn();
+    e.s.phase = { k: 'move', pid: 'a', left: 3 };
+    priv.advance('a', 20, 3);
+    expect(e.s.phase).toMatchObject({ k: 'plant', left: 2 });
+    e.dispatch('a', { t: 'plant', yes: true });
+    expect(e.s.phase).toMatchObject({ k: 'move', left: 2 });
+    expect(Object.keys(e.s.cherries!)).toHaveLength(2);
+    // Dritte gibt es nicht
+    priv.startTurn();
+    e.s.phase = { k: 'move', pid: 'a', left: 3 };
+    priv.advance('a', 22, 3);
+    expect(e.s.phase.k).toBe('move');
+    done();
+  });
+
+  it('Fremde Kirsche schnappt beim Landen zu: Pokal zum Besitzer, ohne Pokal 10 Konfetti', async () => {
+    const { e, clock, priv, done } = await onCake();
+    const a = e.s.players.a;
+    const b = e.s.players.b;
+    e.s.cherries = { 19: 'b', 22: 'b' };
+    a.trophies = 1;
+    b.trophies = 0;
+    a.pos = 19;
+    e.s.phase = { k: 'move', pid: 'a', left: 0 };
+    priv.land('a');
+    expect(e.s.phase).toMatchObject({ k: 'event', kind: 'cherry', stage: 'announce', other: 'b', loot: 'trophy' });
+    expect([a.trophies, b.trophies]).toEqual([0, 1]);
+    expect(e.s.cherries).toEqual({ 22: 'b' });
+    clock.run(() => e.s.phase.k === 'event' && e.s.phase.stage === 'result');
+    // Ohne Pokal: Konfetti
+    a.confetti = 14;
+    const bc = b.confetti;
+    a.pos = 22;
+    e.s.phase = { k: 'move', pid: 'a', left: 0 };
+    priv.land('a');
+    expect(a.confetti).toBe(4);
+    expect(b.confetti).toBe(bc + 10);
+    expect(e.s.cherries).toEqual({});
+    // Vorbeilaufen ist sicher
+    e.s.cherries = { 20: 'b' };
+    a.trophies = 1;
+    a.pos = 19;
+    e.s.phase = { k: 'move', pid: 'a', left: 2 };
+    priv.advance('a', 20, 2);
+    expect(a.trophies).toBe(1);
+    expect(e.s.cherries).toEqual({ 20: 'b' });
+    done();
+  });
+
+  it('Teammodus: die Kirsche des Partners schnappt nicht zu', async () => {
+    const { e, priv, done } = await onCake('teams');
+    const a = e.s.players.a;
+    const mate = Object.values(e.s.players).find((p) => p.id !== 'a' && p.team === a.team)!;
+    e.s.cherries = { 19: mate.id };
+    a.trophies = 2;
+    a.pos = 19;
+    e.s.phase = { k: 'move', pid: 'a', left: 0 };
+    priv.land('a');
+    expect(a.trophies).toBe(2);
+    expect(e.s.cherries).toEqual({ 19: mate.id });
+    done();
+  });
+
+  it('Ganze Partien mit Bots: Kirschen werden gepflanzt und schnappen zu, der Pokal bleibt auf der Torte', async () => {
+    const { setBoard } = await import('./board');
+    let plants = 0;
+    let snaps = 0;
+    for (const seed of [21, 22, 23, 24]) {
+      const { e, clock } = setup(seed, seed % 2 ? 'ffa' : 'teams', ['h1'], 4);
+      e.dispatch(null, { t: 'settings', patch: { board: 'torte', rounds: 12 } }, true);
+      let cherries = 0;
+      e.onChange((s: GameState) => {
+        const n = Object.keys(s.cherries ?? {}).length;
+        if (n > cherries) plants++;
+        cherries = n;
+        if (s.phase.k === 'event' && s.phase.kind === 'cherry' && s.phase.stage === 'announce') snaps++;
+        if (s.phase.k === 'event') expect(s.phase.kind).not.toBe('trophy');
+        expect(s.trophyAt).toBe(21);
+        for (const p of Object.values(s.players)) {
+          expect(p.confetti).toBeGreaterThanOrEqual(0);
+          expect(p.trophies).toBeGreaterThanOrEqual(0);
+          expect(Object.values(s.cherries ?? {}).filter((o) => o === p.id).length).toBeLessThanOrEqual(2);
+        }
+      });
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      clock.run(() => e.s.phase.k === 'over');
+      expect(e.s.phase.k).toBe('over');
+    }
+    expect(plants).toBeGreaterThan(4);
+    expect(snaps).toBeGreaterThan(0);
+    setBoard('konfetti');
+  });
+});

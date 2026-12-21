@@ -174,6 +174,8 @@ const GROUND: Record<AreaTheme, { grass: string[]; hill: string[]; sand: string[
   market: { grass: ['#f3c6d8', '#c9e7a4', '#f7d4e2', '#cfe0ff', '#fde3b3', '#e4d0f5'], hill: ['#e9aecb', '#c0d5f5'], sand: ['#f6e4ad', '#f2dc9b'] },
   // Hummelhügel: goldene Blumenwiese
   bee: { grass: ['#e6c34a', '#dcb63e', '#eccd5a', '#d4ad35', '#a8c24a'], hill: ['#c99a2e', '#d4a838', '#b98b26'], sand: ['#f2dc9b', '#e9d08a'] },
+  // Riesentorte: Festwiese mit Zuckerguss-Flecken
+  cake: { grass: ['#a8d98a', '#b7e29a', '#f7d2e2', '#9fd283', '#c3e8a8', '#fbe4ee'], hill: ['#93c878', '#a3d189'], sand: ['#f6e4ad', '#f2dc9b', '#fbf0cf'] },
 };
 
 export class Water {
@@ -409,6 +411,41 @@ function sunflower(s: number) {
   return g;
 }
 
+/** Riesen-Lutscher (Riesentorte) */
+function lollipop(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const stick = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.1, 5), '#ffffff');
+  stick.position.y = 0.55;
+  const cols = rng.pick([
+    ['#ff5d8f', '#ffd1e0'],
+    ['#3a86ff', '#cfe0ff'],
+    ['#ffb703', '#fff1b8'],
+    ['#2bb673', '#c9f2dc'],
+  ]);
+  const disc = mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.12, 12), cols[0]);
+  disc.rotation.x = Math.PI / 2;
+  disc.position.y = 1.2;
+  const ring = mesh(new THREE.TorusGeometry(0.2, 0.05, 4, 12), cols[1], false);
+  ring.position.set(0, 1.2, 0.07);
+  g.add(stick, disc, ring);
+  g.scale.setScalar(s);
+  return g;
+}
+
+/** Kleiner Cupcake mit Sahnehaube und Kirsche (Riesentorte) */
+function cupcake(s: number, rng: ReturnType<typeof makeRng>) {
+  const g = new THREE.Group();
+  const cup = mesh(new THREE.CylinderGeometry(0.26, 0.19, 0.28, 8), rng.pick(['#9b5de5', '#3a86ff', '#ff9f1c', '#2bb673']));
+  cup.position.y = 0.14;
+  const cream = mesh(new THREE.ConeGeometry(0.3, 0.34, 8), rng.pick(['#fff5f8', '#ffd1e0', '#fff1b8']));
+  cream.position.y = 0.44;
+  const cherry = mesh(new THREE.IcosahedronGeometry(0.08, 0), '#d81e5b', false);
+  cherry.position.y = 0.64;
+  g.add(cup, cream, cherry);
+  g.scale.setScalar(s * 1.15);
+  return g;
+}
+
 /** Deko-Mischung je Inseltyp */
 const DECOR: Record<AreaTheme, string[]> = {
   classic: ['tree', 'bush', 'fern', 'flowers', 'palm', 'bush', 'fern'],
@@ -416,6 +453,7 @@ const DECOR: Record<AreaTheme, string[]> = {
   jungle: ['palm', 'palm', 'palm', 'fern', 'fern', 'tree', 'bush'],
   market: ['bunting', 'crates', 'tree', 'bush', 'crates'],
   bee: ['flowers', 'flowers', 'sunflower', 'sunflower', 'bush', 'tree'],
+  cake: ['lollipop', 'cupcake', 'flowers', 'bunting', 'lollipop', 'tree', 'crates', 'bush'],
 };
 
 export function buildDecor() {
@@ -433,8 +471,9 @@ export function buildDecor() {
     if (distToPath(x, z) < (many ? 1.1 : 1.5)) continue;
     if (pondK(x, z) < 1.45) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
-    // Platz für die Wahrzeichen
+    // Platz für die Wahrzeichen und die Torte
     if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.5)) continue;
+    if (BOARD.cake && Math.hypot(x - BOARD.cake.x, z - BOARD.cake.z) < BOARD.cake.r + 1.0) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
     const theme = BOARD.areas[land.area]?.theme ?? 'classic';
@@ -472,7 +511,11 @@ export function buildDecor() {
                           ? flowers(s, rng)
                           : k === 'sunflower'
                             ? sunflower(s)
-                            : bush(s);
+                            : k === 'lollipop'
+                              ? lollipop(s, rng)
+                              : k === 'cupcake'
+                                ? cupcake(s, rng)
+                                : bush(s);
     o.position.set(x, heightAt(x, z) - 0.05, z);
     o.rotation.y = rng.next() * Math.PI * 2;
     g.add(o);

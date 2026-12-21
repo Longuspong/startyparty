@@ -2,8 +2,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
 export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'shop' | 'bee' | 'ferry';
-export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'shop' | 'bee' | 'ferry' | 'cream';
+export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee' | 'cherry';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
 
@@ -28,7 +28,7 @@ export interface Space {
 }
 
 /** Aussehen einer Insel: Bodenfarben und Deko */
-export type AreaTheme = 'classic' | 'beach' | 'jungle' | 'market' | 'bee';
+export type AreaTheme = 'classic' | 'beach' | 'jungle' | 'market' | 'bee' | 'cake';
 
 export interface Decor {
   kind: 'tree' | 'pine' | 'rock' | 'bush';
@@ -62,6 +62,15 @@ export interface BoardDef {
   hint?: string;
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
   extent?: number;
+  /**
+   * Begehbare Torte (Weltkoordinaten): Mitte, Radius und Höhe der Oberseite.
+   * ramps: Sahnetreppen von unten [ax, az] bis an den Tortenrand [bx, bz].
+   */
+  cake?: { x: number; z: number; r: number; h: number; ramps: [number, number, number, number][] };
+  /** Der Pokal steht fest auf diesem Feld und wandert nie */
+  fixedTrophy?: number;
+  /** Kamera kreist um die Brettmitte, damit nichts Hohes (Torte) die Sicht verdeckt */
+  orbit?: boolean;
 }
 
 export interface PlayerStats {
@@ -120,6 +129,8 @@ export type Phase =
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[] }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
+  /** Sahnetupfer: hier eine Schnapp-Kirsche pflanzen? (Feld = aktuelles Feld des Spielers) */
+  | { k: 'plant'; pid: string; left: number }
   /** Würfelshop: beim Vorbeilaufen oder Landen ein Würfel-Item kaufen */
   | { k: 'shop'; pid: string; left: number }
   /** Fähre am Steg: gegen Konfetti zur gegenüberliegenden Insel (ride = gerade unterwegs) */
@@ -139,6 +150,8 @@ export type Phase =
       other?: string;
       /** Einfache Meldung (z. B. „+3 Konfetti“): geht auch mit Menschen von selbst weiter */
       quick?: boolean;
+      /** Schnapp-Kirsche: Es wandert ein Pokal (sonst Konfetti) */
+      loot?: 'trophy';
     }
   | {
       k: 'duel';
@@ -221,6 +234,8 @@ export interface GameState {
   turnIdx: number;
   players: Record<string, Player>;
   trophyAt: number;
+  /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
+  cherries?: Record<number, string>;
   phase: Phase;
   fx: Fx[];
   lastGames: string[];
@@ -243,6 +258,8 @@ export type Action =
   | { t: 'shop'; item: ItemId | null }
   /** Fähre nehmen oder weiterlaufen */
   | { t: 'ferry'; yes: boolean }
+  /** Schnapp-Kirsche pflanzen oder weitergehen */
+  | { t: 'plant'; yes: boolean }
   /** Schummelhummel: Opfer wählen oder (null) ablehnen */
   | { t: 'bee'; pid: string | null }
   | { t: 'ready' }
@@ -269,6 +286,10 @@ export const SHOP: { item: ItemId; price: number }[] = [
 ];
 /** Die Schummelhummel klaut für diesen Preis einen Pokal */
 export const BEE_PRICE = 20;
+/** Schnapp-Kirsche: Preis, höchstens so viele je Spieler, Ersatz in Konfetti, wenn das Opfer keinen Pokal hat */
+export const CHERRY_PRICE = 10;
+export const CHERRY_MAX = 2;
+export const CHERRY_FINE = 10;
 /** Überfahrt mit der Fähre zur gegenüberliegenden Insel */
 export const FERRY_PRICE = 10;
 /** Einsatz-Rad beim Duell: 10 oder 20 Konfetti oder ein Pokal (Gewichte für die Ziehung) */

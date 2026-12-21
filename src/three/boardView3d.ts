@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOARD } from '../core/board';
+import { BOARD, levelAt, spaceLevel } from '../core/board';
 import { CHAR_BY_ID } from '../core/chars';
 import type { EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
@@ -34,6 +34,10 @@ import {
   buildTornado,
   buildTrophy,
   dieFaceNormal,
+  animCake,
+  buildCakeModel,
+  buildCherry,
+  buildStairs,
 } from './pieces';
 import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
 import { makeRng } from '../core/rng';
@@ -98,8 +102,15 @@ interface BoardEvent {
 const easeOutBack = (x: number) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-const spacePos = (id: number) => new THREE.Vector3(wx(BOARD.spaces[id].x), PLATEAU + 0.3, wz(BOARD.spaces[id].y));
-const CAM_DIR = new THREE.Vector3(0, 1.3, 1).normalize();
+const spacePos = (id: number) => new THREE.Vector3(wx(BOARD.spaces[id].x), PLATEAU + 0.3 + spaceLevel(BOARD, id), wz(BOARD.spaces[id].y));
+/** Standhöhe einer Figur an einer beliebigen Stelle (oben auf der Torte höher) */
+const groundY = (x: number, z: number) => PLATEAU + 0.3 + levelAt(BOARD, x, z);
+/** Neigung der Kamera (wie bisher: etwa 52°), in der Übersicht fast senkrecht von oben */
+const CAM_EL = Math.atan2(1.3, 1);
+const TOP_EL = 1.5;
+const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+/** Mittelpunkt, um den die Kamera kreist */
+const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
 
 export class BoardView3D {
   private renderer: THREE.WebGLRenderer;
@@ -153,6 +164,24 @@ export class BoardView3D {
   private glStopped = false;
   private overview = false;
   private camLook = new THREE.Vector3(0, 0, 0);
+  /** Kamera gerade (geglättet): Richtung um die Mitte, Neigung, Abstand */
+  private cam = { az: 0, el: CAM_EL, dist: 30 };
+  /** Selbst umschauen (ziehen, zoomen, drehen); null = Kamera folgt dem Spiel */
+  private free: { look: THREE.Vector3; az: number; el: number; dist: number } | null = null;
+  private pointers = new Map<number, { x: number; y: number; button: number }>();
+  private drag: { moved: boolean; x: number; y: number; pinch?: { d: number; a: number; mx: number; my: number } } | null = null;
+  private followBtn: HTMLButtonElement;
+  private turnKey = '';
+  /** Zeichen auf den Feldern, die sich mit der Kamera drehen (nur bei orbit) */
+  private icons: THREE.Object3D[] = [];
+  /** Riesentorte: Modell (Kerzen flackern) und Schnapp-Kirschen je Feld */
+  private cake: THREE.Group | null = null;
+  private cherries = new Map<number, { g: THREE.Group; owner: string; born: number; snap: number; gone: number; at: THREE.Vector3 }>();
+  /** Pokal, der von der Kirsche zum Besitzer fliegt */
+  private loot: { g: THREE.Group; from: string; to: string; start: number } | null = null;
+  private lootDone = '';
+  /** Fester Pokal: Wer stand zuletzt am Pokal (mit wie vielen Pokalen)? Für die Kauf-Animation */
+  private atTrophy: { pid: string; n: number } | null = null;
   /** Nach dem Spendieren: Kamera bleibt beim Beschenkten, bis die Textbox weg ist */
   private giftHold: THREE.Vector3 | null = null;
   private last = performance.now();
@@ -180,9 +209,19 @@ export class BoardView3D {
     this.mapBtn.textContent = 'Übersicht';
     this.mapBtn.addEventListener('click', () => {
       this.overview = !this.overview;
-      this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Übersicht';
+      this.free = null;
+      this.syncButtons();
     });
-    parent.append(this.mapBtn);
+    this.followBtn = document.createElement('button');
+    this.followBtn.className = 'mapbtn followbtn';
+    this.followBtn.textContent = 'Kamera folgt';
+    this.followBtn.hidden = true;
+    this.followBtn.addEventListener('click', () => {
+      this.free = null;
+      this.overview = false;
+      this.syncButtons();
+    });
+    parent.append(this.mapBtn, this.followBtn);
 
     const sc = this.scene;
     const sky = '#9fd8f5';
@@ -247,6 +286,19 @@ export class BoardView3D {
       o.rotation.y = m.rot ?? 0;
       sc.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
+    }
+    // Riesentorte mit Sahnetreppen
+    const cake = BOARD.cake;
+    if (cake) {
+      const skip = cake.ramps.map(([, , bx, bz]) => Math.atan2(bx - cake.x, bz - cake.z));
+      this.cake = buildCakeModel(cake.r, cake.h, skip);
+      this.cake.position.set(cake.x, PLATEAU - 0.05, cake.z);
+      sc.add(this.cake);
+      for (const [ax, az, bx, bz] of cake.ramps) {
+        const st = buildStairs(ax, az, bx, bz, cake.h);
+        st.position.y = PLATEAU - 0.05;
+        sc.add(st);
+      }
     }
     // Schummelhummel nur auf Brettern mit Hummel-Feld
     if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
@@ -333,6 +385,8 @@ export class BoardView3D {
           const d = (slabs ? 0.5 : 0.6) + inner * (i / (steps + 1));
           if (onBridge(d)) continue;
           const { p, dir } = at(d);
+          // Auf der Torte und den Treppen liegen die Platten höher
+          p.y = PLATEAU + levelAt(BOARD, p.x, p.z);
           const st = slabs ? buildSlab(!!s.dirt, () => prng.next(), BOARD.paving === 'pastel' ? PASTEL[Math.floor(prng.next() * PASTEL.length)] : undefined) : buildStone();
           st.position.copy(p);
           st.rotation.y = slabs ? Math.atan2(dir.x, dir.z) + (prng.next() - 0.5) * 0.12 : i;
@@ -340,7 +394,8 @@ export class BoardView3D {
         }
       });
       const sp = buildSpace(s.type);
-      sp.position.set(wx(s.x), PLATEAU - 0.05, wz(s.y));
+      sp.position.set(wx(s.x), PLATEAU - 0.05 + spaceLevel(BOARD, s.id), wz(s.y));
+      if (BOARD.orbit) this.icons.push(sp.userData.icon);
       sc.add(sp);
     }
 
@@ -350,7 +405,7 @@ export class BoardView3D {
     this.ring.rotation.x = -Math.PI / 2;
     sc.add(this.ring, this.choices, this.fx.group);
 
-    this.renderer.domElement.addEventListener('pointerdown', (e) => this.pick(e));
+    this.bindPointer(this.renderer.domElement);
     // Für automatische Tests: ?debug macht die Figurenhöhen auslesbar
     if (location.search.includes('debug')) (window as unknown as { __tok: () => unknown[] }).__tok = () => [...this.tokens.entries()].map(([id, t]) => ({ id, y: t.obj.position.y, ground: t.to.y, x: t.obj.position.x, z: t.obj.position.z, t: t.t, h: t.h, dur: t.dur }));
     this.ro = new ResizeObserver(() => this.resize());
@@ -371,6 +426,7 @@ export class BoardView3D {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.mapBtn.remove();
+    this.followBtn.remove();
   }
 
   setPaused(p: boolean) {
@@ -383,7 +439,16 @@ export class BoardView3D {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.syncButtons();
+  }
+
+  /** Übersicht-Knopf nur auf dem Handy; „Kamera folgt“, solange man sich selbst umschaut */
+  private syncButtons() {
+    const w = this.wrap.clientWidth || 1;
+    const h = this.wrap.clientHeight || 1;
     this.mapBtn.hidden = w / h >= 1.15 || w >= 700;
+    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Übersicht';
+    this.followBtn.hidden = !this.free;
   }
 
   // ---------- Zustand übernehmen ----------
@@ -394,6 +459,25 @@ export class BoardView3D {
     const ph = s.phase;
     const active = 'pid' in ph ? ph.pid : null;
     const now = performance.now();
+    // Wer sich gerade selbst umschaut, wird zum eigenen Zug zurückgeholt
+    const turnK = ph.k === 'turn' ? `${s.round}:${s.turnIdx}:${ph.pid}` : '';
+    if (turnK && turnK !== this.turnKey && ph.k === 'turn' && ph.pid === me && this.free) {
+      this.free = null;
+      this.syncButtons();
+    }
+    this.turnKey = turnK || this.turnKey;
+    this.updateCherries(s, now);
+    // Fester Pokal: nach dem Kauf wird er eingesammelt, und ein neuer wächst an derselben Stelle
+    if (BOARD.fixedTrophy !== undefined) {
+      if (ph.k === 'trophy') this.atTrophy = { pid: ph.pid, n: s.players[ph.pid]?.trophies ?? 0 };
+      else if (this.atTrophy) {
+        const buyer = this.atTrophy;
+        this.atTrophy = null;
+        const tok = this.tokens.get(buyer.pid);
+        if ((s.players[buyer.pid]?.trophies ?? 0) > buyer.n && tok)
+          this.trophyAnim = { mode: 'collect', from: this.trophy.position.clone(), via: tok.obj.position.clone(), start: now, dur: 2.4 };
+      }
+    }
 
     // Ereignis-Animationen zuerst: sie bestimmen, wie die Figuren gleich losfliegen
     this.updateEvent(s, now);
@@ -478,7 +562,7 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
-    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry';
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'plant';
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
@@ -495,7 +579,7 @@ export class BoardView3D {
           tok.queue = [];
           const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
           // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
-          tok.from.set(tok.obj.position.x, target.y, tok.obj.position.z);
+          tok.from.set(tok.obj.position.x, groundY(tok.obj.position.x, tok.obj.position.z), tok.obj.position.z);
           tok.to.copy(target);
           tok.t = 0;
           tok.start = now;
@@ -524,7 +608,7 @@ export class BoardView3D {
             const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
             const via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
             if (via?.length) {
-              tok.queue = [...via.map(([x, y]) => new THREE.Vector3(wx(x), target.y, wz(y))), target.clone()];
+              tok.queue = [...via.map(([x, y]) => new THREE.Vector3(wx(x), groundY(wx(x), wz(y)), wz(y))), target.clone()];
               tok.to.copy(tok.queue.shift()!);
               tok.dur = HOP_S;
               tok.h = 0.45;
@@ -565,7 +649,7 @@ export class BoardView3D {
         this.scene.remove(t.obj);
         this.tokens.delete(id);
       }
-    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'event', 'duel'].includes(ph.k);
+    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'plant', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
     // Würfel
@@ -585,7 +669,7 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
+    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
       if (this.stepSprite) this.scene.remove(this.stepSprite);
@@ -916,7 +1000,8 @@ export class BoardView3D {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
-    if (this.paused) return;
+    // Unsichtbar (Controller-Handy ohne Karte, Minispiel): nichts rechnen
+    if (this.paused || !this.wrap.clientWidth) return;
     const t = this.time;
     this.water.update(t);
     this.fx.update(dt);
@@ -956,7 +1041,8 @@ export class BoardView3D {
           const u = clamp01((e - A) / (L - A));
           const ease = u * u * (3 - 2 * u);
           tk.obj.position.lerpVectors(tk.from, tk.to, ease);
-          tk.obj.position.y = tk.to.y + Math.sin(Math.PI * u) * tk.h;
+          // Treppe hinauf oder hinunter: Höhe mitnehmen
+          tk.obj.position.y = tk.from.y + (tk.to.y - tk.from.y) * ease + Math.sin(Math.PI * u) * tk.h;
           let sy = 1;
           if (e < A) sy = 1 - Math.sin((e / A) * Math.PI * 0.5) * 0.24;
           else if (e < L) sy = 1 + Math.sin(u * Math.PI) * 0.16;
@@ -1034,8 +1120,11 @@ export class BoardView3D {
     const beeFly = this.animBee(dt, t, activeId);
     this.animFerries(now, t);
     for (const f of this.falls) animWaterfall(f, t);
-    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly);
+    if (this.cake) animCake(this.cake, t);
+    const lootAt = this.animCherries(now, dt, t);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly ?? lootAt);
     this.updateCamera(dt, act, look);
+    for (const ic of this.icons) ic.rotation.y = this.cam.az;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -1152,38 +1241,265 @@ export class BoardView3D {
     }
   }
 
+  // ---------- Schnapp-Kirschen ----------
+
+  /** Kirschen aus dem Spielstand übernehmen: neue wachsen, verschwundene schnappen zu bzw. welken */
+  private updateCherries(s: GameState, now: number) {
+    const want = s.cherries ?? {};
+    const ph = s.phase;
+    const snapping = ph.k === 'event' && ph.kind === 'cherry';
+    for (const [k, owner] of Object.entries(want)) {
+      const id = Number(k);
+      const have = this.cherries.get(id);
+      if (have && have.owner === owner && !have.gone) continue;
+      if (have) this.scene.remove(have.g);
+      const p = s.players[owner];
+      const col = !p ? '#d81e5b' : s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : (CHAR_BY_ID[p.char]?.color ?? '#d81e5b');
+      const g = buildCherry(col);
+      // Am Feldrand, nach außen (zur Kamera hin), damit Figuren auf dem Feld Platz haben
+      const at = spacePos(id);
+      const c = boardCenter();
+      const out = new THREE.Vector3(at.x - c.x, 0, at.z - c.z);
+      if (out.lengthSq() < 0.01) out.set(0, 0, 1);
+      out.normalize().multiplyScalar(0.55);
+      at.add(out).setY(at.y - 0.28);
+      g.position.copy(at);
+      g.scale.setScalar(0.01);
+      this.scene.add(g);
+      this.cherries.set(id, { g, owner, born: now, snap: 0, gone: 0, at });
+      this.fx.burst(at.clone().setY(at.y + 0.5), ['#ff5d8f', '#ffffff', col, '#3aa35b'], 26, 3, 4);
+      sfx.item();
+    }
+    for (const [id, c] of this.cherries) {
+      if (want[id] === c.owner || c.gone) continue;
+      // Weg: beim Zuschnappen erst noch schnappen, sonst gleich welken
+      if (snapping && ph.stage === 'announce') c.snap = now;
+      c.gone = now + (c.snap ? 1700 : 0);
+    }
+    // Pokal fliegt von der Kirsche zum Besitzer
+    if (snapping && ph.stage === 'result' && ph.loot === 'trophy' && ph.other && !this.loot && this.lootDone !== ph.pid + ph.other + s.round) {
+      this.lootDone = ph.pid + ph.other + s.round;
+      const g = buildTrophy();
+      g.scale.setScalar(0.5);
+      this.scene.add(g);
+      this.loot = { g, from: ph.pid, to: ph.other, start: now };
+    }
+  }
+
+  /** Kirschen wippen, schauen zur Kamera, schnappen zu; gibt die Position des fliegenden Pokals zurück */
+  private animCherries(now: number, dt: number, t: number): THREE.Vector3 | undefined {
+    for (const [id, c] of this.cherries) {
+      const body = c.g.userData.body as THREE.Group;
+      const mouth = c.g.userData.mouth as THREE.Group;
+      const age = (now - c.born) / 1000;
+      let sc = Math.max(0.01, easeOutBack(clamp01(age / 0.6)));
+      body.position.y = Math.abs(Math.sin(t * 3 + id)) * 0.08;
+      mouth.scale.y = 1;
+      if (c.snap) {
+        // Zuschnappen: hochspringen, Mund auf und zu
+        const e = (now - c.snap) / 1000;
+        body.position.y = Math.sin(Math.min(1, e / 0.5) * Math.PI) * 0.7;
+        mouth.scale.y = 1 + Math.abs(Math.sin(e * 14)) * 3.5;
+        sc *= 1 + Math.sin(Math.min(1, e / 0.5) * Math.PI) * 0.35;
+      }
+      if (c.gone && now >= c.gone) {
+        // Welken: schrumpfen und in einer Wolke verschwinden
+        const e = (now - c.gone) / 1000;
+        sc *= Math.max(0, 1 - e / 0.45);
+        if (e >= 0.45) {
+          this.fx.burst(c.at.clone().setY(c.at.y + 0.5), ['#ff5d8f', '#ffffff', '#3aa35b'], 20, 2.5, 3);
+          this.scene.remove(c.g);
+          this.cherries.delete(id);
+          continue;
+        }
+      }
+      c.g.scale.setScalar(sc);
+      const want = Math.atan2(this.camera.position.x - c.g.position.x, this.camera.position.z - c.g.position.z);
+      c.g.rotation.y += angDiff(want, c.g.rotation.y) * Math.min(1, dt * 5);
+    }
+    const l = this.loot;
+    if (!l) return undefined;
+    const a = this.tokens.get(l.from);
+    const b = this.tokens.get(l.to);
+    const e = (now - l.start) / 1000 / 1.5;
+    if (!a || !b || e >= 1) {
+      if (b) this.fx.burst(b.obj.position.clone().setY(b.obj.position.y + 1.2), ['#ffd166', '#fff3b0', '#ffffff'], 30, 3.5, 5);
+      this.scene.remove(l.g);
+      this.loot = null;
+      return undefined;
+    }
+    const u = e * e * (3 - 2 * e);
+    l.g.position.lerpVectors(a.obj.position, b.obj.position, u);
+    l.g.position.y += 1.2 + Math.sin(Math.PI * e) * 2.5;
+    l.g.rotation.y += dt * 8;
+    return l.g.position;
+  }
+
+  // ---------- Kamera ----------
+
+  /**
+   * Kamera: folgt dem, der dran ist (bzw. dem Ereignis). Auf Brettern mit orbit kreist sie dabei um die Mitte,
+   * sodass sie immer von außen auf das Geschehen schaut und die Torte nichts verdeckt.
+   * Breite Bildschirme (TV) zeigen das ganze Brett schräg von oben und drehen es zum aktiven Spieler.
+   * Übersicht: das ganze Brett von oben. Selbst umschauen: ziehen, zoomen, drehen (siehe bindPointer).
+   */
   private updateCamera(dt: number, act?: Tok, look?: THREE.Vector3) {
     const aspect = this.camera.aspect;
     const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const wide = aspect >= 1.15 || this.wrap.clientWidth >= 700;
-    let target: THREE.Vector3;
-    let dist: number;
     const me = this.meId ? this.tokens.get(this.meId) : undefined;
     const focus = act ?? me;
     const pos = look ?? focus?.obj.position;
-    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
-    const far = wide || this.overview;
-    this.fog.near = far ? 400 : 30;
-    this.fog.far = far ? 500 : 70;
-    if (wide || this.overview || !pos) {
-      target = new THREE.Vector3(0, 0, 0.8);
+    const c = boardCenter();
+    const ext = BOARD.extent ?? 10;
+    const k10 = ext / 10;
+    let target: THREE.Vector3;
+    let dist: number;
+    let el = CAM_EL;
+    let az = this.cam.az;
+    /** Blickrichtung von der Mitte zum Geschehen (nur bei orbit) */
+    const azTo = (p: THREE.Vector3) => (Math.hypot(p.x - c.x, p.z - c.z) < 1 ? this.cam.az : Math.atan2(p.x - c.x, p.z - c.z));
+    const orbit = !!BOARD.orbit;
+    if (this.free) {
+      target = this.free.look.clone();
+      dist = this.free.dist;
+      az = this.free.az;
+      el = this.free.el;
+    } else if (this.overview) {
+      target = c.clone();
+      el = TOP_EL;
+      dist = this.topDist();
+    } else if (wide || !pos) {
+      target = new THREE.Vector3(c.x, 0, c.z + 0.8 * (orbit ? 0 : 1));
       if (pos) target.lerp(pos, 0.25);
-      const k = (BOARD.extent ?? 10) / 10;
-      dist = Math.max((10.8 * k) / (tanH * Math.min(aspect, 1.6)), (9.8 * k) / tanH) * 0.98;
+      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * 0.98;
+      az = orbit ? (pos ? azTo(pos) : this.cam.az) : 0;
     } else {
       target = pos.clone();
       dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));
+      az = orbit ? azTo(pos) : 0;
     }
-    target.y = PLATEAU;
+    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
+    const far = wide || this.overview || dist > 20;
+    this.fog.near = far ? 400 : 30;
+    this.fog.far = far ? 500 : 70;
+    target.y = this.free ? target.y : PLATEAU;
     const moving = !!look || (!!focus && focus.t < 1);
-    const k = 1 - Math.exp(-dt * (moving ? 7 : 3));
+    const k = 1 - Math.exp(-dt * (this.free ? 14 : moving ? 7 : 3));
+    // Drehen langsamer als Folgen, damit einem nicht schwindlig wird
+    const kAz = 1 - Math.exp(-dt * (this.free ? 14 : 1.8));
     this.camLook.lerp(target, k);
-    const want = this.camLook.clone().addScaledVector(CAM_DIR, dist);
-    this.camera.position.lerp(want, k);
+    this.cam.az += angDiff(az, this.cam.az) * kAz;
+    this.cam.el += (el - this.cam.el) * k;
+    this.cam.dist += (dist - this.cam.dist) * k;
+    const { az: a, el: e, dist: d } = this.cam;
+    this.camera.position.set(this.camLook.x + Math.sin(a) * Math.cos(e) * d, this.camLook.y + Math.sin(e) * d, this.camLook.z + Math.cos(a) * Math.cos(e) * d);
     this.camera.lookAt(this.camLook);
   }
 
+  /** Abstand, aus dem das ganze Brett von oben ins Bild passt */
+  private topDist() {
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return ((BOARD.extent ?? 10) * 1.05) / (tanH * Math.min(1, this.camera.aspect));
+  }
+
   // ---------- Eingabe ----------
+
+  /**
+   * Selbst umschauen: Ein Finger (oder die Maus) verschiebt die Karte, zwei Finger zoomen und drehen,
+   * das Mausrad zoomt, rechte Maustaste dreht und neigt. Ein kurzes Antippen wählt an Abzweigungen den Weg.
+   */
+  private bindPointer(cv: HTMLCanvasElement) {
+    const startFree = () => {
+      if (this.free) return this.free;
+      this.free = { look: this.camLook.clone(), az: this.cam.az, el: this.cam.el, dist: this.cam.dist };
+      this.overview = false;
+      this.syncButtons();
+      return this.free;
+    };
+    const clampLook = (f: NonNullable<BoardView3D['free']>) => {
+      const c = boardCenter();
+      const r = (BOARD.extent ?? 10) * 1.05;
+      const dx = f.look.x - c.x;
+      const dz = f.look.z - c.z;
+      const l = Math.hypot(dx, dz);
+      if (l > r) {
+        f.look.x = c.x + (dx / l) * r;
+        f.look.z = c.z + (dz / l) * r;
+      }
+      f.dist = Math.max(4.5, Math.min(this.topDist() * 1.15, f.dist));
+      f.el = Math.max(0.55, Math.min(TOP_EL, f.el));
+    };
+    const pan = (dx: number, dy: number) => {
+      const f = startFree();
+      const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const per = (2 * f.dist * tanH) / (this.wrap.clientHeight || 1);
+      const right = new THREE.Vector3(Math.cos(f.az), 0, -Math.sin(f.az));
+      const fwd = new THREE.Vector3(-Math.sin(f.az), 0, -Math.cos(f.az));
+      f.look.addScaledVector(right, -dx * per).addScaledVector(fwd, (dy * per) / Math.max(0.5, Math.sin(f.el)));
+      clampLook(f);
+    };
+    const pinchOf = () => {
+      const [p, q] = [...this.pointers.values()];
+      return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 };
+    };
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('pointerdown', (e) => {
+      cv.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+      if (this.pointers.size === 1) this.drag = { moved: false, x: e.clientX, y: e.clientY };
+      else if (this.pointers.size === 2 && this.drag) {
+        this.drag.moved = true;
+        this.drag.pinch = pinchOf();
+      }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      const d = this.drag;
+      if (!p || !d) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      d.moved = true;
+      if (this.pointers.size >= 2 && d.pinch) {
+        const now = pinchOf();
+        const f = startFree();
+        f.dist *= d.pinch.d / Math.max(10, now.d);
+        f.az += angDiff(now.a, d.pinch.a);
+        clampLook(f);
+        pan(now.mx - d.pinch.mx, now.my - d.pinch.my);
+        d.pinch = now;
+      } else if (p.button === 2 || e.shiftKey) {
+        // Maus: rechts ziehen dreht (waagrecht) und neigt (senkrecht)
+        const f = startFree();
+        f.az -= dx * 0.008;
+        f.el += dy * 0.005;
+        clampLook(f);
+      } else pan(dx, dy);
+    });
+    const up = (e: PointerEvent) => {
+      const d = this.drag;
+      const tap = !!d && !d.moved && this.pointers.size === 1;
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2 && d) d.pinch = undefined;
+      if (!this.pointers.size) this.drag = null;
+      if (tap && e.type === 'pointerup') this.pick(e);
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const f = startFree();
+        f.dist *= Math.exp(e.deltaY * 0.0015);
+        clampLook(f);
+      },
+      { passive: false },
+    );
+  }
 
   private pick(e: PointerEvent) {
     if (!this.choices.children.length || !this.onChoose) return;

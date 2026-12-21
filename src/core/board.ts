@@ -362,7 +362,150 @@ function buildArchipel(): BoardDef {
   };
 }
 
-export const BOARDS: Record<string, BoardDef> = { konfetti: buildArchipel(), insel: buildLake() };
+/**
+ * Brett "Riesentorte": eine Festwiese mit einer riesigen Torte in der Mitte.
+ * Außen läuft ein Rundweg (0–17, im Uhrzeigersinn, Start unten). Bei Feld 4 geht es über die
+ * Sahnetreppe auf die Torte (18–24), oben am Pokal vorbei (fest auf Feld 21) und auf der anderen Seite
+ * wieder hinunter zu Feld 14. Auf den Sahnetupfern (4 auf der Torte, 2 auf der Wiese) kann man
+ * Schnapp-Kirschen pflanzen: Wer genau auf der Kirsche eines anderen landet, gibt dem Besitzer einen Pokal.
+ */
+const CAKE_RING: SpaceType[] = [
+  'start', 'plus', 'minus', 'event', 'plus', 'item', 'plus', 'duel', 'plus',
+  'cream', 'minus', 'event', 'plus', 'item', 'plus', 'shop', 'cream', 'minus',
+];
+/** Sahnetreppe hinauf, vier Sahnetupfer um den Pokal, Treppe hinunter */
+const CAKE_TOP: SpaceType[] = ['plus', 'cream', 'cream', 'plus', 'cream', 'cream', 'minus'];
+const CAKE_FORK = 4;
+const CAKE_JOIN = 14;
+
+function buildCake(): BoardDef {
+  const cake = { x: 0, z: -0.1, r: 4.0, h: 1.5 };
+  const deg = Math.PI / 180;
+  /** Punkt auf dem Rundweg: Winkel 0 = unten (Start), dann im Uhrzeigersinn über links nach oben */
+  const ringAt = (a: number, r: number): P2 => [-Math.sin(a) * r, Math.cos(a) * r];
+  const ring: P2[] = CAKE_RING.map((_, i) => {
+    const a = i * 20 * deg;
+    return ringAt(a, 6.35 + Math.sin(a * 3 + 0.6) * 0.3);
+  });
+  // Oben auf der Torte: ein Bogen um den Kerzenaufsatz in der Mitte
+  const top: P2[] = [105, 142.5, 180, 217.5, 255].map((d) => {
+    const [x, z] = ringAt(d * deg, 2.75);
+    return [x + cake.x, z + cake.z];
+  });
+  /** Wo verlässt die Strecke a → b den Tortenrand? */
+  const rim = (a: P2, b: P2): P2 => {
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 30; k++) {
+      const m = (lo + hi) / 2;
+      const p: P2 = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
+      if (Math.hypot(p[0] - cake.x, p[1] - cake.z) > cake.r) lo = m;
+      else hi = m;
+    }
+    return [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi];
+  };
+  const up = ring[CAKE_FORK];
+  const down = ring[CAKE_JOIN];
+  const rimUp = rim(up, top[0]);
+  const rimDown = rim(down, top[4]);
+  const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const path: P2[] = [mix(up, rimUp, 0.82), ...top, mix(down, rimDown, 0.82)];
+  const line = (a: P2, b: P2): P2[] => {
+    const hops = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HOP - 0.08);
+    return Array.from({ length: hops - 1 }, (_, j) => toBoard(mix(a, b, (j + 1) / hops)));
+  };
+  const spaces: Space[] = ring.map((p, i) => {
+    const [x, y] = toBoard(p);
+    const n = (i + 1) % ring.length;
+    return { id: i, x, y, type: CAKE_RING[i], next: [n], via: [line(p, ring[n])] };
+  });
+  path.forEach((p, j) => {
+    const id = ring.length + j;
+    const [x, y] = toBoard(p);
+    const last = j === path.length - 1;
+    const to = last ? down : path[j + 1];
+    spaces.push({ id, x, y, type: CAKE_TOP[j], next: [last ? CAKE_JOIN : id + 1], via: [line(p, to)] });
+  });
+  const first = ring.length;
+  spaces[CAKE_FORK].next = [CAKE_FORK + 1, first];
+  spaces[CAKE_FORK].via = [spaces[CAKE_FORK].via![0], line(up, path[0])];
+  spaces[CAKE_FORK + 1].label = 'Außen herum';
+  spaces[first].label = 'Über die Torte';
+  const trophyId = first + 3;
+  spaces[trophyId].trophy = true;
+  // Festwiese: große, leicht wellige Insel
+  const lands: BoardDef['lands'] = [{ x: 0, z: 0, rx: 8.4, rz: 8.4, area: 0 }];
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + 0.3;
+    lands.push({ x: Math.cos(a) * 7.0, z: Math.sin(a) * 7.0, rx: 2.6 + (k % 3) * 0.4, rz: 2.4 + ((k + 1) % 3) * 0.4, area: 0 });
+  }
+  /** Wahrzeichen außen neben einem Feld des Rundwegs */
+  const beside = (i: number, r: number) => ringAt(i * 20 * deg, r);
+  const mk = (kind: BoardDef['marks'][number]['kind'], i: number, r: number, rot?: number) => {
+    const [x, z] = beside(i, r);
+    return { kind, x, z, rot: rot ?? Math.atan2(-x, -z) };
+  };
+  return {
+    id: 'torte',
+    name: 'Riesentorte',
+    w: 1000,
+    h: 1000,
+    start: 0,
+    spaces,
+    lands,
+    areas: [{ name: 'Riesentorte', theme: 'cake' }],
+    extent: 9.6,
+    paving: 'pastel',
+    cake: {
+      ...cake,
+      ramps: [
+        [...up, ...rimUp],
+        [...down, ...rimDown],
+      ],
+    },
+    fixedTrophy: trophyId,
+    orbit: true,
+    hint: 'Über die Torte geht es am Pokal vorbei, dort lauern aber die meisten Schnapp-Kirschen.',
+    hills: [],
+    marks: [
+      mk('market', 15, 8.2),
+      mk('tent', 7, 8.3),
+      mk('tent', 11, 8.4),
+      mk('umbrella', 1, 8.0),
+      mk('umbrella', 17, 8.1),
+      mk('umbrella', 12.5, 8.2),
+    ],
+  };
+}
+
+/**
+ * Höhe des Bodens (über der Ebene) an einer Stelle in Weltkoordinaten: oben auf der Torte deren Höhe,
+ * auf einer Sahnetreppe anteilig, sonst 0.
+ */
+export function levelAt(b: BoardDef, x: number, z: number): number {
+  const c = b.cake;
+  if (!c) return 0;
+  if (Math.hypot(x - c.x, z - c.z) <= c.r + 0.02) return c.h;
+  let best = 0;
+  for (const [ax, az, bx, bz] of c.ramps) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = ((x - ax) * dx + (z - az) * dz) / len2;
+    if (t < -0.05 || t > 1.02) continue;
+    const side = Math.abs((x - ax) * dz - (z - az) * dx) / Math.sqrt(len2);
+    if (side < 0.85) best = Math.max(best, c.h * Math.max(0, Math.min(1, t)));
+  }
+  return best;
+}
+
+/** Bodenhöhe eines Feldes (Brettkoordinaten) */
+export function spaceLevel(b: BoardDef, id: number) {
+  const sp = b.spaces[id];
+  return levelAt(b, (sp.x - 500) / 50, (sp.y - 500) / 50);
+}
+
+export const BOARDS: Record<string, BoardDef> = { konfetti: buildArchipel(), insel: buildLake(), torte: buildCake() };
 export const DEFAULT_BOARD = 'konfetti';
 export const BOARD_LIST: [string, string][] = Object.values(BOARDS).map((b) => [b.id, b.name]);
 

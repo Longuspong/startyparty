@@ -268,6 +268,8 @@ function startSolo(settings: Partial<Settings>) {
   const q = new URLSearchParams(location.search);
   const debug = q.has('feld') || q.has('ereignis') ? { space: q.get('feld') ?? undefined, event: q.get('ereignis') ?? undefined } : undefined;
   const e = new Engine({ code: 'SOLO', display: 'player', debug });
+  // Nur im Entwicklungsserver: Engine für automatische Browser-Tests erreichbar
+  if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
   sess = { role: 'solo', me: myId, engine: e };
   attachEngine(e);
   e.addLocalPlayer(myId, profile.name, profile.char);
@@ -398,7 +400,7 @@ function render(force = false) {
     view.update(state);
     // Ton- und Verlassen-Knöpfe ins Brett (bzw. in die Steuerung) verschieben
     const tb = $('.topbar', app);
-    const host = $('.game.controller .panel', app) ?? $('.boardwrap', app);
+    const host = $('.game.controller:not(.mapon) .panel', app) ?? $('.boardwrap', app);
     if (tb && host && tb.parentElement !== host) host.append(tb);
   }
   renderWarn();
