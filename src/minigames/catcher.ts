@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import type { Difficulty } from '../core/types';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
 import { figure, screenToPlaneX, skyClouds } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
-import { CATCH, catcherAt, catcherBot, catcherDrops } from './catcherSim';
+import { CATCH, catcherBot, catcherDrops } from './catcherSim';
+import { botDiff, botTraceOf, traceAt } from './botTrace';
 
 const DURATION = CATCH.duration;
 /** Wer einen Blitz fängt, kann sich so lange nicht bewegen (ms) */
@@ -36,7 +36,7 @@ export const catcher: MgStart = (ctx) => {
     ctx.teams
       .flat()
       .filter((id) => ctx.players[id]?.bot)
-      .map((id) => [id, catcherBot((ctx.players[id].diff ?? 'medium') as Difficulty, ctx.seed, id).steps]),
+      .map((id) => [id, botTraceOf('catcher', catcherBot, botDiff(ctx.players[id]), ctx.seed, id)]),
   );
   const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 7 });
   const sc = st.scene;
@@ -243,7 +243,7 @@ export const catcher: MgStart = (ctx) => {
     // Bots: Stand aus ihrer echten Runde zur aktuellen Spielzeit (für die Punkteleiste)
     live: () => {
       const ms = Math.max(0, performance.now() - t0);
-      return Object.fromEntries([...botRuns].map(([id, steps]) => [id, catcherAt(steps, ms)]));
+      return Object.fromEntries([...botRuns].map(([id, tr]) => [id, traceAt(tr, ms)]));
     },
   };
 };

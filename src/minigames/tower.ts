@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
+import { towerSetup } from './sims/tower';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
@@ -16,9 +16,7 @@ const DEPTH = 2.2;
 
 /** Wackelturm: pseudo-2D in der 3D-Szene. Der Block pendelt, Tippen lässt ihn fallen. */
 export const tower: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const startDir = rng.chance(0.5) ? 1 : -1;
-  const speedJitter = Array.from({ length: 60 }, () => 0.9 + rng.next() * 0.25);
+  const { startDir, speedJitter } = towerSetup(ctx.seed);
   const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 9 });
   const sc = st.scene;
   sc.add(skyClouds(6, 20, 9, -10));

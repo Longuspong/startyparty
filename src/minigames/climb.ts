@@ -4,10 +4,12 @@ import { buildChar } from '../three/pieces';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { CLIMB, MG_BY_ID } from './defs';
+import { CLIMB } from './defs';
 import { skyClouds } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
+import { botDiff, botTraceOf, traceAt } from './botTrace';
+import { climbBot } from './sims/climb';
 
 const GAP = 1.5;
 /** Ein ganzer Bildschirm Daumenweg = so viele Meter */
@@ -27,7 +29,6 @@ export const climb: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const pup = ctx.watch;
   const me = pup ? '' : ctx.me;
-  const def = MG_BY_ID.climb;
   const H = CLIMB.height;
   const ropeX = (id: string) => (ids.indexOf(id) - (ids.length - 1) / 2) * GAP;
 
@@ -217,10 +218,10 @@ export const climb: MgStart = (ctx) => {
   const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
   const other = (id: string, ms: number) => {
     if (isBot(id)) {
-      const b = ctx.bots?.[id];
-      if (b === undefined) return { h: 0, sc: 0 };
-      const v = def.botLive!(b, ms);
-      return { h: v >= 1000 ? H : v, sc: v };
+      // Bots klettern nach ihrem echten Verlauf (Höhe), ihr Stand ist der Spielstand dazu
+      const tr = botTraceOf('climb', climbBot, botDiff(ctx.players[id]), ctx.seed, id);
+      const h = Math.min(H, traceAt(tr, ms));
+      return { h: ms >= tr.fin ? (tr.score >= 1000 ? H : tr.score) : h, sc: ms >= tr.fin ? tr.score : Math.round(Math.min(h, H - 0.1) * 10) / 10 };
     }
     const m = ctx.mirror.get(id)?.d as { sc?: number; h?: number } | undefined;
     return { h: m?.h ?? 0, sc: m?.sc ?? 0 };

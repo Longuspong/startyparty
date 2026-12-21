@@ -1,3 +1,4 @@
+import type { BotTrace } from './botTrace';
 import type { Difficulty } from '../core/types';
 import { makeRng } from '../core/rng';
 import { botRng } from './crossCourse';
@@ -60,7 +61,7 @@ const SKILL: Record<Difficulty, { speed: number; react: number; aim: number; see
 };
 
 /** Ein Bot spielt die ganze Runde: Punkte am Ende und wann sich der Stand geändert hat */
-export function catcherBot(diff: Difficulty, seed: number, id: string): { score: number; steps: [number, number][] } {
+export function catcherBot(diff: Difficulty, seed: number, id: string): BotTrace {
   const drops = catcherDrops(seed);
   const rng = botRng(seed, `catch:${id}`);
   const sk = SKILL[diff];
@@ -120,15 +121,5 @@ export function catcherBot(diff: Difficulty, seed: number, id: string): { score:
       } else if (ys[i] > 640) done[i] = 1;
     }
   }
-  return { score, steps };
+  return { score, steps, fin: CATCH.duration };
 }
-
-/** Stand eines Bots nach ms Spielzeit */
-export const catcherAt = (steps: [number, number][], ms: number) => {
-  let v = 0;
-  for (const [t, s] of steps) {
-    if (t > ms) break;
-    v = s;
-  }
-  return v;
-};

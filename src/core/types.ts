@@ -226,6 +226,8 @@ export type Phase =
   | {
       k: 'mgResult';
       game: string;
+      /** Seed des Minispiels (z. B. um die Kekse der Bots nachzuzeichnen) */
+      seed?: number;
       teams: string[][];
       scores: Record<string, number>;
       winners: string[];

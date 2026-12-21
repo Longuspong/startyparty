@@ -3,7 +3,8 @@ import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { COOKIE, cookieBotFinish, cookieShape, distToShape, precisionOf, type Pt } from './cookieShapes';
+import { botDiff, botTraceOf } from './botTrace';
+import { COOKIE, cookieBot, cookieShape, decodeLines, encodeLines, distToShape, precisionOf, type Pt } from './cookieShapes';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -98,8 +99,8 @@ export const cookie: MgStart = (ctx) => {
       let at: number | undefined;
       if (id === ctx.me && !pup && myFin) at = myFin;
       else if (seen[id] !== undefined) at = seen[id];
-      else if (ctx.players[id]?.bot && ctx.bots?.[id] !== undefined) {
-        const f = cookieBotFinish(ctx.bots[id]);
+      else if (ctx.players[id]?.bot) {
+        const f = botTraceOf('cookie', cookieBot, botDiff(ctx.players[id]), ctx.seed, id).fin;
         if (f < COOKIE.duration) at = t0 + f;
       }
       if (at !== undefined && at <= performance.now() && (!best || at < best.at)) best = { id, at };
@@ -173,12 +174,8 @@ export const cookie: MgStart = (ctx) => {
     for (let i = 0; i < N; i += 4) s += ((cut[i] << 3) | (cut[i + 1] << 2) | (cut[i + 2] << 1) | (cut[i + 3] ?? 0)).toString(16);
     return s;
   };
-  // Linien kompakt: je Koordinate zwei Zeichen (Basis 36), Linien durch Komma getrennt
-  const enc = (v: number) => Math.round(Math.max(0, Math.min(1295, ((v + 2.4) / 4.8) * 1295))).toString(36).padStart(2, '0');
-  const dec = (t: string) => (parseInt(t, 36) / 1295) * 4.8 - 2.4;
-  const strokesStr = () => strokes.map((l) => l.map(([x, z]) => enc(x) + enc(z)).join('')).join(',');
-  const parseStrokes = (str: string): Pt[][] =>
-    str ? str.split(',').map((l) => Array.from({ length: Math.floor(l.length / 4) }, (_, i) => [dec(l.slice(i * 4, i * 4 + 2)), dec(l.slice(i * 4 + 2, i * 4 + 4))] as Pt)) : [];
+  const strokesStr = () => encodeLines(strokes);
+  const parseStrokes = decodeLines;
   let lastMir = 0;
   const mir = (force = false) => {
     const t = performance.now();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
+import { watchTargets } from './sims/stopwatch';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
@@ -17,8 +17,7 @@ const fmt = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',');
 
 /** Punktlandung: Stoppuhr anhalten, wenn die Zielzeit erreicht ist (die Uhr verschwindet in einer Wolke) */
 export const stopwatch: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const targets = Array.from({ length: ROUNDS }, () => rng.int(6, 12) * 500);
+  const targets = watchTargets(ctx.seed);
   const st = new Stage3D(ctx.root, { bg: '#9fd8f5', shadow: 5 });
   const sc = st.scene;
   sc.add(islandStage(4), skyClouds(4, 16, 6, -9));
