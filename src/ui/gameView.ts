@@ -1186,10 +1186,12 @@ export class GameView {
     };
     let lastMir = 0;
     const self = this;
+    const doneAt = this.doneAtFn();
     const ctx = {
       root: stage,
       seed: ph.seed,
       me,
+      doneAt,
       teams: ph.teams,
       players: s.players,
       finish,
@@ -1281,6 +1283,7 @@ export class GameView {
       $('.watch', this.full)!.innerHTML = `<div class="banner"><h2>Die Bots spielen…</h2><p class="muted">Ergebnis kommt gleich</p></div>`;
     }
     const self = this;
+    const doneAt = this.doneAtFn();
     [...this.full.querySelectorAll<HTMLElement>('.wcell .mgstage')].forEach((stage, i) => {
       const pid = cells[i];
       games.push(
@@ -1292,6 +1295,7 @@ export class GameView {
           teams: ph.teams,
           players: s.players,
           finish: () => undefined,
+          doneAt,
           get bots() {
             return self.s.phase.k === 'mgPlay' ? self.s.phase.bots : undefined;
           },
@@ -1326,6 +1330,16 @@ export class GameView {
    * Quelle: fertige Ergebnisse, Live-Werte, was das Spiel selbst weiß, die Spiegel der anderen
    * Handys, und bei Bots das feststehende Endergebnis, anteilig über die Spielzeit.
    */
+  /** Für Wettlauf-Spiele: wann (performance.now) hier zum ersten Mal das Ergebnis eines Mitspielers ankam */
+  private doneAtFn() {
+    const seen: Record<string, number> = {};
+    return () => {
+      const cur = this.s.phase;
+      if (cur.k === 'mgPlay') for (const id of Object.keys(cur.scores)) seen[id] ??= performance.now();
+      return seen;
+    };
+  }
+
   private liveChips(games: MgRun[]) {
     const s = this.s;
     const ph = s.phase;

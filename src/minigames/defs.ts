@@ -1,7 +1,8 @@
 import type { Difficulty, MgCat, Player } from '../core/types';
 import type { Rng } from '../core/rng';
-import { COOKIE } from './cookieShapes';
+import { COOKIE, cookieBotLive } from './cookieShapes';
 import { CROSS, crossBotScore } from './crossCourse';
+import { catcherBot } from './catcherSim';
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
 import { BIKE, bikeSim } from './rt/bikeSim';
@@ -60,6 +61,11 @@ export interface MinigameDef {
   shared?: boolean;
   /** Rundenbasiert: man schießt/spielt abwechselnd und schaut sonst zu */
   turnBased?: boolean;
+  /**
+   * Wettlauf: Ist der Erste fertig, haben die anderen noch so viele ms. Bots, die bis dahin
+   * nicht fertig sind, bekommen ihren Zwischenstand (botLive) zu diesem Zeitpunkt.
+   */
+  race?: number;
   /** Zwischenstand eines Bots nach ms Spielzeit (Standard: gleichmäßig bis zum Endergebnis) */
   botLive?: (final: number, ms: number) => number;
   bot: (diff: Difficulty, rng: Rng) => number;
@@ -108,6 +114,8 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
+    // Bots spielen wirklich mit: dieselben Teile, begrenztes Tempo, Reaktionszeit, übersehene Wolken
+    botRun: (d, seed, id) => catcherBot(d, seed, id).score,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 16, 25, 31), 3), 0, 40)),
   },
   {
@@ -166,24 +174,18 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'cookie',
     name: 'Keks-Ausstecher',
     cat: 'ffa',
-    rules: 'Drei Kekse, drei Formen! Setz den Finger auf den gestrichelten Umriss und zieh deine eigene Linie einmal rundherum. Gemessen wird, wie genau deine Linie auf dem Umriss liegt: Jeder Keks gibt so viele Punkte, wie du in Prozent genau warst. Aber vorsichtig: Wer weit danebenfährt oder zu schnell ist, macht einen Riss. Nach drei Rissen bricht der Keks und gibt 0 Punkte.',
+    rules: `Ein Keks, eine Form. Zieh deine Linie einmal rundherum, möglichst genau auf dem gestrichelten Umriss: Nur wo sie ihn fast berührt, ist er ausgestochen. Es zählt allein die Genauigkeit. Sobald der Erste fertig ist, haben alle anderen noch ${COOKIE.race / 1000} Sekunden. Wer dann nicht fertig ist, bekommt nur den geschafften Teil angerechnet.`,
     controls: 'Finger auf den Umriss setzen und die Form freihand nachziehen',
     duration: COOKIE.duration,
+    race: COOKIE.race,
     higherBetter: true,
     worst: 0,
-    unit: '',
-    fmt: (v) => `${Math.round(v)} von 300 Punkten`,
-    liveFmt: (v) => `${Math.round(v)} P.`,
-    botLive: (v, ms) => (v * Math.min(ms, COOKIE.duration)) / COOKIE.duration,
-    bot: (d, r) => {
-      // je Keks die Genauigkeit in Prozent; manchmal bricht einer
-      let sum = 0;
-      for (let k = 0; k < COOKIE.cookies; k++) {
-        if (r.chance(pick(d, 0.2, 0.1, 0.04))) continue;
-        sum += clamp(r.gauss(pick(d, 58, 70, 79), pick(d, 9, 7, 5)), 20, 95);
-      }
-      return Math.round(sum * 10) / 10;
-    },
+    unit: '%',
+    fmt: (v) => `${Math.round(v)} % genau`,
+    liveFmt: (v) => `${Math.round(v)} %`,
+    botLive: cookieBotLive,
+    // Genauigkeit in Prozent (wann der Bot fertig ist, folgt daraus: cookieBotFinish)
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 45, 58, 70), pick(d, 9, 7, 5)), 15, 95) * 10) / 10,
   },
   {
     id: 'scratch',

@@ -79,11 +79,11 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Spiel | Art | Kurz |
 |---|---|---|
 | Blitzklatscher | Jeder gegen jeden | Alle um einen Kristall: hauen, sobald er grün wird |
-| Konfetti-Kescher | Jeder gegen jeden | Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt 1,5 s) |
+| Konfetti-Kescher | Jeder gegen jeden | Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt 1,5 s). Bots spielen wirklich mit: Sie laufen dem Konfetti hinterher und weichen Wolken aus, je nach Stufe schneller und aufmerksamer |
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
-| Keks-Ausstecher | Alle gegen alle / Duell | Drei Formen freihand nachziehen: Man sieht die eigene Linie, gewertet wird die Genauigkeit zum gestrichelten Umriss (je Keks bis 100 Punkte); weit daneben oder zu schnell = Riss, drei Risse = Keks bricht |
+| Keks-Ausstecher | Alle gegen alle / Duell | Einen Keks freihand ausstechen: Die Linie muss den gestrichelten Umriss fast berühren, nur dann zählt die Stelle als ausgestochen. Gewertet wird allein die Genauigkeit in Prozent. Ist der Erste fertig, haben alle anderen noch 5 Sekunden (Countdown oben); wer dann nicht fertig ist, bekommt nur den geschafften Anteil |
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kurzen Stoß-Impuls rundum von der schrumpfenden Scholle schleudern; mit Anlauf ist der Stoß viel stärker |
 | Tauziehen | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |

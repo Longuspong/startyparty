@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
+import type { Difficulty } from '../core/types';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
 import { figure, screenToPlaneX, skyClouds } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
+import { CATCH, catcherAt, catcherBot, catcherDrops } from './catcherSim';
 
-const DURATION = 20000;
+const DURATION = CATCH.duration;
 /** Wer einen Blitz fängt, kann sich so lange nicht bewegen (ms) */
-const STUN = 1500;
-const COLORS = ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5', '#ff8a1f'];
+const STUN = CATCH.stun;
+const COLORS = CATCH.colors;
 /** Spiel-Koordinaten wie früher (400 × 600) → Welt */
 const X = (x: number) => (x - 200) / 36;
 const Y = (y: number) => 1.6 + (560 - y) * (8 / 560);
@@ -29,22 +30,14 @@ interface Drop {
 
 /** Konfetti-Kescher: Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt kurz) */
 export const catcher: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const drops: Drop[] = [];
-  const N = 58;
-  for (let i = 0; i < N; i++) {
-    const at = (i / N) * (DURATION - 2200) + rng.next() * 250;
-    drops.push({
-      at,
-      x: 30 + rng.next() * 340,
-      v: 210 + (at / DURATION) * 190 + rng.next() * 60,
-      bad: rng.next() < 0.2,
-      color: rng.pick(COLORS),
-      spin: rng.next() * 360,
-      y: -30,
-      done: false,
-    });
-  }
+  // Dieselben Teile für alle (Seed); Bots spielen mit genau diesen Teilen wirklich mit
+  const drops: Drop[] = catcherDrops(ctx.seed).map((d) => ({ ...d, y: -30, done: false }));
+  const botRuns = new Map(
+    ctx.teams
+      .flat()
+      .filter((id) => ctx.players[id]?.bot)
+      .map((id) => [id, catcherBot((ctx.players[id].diff ?? 'medium') as Difficulty, ctx.seed, id).steps]),
+  );
   const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 7 });
   const sc = st.scene;
   sc.add(skyClouds(5, 16, 9.5, -6));
@@ -247,5 +240,10 @@ export const catcher: MgStart = (ctx) => {
       st.stop();
     },
     score: () => score,
+    // Bots: Stand aus ihrer echten Runde zur aktuellen Spielzeit (für die Punkteleiste)
+    live: () => {
+      const ms = Math.max(0, performance.now() - t0);
+      return Object.fromEntries([...botRuns].map(([id, steps]) => [id, catcherAt(steps, ms)]));
+    },
   };
 };

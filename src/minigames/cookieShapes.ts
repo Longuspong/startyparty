@@ -5,10 +5,13 @@ import type { Rng } from '../core/rng';
  * gleichmäßig neu verteilt, damit jeder Punkt gleich viel Strecke bedeutet.
  */
 /**
- * need: so viel vom Umriss muss die eigene Linie abdecken; acc: ab dieser mittleren
- * Abweichung gibt es 0 % Genauigkeit (0 Abweichung = 100 %)
+ * Ein Keks pro Runde, gewertet wird nur die Genauigkeit.
+ * need: so viel vom Umriss muss die eigene Linie abdecken (nur Stellen, an denen die Linie
+ * höchstens tol entfernt ist, zählen als ausgestochen); acc: ab dieser Abweichung zählt ein
+ * Messpunkt 0 % (0 Abweichung = 100 %); race: ist der Erste fertig, haben alle anderen noch
+ * so lange (ms); duration: Notbremse, falls niemand fertig wird.
  */
-export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.99, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5, acc: 0.28 };
+export const COOKIE = { duration: 40000, points: 140, need: 0.99, scale: 1.55, tol: 0.13, acc: 0.18, race: 5000 };
 
 export type Pt = [number, number];
 export interface Shape {
@@ -109,14 +112,23 @@ export const SHAPES: { name: string; make: () => Pt[] }[] = [
   { name: 'Blume', make: flower },
 ];
 
-/** Drei Kekse, für alle gleich (Seed): leicht, mittel, knifflig */
-export function cookieSet(rng: Rng): Shape[] {
-  const first = SHAPES[rng.int(0, 1) === 0 ? 0 : 2];
-  const rest = SHAPES.filter((s) => s !== first && s.name !== 'Kreis');
-  const a = rng.pick(rest);
-  const b = rng.pick(rest.filter((s) => s !== a));
-  return [first, a, b].map((s) => ({ name: s.name, pts: resample(s.make(), COOKIE.points).map(([x, y]) => [x * COOKIE.scale, y * COOKIE.scale] as Pt) }));
+/** Der Keks dieser Runde, für alle gleich (Seed) */
+export function cookieShape(rng: Rng): Shape {
+  const s = rng.pick(SHAPES.filter((x) => x.name !== 'Kreis'));
+  return { name: s.name, pts: resample(s.make(), COOKIE.points).map(([x, y]) => [x * COOKIE.scale, y * COOKIE.scale] as Pt) };
 }
+
+/**
+ * Wann ein Bot mit seinem Keks fertig ist (ms Spielzeit). Hängt nur von seinem Ergebnis ab,
+ * damit Spiel und Engine dasselbe rechnen: genauere Bots lassen sich mehr Zeit.
+ */
+export const cookieBotFinish = (v: number) => Math.round(9000 + v * 120 + (Math.round(v * 10) % 9) * 350);
+
+/** Zwischenstand eines Bots: Genauigkeit × geschaffter Umriss (so zählt es auch, wenn die Zeit vorher endet) */
+export const cookieBotLive = (v: number, ms: number) => {
+  const fin = cookieBotFinish(v);
+  return ms >= fin ? v : Math.round(((v * ms) / fin) * 10) / 10;
+};
 
 /** Abstand eines Punkts zur Umrisslinie */
 export function distToShape(pts: Pt[], x: number, y: number) {
@@ -133,7 +145,7 @@ export function distToShape(pts: Pt[], x: number, y: number) {
   return best;
 }
 
-/** Genauigkeit in Prozent aus der mittleren Abweichung der eigenen Linie */
+/** Genauigkeit in Prozent aus der mittleren Abweichung der eigenen Linie (Messpunkte je höchstens acc) */
 export function precisionOf(devSum: number, devN: number) {
   if (!devN) return 0;
   return Math.max(0, Math.min(100, 100 * (1 - devSum / devN / COOKIE.acc)));
