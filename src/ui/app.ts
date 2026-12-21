@@ -5,7 +5,7 @@ import { BOARD_LIST, DEFAULT_BOARD, setBoard } from '../core/board';
 import { Engine } from '../core/engine';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
-import { MINIGAMES, MG_BY_ID } from '../minigames/defs';
+import { MINIGAMES, MG_BY_ID, SLOT_LABEL, slotsOf, type Slot } from '../minigames/defs';
 import { GameLogger, cleanRemote, type RemoteLog } from '../log/gameLog';
 import { clearLogs, findOpenLog, loadLogs, logsSize, saveLog, shareOrDownload } from '../log/logStore';
 import { PerfTracker, deviceInfo } from '../log/perf';
@@ -459,7 +459,7 @@ function renderLobby(force: boolean) {
         <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
         <h3>${s.settings.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
         ${s.settings.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
-        ${testSettings(s.settings.mgOnly, s.settings.mgPick)}
+        ${testSettings(s.settings.mgOnly, s.settings.mgPick, s.settings.mgCat ?? '', s.settings.total)}
       </div>
       <button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
       ${humans.length ? '' : '<p class="muted" style="color:#fff;text-align:center">Warte auf mindestens einen Mitspieler…</p>'}`
@@ -499,13 +499,23 @@ function renderLobby(force: boolean) {
 
 // ---------- Menüs ----------
 
-const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
+const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; mgCat?: Settings['mgCat']; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
 
-/** Testmodus: nur Minispiele, optional ein bestimmtes */
-function testSettings(on: boolean, pick: string) {
-  const games: [string, string][] = [['', 'Alle der Reihe nach'], ...MINIGAMES.map((m) => [m.id, m.name] as [string, string])];
+/** Testmodus: nur Minispiele, optional eine Kategorie und ein bestimmtes Spiel daraus */
+function testSettings(on: boolean, pick: string, cat: string, players: number) {
+  const need: Record<string, number> = { '': 1, ffa: 1, duel: 2, '2v2': 4, '1v3': 3 };
+  const inCat = (c: string) => (c ? MINIGAMES.filter((m) => slotsOf(m).includes(c as Slot)) : MINIGAMES);
+  const cats: [string, string][] = [['', `Alle (${MINIGAMES.length})`], ...(Object.keys(SLOT_LABEL) as Slot[]).map((c) => [c, `${SLOT_LABEL[c]} (${inCat(c).length})`] as [string, string])];
+  const games: [string, string][] = [['', 'Alle der Reihe nach'], ...inCat(cat).map((m) => [m.id, m.name] as [string, string])];
   return `<h3>Spielart</h3>${opts('mgOnly', [['0', 'Normal mit Brett'], ['1', 'Nur Minispiele (Test)']], on ? '1' : '0')}
-    ${on ? `<p class="muted">Kein Brett, direkt ein Minispiel nach dem anderen. Praktisch zum Ausprobieren.</p><h3>Welches Minispiel?</h3>${opts('mgPick', games, pick)}` : ''}`;
+    ${
+      on
+        ? `<p class="muted">Kein Brett, direkt ein Minispiel nach dem anderen. Praktisch zum Ausprobieren.</p>
+      <h3>Kategorie</h3>${opts('mgCat', cats, cat, (c) => need[c] > players)}
+      ${need[cat] > players ? `<p class="muted">Für ${SLOT_LABEL[cat as Slot]} braucht es mehr Spieler, die Spiele laufen dann in einer kleineren Aufstellung.</p>` : ''}
+      <h3>Welches Minispiel?</h3>${opts('mgPick', games, pick)}`
+        : ''
+    }`;
 }
 
 function go(to: string, msg = '') {
@@ -566,15 +576,17 @@ function go(to: string, msg = '') {
         <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
         <h3>${soloCfg.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
         ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? DEFAULT_BOARD)}`}
-        ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '')}
+        ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '', soloCfg.mgCat ?? '', soloCfg.mode === 'teams' ? 4 : Number(soloCfg.mode))}
       </div>
       <button class="btn big pink" data-start>Los geht's!</button>
       <button class="btn ghost" data-back>Zurück</button>
     </div></div>`;
     app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
       b.addEventListener('click', () => {
-        const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'board';
+        const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'mgCat' | 'board';
         (soloCfg as Record<string, unknown>)[k] = k === 'rounds' ? Number(b.dataset.v) : k === 'mgOnly' ? b.dataset.v === '1' : b.dataset.v;
+        // Neue Kategorie: ein Spiel, das nicht dazu gehört, ist nicht mehr gewählt
+        if (k === 'mgCat' && soloCfg.mgCat && soloCfg.mgPick && !slotsOf(MG_BY_ID[soloCfg.mgPick]).includes(soloCfg.mgCat)) soloCfg.mgPick = '';
         store.set('solo', soloCfg);
         go('solo');
       }),
@@ -588,6 +600,7 @@ function go(to: string, msg = '') {
         rounds: soloCfg.rounds,
         mgOnly: !!soloCfg.mgOnly,
         mgPick: soloCfg.mgPick ?? '',
+        mgCat: soloCfg.mgCat ?? '',
         board: soloCfg.board ?? DEFAULT_BOARD,
       });
     });

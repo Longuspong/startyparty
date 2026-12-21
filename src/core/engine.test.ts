@@ -321,6 +321,31 @@ describe('Engine', () => {
     }
   });
 
+  it('Testmodus mit Kategorie: nur Spiele aus deren Pool, in deren Aufstellung', async () => {
+    const { slotsOf } = await import('../minigames/defs');
+    const shape = { ffa: '1,1,1,1', duel: '1,1', '2v2': '2,2', '1v3': '1,3' } as const;
+    for (const cat of ['duel', '2v2', '1v3', 'ffa'] as const) {
+      const { e, clock } = setup(3, 'ffa', ['h1'], 4);
+      e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgCat: cat, rounds: 4 } }, true);
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      const seen: string[] = [];
+      e.onChange((s: GameState) => {
+        if (s.phase.k !== 'mgIntro' || seen.at(-1) === s.phase.game) return;
+        seen.push(s.phase.game);
+        expect(slotsOf(MG_BY_ID[s.phase.game])).toContain(cat);
+        expect(s.phase.teams.map((t) => t.length).sort().join(',')).toBe(shape[cat]);
+      });
+      clock.run(() => e.s.phase.k === 'over');
+      expect(seen.length).toBeGreaterThan(1);
+    }
+    // Ein Spiel, das nicht zur Kategorie passt, wird abgewählt
+    const { e } = setup(3, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'rps' } }, true);
+    e.dispatch(null, { t: 'settings', patch: { mgCat: '1v3' } }, true);
+    expect(e.s.settings.mgPick).toBe('');
+  });
+
   it('Auswertung wartet, bis alle Menschen weiter tippen', () => {
     const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
     e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);

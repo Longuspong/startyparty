@@ -96,6 +96,8 @@ export interface Settings {
   mgOnly: boolean;
   /** Im Testmodus: nur dieses Minispiel ('' = alle der Reihe nach) */
   mgPick: string;
+  /** Im Testmodus: nur Spiele dieser Kategorie, in ihrer Aufstellung ('' = alle) */
+  mgCat?: '' | 'ffa' | 'duel' | '2v2' | '1v3';
   /** Spielbrett (siehe BOARDS) */
   board: string;
 }

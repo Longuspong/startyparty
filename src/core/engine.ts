@@ -22,7 +22,7 @@ import {
   type MgCat,
   type Settings,
 } from './types';
-import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, slotsOf, type MinigameDef } from '../minigames/defs';
+import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, SLOT_LABEL, slotsOf, type MinigameDef, type Slot } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
 export interface Scheduler {
@@ -123,7 +123,7 @@ export class Engine {
       code: o.code,
       display: o.display,
       hostPid: null,
-      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', board: DEFAULT_BOARD },
+      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', mgCat: '', board: DEFAULT_BOARD },
       round: 0,
       order: [],
       turnIdx: 0,
@@ -257,7 +257,10 @@ export class Engine {
         if (st.mode === 'teams') st.total = 4;
         if (!['easy', 'medium', 'hard'].includes(st.botDiff)) st.botDiff = 'medium';
         st.mgOnly = !!st.mgOnly;
+        if (!['', 'ffa', 'duel', '2v2', '1v3'].includes(st.mgCat ?? '')) st.mgCat = '';
         if (typeof st.mgPick !== 'string' || (st.mgPick && !MG_BY_ID[st.mgPick])) st.mgPick = '';
+        // Gewähltes Spiel muss zur Kategorie passen
+        if (st.mgPick && st.mgCat && !slotsOf(MG_BY_ID[st.mgPick]).includes(st.mgCat)) st.mgPick = '';
         if (!BOARDS[st.board]) st.board = DEFAULT_BOARD;
         s.settings = st;
         setBoard(st.board);
@@ -983,6 +986,22 @@ export class Engine {
     return [sh.slice(0, Math.ceil(n / 2)), sh.slice(Math.ceil(n / 2))];
   }
 
+  /** Aufstellung für eine fest gewählte Kategorie (Testmodus); null, wenn es dafür zu wenige Spieler gibt */
+  private teamsForSlot(slot: Slot): string[][] | null {
+    const sh = this.rng.shuffle([...this.s.order]);
+    const n = sh.length;
+    if (slot === 'ffa') return sh.map((i) => [i]);
+    if (n < 2) return null;
+    if (slot === 'duel') return [[sh[0]], [sh[1]]];
+    if (slot === '2v2') {
+      if (n < 4) return null;
+      if (this.s.settings.mode === 'teams') return [0, 1].map((t) => this.s.order.filter((i) => this.s.players[i].team === t));
+      return [sh.slice(0, 2), sh.slice(2, 4)];
+    }
+    if (n < 3) return null;
+    return [[sh[0]], sh.slice(1)];
+  }
+
   private startMgIntro() {
     const s = this.s;
     const ids = s.order;
@@ -992,12 +1011,20 @@ export class Engine {
     let modes: string[];
     let mode: string;
     if (s.settings.mgOnly) {
-      // Testmodus: gewähltes Spiel oder alle der Reihe nach
-      const list = MINIGAMES.filter((m) => !m.needsTwoTeams || ids.length >= 2);
+      // Testmodus: gewähltes Spiel oder alle (der gewählten Kategorie) der Reihe nach
+      const cat = s.settings.mgCat || '';
+      const all = MINIGAMES.filter((m) => !m.needsTwoTeams || ids.length >= 2);
+      const inCat = cat ? all.filter((m) => slotsOf(m).includes(cat)) : all;
+      const list = inCat.length ? inCat : all;
       def = (s.settings.mgPick && MG_BY_ID[s.settings.mgPick]) || list[(s.round - 1) % list.length];
-      teams = this.teamsFor(def);
+      const fixed = cat ? this.teamsForSlot(cat) : null;
+      teams = fixed ?? this.teamsFor(def);
       pool = s.settings.mgPick ? [def] : list;
-      modes = [modeLabel(catOfTeams(teams, teams.flat().length), teams.flat().length, s.settings.mode === 'teams' && teams.length === 2 && ids.length > 2)];
+      modes = [
+        fixed
+          ? SLOT_LABEL[cat as Slot]
+          : modeLabel(catOfTeams(teams, teams.flat().length), teams.flat().length, s.settings.mode === 'teams' && teams.length === 2 && ids.length > 2),
+      ];
       mode = modes[0];
     } else if (s.settings.mode === 'teams') {
       // Team-Modus: immer Team gegen Team
