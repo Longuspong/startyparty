@@ -66,7 +66,19 @@ export interface BoardDef {
    * Begehbare Torte (Weltkoordinaten): Mitte, Radius und Höhe der Oberseite.
    * ramps: Sahnetreppen von unten [ax, az] bis an den Tortenrand [bx, bz].
    */
-  cake?: { x: number; z: number; r: number; h: number; ramps: [number, number, number, number][] };
+  /**
+   * Begehbare Torte: Etagen von unten nach oben (Radius, Höhe der Oberseite), Treppen hinauf und eine Rutsche
+   * hinunter, je [von x, z, bis x, z, Höhe am Anfang, Höhe am Ende]. r = unterster Radius, h = ganz oben.
+   */
+  cake?: {
+    x: number;
+    z: number;
+    r: number;
+    h: number;
+    tiers: { r: number; h: number }[];
+    ramps: [number, number, number, number, number, number][];
+    slide: [number, number, number, number, number, number];
+  };
   /** Der Pokal steht fest auf diesem Feld und wandert nie */
   fixedTrophy?: number;
   /** Kamera kreist um die Brettmitte, damit nichts Hohes (Torte) die Sicht verdeckt */
@@ -234,6 +246,8 @@ export interface GameState {
   turnIdx: number;
   players: Record<string, Player>;
   trophyAt: number;
+  /** Fester Pokal (Riesentorte) gerade weg: in dieser Runde steht ein neuer da */
+  trophyBack?: number;
   /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
   cherries?: Record<number, string>;
   phase: Phase;

@@ -38,6 +38,7 @@ import {
   buildCakeModel,
   buildCherry,
   buildStairs,
+  buildSlide,
 } from './pieces';
 import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
 import { makeRng } from '../core/rng';
@@ -110,6 +111,7 @@ const CAM_EL = Math.atan2(1.3, 1);
 const TOP_EL = 1.5;
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Mittelpunkt, um den die Kamera kreist */
+const UP = new THREE.Vector3(0, 1, 0);
 const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
 
 export class BoardView3D {
@@ -123,7 +125,9 @@ export class BoardView3D {
   private trophyTo = new THREE.Vector3();
   private trophyAt = -1;
   /** Pokal fliegt (Pokal-Wanderung) oder wird eingesammelt und taucht neu auf */
-  private trophyAnim: { mode: 'fly' | 'collect'; from: THREE.Vector3; via?: THREE.Vector3; start: number; dur: number } | null = null;
+  private trophyAnim: { mode: 'fly' | 'collect' | 'grow'; from: THREE.Vector3; via?: THREE.Vector3; start: number; dur: number } | null = null;
+  /** Fester Pokal gerade weg (kommt erst in einer späteren Runde wieder) */
+  private trophyGone = false;
   private trophyShake = false;
   private ev: BoardEvent | null = null;
   private evKey = '';
@@ -287,18 +291,23 @@ export class BoardView3D {
       sc.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
-    // Riesentorte mit Sahnetreppen
+    // Riesentorte mit Sahnetreppen und Zuckerrutsche
     const cake = BOARD.cake;
     if (cake) {
-      const skip = cake.ramps.map(([, , bx, bz]) => Math.atan2(bx - cake.x, bz - cake.z));
-      this.cake = buildCakeModel(cake.r, cake.h, skip);
+      const ang = (x: number, z: number) => Math.atan2(x - cake.x, z - cake.z);
+      const skip = [...cake.ramps.map(([, , bx, bz]) => ang(bx, bz)), ang(cake.slide[2], cake.slide[3])];
+      this.cake = buildCakeModel(cake.tiers, skip);
       this.cake.position.set(cake.x, PLATEAU - 0.05, cake.z);
       sc.add(this.cake);
-      for (const [ax, az, bx, bz] of cake.ramps) {
-        const st = buildStairs(ax, az, bx, bz, cake.h);
+      for (const [ax, az, bx, bz, h0, h1] of cake.ramps) {
+        const st = buildStairs(ax, az, bx, bz, h1, 0.55, h0);
         st.position.y = PLATEAU - 0.05;
         sc.add(st);
       }
+      const [ax, az, bx, bz, ha, hb] = cake.slide;
+      const sl = buildSlide(ax, az, bx, bz, ha, hb);
+      sl.position.y = PLATEAU - 0.05;
+      sc.add(sl);
     }
     // Schummelhummel nur auf Brettern mit Hummel-Feld
     if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
@@ -478,6 +487,11 @@ export class BoardView3D {
           this.trophyAnim = { mode: 'collect', from: this.trophy.position.clone(), via: tok.obj.position.clone(), start: now, dur: 2.4 };
       }
     }
+
+    // Fester Pokal kommt nach einer vollen Runde zurück: wächst wieder aus der Torte
+    const gone = !!s.trophyBack;
+    if (this.trophyGone && !gone) this.trophyAnim = { mode: 'grow', from: this.trophyTo.clone(), start: now, dur: 1.6 };
+    this.trophyGone = gone;
 
     // Ereignis-Animationen zuerst: sie bestimmen, wie die Figuren gleich losfliegen
     this.updateEvent(s, now);
@@ -1005,9 +1019,10 @@ export class BoardView3D {
     const t = this.time;
     this.water.update(t);
     this.fx.update(dt);
+    // Wolken ziehen im Kreis um die Insel (nie mitten durchs Brett)
     for (const c of this.clouds) {
-      c.position.x += dt * c.userData.cloud;
-      if (c.position.x > 24) c.position.x = -24;
+      const r = Math.hypot(c.position.x, c.position.z) || 1;
+      c.position.applyAxisAngle(UP, (dt * c.userData.cloud) / r);
     }
     this.animTrophy(now, dt, t);
     this.animEvent(now, dt, t);
@@ -1113,7 +1128,7 @@ export class BoardView3D {
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 
     // Kamera: beim Pokal-Ereignis auf den Pokal schauen
-    const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
+    const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly' || this.trophyAnim?.mode === 'grow';
     // Beim Spendieren fliegt die Kamera mit dem Geschenk zum Beschenkten
     const gift = this.ev?.gift && this.ev.giftTo && this.ev.gift.visible ? this.ev.gift.position : (this.giftHold ?? undefined);
     // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
@@ -1205,6 +1220,7 @@ export class BoardView3D {
     const hover = (p: THREE.Vector3) => p.y + 0.35 + Math.sin(t * 2) * 0.12;
     const a = this.trophyAnim;
     tr.rotation.z = this.trophyShake ? Math.sin(t * 30) * 0.12 : 0;
+    tr.visible = !this.trophyGone || !!a;
     if (!a) {
       tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
       tr.rotation.y += dt * 1.2;
@@ -1212,7 +1228,17 @@ export class BoardView3D {
       return;
     }
     const e = (now - a.start) / 1000 / a.dur;
-    if (a.mode === 'fly') {
+    if (a.mode === 'grow') {
+      const u = clamp01(e);
+      if (!a.via) {
+        // erstes Bild: Funkenregen, dann wächst der Pokal
+        this.fx.burst(this.trophyTo.clone().setY(this.trophyTo.y + 0.6), ['#ffd166', '#fff3b0', '#ffffff'], 36, 3.5, 5);
+        a.via = this.trophyTo;
+      }
+      tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
+      tr.scale.setScalar(Math.max(0.011, easeOutBack(u)));
+      tr.rotation.y += dt * 6;
+    } else if (a.mode === 'fly') {
       // Pokal-Wanderung: hoher Bogen zum neuen Platz
       const u = clamp01(e);
       const ease = u * u * (3 - 2 * u);
@@ -1225,7 +1251,8 @@ export class BoardView3D {
       if (e < 0.3) {
         tr.position.lerpVectors(a.from, a.via!.clone().setY(a.via!.y + 0.8), u1);
         tr.scale.setScalar(1 - u1 * 0.9);
-      } else if (e < 0.55) {
+      } else if (e < 0.55 || this.trophyGone) {
+        // Ist der Pokal erst mal weg (Torte), wächst hier noch kein neuer
         tr.scale.setScalar(0.001);
       } else {
         if (tr.scale.x < 0.01) this.fx.burst(this.trophyTo.clone().setY(this.trophyTo.y + 0.6), ['#ffd166', '#fff3b0', '#ffffff'], 30, 3.5, 5);
@@ -1236,8 +1263,10 @@ export class BoardView3D {
       tr.rotation.y += dt * 6;
     }
     if (e >= 1) {
+      if (a.mode === 'grow') sfx.trophy();
       this.trophyAnim = null;
       tr.scale.setScalar(1);
+      tr.visible = !this.trophyGone;
     }
   }
 

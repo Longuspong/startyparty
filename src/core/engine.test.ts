@@ -1098,25 +1098,65 @@ describe('Riesentorte', () => {
     return { e, clock, priv, done };
   }
 
-  it('Aufbau: Rundweg, Weg über die Torte, fester Pokal, sechs Sahnetupfer', async () => {
+  it('Aufbau: Rundweg, dreistöckige Torte mit Spiralweg, fester Pokal ganz oben, sieben Sahnetupfer', async () => {
     const { BOARDS, distance, spaceLevel } = await import('./board');
     const b = BOARDS.torte;
-    expect(b.spaces.filter((sp) => sp.type === 'cream')).toHaveLength(6);
+    const c = b.cake!;
+    expect(c.tiers).toHaveLength(3);
+    expect(b.spaces.filter((sp) => sp.type === 'cream')).toHaveLength(7);
     expect(b.spaces[4].next).toEqual([5, 18]);
-    expect(b.spaces[24].next).toEqual([14]);
-    // Über die Torte ist es kürzer und führt am Pokal vorbei
-    expect(distance(b, 18, 14)).toBeLessThan(distance(b, 5, 14));
-    expect(b.fixedTrophy).toBe(21);
-    for (let id = 19; id <= 23; id++) expect(spaceLevel(b, id)).toBeCloseTo(b.cake!.h);
-    // Treppenfelder liegen dazwischen, die Wiese unten
-    expect(spaceLevel(b, 18)).toBeGreaterThan(0.3);
-    expect(spaceLevel(b, 18)).toBeLessThan(b.cake!.h);
+    expect(b.spaces[29].next).toEqual([2]);
+    expect(b.fixedTrophy).toBe(29);
+    // Etage 1: 18–24, Etage 2: 25–28, ganz oben der Pokal
+    for (let id = 18; id <= 24; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[0].h);
+    for (let id = 25; id <= 28; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[1].h);
+    expect(spaceLevel(b, 29)).toBeCloseTo(c.tiers[2].h);
     for (let id = 0; id < 18; id++) expect(spaceLevel(b, id)).toBeLessThan(0.02);
+    // Jede Etage rund herum (nur die Lücke für die Rutsche bleibt frei)
+    const ang = (id: number) => Math.atan2((b.spaces[id].x - 500) / 50 - c.x, (b.spaces[id].y - 500) / 50 - c.z);
+    const sweep = (ids: number[]) => ids.slice(1).reduce((sum, id, k) => sum + Math.abs(Math.atan2(Math.sin(ang(id) - ang(ids[k])), Math.cos(ang(id) - ang(ids[k])))), 0);
+    expect(sweep([18, 19, 20, 21, 22, 23, 24])).toBeGreaterThan(Math.PI * 1.45);
+    expect(sweep([25, 26, 27, 28])).toBeGreaterThan(Math.PI * 1.2);
+    // Rutsche hinunter kurz vor die Abzweigung: beide Wege führen wieder zu Feld 4
+    expect(distance(b, 18, 4)).toBeLessThan(distance(b, 5, 4) + 2);
     for (const sp of b.spaces)
       sp.next.forEach((n, k) => {
         const pts = [[sp.x, sp.y], ...sp.via![k], [b.spaces[n].x, b.spaces[n].y]];
         for (let i = 1; i < pts.length; i++) expect(Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])).toBeLessThan(135);
       });
+    // Felder überlappen sich nicht
+    for (const p of b.spaces)
+      for (const q of b.spaces) if (p.id < q.id) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(70);
+  });
+
+  it('Pokal: nach dem Kauf eine volle Runde weg, zu Beginn der übernächsten Runde wieder da', async () => {
+    const { e, priv, done } = await onCake();
+    const a = e.s.players.a;
+    const r = e.s.round;
+    a.confetti = 60;
+    a.pos = 28;
+    e.s.phase = { k: 'move', pid: 'a', left: 2 };
+    priv.advance('a', 29, 2);
+    expect(e.s.phase.k).toBe('trophy');
+    e.dispatch('a', { t: 'buy', yes: true });
+    expect(a.trophies).toBe(1);
+    expect(e.s.trophyBack).toBe(r + 2);
+    // Nächste Runde: am Pokalplatz steht nichts
+    const next = e as unknown as { nextRound(): void };
+    next.nextRound();
+    expect(e.s.trophyBack).toBe(r + 2);
+    a.pos = 28;
+    e.s.phase = { k: 'move', pid: 'a', left: 2 };
+    priv.advance('a', 29, 2);
+    expect(e.s.phase.k).toBe('move');
+    // Übernächste Runde: ein neuer Pokal
+    next.nextRound();
+    expect(e.s.trophyBack).toBeUndefined();
+    a.pos = 28;
+    e.s.phase = { k: 'move', pid: 'a', left: 2 };
+    priv.advance('a', 29, 2);
+    expect(e.s.phase.k).toBe('trophy');
+    done();
   });
 
   it('Pflanzen beim Landen und Vorbeilaufen, höchstens eine pro Zug und zwei je Spieler', async () => {
@@ -1132,12 +1172,12 @@ describe('Riesentorte', () => {
     expect(a.confetti).toBe(50 + 3 - 10);
     // Im selben Zug keine zweite
     a.pos = 18;
-    priv.advance('a', 20, 3);
+    priv.advance('a', 21, 3);
     expect(e.s.phase.k).toBe('move');
     // Nächster Zug: beim Vorbeilaufen fragen, danach geht es mit den restlichen Schritten weiter
     priv.startTurn();
     e.s.phase = { k: 'move', pid: 'a', left: 3 };
-    priv.advance('a', 20, 3);
+    priv.advance('a', 21, 3);
     expect(e.s.phase).toMatchObject({ k: 'plant', left: 2 });
     e.dispatch('a', { t: 'plant', yes: true });
     expect(e.s.phase).toMatchObject({ k: 'move', left: 2 });
@@ -1145,7 +1185,7 @@ describe('Riesentorte', () => {
     // Dritte gibt es nicht
     priv.startTurn();
     e.s.phase = { k: 'move', pid: 'a', left: 3 };
-    priv.advance('a', 22, 3);
+    priv.advance('a', 23, 3);
     expect(e.s.phase.k).toBe('move');
     done();
   });
@@ -1154,7 +1194,7 @@ describe('Riesentorte', () => {
     const { e, clock, priv, done } = await onCake();
     const a = e.s.players.a;
     const b = e.s.players.b;
-    e.s.cherries = { 19: 'b', 22: 'b' };
+    e.s.cherries = { 19: 'b', 23: 'b' };
     a.trophies = 1;
     b.trophies = 0;
     a.pos = 19;
@@ -1162,25 +1202,25 @@ describe('Riesentorte', () => {
     priv.land('a');
     expect(e.s.phase).toMatchObject({ k: 'event', kind: 'cherry', stage: 'announce', other: 'b', loot: 'trophy' });
     expect([a.trophies, b.trophies]).toEqual([0, 1]);
-    expect(e.s.cherries).toEqual({ 22: 'b' });
+    expect(e.s.cherries).toEqual({ 23: 'b' });
     clock.run(() => e.s.phase.k === 'event' && e.s.phase.stage === 'result');
     // Ohne Pokal: Konfetti
     a.confetti = 14;
     const bc = b.confetti;
-    a.pos = 22;
+    a.pos = 23;
     e.s.phase = { k: 'move', pid: 'a', left: 0 };
     priv.land('a');
     expect(a.confetti).toBe(4);
     expect(b.confetti).toBe(bc + 10);
     expect(e.s.cherries).toEqual({});
     // Vorbeilaufen ist sicher
-    e.s.cherries = { 20: 'b' };
+    e.s.cherries = { 21: 'b' };
     a.trophies = 1;
     a.pos = 19;
     e.s.phase = { k: 'move', pid: 'a', left: 2 };
-    priv.advance('a', 20, 2);
+    priv.advance('a', 21, 2);
     expect(a.trophies).toBe(1);
-    expect(e.s.cherries).toEqual({ 20: 'b' });
+    expect(e.s.cherries).toEqual({ 21: 'b' });
     done();
   });
 
@@ -1212,7 +1252,7 @@ describe('Riesentorte', () => {
         cherries = n;
         if (s.phase.k === 'event' && s.phase.kind === 'cherry' && s.phase.stage === 'announce') snaps++;
         if (s.phase.k === 'event') expect(s.phase.kind).not.toBe('trophy');
-        expect(s.trophyAt).toBe(21);
+        expect(s.trophyAt).toBe(29);
         for (const p of Object.values(s.players)) {
           expect(p.confetti).toBeGreaterThanOrEqual(0);
           expect(p.trophies).toBeGreaterThanOrEqual(0);

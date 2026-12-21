@@ -360,6 +360,7 @@ export class GameView {
 
   private trophyHint(s: GameState, me: string) {
     const p = s.players[me];
+    if (s.trophyBack) return `weg, ein neuer kommt in Runde ${s.trophyBack}`;
     return p.confetti >= TROPHY_PRICE ? 'du hast genug Konfetti!' : `noch ${TROPHY_PRICE - p.confetti} Konfetti nötig`;
   }
 
@@ -385,6 +386,12 @@ export class GameView {
       const fin = s.round > s.settings.rounds - 3;
       html = `<div class="banner sun"><h2>Runde ${s.round}</h2><p>von ${s.settings.rounds}</p>${
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
+      }${
+        BOARD.fixedTrophy === undefined
+          ? ''
+          : s.trophyBack
+            ? `<p>Kein Pokal auf der Torte, ein neuer kommt in Runde ${s.trophyBack}.</p>`
+            : '<p>Oben auf der Torte wartet ein Pokal!</p>'
       }</div>`;
     } else if (ph.k === 'event') {
       const cls = ph.kind === 'bee' ? 'bee' : ph.kind === 'cherry' ? 'cherry' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';

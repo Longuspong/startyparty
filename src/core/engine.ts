@@ -429,6 +429,7 @@ export class Engine {
     s.fx = [];
     s.lastGames = [];
     s.trophyAt = BOARD.fixedTrophy ?? this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
+    s.trophyBack = undefined;
     s.cherries = {};
     if (s.settings.mgOnly) this.startMgIntro();
     else {
@@ -674,7 +675,7 @@ export class Engine {
     this.lastHops = (from.via?.[from.next.indexOf(to)]?.length ?? 0) + 1;
     p.pos = to;
     left -= 1;
-    if (to === this.s.trophyAt) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
+    if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
     else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
       this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
@@ -870,9 +871,10 @@ export class Engine {
   }
 
   private moveTrophy() {
-    // Fester Pokal (Riesentorte): ein neuer steht sofort wieder da
+    // Fester Pokal (Riesentorte): eine volle Runde ohne Pokal, zu Beginn der übernächsten Runde steht ein neuer da
     if (BOARD.fixedTrophy !== undefined) {
       this.s.trophyAt = BOARD.fixedTrophy;
+      this.s.trophyBack = this.s.round + 2;
       return;
     }
     const spots = BOARD.spaces.filter((sp) => sp.trophy && sp.id !== this.s.trophyAt);
@@ -896,7 +898,7 @@ export class Engine {
       this.setPhase({
         k: 'event',
         pid: p.id,
-        text: bought ? `${p.name} schnappt sich den Pokal!` : 'Gelandet am Pokal.',
+        text: bought ? `${p.name} schnappt sich den Pokal!${this.s.trophyBack ? ` Ein neuer kommt in Runde ${this.s.trophyBack}.` : ''}` : 'Gelandet am Pokal.',
         tone: 'green',
         quick: !bought,
       });
@@ -1479,6 +1481,10 @@ export class Engine {
 
   private nextRound() {
     this.s.round++;
+    if (this.s.trophyBack && this.s.round >= this.s.trophyBack) {
+      this.s.trophyBack = undefined;
+      this.fx('info', null, 0, 'Ein neuer Pokal steht auf der Torte!');
+    }
     if (this.s.round > this.s.settings.rounds) this.startFinal();
     else if (this.s.settings.mgOnly) this.startMgIntro();
     else this.setPhase({ k: 'roundIntro' });

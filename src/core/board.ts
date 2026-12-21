@@ -363,53 +363,59 @@ function buildArchipel(): BoardDef {
 }
 
 /**
- * Brett "Riesentorte": eine Festwiese mit einer riesigen Torte in der Mitte.
+ * Brett "Riesentorte": eine Festwiese mit einer dreistöckigen Torte in der Mitte.
  * Außen läuft ein Rundweg (0–17, im Uhrzeigersinn, Start unten). Bei Feld 4 geht es über die
- * Sahnetreppe auf die Torte (18–24), oben am Pokal vorbei (fest auf Feld 21) und auf der anderen Seite
- * wieder hinunter zu Feld 14. Auf den Sahnetupfern (4 auf der Torte, 2 auf der Wiese) kann man
- * Schnapp-Kirschen pflanzen: Wer genau auf der Kirsche eines anderen landet, gibt dem Besitzer einen Pokal.
+ * Sahnetreppe auf die Torte: einmal rund um die erste Etage (18–24), über eine Treppe auf die zweite
+ * und einmal gegenläufig rund herum (25–28), dann ganz nach oben zum Pokal (29, fest). Von dort geht
+ * es über die Zuckerrutsche hinunter auf Feld 2, kurz vor der Abzweigung.
+ * Auf den Sahnetupfern kann man Schnapp-Kirschen pflanzen: Wer genau auf der Kirsche eines anderen
+ * landet, gibt dem Besitzer einen Pokal.
  */
 const CAKE_RING: SpaceType[] = [
-  'start', 'plus', 'minus', 'event', 'plus', 'item', 'plus', 'duel', 'plus',
-  'cream', 'minus', 'event', 'plus', 'item', 'plus', 'shop', 'cream', 'minus',
+  'start', 'plus', 'plus', 'event', 'plus', 'item', 'plus', 'duel', 'plus',
+  'cream', 'minus', 'event', 'plus', 'item', 'minus', 'shop', 'cream', 'minus',
 ];
-/** Sahnetreppe hinauf, vier Sahnetupfer um den Pokal, Treppe hinunter */
-const CAKE_TOP: SpaceType[] = ['plus', 'cream', 'cream', 'plus', 'cream', 'cream', 'minus'];
+/** Erste Etage (einmal rund herum) */
+const CAKE_T1: SpaceType[] = ['plus', 'cream', 'plus', 'cream', 'event', 'cream', 'plus'];
+/** Zweite Etage (gegenläufig rund herum) */
+const CAKE_T2: SpaceType[] = ['cream', 'minus', 'cream', 'plus'];
 const CAKE_FORK = 4;
-const CAKE_JOIN = 14;
+const CAKE_JOIN = 2;
+/** Etagen von unten nach oben: Radius und Höhe der Oberseite */
+const CAKE_TIERS = [
+  { r: 4.45, h: 0.9 },
+  { r: 2.5, h: 1.8 },
+  { r: 1.05, h: 2.7 },
+];
 
 function buildCake(): BoardDef {
-  const cake = { x: 0, z: -0.1, r: 4.0, h: 1.5 };
+  const [t1, t2, t3] = CAKE_TIERS;
   const deg = Math.PI / 180;
-  /** Punkt auf dem Rundweg: Winkel 0 = unten (Start), dann im Uhrzeigersinn über links nach oben */
+  /** Punkt auf einem Kreis um die Torte: Winkel 0 = unten (Start), dann im Uhrzeigersinn über links nach oben */
   const ringAt = (a: number, r: number): P2 => [-Math.sin(a) * r, Math.cos(a) * r];
   const ring: P2[] = CAKE_RING.map((_, i) => {
     const a = i * 20 * deg;
     return ringAt(a, 6.35 + Math.sin(a * 3 + 0.6) * 0.3);
   });
-  // Oben auf der Torte: ein Bogen um den Kerzenaufsatz in der Mitte
-  const top: P2[] = [105, 142.5, 180, 217.5, 255].map((d) => {
-    const [x, z] = ringAt(d * deg, 2.75);
-    return [x + cake.x, z + cake.z];
-  });
-  /** Wo verlässt die Strecke a → b den Tortenrand? */
-  const rim = (a: P2, b: P2): P2 => {
+  // Etage 1: von der Treppe an (80°) einmal rund herum; Etage 2 läuft andersherum zurück.
+  // Beide lassen die Lücke bei 40° frei, dort führt die Rutsche hinunter.
+  const lv1: P2[] = CAKE_T1.map((_, k) => ringAt((85 + 45 * k) * deg, (t1.r + t2.r) / 2 - 0.03));
+  const lv2: P2[] = CAKE_T2.map((_, k) => ringAt((345 - 75 * k) * deg, (t2.r + t3.r) / 2));
+  const peak: P2 = [0, 0];
+  const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  /** Wo kreuzt die Strecke a → b den Rand einer Etage (Radius r)? */
+  const rim = (a: P2, b: P2, r: number): P2 => {
     let lo = 0;
     let hi = 1;
+    const out = Math.hypot(a[0], a[1]) > r;
     for (let k = 0; k < 30; k++) {
       const m = (lo + hi) / 2;
-      const p: P2 = [a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m];
-      if (Math.hypot(p[0] - cake.x, p[1] - cake.z) > cake.r) lo = m;
+      const p = mix(a, b, m);
+      if (Math.hypot(p[0], p[1]) > r === out) lo = m;
       else hi = m;
     }
-    return [a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi];
+    return mix(a, b, hi);
   };
-  const up = ring[CAKE_FORK];
-  const down = ring[CAKE_JOIN];
-  const rimUp = rim(up, top[0]);
-  const rimDown = rim(down, top[4]);
-  const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  const path: P2[] = [mix(up, rimUp, 0.82), ...top, mix(down, rimDown, 0.82)];
   const line = (a: P2, b: P2): P2[] => {
     const hops = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HOP - 0.08);
     return Array.from({ length: hops - 1 }, (_, j) => toBoard(mix(a, b, (j + 1) / hops)));
@@ -419,20 +425,32 @@ function buildCake(): BoardDef {
     const n = (i + 1) % ring.length;
     return { id: i, x, y, type: CAKE_RING[i], next: [n], via: [line(p, ring[n])] };
   });
-  path.forEach((p, j) => {
-    const id = ring.length + j;
-    const [x, y] = toBoard(p);
-    const last = j === path.length - 1;
-    const to = last ? down : path[j + 1];
-    spaces.push({ id, x, y, type: CAKE_TOP[j], next: [last ? CAKE_JOIN : id + 1], via: [line(p, to)] });
-  });
+  const path: [P2, SpaceType][] = [...lv1.map((p, k) => [p, CAKE_T1[k]] as [P2, SpaceType]), ...lv2.map((p, k) => [p, CAKE_T2[k]] as [P2, SpaceType]), [peak, 'plus']];
   const first = ring.length;
+  const trophyId = first + path.length - 1;
+  const down = ring[CAKE_JOIN];
+  path.forEach(([p, type], j) => {
+    const id = first + j;
+    const [x, y] = toBoard(p);
+    const last = id === trophyId;
+    const to = last ? down : path[j + 1][0];
+    spaces.push({ id, x, y, type, next: [last ? CAKE_JOIN : id + 1], via: [line(p, to)] });
+  });
+  const up = ring[CAKE_FORK];
   spaces[CAKE_FORK].next = [CAKE_FORK + 1, first];
-  spaces[CAKE_FORK].via = [spaces[CAKE_FORK].via![0], line(up, path[0])];
+  spaces[CAKE_FORK].via = [spaces[CAKE_FORK].via![0], line(up, lv1[0])];
   spaces[CAKE_FORK + 1].label = 'Außen herum';
-  spaces[first].label = 'Über die Torte';
-  const trophyId = first + 3;
+  spaces[first].label = 'Auf die Torte';
   spaces[trophyId].trophy = true;
+  const l1end = lv1[lv1.length - 1];
+  const l2end = lv2[lv2.length - 1];
+  // Treppen [von x, z, bis x, z, Höhe unten, Höhe oben] und die Rutsche (oben → unten)
+  const ramps: [number, number, number, number, number, number][] = [
+    [...up, ...rim(up, lv1[0], t1.r), 0, t1.h],
+    [...l1end, ...rim(l1end, lv2[0], t2.r), t1.h, t2.h],
+    [...l2end, ...rim(l2end, peak, t3.r), t2.h, t3.h],
+  ];
+  const slideTop = rim(peak, down, t3.r - 0.05);
   // Festwiese: große, leicht wellige Insel
   const lands: BoardDef['lands'] = [{ x: 0, z: 0, rx: 8.4, rz: 8.4, area: 0 }];
   for (let k = 0; k < 9; k++) {
@@ -457,21 +475,23 @@ function buildCake(): BoardDef {
     extent: 9.6,
     paving: 'pastel',
     cake: {
-      ...cake,
-      ramps: [
-        [...up, ...rimUp],
-        [...down, ...rimDown],
-      ],
+      x: 0,
+      z: 0,
+      r: t1.r,
+      h: t3.h,
+      tiers: CAKE_TIERS,
+      ramps,
+      slide: [...slideTop, ...down, t3.h, 0],
     },
     fixedTrophy: trophyId,
     orbit: true,
-    hint: 'Über die Torte geht es am Pokal vorbei, dort lauern aber die meisten Schnapp-Kirschen.',
+    hint: 'Einmal rund um jede Etage geht es hinauf zum Pokal, dort lauern aber die meisten Schnapp-Kirschen. Ist der Pokal weg, kommt erst nach einer vollen Runde ein neuer.',
     hills: [],
     marks: [
       mk('market', 15, 8.2),
       mk('tent', 7, 8.3),
       mk('tent', 11, 8.4),
-      mk('umbrella', 1, 8.0),
+      mk('umbrella', 0.5, 8.0),
       mk('umbrella', 17, 8.1),
       mk('umbrella', 12.5, 8.2),
     ],
@@ -479,22 +499,23 @@ function buildCake(): BoardDef {
 }
 
 /**
- * Höhe des Bodens (über der Ebene) an einer Stelle in Weltkoordinaten: oben auf der Torte deren Höhe,
- * auf einer Sahnetreppe anteilig, sonst 0.
+ * Höhe des Bodens (über der Ebene) an einer Stelle in Weltkoordinaten: auf einer Tortenetage deren Höhe,
+ * auf einer Treppe oder der Rutsche anteilig, sonst 0.
  */
 export function levelAt(b: BoardDef, x: number, z: number): number {
   const c = b.cake;
   if (!c) return 0;
-  if (Math.hypot(x - c.x, z - c.z) <= c.r + 0.02) return c.h;
+  const d = Math.hypot(x - c.x, z - c.z);
   let best = 0;
-  for (const [ax, az, bx, bz] of c.ramps) {
+  for (const t of c.tiers) if (d <= t.r + 0.02) best = Math.max(best, t.h);
+  for (const [ax, az, bx, bz, h0, h1] of [...c.ramps, c.slide]) {
     const dx = bx - ax;
     const dz = bz - az;
     const len2 = dx * dx + dz * dz;
     const t = ((x - ax) * dx + (z - az) * dz) / len2;
     if (t < -0.05 || t > 1.02) continue;
     const side = Math.abs((x - ax) * dz - (z - az) * dx) / Math.sqrt(len2);
-    if (side < 0.85) best = Math.max(best, c.h * Math.max(0, Math.min(1, t)));
+    if (side < 0.85) best = Math.max(best, h0 + (h1 - h0) * Math.max(0, Math.min(1, t)));
   }
   return best;
 }

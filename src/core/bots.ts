@@ -31,7 +31,8 @@ export function botBranch(s: GameState, pid: string, options: number[], rng: Rng
   const diff = diffOf(s, pid);
   const p = s.players[pid];
   if (diff === 'easy' || (diff === 'medium' && rng.chance(0.35))) return rng.pick(options);
-  const wantsTrophy = p.confetti >= TROPHY_PRICE - 6;
+  // Gerade erst abgeholt (Torte): bis man oben ist, steht noch kein neuer Pokal da
+  const wantsTrophy = p.confetti >= TROPHY_PRICE - 6 && !(s.trophyBack && s.trophyBack > s.round + 1);
   if (!wantsTrophy) {
     // ohne Geld lieber den sicheren Weg (der erste Ausgang ist der Außenweg)
     return diff === 'hard' ? options[0] : rng.pick(options);
