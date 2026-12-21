@@ -17,13 +17,14 @@ export const LEVER = {
   push: 1.75,
   /** Wippe ganz oben erwischt (Hebel voll ausgenutzt): Extra-Schub */
   top: 0.93,
-  topBonus: 1.3,
+  topBonus: 1.7,
   /** Darunter ist das Ende noch zu tief: Sprung verpufft, man stolpert */
   minGain: 0.55,
-  drag: 0.32,
+  drag: 0.5,
   air: 0.28,
-  stumble: 0.6,
-  maxSpeed: 9,
+  stumble: 0.8,
+  /** hoch genug, dass sich jeder volle Sprung lohnt (sonst gewinnt Dauer-Tippen) */
+  maxSpeed: 14,
   duration: 50000,
 };
 
@@ -39,7 +40,7 @@ export const leverInput = (left: number, right: number) => ({ x: (left % 64) / 1
 
 const BOT: Record<Difficulty, { wait: number; jitter: number; miss: number }> = {
   easy: { wait: 0.3, jitter: 0.25, miss: 0.12 },
-  medium: { wait: 0.24, jitter: 0.2, miss: 0.08 },
+  medium: { wait: 0.3, jitter: 0.24, miss: 0.11 },
   hard: { wait: 0.08, jitter: 0.07, miss: 0.02 },
 };
 
@@ -88,7 +89,7 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     if (gain < LEVER.minGain) {
       // Ende war noch nicht oben: stolpern (Dauer-Springen lohnt sich nicht)
       tm.trip[side] = LEVER.stumble;
-      tm.v *= 0.9;
+      tm.v *= 0.85;
       return;
     }
     // Wirkung erst, wenn die Figur aufkommt
@@ -162,7 +163,9 @@ export function leverSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
           const side = tm.ids.length === 1 ? -1 : tm.ids.indexOf(id) % 2;
           const air = side < 0 ? Math.max(tm.air[0], tm.air[1]) : tm.air[side];
           const trip = side < 0 ? Math.max(tm.trip[0], tm.trip[1]) : tm.trip[side];
-          p[id] = [r2(tm.s), i, r2(tm.a), trip > 0 ? 2 : air > 0 ? 1 : 0, r2(tm.v)];
+          const land = side < 0 ? Math.max(tm.land[0], tm.land[1]) : tm.land[side];
+          // 3 = in der Luft mit vollem Hebel (gibt gleich Extra-Schub)
+          p[id] = [r2(tm.s), i, r2(tm.a), trip > 0 ? 2 : air > 0 ? (land >= LEVER.top ? 3 : 1) : 0, r2(tm.v)];
         }
       });
       // pro Team: Strecke, Tempo, Wippe, Ziel, Luft links, Luft rechts

@@ -393,6 +393,26 @@ describe('Engine', () => {
     expect(clock.now() - t0).toBeGreaterThanOrEqual(90000);
   });
 
+  it('Wer während eines Minispiels zurückkommt, behält den Wert des Ersatz-Bots', () => {
+    const { e, clock } = setup(21, 'ffa', ['h1', 'h2'], 2);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'cross', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    e.setConnected('h2', false);
+    e.dispatch('h1', { t: 'ready' });
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    expect(e.s.phase.k).toBe('mgPlay');
+    // h2 kommt mitten im Spiel zurück, sein Ergebnis schafft es aber nicht mehr rechtzeitig
+    e.setConnected('h2', true);
+    e.dispatch('h1', { t: 'score', value: 3 });
+    const bot = (e.s.phase as { bots?: Record<string, number> }).bots?.h2;
+    expect(bot).toBeDefined();
+    clock.run(() => e.s.phase.k === 'mgResult');
+    const ph = e.s.phase as { k: string; scores: Record<string, number> };
+    expect(ph.k).toBe('mgResult');
+    expect(ph.scores.h2).toBe(bot);
+  });
+
   it('Duell: Sieger nimmt dem Verlierer den Einsatz ab', () => {
     let found = false;
     for (let seed = 1; seed <= 30 && !found; seed++) {

@@ -1360,6 +1360,11 @@ export class Engine {
     }
     for (const id of ph.teams.flat()) {
       if (id in scores) continue;
+      // War zwischendurch weg und kam zurück: der Ersatz-Bot hat schon gespielt, sein Wert zählt
+      if (!this.botLike(id) && !def.live && id in this.botScores) {
+        scores[id] = this.botScores[id];
+        continue;
+      }
       if (!this.botLike(id)) continue; // fehlt -> schlechteste Wertung
       if (def.live) {
         const rest = Math.max(0, total - Math.max(COUNTDOWN_MS, this.liveElapsed));
