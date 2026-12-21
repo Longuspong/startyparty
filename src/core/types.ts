@@ -85,8 +85,6 @@ export interface BoardDef {
   };
   /** Der Pokal steht fest auf diesem Feld und wandert nie */
   fixedTrophy?: number;
-  /** Kamera kreist um die Brettmitte, damit nichts Hohes (Torte) die Sicht verdeckt */
-  orbit?: boolean;
 }
 
 export interface PlayerStats {

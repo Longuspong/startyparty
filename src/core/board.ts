@@ -521,7 +521,6 @@ function buildCake(): BoardDef {
     paving: 'pastel',
     cake: { x: 0, z: 0, r: t1.r, h: t3.h, tiers: CAKE_TIERS, ramps, bridge, helix },
     fixedTrophy: trophyId,
-    orbit: true,
     hint: 'Einmal ganz rund um jede Etage und die Wendelrampe hinauf geht es zum Pokal, dort lauern aber die meisten Schnapp-Kirschen. Ist der Pokal weg, kommt erst nach einer vollen Runde ein neuer.',
     hills: [],
     marks: [

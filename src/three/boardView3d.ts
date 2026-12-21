@@ -109,6 +109,8 @@ const groundY = (x: number, z: number) => PLATEAU + 0.3 + levelAt(BOARD, x, z);
 /** Neigung der Kamera (wie bisher: etwa 52°), in der Übersicht fast senkrecht von oben */
 const CAM_EL = Math.atan2(1.3, 1);
 const TOP_EL = 1.5;
+/** Nach so vielen ms ohne Berührung kehrt die freie Kamera zum Spielgeschehen zurück */
+const FREE_BACK = 4000;
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Mittelpunkt, um den die Kamera kreist */
 const UP = new THREE.Vector3(0, 1, 0);
@@ -172,11 +174,13 @@ export class BoardView3D {
   private cam = { az: 0, el: CAM_EL, dist: 30 };
   /** Selbst umschauen (ziehen, zoomen, drehen); null = Kamera folgt dem Spiel */
   private free: { look: THREE.Vector3; az: number; el: number; dist: number } | null = null;
+  /** Letzte Berührung beim Umschauen (ms); ein paar Sekunden ohne Eingabe, und die Kamera folgt wieder */
+  private freeAt = 0;
   private pointers = new Map<number, { x: number; y: number; button: number }>();
   private drag: { moved: boolean; x: number; y: number; pinch?: { d: number; a: number; mx: number; my: number } } | null = null;
   private followBtn: HTMLButtonElement;
   private turnKey = '';
-  /** Zeichen auf den Feldern, die sich mit der Kamera drehen (nur bei orbit) */
+  /** Zeichen auf den Feldern, die sich mit der Kamera drehen */
   private icons: THREE.Object3D[] = [];
   /** Riesentorte: Modell (Kerzen flackern) und Schnapp-Kirschen je Feld */
   private cake: THREE.Group | null = null;
@@ -405,7 +409,7 @@ export class BoardView3D {
       });
       const sp = buildSpace(s.type);
       sp.position.set(wx(s.x), PLATEAU - 0.05 + spaceLevel(BOARD, s.id), wz(s.y));
-      if (BOARD.orbit) this.icons.push(sp.userData.icon);
+      this.icons.push(sp.userData.icon);
       sc.add(sp);
     }
 
@@ -1368,7 +1372,7 @@ export class BoardView3D {
   // ---------- Kamera ----------
 
   /**
-   * Kamera: folgt dem, der dran ist (bzw. dem Ereignis). Auf Brettern mit orbit kreist sie dabei um die Mitte,
+   * Kamera: folgt dem, der dran ist (bzw. dem Ereignis). Sie kreist dabei um die Brettmitte,
    * sodass sie immer von außen auf das Geschehen schaut und die Torte nichts verdeckt.
    * Breite Bildschirme (TV) zeigen das ganze Brett schräg von oben und drehen es zum aktiven Spieler.
    * Übersicht: das ganze Brett von oben. Selbst umschauen: ziehen, zoomen, drehen (siehe bindPointer).
@@ -1387,9 +1391,12 @@ export class BoardView3D {
     let dist: number;
     let el = CAM_EL;
     let az = this.cam.az;
-    /** Blickrichtung von der Mitte zum Geschehen (nur bei orbit) */
+    /** Blickrichtung von der Mitte zum Geschehen */
     const azTo = (p: THREE.Vector3) => (Math.hypot(p.x - c.x, p.z - c.z) < 1 ? this.cam.az : Math.atan2(p.x - c.x, p.z - c.z));
-    const orbit = !!BOARD.orbit;
+    if (this.free && !this.pointers.size && performance.now() - this.freeAt > FREE_BACK) {
+      this.free = null;
+      this.syncButtons();
+    }
     if (this.free) {
       target = this.free.look.clone();
       dist = this.free.dist;
@@ -1400,14 +1407,14 @@ export class BoardView3D {
       el = TOP_EL;
       dist = this.topDist();
     } else if (wide || !pos) {
-      target = new THREE.Vector3(c.x, 0, c.z + 0.8 * (orbit ? 0 : 1));
+      target = new THREE.Vector3(c.x, 0, c.z);
       if (pos) target.lerp(pos, 0.25);
       dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * 0.98;
-      az = orbit ? (pos ? azTo(pos) : this.cam.az) : 0;
+      az = pos ? azTo(pos) : this.cam.az;
     } else {
       target = pos.clone();
       dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));
-      az = orbit ? azTo(pos) : 0;
+      az = azTo(pos);
     }
     // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
     const far = wide || this.overview || dist > 20;
@@ -1441,6 +1448,7 @@ export class BoardView3D {
    */
   private bindPointer(cv: HTMLCanvasElement) {
     const startFree = () => {
+      this.freeAt = performance.now();
       if (this.free) return this.free;
       this.free = { look: this.camLook.clone(), az: this.cam.az, el: this.cam.el, dist: this.cam.dist };
       this.overview = false;
