@@ -108,6 +108,9 @@ export class Engine {
   private scale: number;
   private epoch = 0;
   private timers = new Set<unknown>();
+  /** Laufende Timer mit Restzeit (für die Pause) und die während der Pause angehaltenen */
+  private pending = new Map<unknown, { run: () => void; due?: number; ms: number }>();
+  private frozen: { run: () => void; ms: number }[] = [];
   private listeners = new Set<(s: GameState) => void>();
   private botScores: Record<string, number> = {};
   private liveElapsed = 0;
@@ -165,26 +168,80 @@ export class Engine {
 
   private after(ms: number, fn: () => void) {
     const ep = this.epoch;
-    const h = this.sched.set(ms * this.scale, () => {
-      this.timers.delete(h);
+    this.schedule(ms * this.scale, () => {
       if (ep === this.epoch) fn();
     });
+  }
+
+  private schedule(ms: number, run: () => void) {
+    if (this.s.paused) {
+      this.frozen.push({ run, ms });
+      return;
+    }
+    const now = this.sched.now?.();
+    const h = this.sched.set(ms, () => {
+      this.timers.delete(h);
+      this.pending.delete(h);
+      run();
+    });
     this.timers.add(h);
+    this.pending.set(h, { run, due: now === undefined ? undefined : now + ms, ms });
+  }
+
+  private clearTimers() {
+    for (const h of this.timers) this.sched.clear(h);
+    this.timers.clear();
+    this.pending.clear();
+    this.frozen = [];
   }
 
   private setPhase(p: Phase) {
     this.epoch++;
-    for (const h of this.timers) this.sched.clear(h);
-    this.timers.clear();
+    this.clearTimers();
     this.s.phase = p;
     this.emit();
     this.drive();
+    // Während des Minispiels gewünschte Pause greift jetzt
+    if (this.s.pauseNext && p.k !== 'mgPlay') this.pauseNow();
+  }
+
+  /** Anhalten: alle Timer mit ihrer Restzeit einfrieren */
+  private pauseNow() {
+    const s = this.s;
+    s.pauseNext = false;
+    if (s.paused) return;
+    const now = this.sched.now?.();
+    for (const [h, t] of this.pending) {
+      this.sched.clear(h);
+      this.frozen.push({ run: t.run, ms: now === undefined || t.due === undefined ? t.ms : Math.max(0, t.due - now) });
+    }
+    this.timers.clear();
+    this.pending.clear();
+    s.paused = true;
+    this.emit();
+  }
+
+  private unpause() {
+    const s = this.s;
+    s.pauseNext = false;
+    if (!s.paused) {
+      this.emit();
+      return;
+    }
+    s.paused = false;
+    const list = this.frozen;
+    this.frozen = [];
+    for (const f of list) this.schedule(f.ms, f.run);
+    this.emit();
+    // Wer in der Pause gegangen ist, wird jetzt vertreten
+    const ph = s.phase;
+    if (ph.k === 'mgIntro') this.checkReady();
+    if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
   }
 
   destroy() {
     this.epoch++;
-    for (const h of this.timers) this.sched.clear(h);
-    this.timers.clear();
+    this.clearTimers();
     this.listeners.clear();
     this.rtListeners.clear();
   }
@@ -222,7 +279,17 @@ export class Engine {
     const s = this.s;
     const ph = s.phase;
     const me = from ? s.players[from] : undefined;
+    // In der Pause geht nur Weitermachen (und Kommen und Gehen)
+    if (s.paused && a.t !== 'pause' && a.t !== 'join' && a.t !== 'leave') return;
     switch (a.t) {
+      case 'pause':
+        if (!isHost || ph.k === 'lobby' || ph.k === 'over') return;
+        if (!a.on) this.unpause();
+        else if (ph.k === 'mgPlay') {
+          s.pauseNext = true;
+          this.emit();
+        } else this.pauseNow();
+        return;
       case 'join': {
         if (!from) return;
         if (me) {
@@ -362,6 +429,8 @@ export class Engine {
     p.connected = c;
     this.emit();
     if (c) return;
+    // In der Pause übernimmt der Bot erst danach (die eingefrorenen Timer laufen dann weiter)
+    if (this.s.paused) return;
     const ph = this.s.phase;
     // Ein Bot übernimmt, bis der Spieler zurück ist
     if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'duel') && ph.pid === pid) this.drive();
@@ -574,7 +643,9 @@ export class Engine {
   }
 
   private resume() {
-    // Nach einem Neuladen des Hosts: in einen sicheren Zustand zurückspringen
+    // Nach einem Neuladen des Hosts: in einen sicheren Zustand zurückspringen (eine Pause endet dabei)
+    this.s.paused = false;
+    this.s.pauseNext = false;
     const ph = this.s.phase;
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
     if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'event') {

@@ -259,6 +259,10 @@ export interface GameState {
   lastGames: string[];
   /** steigt bei jeder Änderung */
   rev: number;
+  /** Der Host hat angehalten: keine Züge, keine Timer, bis er weitermacht */
+  paused?: boolean;
+  /** Pause gewünscht, greift nach dem laufenden Minispiel */
+  pauseNext?: boolean;
 }
 
 export type Action =
@@ -291,7 +295,9 @@ export type Action =
   | { t: 'skip' }
   /** Gelesen, weiter (Textboxen, Auswertung) */
   | { t: 'ok' }
-  | { t: 'lobby' };
+  | { t: 'lobby' }
+  /** Nur der Host: anhalten bzw. weitermachen */
+  | { t: 'pause'; on: boolean };
 
 export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;

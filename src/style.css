@@ -1036,6 +1036,53 @@ input.code {
   max-width: 92vw;
   text-align: center;
 }
+.pauseov {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  background: rgba(29, 27, 38, 0.55);
+  backdrop-filter: blur(2px);
+}
+.pauseov.soon {
+  inset: calc(64px + env(safe-area-inset-top)) 0 auto 0;
+  background: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+.pausecard {
+  background: #fffaf0;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  padding: 20px 26px;
+  text-align: center;
+  box-shadow: 0 6px 0 var(--ink);
+  min-width: 240px;
+  pointer-events: auto;
+}
+.pausecard h2 {
+  margin: 0 0 6px;
+  font-size: 2.2rem;
+}
+.pausecard p {
+  margin: 0 0 12px;
+  font-weight: 800;
+}
+.pausecard .pauseleave {
+  margin-top: 10px;
+  width: 100%;
+}
+.pauseov.soon .pausecard {
+  padding: 10px 16px;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pauseov.soon .pausecard p {
+  margin: 0;
+}
 .netwarn {
   position: absolute;
   top: 0;

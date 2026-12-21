@@ -1085,6 +1085,56 @@ describe('Schummelhummel und Würfelshop', () => {
   });
 });
 
+describe('Pause', () => {
+  it('Nur der Host hält an; in der Pause läuft nichts weiter, danach geht es normal weiter', () => {
+    const { e, clock } = setup(31, 'ffa', ['h1', 'h2'], 4);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'turn');
+    // Ein Mitspieler darf nicht pausieren
+    e.dispatch('h2', { t: 'pause', on: true });
+    expect(e.s.paused).toBeFalsy();
+    e.dispatch('h1', { t: 'pause', on: true }, true);
+    expect(e.s.paused).toBe(true);
+    const ph = JSON.stringify(e.s.phase);
+    const rev = e.s.round;
+    // Uhr läuft weiter, aber nichts passiert; Würfeln wird ignoriert
+    clock.run(() => false, 2000);
+    const pid = (e.s.phase as { pid: string }).pid;
+    e.dispatch(pid, { t: 'roll' });
+    expect(JSON.stringify(e.s.phase)).toBe(ph);
+    expect(e.s.round).toBe(rev);
+    e.dispatch('h1', { t: 'pause', on: false }, true);
+    expect(e.s.paused).toBe(false);
+    e.setConnected('h1', false);
+    e.setConnected('h2', false);
+    clock.run(() => e.s.phase.k === 'over');
+    expect(e.s.phase.k).toBe('over');
+  });
+
+  it('Im Minispiel greift die Pause erst danach', () => {
+    const { e, clock } = setup(32, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'cross', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    e.dispatch('h1', { t: 'ready' });
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    e.dispatch('h1', { t: 'pause', on: true }, true);
+    expect(e.s.paused).toBeFalsy();
+    expect(e.s.pauseNext).toBe(true);
+    e.dispatch('h1', { t: 'score', value: 5 });
+    clock.run(() => e.s.phase.k !== 'mgPlay');
+    expect(e.s.phase.k).toBe('mgResult');
+    expect(e.s.paused).toBe(true);
+    const ph = JSON.stringify(e.s.phase);
+    clock.run(() => false, 3000);
+    expect(JSON.stringify(e.s.phase)).toBe(ph);
+    e.dispatch('h1', { t: 'pause', on: false }, true);
+    e.setConnected('h1', false);
+    clock.run(() => e.s.phase.k === 'over');
+    expect(e.s.phase.k).toBe('over');
+  });
+});
+
 describe('Riesentorte', () => {
   /** Partie auf der Torte, mitten im Zug von a (Mensch), b ist Gegner */
   async function onCake(mode: 'ffa' | 'teams' = 'ffa') {

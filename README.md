@@ -101,6 +101,7 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät.
 
+- **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
 - Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
 - Die Logs sammeln sich im Browser über beliebig viele Partien und Tage (bis ca. 3 MB, danach fallen die ältesten weg). Nach einem Reload wird dieselbe Partie weitergeschrieben.
 - **Hauptmenü → Spiel-Logs → Exportieren** teilt bzw. speichert alles als eine JSON-Datei. „Alle löschen“ leert den Speicher danach.
