@@ -216,6 +216,7 @@ export const lever: MgStart = (ctx) => {
 
   let shownFin = false;
   const lastTrip = carts.map(() => 0);
+  const lastTop = carts.map(() => 0);
   st.start((dt, t) => {
     fx.update(dt);
     const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
@@ -258,17 +259,25 @@ export const lever: MgStart = (ctx) => {
         fx.burst(new THREE.Vector3(s, 1.6, LANE_Z[tm]), ['#ffffff', '#c9c4d6'], 8, 2, 6);
       }
       lastTrip[tm] = tripping ? 1 : 0;
+      // Voller Hebel erwischt: goldener Funkenregen, damit man merkt, dass Abwarten lohnt
+      const full = ctx.teams[tm].some((id) => raw.p[id]?.[3] === 3);
+      if (full && !lastTop[tm]) {
+        if (tm === myTeam) sfx.plus();
+        fx.burst(new THREE.Vector3(s, 2.2, LANE_Z[tm]), ['#ffd166', '#fff3b0', '#ffb703'], 12, 3, 6);
+      }
+      lastTop[tm] = full ? 1 : 0;
       if (Math.sign(a - c.lastA) !== 0 && Math.abs(a) > 0.98 && Math.abs(c.lastA) <= 0.98 && tm === myTeam) sfx.tap();
       c.lastA = a;
       const k = s / L;
       barDots[tm].style.left = `${Math.min(1, k) * 100}%`;
     });
-    // Knöpfe: Seite leuchtet, wenn ihr Ende oben ist
+    // Knöpfe: Seite leuchtet erst, wenn ihr Ende ganz oben ist (dann gibt es den vollen Hebel)
     if (playing) {
       const a = raw.w[myTeam * 6 + 2];
+      const full = 2 * LEVER.top - 1;
       for (const z of zones) {
         const side = Number(z.dataset.side);
-        const upNow = side === 0 ? a < -0.6 : a > 0.6;
+        const upNow = side === 0 ? a < -full : a > full;
         z.classList.toggle('ready', upNow);
       }
     }

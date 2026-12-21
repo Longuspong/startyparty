@@ -31,6 +31,10 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 
 **Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Marktstand mit dem Würfelshop, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
 
+**Riesentorte:** eine Festwiese mit einer dreistöckigen Torte in der Mitte (Erdbeer, Pistazie, oben ein Schoko-Gipfel). Außen läuft ein Rundweg mit Würfelshop. Kurz hinter dem Start zweigt die **Sahnetreppe** ab: einmal ganz rund um die erste Etage, über eine Treppe auf die zweite und dort wieder ganz rund herum, dann über die **Wendelrampe** hinauf zum **Pokal** auf dem Gipfel. Vom Gipfel führt die **Brücke nach unten** (am Ende eine Rutsche) zurück zum Start; beide Etagenwege laufen unter ihr durch. Der Pokal steht hier fest und wandert nie. Wer ihn kauft, nimmt ihn mit: Eine volle Runde lang steht keiner da, zu Beginn der übernächsten Runde wächst ein neuer (Rundenbanner und Zug-Hinweis sagen, wann). Auf den Etagen liegen fünf der sieben Sahnetupfer.
+
+**Schnapp-Kirschen** (rosa Feld mit Sahnetupfer, nur auf der Riesentorte): Wer an einem freien Sahnetupfer vorbeikommt oder dort landet, darf für 10 Konfetti eine Schnapp-Kirsche in seiner Farbe pflanzen (höchstens eine pro Zug, höchstens zwei gleichzeitig). Landet jemand anderes genau darauf, schnappt sie zu: Er gibt dem Besitzer einen Pokal, ohne Pokal 10 Konfetti. Danach welkt die Kirsche, das Feld ist wieder frei. Vorbeilaufen ist sicher, eigene Kirschen und im Teammodus die des Partners schnappen nicht zu. Ein freier Sahnetupfer zählt sonst wie ein blaues Feld. Bots pflanzen mit Bedacht und meiden an der Abzweigung Wege, auf denen sie genau auf einer fremden Kirsche landen würden. Die Schummelhummel gibt es auf diesem Brett nicht, und die Pokal-Wanderung entfällt. Ist der Pokal gerade weg, gehen Bots lieber außen herum.
+
 **Würfelshop** (türkises Feld): Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
 
 **Schummelhummel** (gelb-schwarzes Feld): „Pssst … brauchst du einen Pokal?“ Für 20 Konfetti klaut sie einem Mitspieler einen Pokal und bringt ihn dir. Freiwillig. Bestohlen werden darf nur, wer mehr Pokale hat als man selbst und mindestens zwei (der letzte Pokal ist sicher); im Teammodus nur das andere Team. Gibt es kein Ziel oder fehlt das Konfetti, summt sie nur vorbei. Der Host prüft Preis und Ziel, Bots handeln mit.
@@ -38,13 +42,15 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 ## Regeln in Kürze
 
 - Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
-- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Türkis mit Würfel: Würfelshop. Gelb-schwarz gestreift: Schummelhummel. Holzfarben mit Boot: Steg mit Fähre.
+- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Türkis mit Würfel: Würfelshop. Gelb-schwarz gestreift: Schummelhummel. Holzfarben mit Boot: Steg mit Fähre. Rosa mit Sahnetupfer: Schnapp-Kirsche (Riesentorte).
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Erst dreht das Einsatz-Rad: 10 Konfetti, 20 Konfetti oder ein Pokal (der Pokal kommt nur aufs Rad, wenn jemand Beteiligtes einen hat). Dann fordert man jemanden heraus, und ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt den Einsatz vom anderen; beim Pokal-Duell nimmt er ihm einen Pokal ab (hat der keinen: 20 Konfetti).
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.
 - Vor jedem Minispiel drehen zwei Slot-Räder: erst der Modus (Jeder gegen jeden, 2 gegen 2, 1 gegen 3), dann das Spiel.
 - Nach jedem Minispiel: erst das Ergebnis (Konfetti-Knall bei jedem Gewinn), dann der Zwischenstand. Dort zählt das Konfetti hoch und die Plätze rutschen sichtbar um.
 - Weiter per Antippen: Textboxen auf dem Brett und die Auswertung bleiben stehen, bis man „Weiter“ tippt. Bei der Auswertung geht es weiter, wenn alle getippt haben (Notbremse nach 90 s). Bei Bot-Zügen darf jeder Mensch weitertippen.
+- Kamera: Sie fährt zu dem, der dran ist, bzw. zum Ereignis (Hummel, Geschenk, fliegender Pokal). Auf allen Brettern kreist sie dabei um die Brettmitte und schaut immer von außen aufs Geschehen, damit nichts Hohes (etwa die Torte) die Sicht verdeckt; die Zeichen auf den Feldern drehen sich mit. Der Fernseher bzw. ein breiter Bildschirm zeigt das ganze Brett schräg von oben und dreht es zu dem, der dran ist. „Übersicht“ (Handy) zeigt das ganze Brett von oben. Die Wolken ziehen im Kreis um die Insel statt quer übers Brett.
+- Selbst umschauen: Auf dem Brett mit einem Finger ziehen verschiebt die Karte, mit zwei Fingern zoomen und drehen (Maus: ziehen, Mausrad, rechte Taste dreht und neigt). „Kamera folgt“ holt die automatische Kamera zurück; das passiert auch von selbst nach 4 Sekunden ohne Berührung und beim eigenen Zug. Die „Übersicht“ bleibt dagegen, bis man sie wieder ausschaltet. Im TV-Modus blendet „Karte ansehen“ das Brett auch auf dem Controller-Handy ein.
 - Beim Countdown vor Echtzeit-Spielen ist die Szene schon grau zu sehen, so weiß man gleich, wo man steht.
 - Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben.
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
@@ -81,7 +87,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
-| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, ganz oben abspringen gibt Extra-Schub, zu früh springen = stolpern |
+| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, ganz oben abspringen gibt deutlich mehr Schub (goldene Funken, der Knopf leuchtet erst dann), zu früh springen = stolpern und bremst; Dauer-Tippen lohnt sich nicht |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
@@ -95,12 +101,13 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät.
 
+- **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
 - Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
 - Die Logs sammeln sich im Browser über beliebig viele Partien und Tage (bis ca. 3 MB, danach fallen die ältesten weg). Nach einem Reload wird dieselbe Partie weitergeschrieben.
 - **Hauptmenü → Spiel-Logs → Exportieren** teilt bzw. speichert alles als eine JSON-Datei. „Alle löschen“ leert den Speicher danach.
 - Code: `src/log/` (`gameLog.ts` = was mitgeschrieben wird, `logStore.ts` = Speichern/Export, `perf.ts` = Bildrate).
 
-Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`.
+Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`. Im Entwicklungsserver (`npm run dev`) ist die Engine einer Solo-Partie als `window.__engine` erreichbar, damit Browser-Tests Szenen gezielt nachstellen können.
 
 ```bash
 npm install

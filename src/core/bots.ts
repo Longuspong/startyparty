@@ -1,6 +1,6 @@
-import { BOARD, distance } from './board';
+import { BOARD, distance, spaceLevel } from './board';
 import type { Rng } from './rng';
-import { FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Difficulty, type GameState, type ItemId } from './types';
+import { CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Difficulty, type GameState, type ItemId } from './types';
 
 function diffOf(s: GameState, pid: string): Difficulty {
   const p = s.players[pid];
@@ -31,7 +31,8 @@ export function botBranch(s: GameState, pid: string, options: number[], rng: Rng
   const diff = diffOf(s, pid);
   const p = s.players[pid];
   if (diff === 'easy' || (diff === 'medium' && rng.chance(0.35))) return rng.pick(options);
-  const wantsTrophy = p.confetti >= TROPHY_PRICE - 6;
+  // Gerade erst abgeholt (Torte): bis man oben ist, steht noch kein neuer Pokal da
+  const wantsTrophy = p.confetti >= TROPHY_PRICE - 6 && !(s.trophyBack && s.trophyBack > s.round + 1);
   if (!wantsTrophy) {
     // ohne Geld lieber den sicheren Weg (der erste Ausgang ist der Außenweg)
     return diff === 'hard' ? options[0] : rng.pick(options);
@@ -102,4 +103,40 @@ export function botFerry(s: GameState, pid: string, to: number, rng: Rng): boole
   const rich = p.confetti - FERRY_PRICE >= TROPHY_PRICE;
   if (go + 2 >= stay) return false;
   return rich || (diff === 'medium' ? rng.chance(0.35) : p.confetti - FERRY_PRICE >= TROPHY_PRICE - 6);
+}
+
+/** Wo landet man, wenn man von `from` aus noch `steps` Schritte geht (an Abzweigungen der erste Weg)? */
+function landing(board: typeof BOARD, from: number, steps: number) {
+  let at = from;
+  for (let i = 0; i < steps; i++) at = board.spaces[at].next[0];
+  return at;
+}
+
+/** Würde p auf der Kirsche eines Gegners landen? */
+function foreignCherry(s: GameState, pid: string, at: number) {
+  const owner = s.cherries?.[at];
+  if (!owner || owner === pid) return false;
+  return !(s.settings.mode === 'teams' && s.players[owner]?.team === s.players[pid].team);
+}
+
+/** Abzweigung: Wege meiden, auf denen man genau auf einer fremden Schnapp-Kirsche landen würde */
+export function botAvoidCherries(s: GameState, pid: string, options: number[], left: number, rng: Rng): number[] {
+  const diff = diffOf(s, pid);
+  if (diff === 'easy' || (diff === 'medium' && rng.chance(0.3))) return options;
+  const safe = options.filter((o) => !foreignCherry(s, pid, landing(BOARD, o, left - 1)));
+  return safe.length ? safe : options;
+}
+
+/** Schnapp-Kirsche pflanzen? Nur wenn danach genug für den nächsten Pokal übrig bleibt bzw. der Pokal weit weg ist. */
+export function botPlant(s: GameState, pid: string, rng: Rng): boolean {
+  const p = s.players[pid];
+  if (p.confetti < CHERRY_PRICE) return false;
+  const diff = diffOf(s, pid);
+  if (diff === 'easy') return rng.chance(0.45);
+  const near = distance(BOARD, p.pos, s.trophyAt) <= 7;
+  const reserve = near ? TROPHY_PRICE : diff === 'hard' ? 6 : 3;
+  if (p.confetti - CHERRY_PRICE < reserve) return false;
+  // Auf der Torte (am Pokal) lohnt es sich am meisten
+  const onCake = spaceLevel(BOARD, p.pos) > 0;
+  return rng.chance(onCake ? (diff === 'hard' ? 0.95 : 0.8) : diff === 'hard' ? 0.6 : 0.5);
 }

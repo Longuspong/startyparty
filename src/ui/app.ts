@@ -133,6 +133,7 @@ document.addEventListener('click', (e) => {
   }
   if (t.closest('[data-exit]')) void leave(true);
   if (t.closest('[data-note]')) openNote();
+  if (t.closest('[data-pause]') && state) send({ t: 'pause', on: !(state.paused || state.pauseNext) });
 });
 document.addEventListener('pointerdown', unlockAudio, { capture: true });
 addEventListener('sp-menu', () => void leave(false));
@@ -258,6 +259,7 @@ async function leave(ask: boolean) {
   if (ask && state && state.phase.k !== 'over' && !(await confirmBox('Spiel wirklich verlassen?'))) return;
   if (sess?.engine && state && (state.phase.k === 'over' || state.phase.k === 'lobby')) store.del('save');
   if (sess?.client) sess.client.send({ t: 'leave' });
+  $('.pauseov')?.remove();
   teardown();
   history.replaceState(null, '', location.pathname + (new URLSearchParams(location.search).get('peer') ? `?peer=${new URLSearchParams(location.search).get('peer')}` : ''));
   go('menu');
@@ -268,6 +270,8 @@ function startSolo(settings: Partial<Settings>) {
   const q = new URLSearchParams(location.search);
   const debug = q.has('feld') || q.has('ereignis') ? { space: q.get('feld') ?? undefined, event: q.get('ereignis') ?? undefined } : undefined;
   const e = new Engine({ code: 'SOLO', display: 'player', debug });
+  // Nur im Entwicklungsserver: Engine für automatische Browser-Tests erreichbar
+  if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
   sess = { role: 'solo', me: myId, engine: e };
   attachEngine(e);
   e.addLocalPlayer(myId, profile.name, profile.char);
@@ -349,6 +353,39 @@ function startClient(code: string) {
 
 // ---------- Darstellung ----------
 
+/** Pause-Bildschirm für alle; der Host hat dort den Weiter-Knopf. Im Minispiel: Hinweis, dass die Pause danach kommt. */
+function renderPause() {
+  const s = state;
+  const on = !!s && screen === 'game' && s.phase.k !== 'lobby';
+  const btn = $('[data-pause]', app);
+  if (btn) {
+    btn.innerHTML = s?.paused || s?.pauseNext ? ICON.play : ICON.pause;
+    btn.setAttribute('aria-label', s?.paused || s?.pauseNext ? 'Weiter' : 'Pause');
+  }
+  let ov = $('.pauseov');
+  if (!on || !(s!.paused || s!.pauseNext)) {
+    ov?.remove();
+    return;
+  }
+  const host = !!sess?.engine;
+  const key = `${s!.paused ? 1 : 0}${host ? 1 : 0}`;
+  if (ov?.dataset.key === key) return;
+  if (!ov) {
+    ov = document.createElement('div');
+    document.body.append(ov);
+  }
+  ov.dataset.key = key;
+  if (s!.paused) {
+    ov.className = 'pauseov';
+    ov.innerHTML = `<div class="pausecard"><h2>Pause</h2><p>${host ? 'Das Spiel ist für alle angehalten.' : 'Der Host hat das Spiel angehalten.'}</p>${
+      host ? `<button class="btn big green" data-pause>Weiter</button>` : '<p class="muted">Gleich geht es weiter…</p>'
+    }<button class="btn white pauseleave" data-exit>Spiel verlassen</button></div>`;
+  } else {
+    ov.className = 'pauseov soon';
+    ov.innerHTML = `<div class="pausecard"><p>Pause nach dem Minispiel</p>${host ? '<button class="btn white" data-pause>Doch nicht</button>' : ''}</div>`;
+  }
+}
+
 function renderWarn() {
   let w = $('.netwarn');
   if (!netWarn) {
@@ -380,7 +417,9 @@ function render(force = false) {
   } else {
     if (!view) {
       screen = 'game';
-      app.innerHTML = topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button><button class="iconbtn" data-note aria-label="Notiz">${ICON.note}</button>`);
+      // Pausieren darf nur der Host (bzw. allein: man selbst); die Pause gilt für alle
+      const pauseBtn = sess.engine ? `<button class="iconbtn" data-pause aria-label="Pause">${ICON.pause}</button>` : '';
+      app.innerHTML = topbar(`${pauseBtn}<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button><button class="iconbtn" data-note aria-label="Notiz">${ICON.note}</button>`);
       const isTv = sess.role === 'host' && state.display === 'tv';
       view = new GameView(app, {
         me: sess.me,
@@ -398,9 +437,10 @@ function render(force = false) {
     view.update(state);
     // Ton- und Verlassen-Knöpfe ins Brett (bzw. in die Steuerung) verschieben
     const tb = $('.topbar', app);
-    const host = $('.game.controller .panel', app) ?? $('.boardwrap', app);
+    const host = $('.game.controller:not(.mapon) .panel', app) ?? $('.boardwrap', app);
     if (tb && host && tb.parentElement !== host) host.append(tb);
   }
+  renderPause();
   renderWarn();
 }
 

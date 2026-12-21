@@ -40,21 +40,22 @@ export function buildSpace(type: SpaceType) {
   const cap = mesh(new THREE.CylinderGeometry(0.6, 0.64, 0.08, 6), top, false);
   cap.position.y = 0.25;
   g.add(base, cap);
+  const ic = new THREE.Group();
   const W = '#ffffff';
   const y = 0.31;
   if (type === 'plus') {
     const a = mesh(new THREE.BoxGeometry(0.46, 0.06, 0.14), W, false);
     const b = mesh(new THREE.BoxGeometry(0.14, 0.06, 0.46), W, false);
     a.position.y = b.position.y = y;
-    g.add(a, b);
+    ic.add(a, b);
   } else if (type === 'minus') {
     const a = mesh(new THREE.BoxGeometry(0.46, 0.06, 0.14), W, false);
     a.position.y = y;
-    g.add(a);
+    ic.add(a);
   } else if (type === 'event') {
-    g.add(decal('?', y));
+    ic.add(decal('?', y));
   } else if (type === 'duel') {
-    g.add(decal('VS', y, 0.8));
+    ic.add(decal('VS', y, 0.8));
   } else if (type === 'item') {
     const box = mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), W, false);
     box.position.y = 0.38;
@@ -64,7 +65,7 @@ export function buildSpace(type: SpaceType) {
     const bow = mesh(new THREE.OctahedronGeometry(0.1), '#ff5d8f', false);
     bow.position.y = 0.52;
     bow.scale.set(1.6, 0.7, 0.8);
-    g.add(box, r1, r2, bow);
+    ic.add(box, r1, r2, bow);
   } else if (type === 'shop') {
     // Würfelshop: ein kleiner Würfel mit Augen
     const die = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), W, false);
@@ -75,14 +76,24 @@ export function buildSpace(type: SpaceType) {
       pip.position.set(x, 0.16, z);
       die.add(pip);
     }
-    g.add(die);
+    ic.add(die);
   } else if (type === 'bee') {
     // Schummelhummel-Feld: schwarze Streifen
     for (const x of [-0.24, 0, 0.24]) {
       const st = mesh(new THREE.BoxGeometry(0.1, 0.05, 0.6 - Math.abs(x) * 0.9), '#2b2340', false);
       st.position.set(x, y, 0);
-      g.add(st);
+      ic.add(st);
     }
+  } else if (type === 'cream') {
+    // Sahnetupfer: ein weißer Tupfer mit Spitze
+    const t1 = mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.1, 10), W, false);
+    t1.position.y = 0.34;
+    const t2 = mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.1, 10), W, false);
+    t2.position.y = 0.43;
+    const tip = mesh(new THREE.ConeGeometry(0.17, 0.2, 10), W, false);
+    tip.position.y = 0.57;
+    tip.rotation.z = 0.25;
+    ic.add(t1, t2, tip);
   } else if (type === 'ferry') {
     // Steg: kleines Boot mit Segel
     const hull = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.2), W, false);
@@ -92,14 +103,17 @@ export function buildSpace(type: SpaceType) {
     const sail = mesh(new THREE.ConeGeometry(0.14, 0.3, 3), W, false);
     sail.scale.set(1, 1, 0.2);
     sail.position.set(0.08, 0.56, 0);
-    g.add(hull, mast, sail);
+    ic.add(hull, mast, sail);
   } else if (type === 'start') {
     const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), '#5a3d00');
     pole.position.set(-0.2, 0.7, 0);
     const flag = mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), '#ef476f');
     flag.position.set(0.0, 1.0, 0);
-    g.add(pole, flag);
+    ic.add(pole, flag);
   }
+  // Zeichen in eigener Gruppe: auf Brettern mit kreisender Kamera dreht es sich mit, damit es lesbar bleibt
+  g.add(ic);
+  g.userData.icon = ic;
   return g;
 }
 
@@ -912,4 +926,267 @@ export function buildRuin(): THREE.Group {
     g.add(moss);
   }
   return g;
+}
+
+// ---------- Riesentorte ----------
+
+/**
+ * Die begehbare Torte: zwei Etagen (Biskuit, Creme, Zuckerguss mit Tropfen, Sahnetupfer am Rand) und ein
+ * Schoko-Gipfel, um den sich eine Wendelrampe hinaufschraubt; unten ein Teller. Steht mit der Unterkante auf y = 0.
+ * tiers: von unten nach oben, je Radius und Höhe der Oberseite (die letzte ist der Gipfel).
+ * skip: Winkel (rad, atan2(x, z)), an denen Treppen oder die Brücke ankommen (dort keine Tupfer).
+ * helix: Wendelrampe (Winkel wie ringAt auf dem Brett: x = −sin a · r, z = cos a · r)
+ */
+export function buildCakeModel(
+  tiers: { r: number; h: number }[],
+  skip: number[],
+  helix: { r: number; w: number; a0: number; a1: number; h0: number; h1: number },
+): THREE.Group {
+  const g = new THREE.Group();
+  const R = tiers[0].r;
+  const plate = mesh(new THREE.CylinderGeometry(R + 0.75, R + 0.6, 0.12, 32), '#f7f3ee');
+  plate.position.y = 0.06;
+  const rimRing = mesh(new THREE.TorusGeometry(R + 0.72, 0.06, 4, 32), '#e8e0d6', false);
+  rimRing.rotation.x = -Math.PI / 2;
+  rimRing.position.y = 0.12;
+  g.add(plate, rimRing);
+  const skipped = (a: number, w: number) => skip.some((s) => Math.abs(Math.atan2(Math.sin(a - s), Math.cos(a - s))) < w);
+  // Jede Etage mit eigener Füllung: Erdbeer, Pistazie, Schoko
+  const fill = ['#f78fb3', '#9ad7a8', '#8a5a3a'];
+  const sponge = ['#f6d29a', '#f6d29a', '#c98c5a'];
+  const rng = mulberry(7);
+  const cols = ['#ff5d8f', '#3a86ff', '#ffd166', '#2bb673', '#9b5de5'];
+  tiers.forEach((t, i) => {
+    const peak = i === tiers.length - 1;
+    const y0 = i === 0 ? 0.1 : tiers[i - 1].h;
+    const r = t.r;
+    const seg = Math.max(16, Math.round(r * 7));
+    const span = t.h - y0;
+    const layers: [number, number, string, number][] = [
+      [y0, y0 + span * 0.25, sponge[i], 0],
+      [y0 + span * 0.25, y0 + span * 0.33, '#fffaf0', 0.02],
+      [y0 + span * 0.33, t.h - 0.15, fill[i], 0],
+      [t.h - 0.15, t.h - 0.02, '#fff4f8', 0.07],
+    ];
+    for (const [a, b, c, dr] of layers) {
+      const m = mesh(new THREE.CylinderGeometry(r + dr, r + dr, b - a, seg), c);
+      m.position.y = (a + b) / 2;
+      g.add(m);
+    }
+    // Zuckerguss läuft in Tropfen über den Rand
+    const drips = Math.round(r * 8);
+    for (let k = 0; k < drips; k++) {
+      const a = (k / drips) * Math.PI * 2 + rng() * 0.05;
+      const len = 0.14 + rng() * 0.24;
+      const d = mesh(new THREE.CylinderGeometry(0.1, 0.06, len, 5), '#fff4f8', false);
+      d.position.set(Math.sin(a) * (r + 0.06), t.h - 0.15 - len / 2 + 0.02, Math.cos(a) * (r + 0.06));
+      g.add(d);
+    }
+    if (peak) return;
+    // Sahnetupfer am Rand, außer dort, wo eine Treppe oder die Brücke ankommt
+    const dollops = Math.round(r * 5);
+    for (let k = 0; k < dollops; k++) {
+      const a = (k / dollops) * Math.PI * 2;
+      if (skipped(a, 0.55 / r + 0.12)) continue;
+      const dol = mesh(new THREE.ConeGeometry(0.16, 0.26, 7), '#ffffff', false);
+      dol.position.set(Math.sin(a) * (r - 0.12), t.h + 0.11, Math.cos(a) * (r - 0.12));
+      g.add(dol);
+      if (k % 3 === 0) {
+        const ch = mesh(new THREE.IcosahedronGeometry(0.09, 0), '#d81e5b', false);
+        ch.position.set(dol.position.x, t.h + 0.28, dol.position.z);
+        g.add(ch);
+      }
+    }
+    // Streusel auf dem freien Rand zwischen Wegfeldern und Kante
+    for (let k = 0; k < Math.round(r * 9); k++) {
+      const a = rng() * Math.PI * 2;
+      const rr = r - 0.22 - rng() * 0.12;
+      const sp = mesh(new THREE.BoxGeometry(0.14, 0.03, 0.05), cols[k % cols.length], false);
+      sp.position.set(Math.sin(a) * rr, t.h + 0.0, Math.cos(a) * rr);
+      sp.rotation.y = rng() * 3;
+      g.add(sp);
+    }
+  });
+  // Wendelrampe: Stufe für Stufe um den Gipfel herum nach oben, außen ein Zuckerstangen-Geländer
+  const base = tiers[tiers.length - 2].h;
+  const n = Math.ceil((helix.a1 - helix.a0) / (Math.PI / 18));
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n;
+    const a = helix.a0 + (helix.a1 - helix.a0) * u;
+    const top = helix.h0 + (helix.h1 - helix.h0) * ((i + 1) / n) - 0.02;
+    const len = ((helix.a1 - helix.a0) / n) * helix.r + 0.03;
+    const step = mesh(new THREE.BoxGeometry(helix.w, top - base, len), i % 2 ? '#ffd1e0' : '#fff4f8');
+    step.position.set(-Math.sin(a) * helix.r, (top + base) / 2, Math.cos(a) * helix.r);
+    step.rotation.y = -(a + Math.PI / 2);
+    g.add(step);
+    if (i % 3 === 1) {
+      const ro = helix.r + helix.w / 2 - 0.04;
+      const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 5), i % 2 ? '#ef476f' : '#ffffff');
+      post.position.set(-Math.sin(a) * ro, top + 0.21, Math.cos(a) * ro);
+      g.add(post);
+    }
+  }
+  g.userData.flames = [];
+  return g;
+}
+
+/** Flackernde Kerzenflammen auf der Torte */
+export function animCake(g: THREE.Object3D, t: number) {
+  (g.userData.flames as THREE.Mesh[] | undefined)?.forEach((f, i) => {
+    const k = 1 + Math.sin(t * 13 + i * 2.1) * 0.12 + Math.sin(t * 7.3 + i) * 0.08;
+    f.scale.set(1 / k, k, 1 / k);
+  });
+}
+
+/**
+ * Sahnetreppe von a (Höhe h0) bis b (Etagenrand, Höhe h1); Weltkoordinaten in der Ebene.
+ * from: so weit hinter a fangen die Stufen an (Platz für das Feld).
+ */
+export function buildStairs(ax: number, az: number, bx: number, bz: number, h1: number, from = 0.5, h0 = 0): THREE.Group {
+  const g = new THREE.Group();
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dz);
+  const rot = Math.atan2(dx, dz);
+  const t0 = Math.min(0.6, from / len);
+  // Ein Stück in die Etage hinein, damit die oberste Stufe bündig ansetzt
+  const t1 = 1 + 0.25 / len;
+  const n = Math.max(3, Math.min(9, Math.round((h1 - h0) * 8)));
+  for (let i = 0; i < n; i++) {
+    const ta = t0 + ((t1 - t0) * i) / n;
+    const tb = t0 + ((t1 - t0) * (i + 1)) / n;
+    const top = h0 + (h1 - h0) * Math.min(1, (i + 1) / n);
+    const base = h0 > 0 ? h0 - 0.05 : 0;
+    const step = mesh(new THREE.BoxGeometry(1.2, top - base, (tb - ta) * len + 0.02), i % 2 ? '#ffd1e0' : '#fff4f8');
+    step.position.set(ax + dx * ((ta + tb) / 2), (top + base) / 2, az + dz * ((ta + tb) / 2));
+    step.rotation.y = rot;
+    g.add(step);
+  }
+  // Geländer aus Zuckerstangen
+  for (const side of [-1, 1]) {
+    for (let i = 1; i <= 2; i++) {
+      const t = t0 + ((1 - t0) * i) / 2.6;
+      const post = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 5), i % 2 ? '#ef476f' : '#ffffff');
+      const ox = Math.cos(rot) * 0.62 * side;
+      const oz = -Math.sin(rot) * 0.62 * side;
+      post.position.set(ax + dx * t + ox, h0 + (h1 - h0) * t + 0.28, az + dz * t + oz);
+      g.add(post);
+    }
+  }
+  return g;
+}
+
+/**
+ * Brücke nach unten vom Tortengipfel: Linienzug [x, z, Höhe]. Das erste Stück ist eine sanft abfallende
+ * Zuckerbrücke mit Geländer (die Etagenwege laufen darunter durch), das letzte eine gelbe Rutsche auf die Wiese.
+ * base(x, z): Bodenhöhe darunter, für die Stützen.
+ */
+export function buildCakeBridge(pts: [number, number, number][], base: (x: number, z: number) => number): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az, ha] = pts[i - 1];
+    const [bx, bz, hb] = pts[i];
+    const slide = i === pts.length - 1;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const long = Math.hypot(len, ha - hb);
+    const rot = Math.atan2(dx, dz);
+    const seg = new THREE.Group();
+    seg.position.set((ax + bx) / 2, (ha + hb) / 2 - 0.02, (az + bz) / 2);
+    seg.rotation.order = 'YXZ';
+    seg.rotation.y = rot;
+    seg.rotation.x = Math.atan2(ha - hb, len);
+    const bed = mesh(new THREE.BoxGeometry(1.15, 0.12, long + 0.1), slide ? '#ffd166' : '#ffb3cf');
+    seg.add(bed);
+    const parts = Math.round(long / 0.45);
+    for (const side of [-1, 1])
+      for (let k = 0; k < parts; k++) {
+        const w = mesh(new THREE.BoxGeometry(0.1, slide ? 0.32 : 0.22, long / parts + 0.01), k % 2 ? '#ef476f' : '#ffffff', false);
+        w.position.set(side * 0.6, slide ? 0.14 : 0.1, -long / 2 + (k + 0.5) * (long / parts));
+        seg.add(w);
+        if (!slide && k % 2 === 0) {
+          const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 5), '#ffffff', false);
+          post.position.set(side * 0.6, 0.32, -long / 2 + (k + 0.5) * (long / parts));
+          seg.add(post);
+        }
+      }
+    g.add(seg);
+  }
+  // Stützen dort, wo kein Weg unter der Brücke durchläuft (zwischen den Etagenwegen und auf der Wiese)
+  const along = (r: number) => {
+    const rs = pts.map(([x, z]) => Math.hypot(x, z));
+    for (let i = 1; i < pts.length; i++)
+      if (r <= rs[i]) {
+        const t = (r - rs[i - 1]) / (rs[i] - rs[i - 1]);
+        const [ax, az, ha] = pts[i - 1];
+        const [bx, bz, hb] = pts[i];
+        return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, h: ha + (hb - ha) * t, rot: Math.atan2(bx - ax, bz - az) };
+      }
+    return null;
+  };
+  for (const r of [2.77, 4.6]) {
+    const p = along(r);
+    if (!p) continue;
+    const y0 = base(p.x, p.z);
+    for (const side of [-1, 1]) {
+      const ox = Math.cos(p.rot) * 0.45 * side;
+      const oz = -Math.sin(p.rot) * 0.45 * side;
+      const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, p.h - y0, 6), '#fff4f8');
+      post.position.set(p.x + ox, (p.h + y0) / 2, p.z + oz);
+      g.add(post);
+    }
+  }
+  return g;
+}
+
+/** Schnapp-Kirsche in der Farbe ihres Besitzers, mit Ring am Boden und frechem Mund */
+export function buildCherry(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const ring = mesh(new THREE.TorusGeometry(0.34, 0.06, 4, 14), color, false, { emissive: color, emissiveIntensity: 0.25 });
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  const body = new THREE.Group();
+  const ball = mesh(new THREE.IcosahedronGeometry(0.3, 1), color);
+  ball.position.y = 0.36;
+  const shine = mesh(new THREE.IcosahedronGeometry(0.07, 0), '#ffffff', false);
+  shine.position.set(-0.12, 0.5, 0.2);
+  const stem = mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.38, 4), '#5a3d1e', false);
+  stem.position.set(0.05, 0.78, 0);
+  stem.rotation.z = -0.35;
+  const leaf = mesh(new THREE.BoxGeometry(0.24, 0.03, 0.12), '#3aa35b', false);
+  leaf.position.set(0.2, 0.9, 0);
+  leaf.rotation.z = 0.3;
+  // Mund: dunkle Lücke mit zwei Zähnen; beim Zuschnappen geht er auf
+  const mouth = new THREE.Group();
+  mouth.position.set(0, 0.3, 0.27);
+  const gap = mesh(new THREE.BoxGeometry(0.26, 0.07, 0.04), '#2b1020', false);
+  mouth.add(gap);
+  for (const x of [-0.06, 0.06]) {
+    const tooth = mesh(new THREE.ConeGeometry(0.035, 0.07, 3), '#ffffff', false);
+    tooth.rotation.x = Math.PI;
+    tooth.position.set(x, 0.02, 0.02);
+    mouth.add(tooth);
+  }
+  for (const x of [-0.09, 0.09]) {
+    const eye = mesh(new THREE.BoxGeometry(0.05, 0.07, 0.03), '#1d1b26', false);
+    eye.position.set(x, 0.46, 0.27);
+    body.add(eye);
+  }
+  body.add(ball, shine, stem, leaf, mouth);
+  g.add(ring, body);
+  g.userData.body = body;
+  g.userData.mouth = mouth;
+  return g;
+}
+
+function mulberry(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

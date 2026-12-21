@@ -1,7 +1,7 @@
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { BEE_PRICE, FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, SHOP, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
 import { makeRng } from '../core/rng';
@@ -113,6 +113,8 @@ export class GameView {
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
     else if (act === 'shop') this.v.send({ t: 'shop', item: (b.dataset.item || null) as ItemId | null });
     else if (act === 'ferry') this.v.send({ t: 'ferry', yes: b.dataset.yes === '1' });
+    else if (act === 'plant') this.v.send({ t: 'plant', yes: b.dataset.yes === '1' });
+    else if (act === 'map') this.toggleMap();
     else if (act === 'bee') this.v.send({ t: 'bee', pid: b.dataset.pid || null });
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'practice') this.startPractice();
@@ -180,6 +182,7 @@ export class GameView {
       if (ph.k === 'bee' || (ph.k === 'event' && ph.kind === 'bee')) sfx.buzz();
       else if (ph.k === 'shop') sfx.item();
       else if (ph.k === 'ferry') sfx.go();
+      else if (ph.k === 'plant') sfx.item();
       else if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
@@ -214,7 +217,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, this.mapOn]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     const my = p
@@ -291,6 +294,14 @@ export class GameView {
         else html = status(`${esc(this.name(ph.pid))} steht am Steg…`, `Fähre ${where}?`);
         break;
       }
+      case 'plant': {
+        const n = Object.values(s.cherries ?? {}).filter((o) => o === ph.pid).length;
+        html = mine
+          ? status('Schnapp-Kirsche pflanzen?', `Kostet ${CHERRY_PRICE} Konfetti, du hast ${p!.confetti} · Wer genau darauf landet, gibt dir einen Pokal${n ? ` · deine ${n + 1}. von ${CHERRY_MAX}` : ''}`) +
+            `<div class="row"><button class="btn big pink" data-act="plant" data-yes="1">Pflanzen!</button><button class="btn white" data-act="plant" data-yes="0">${ph.left > 0 ? 'Weiterlaufen' : 'Nein danke'}</button></div>`
+          : status(`${esc(this.name(ph.pid))} steht am Sahnetupfer…`, 'Pflanzt sie eine Schnapp-Kirsche?');
+        break;
+      }
       case 'bee':
         html = mine
           ? status('„Pssst … brauchst du einen Pokal?“', `Die Schummelhummel klaut für ${BEE_PRICE} Konfetti einen Pokal`) +
@@ -328,12 +339,28 @@ export class GameView {
       default:
         html = status('Finale');
     }
-    if (this.v.controller) html = my + html;
+    // Controller-Handy: Karte zum Selbst-Umschauen ein- und ausblenden
+    if (this.v.controller) html = my + html + `<button class="btn white mapToggle" data-act="map">${this.mapOn ? 'Karte zu' : 'Karte ansehen'}</button>`;
+    // Die Knopfleiste (Verlassen, Notiz, Ton) wohnt am Controller-Handy im Steuerfeld: beim Neuzeichnen behalten
+    const tb = $('.topbar', this.panel);
     this.panel.innerHTML = html;
+    if (tb) this.panel.append(tb);
+  }
+
+  /** Controller-Handy zeigt die Karte (wie im Handy-Modus, mit Selbst-Umschauen) */
+  private mapOn = false;
+  private toggleMap() {
+    this.mapOn = !this.mapOn;
+    this.root.classList.toggle('mapon', this.mapOn);
+    // Knopfleiste mitnehmen: mit Karte oben aufs Brett, sonst ins Steuerfeld
+    const tb = $('.topbar', this.root);
+    if (tb) (this.mapOn ? $('.boardwrap', this.root)! : this.panel).append(tb);
+    this.renderPanel(this.s);
   }
 
   private trophyHint(s: GameState, me: string) {
     const p = s.players[me];
+    if (s.trophyBack) return `weg, ein neuer kommt in Runde ${s.trophyBack}`;
     return p.confetti >= TROPHY_PRICE ? 'du hast genug Konfetti!' : `noch ${TROPHY_PRICE - p.confetti} Konfetti nötig`;
   }
 
@@ -359,9 +386,15 @@ export class GameView {
       const fin = s.round > s.settings.rounds - 3;
       html = `<div class="banner sun"><h2>Runde ${s.round}</h2><p>von ${s.settings.rounds}</p>${
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
+      }${
+        BOARD.fixedTrophy === undefined
+          ? ''
+          : s.trophyBack
+            ? `<p>Kein Pokal auf der Torte, ein neuer kommt in Runde ${s.trophyBack}.</p>`
+            : '<p>Oben auf der Torte wartet ein Pokal!</p>'
       }</div>`;
     } else if (ph.k === 'event') {
-      const cls = ph.kind === 'bee' ? 'bee' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
+      const cls = ph.kind === 'bee' ? 'bee' : ph.kind === 'cherry' ? 'cherry' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
       // Ereignisse mit Animation: Banner oben, damit man das Brett sieht
       html = ph.title
         ? `<div class="banner ${cls} slim"><h2>${esc(ph.title)}</h2><p>${esc(ph.text)}</p></div>`
@@ -378,6 +411,8 @@ export class GameView {
       html = ph.ride
         ? `<div class="banner blue slim"><h2>Leinen los!</h2><p>Die Fähre fährt ${where}.</p></div>`
         : `<div class="banner blue slim"><h2>Fähre</h2><p>${where[0].toUpperCase() + where.slice(1)} für ${FERRY_PRICE} Konfetti</p></div>`;
+    } else if (ph.k === 'plant') {
+      html = `<div class="banner cherry slim"><h2>Sahnetupfer</h2><p>Schnapp-Kirsche für ${CHERRY_PRICE} Konfetti: Wer genau darauf landet, gibt dem Besitzer einen Pokal (ohne Pokal ${CHERRY_FINE} Konfetti).</p></div>`;
     } else if (ph.k === 'bee') {
       html = `<div class="banner bee slim"><h2>Schummelhummel</h2><p>„Pssst … brauchst du einen Pokal?“</p></div>`;
     } else if (ph.k === 'trophy') {

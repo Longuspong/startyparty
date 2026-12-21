@@ -12,6 +12,7 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   shop: ['#14b8a6', '#0e8a7d'],
   bee: ['#ffc23d', '#3a2f1e'],
   ferry: ['#c8955a', '#94643a'],
+  cream: ['#ff8fb8', '#d9628e'],
 };
 
 const R = 30;
@@ -42,6 +43,8 @@ function icon(type: SpaceType, x: number, y: number) {
       return `<rect x="${x - 12}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x - 2.5}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x + 7}" y="${y - 8}" width="5" height="16" fill="#2b2340"/>`;
     case 'ferry':
       return `<path d="M${x - 12} ${y + 3}h24l-5 7h-14z" fill="${w}"/><path d="M${x} ${y - 13}v14h9z" fill="${w}"/>`;
+    case 'cream':
+      return `<ellipse cx="${x}" cy="${y + 6}" rx="12" ry="5" fill="${w}"/><ellipse cx="${x}" cy="${y}" rx="8.5" ry="4.5" fill="${w}"/><path d="M${x - 5} ${y - 3}Q${x} ${y - 16} ${x + 3} ${y - 9}Z" fill="${w}"/><circle cx="${x + 6}" cy="${y - 10}" r="4" fill="#d81e5b"/>`;
     case 'start':
       return `<path d="M${x - 8} ${y + 11}V${y - 12}l16 6-12 5" fill="none" stroke="#5a3d00" stroke-width="3" stroke-linejoin="round"/>`;
   }
