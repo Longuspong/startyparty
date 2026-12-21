@@ -170,6 +170,8 @@ describe('Engine', () => {
       if (ph.k === 'turn') e.dispatch(ph.pid, { t: 'roll' });
       else if (ph.k === 'order') for (const h of ph.need) e.dispatch(h, { t: 'roll' });
       else if (ph.k === 'branch') e.dispatch(ph.pid, { t: 'branch', to: ph.options[1] });
+      // Im Würfelshop trödeln alle, bis der Host drängelt
+      else if (ph.k === 'shop' && ph.hurry === 'can') e.dispatch(null, { t: 'hurry' }, true);
       else if (ph.k === 'duel') {
         e.dispatch(ph.pid, { t: 'duel', pid: ph.options[0] });
         duels++;
@@ -221,11 +223,19 @@ describe('Engine', () => {
     // Mit Fähre ist die gegenüberliegende Insel viel näher
     expect(distance(b, 31, 18, true)).toBe(5);
     expect(distance(b, 31, 18)).toBe(19);
-    expect(b.spaces.find((sp) => sp.type === 'shop')!.area).toBe(2);
+    // Würfelshop: Halt zwischen zwei blauen Feldern auf dem Konfetti-Markt, der Stand steht neben dem Weg
+    for (const bd of Object.values(BOARDS)) {
+      const sh = bd.shop!;
+      expect(bd.spaces[sh.from].next).toEqual([sh.to]);
+      expect([bd.spaces[sh.from].type, bd.spaces[sh.to].type]).toEqual(['plus', 'plus']);
+      expect(bd.marks.filter((m) => m.kind === 'market')).toHaveLength(1);
+      for (const sp of bd.spaces) expect(Math.hypot((sp.x - 500) / 50 - sh.x, (sp.y - 500) / 50 - sh.z)).toBeGreaterThan(1.4);
+    }
+    expect(b.spaces[b.shop!.from].area).toBe(2);
     expect(b.spaces.find((sp) => sp.type === 'bee')!.area).toBe(3);
     for (const sp of b.spaces) {
       expect(distance(b, sp.id, b.start)).toBeLessThan(Infinity);
-      if (sp.trophy) expect(['shop', 'bee', 'ferry']).not.toContain(sp.type);
+      if (sp.trophy) expect(['bee', 'ferry']).not.toContain(sp.type);
     }
     for (const a of b.spaces) for (const c of b.spaces) if (a !== c) expect(Math.hypot(a.x - c.x, a.y - c.y)).toBeGreaterThan(90);
     // Small Lake Island: eine Insel mit Hummelgang und Würfelshop, ohne Fähre
@@ -233,7 +243,7 @@ describe('Engine', () => {
     expect(lake.name).toBe('Small Lake Island');
     expect(lake.spaces[20].label).toBe('Hummelgang');
     expect(lake.spaces.slice(20).map((sp) => sp.type)).toEqual(['minus', 'item', 'plus', 'bee', 'minus']);
-    expect(lake.spaces.filter((sp) => sp.type === 'shop').map((sp) => sp.id)).toEqual([6]);
+    expect(lake.shop).toMatchObject({ from: 6, to: 7 });
     // Wege: jeder Hüpfer (Feld → Zwischenpunkte → Feld) ist weder zu kurz noch zu lang, keine Felder im See
     let multi = 0;
     for (const sp of lake.spaces) {
@@ -252,7 +262,7 @@ describe('Engine', () => {
     expect(multi).toBeGreaterThan(3);
     expect(lake.spaces[24].next).toEqual([15]);
     expect(lake.spaces.some((sp) => sp.type === 'ferry')).toBe(false);
-    for (const sp of lake.spaces) if (sp.trophy) expect(['shop', 'bee']).not.toContain(sp.type);
+    for (const sp of lake.spaces) if (sp.trophy) expect(sp.type).not.toBe('bee');
   });
 
   it('Small Lake Island: ganze Partie läuft durch', async () => {
@@ -914,7 +924,7 @@ describe('Tandem-Tour', () => {
 });
 
 describe('Schummelhummel und Würfelshop', () => {
-  type Priv = { land(pid: string): void; advance(pid: string, to: number, left: number): void };
+  type Priv = { land(pid: string): void; advance(pid: string, to: number, left: number): void; go(pid: string, to: number, left: number): void };
   /** Partie im Brett-Modus, Spieler stehen bereit; h1 ist Mensch und am Zug */
   function table(mode: 'ffa' | 'teams' = 'ffa') {
     const { e, clock } = setup(3, mode, ['h1'], 4);
@@ -977,33 +987,72 @@ describe('Schummelhummel und Würfelshop', () => {
     if (s.phase.k === 'bee') expect(s.phase.options).toEqual([foe.id]);
   });
 
-  it('Würfelshop: Halt beim Vorbeilaufen, Kauf wird geprüft und verbucht', () => {
+  it('Würfelshop: Halt zwischen zwei Feldern, Kauf wird geprüft und verbucht', () => {
     const { e, s, h, priv } = table();
-    Object.assign(s.players[h], { pos: 16, confetti: 18, items: [] });
-    priv.advance(h, 17, 3);
-    expect(s.phase).toMatchObject({ k: 'shop', pid: h, left: 2 });
+    const { from, to } = BOARD.shop!;
+    Object.assign(s.players[h], { pos: from, confetti: 18, items: [] });
+    priv.go(h, to, 3);
+    // Der Schritt zum nächsten Feld zählt erst nach dem Einkauf
+    expect(s.phase).toMatchObject({ k: 'shop', pid: h, left: 3, to });
+    expect(s.players[h].pos).toBe(from);
     e.dispatch(h, { t: 'shop', item: 'magnet' }); // gibt es im Shop nicht
-    expect(s.players[h]).toMatchObject({ confetti: 18, items: [] });
+    expect(s.players[h]).toMatchObject({ confetti: 18, items: [], pos: to });
     expect(s.phase).toMatchObject({ k: 'move', left: 2 });
-    Object.assign(s.players[h], { pos: 12 });
-    priv.advance(h, 17, 3);
+    Object.assign(s.players[h], { pos: from });
+    priv.go(h, to, 3);
     e.dispatch(h, { t: 'shop', item: 'double' });
-    expect(s.players[h]).toMatchObject({ confetti: 3, items: ['double'] });
+    expect(s.players[h]).toMatchObject({ confetti: 3, items: ['double'], pos: to });
     expect(s.phase).toMatchObject({ k: 'move', left: 2 });
     // zu wenig Konfetti oder volle Tasche: einfach weiterlaufen
-    Object.assign(s.players[h], { pos: 12 });
-    priv.advance(h, 17, 3);
+    Object.assign(s.players[h], { pos: from });
+    priv.go(h, to, 3);
+    expect(s.phase).toMatchObject({ k: 'move', left: 2 });
+    Object.assign(s.players[h], { pos: from, confetti: 50, items: ['mini', 'mini', 'magnet'] });
+    priv.go(h, to, 3);
     expect(s.phase.k).toBe('move');
-    Object.assign(s.players[h], { pos: 16, confetti: 50, items: ['mini', 'mini', 'magnet'] });
-    priv.advance(h, 17, 3);
+    // Auf dem Feld vor oder hinter dem Shop landen: kein Halt
+    Object.assign(s.players[h], { pos: from - 1, confetti: 50, items: [] });
+    priv.go(h, from, 1);
     expect(s.phase.k).toBe('move');
-    // Landen am Shop: kaufen, dann ist der Zug vorbei
-    Object.assign(s.players[h], { pos: 16, confetti: 12, items: [] });
-    priv.advance(h, 17, 1);
-    expect(s.phase).toMatchObject({ k: 'shop', left: 0 });
-    e.dispatch(h, { t: 'shop', item: 'double' }); // zu teuer
-    expect(s.players[h].confetti).toBe(12);
-    expect(s.phase).toMatchObject({ k: 'event', quick: true });
+    Object.assign(s.players[h], { pos: to });
+    priv.go(h, BOARD.spaces[to].next[0], 1);
+    expect(s.phase.k).toBe('move');
+  });
+
+  it('Würfelshop: kein Zeitlimit für Menschen, erst der Host kann drängeln', () => {
+    const { e, clock, s, h, priv } = table();
+    const { from, to } = BOARD.shop!;
+    Object.assign(s.players[h], { pos: from, confetti: 30, items: [] });
+    priv.go(h, to, 2);
+    e.dispatch(null, { t: 'hurry' }, true); // zu früh: noch nicht erlaubt
+    expect(s.phase).toMatchObject({ k: 'shop' });
+    expect(s.phase.k === 'shop' && s.phase.hurry).toBeFalsy();
+    clock.run(() => s.phase.k === 'shop' && s.phase.hurry === 'can');
+    expect(s.phase).toMatchObject({ k: 'shop', hurry: 'can' });
+    // Danach läuft kein Timer mehr: Der Spieler darf so lange überlegen, wie er will
+    clock.run(() => s.phase.k !== 'shop');
+    expect(s.phase).toMatchObject({ k: 'shop', hurry: 'can' });
+    e.dispatch(h, { t: 'hurry' }); // nur der Host
+    expect(s.phase).toMatchObject({ hurry: 'can' });
+    e.dispatch(null, { t: 'hurry' }, true);
+    expect(s.phase).toMatchObject({ k: 'shop', hurry: 'on' });
+    // Wer im Countdown noch kauft, bekommt das Item
+    e.dispatch(h, { t: 'shop', item: 'mini' });
+    expect(s.players[h]).toMatchObject({ items: ['mini'], pos: to });
+    // Countdown läuft ab: nichts gekauft, weiter geht's
+    Object.assign(s.players[h], { pos: from });
+    priv.go(h, to, 2);
+    clock.run(() => s.phase.k === 'shop' && s.phase.hurry === 'can');
+    e.dispatch(null, { t: 'hurry' }, true);
+    clock.run(() => s.phase.k !== 'shop');
+    expect(s.phase).toMatchObject({ k: 'move', left: 1 });
+    expect(s.players[h]).toMatchObject({ items: ['mini'], pos: to });
+    // Geht der Spieler offline, entscheidet der Bot sofort
+    Object.assign(s.players[h], { pos: from });
+    priv.go(h, to, 2);
+    e.setConnected(h, false);
+    clock.run(() => s.phase.k !== 'shop');
+    expect(s.players[h].pos).toBe(to);
   });
 
   it('Mini- und Doppelwürfel aus dem Shop wirken auf den nächsten Wurf', () => {

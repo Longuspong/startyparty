@@ -66,17 +66,6 @@ export function buildSpace(type: SpaceType) {
     bow.position.y = 0.52;
     bow.scale.set(1.6, 0.7, 0.8);
     ic.add(box, r1, r2, bow);
-  } else if (type === 'shop') {
-    // Würfelshop: ein kleiner Würfel mit Augen
-    const die = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), W, false);
-    die.position.y = 0.45;
-    die.rotation.set(0.3, 0.6, 0);
-    for (const [x, z] of [[-0.07, -0.07], [0.07, 0.07], [0, 0]]) {
-      const pip = mesh(new THREE.BoxGeometry(0.06, 0.02, 0.06), '#0e8a7d', false);
-      pip.position.set(x, 0.16, z);
-      die.add(pip);
-    }
-    ic.add(die);
   } else if (type === 'bee') {
     // Schummelhummel-Feld: schwarze Streifen
     for (const x of [-0.24, 0, 0.24]) {
@@ -592,6 +581,61 @@ export function buildMarket(): THREE.Group {
     d.rotation.y = x * 2;
     g.add(d);
   }
+  return g;
+}
+
+/** Händler am Würfelshop: Waschbär mit Schürze, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
+export function buildShopkeeper(): THREE.Group {
+  const g = new THREE.Group();
+  const fur = '#8d8f9a';
+  const light = '#e6e3dc';
+  const dark = '#3a3640';
+  const b = mesh(new THREE.IcosahedronGeometry(0.36, 1), fur);
+  b.scale.set(1.05, 1.05, 0.95);
+  b.position.y = 0.42;
+  // Schürze in Shop-Türkis
+  const apron = mesh(new THREE.BoxGeometry(0.42, 0.42, 0.05), '#14b8a6');
+  apron.position.set(0, 0.4, 0.33);
+  apron.rotation.x = -0.12;
+  const h = mesh(new THREE.IcosahedronGeometry(0.34, 1), fur);
+  h.scale.set(1.15, 0.95, 0.95);
+  h.position.y = 0.98;
+  // Augenmaske und helle Schnauze
+  const mask = mesh(new THREE.BoxGeometry(0.62, 0.15, 0.1), dark, false);
+  mask.position.set(0, 1.05, 0.27);
+  const snout = mesh(new THREE.IcosahedronGeometry(0.14, 0), light);
+  snout.scale.set(1.2, 0.8, 1.1);
+  snout.position.set(0, 0.9, 0.3);
+  const nose = mesh(new THREE.BoxGeometry(0.08, 0.06, 0.05), dark, false);
+  nose.position.set(0, 0.95, 0.45);
+  g.add(b, apron, h, mask, snout, nose);
+  for (const sd of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(0.1, 0.2, 4), fur);
+    ear.position.set(sd * 0.22, 1.27, 0);
+    const brow = mesh(new THREE.BoxGeometry(0.14, 0.04, 0.04), light, false);
+    brow.position.set(sd * 0.14, 1.15, 0.3);
+    g.add(ear, brow);
+  }
+  // Augen auf der Maske (weiß umrandet)
+  for (const sd of [-1, 1]) {
+    const w = mesh(new THREE.BoxGeometry(0.1, 0.1, 0.04), '#ffffff', false);
+    w.position.set(sd * 0.14, 1.05, 0.33);
+    const e = mesh(new THREE.BoxGeometry(0.06, 0.08, 0.04), dark, false);
+    e.position.set(sd * 0.14, 1.05, 0.35);
+    g.add(w, e);
+  }
+  // Geringelter Schwanz
+  for (let i = 0; i < 4; i++) {
+    const ring = mesh(new THREE.CylinderGeometry(0.09 - i * 0.01, 0.1 - i * 0.01, 0.14, 6), i % 2 ? dark : fur);
+    ring.position.set(0.18 + i * 0.05, 0.25 + i * 0.1, -0.35 - i * 0.07);
+    ring.rotation.x = -0.9;
+    g.add(ring);
+  }
+  // Pfote zum Winken
+  const paw = mesh(new THREE.IcosahedronGeometry(0.09, 0), fur);
+  paw.position.set(0.38, 0.75, 0.12);
+  paw.name = 'paw';
+  g.add(paw);
   return g;
 }
 

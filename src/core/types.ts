@@ -2,7 +2,7 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
 export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'shop' | 'bee' | 'ferry' | 'cream';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'bee' | 'ferry' | 'cream';
 export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee' | 'cherry';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
@@ -65,6 +65,12 @@ export interface BoardDef {
   marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
+  /**
+   * Würfelshop: kein eigenes Feld, sondern ein Halt auf dem Weg von Feld from nach to.
+   * Die Figur bleibt am Haltepunkt (Brettkoordinaten, hop = Index im Wegpunkt-Array von from nach to oder -1 für
+   * die Wegmitte) stehen und dreht sich zum Stand (Weltkoordinaten, rot = Blickrichtung des Händlers).
+   */
+  shop?: { from: number; to: number; at: [number, number]; hop: number; x: number; z: number; rot: number };
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
   extent?: number;
   /**
@@ -145,8 +151,11 @@ export type Phase =
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
   /** Sahnetupfer: hier eine Schnapp-Kirsche pflanzen? (Feld = aktuelles Feld des Spielers) */
   | { k: 'plant'; pid: string; left: number }
-  /** Würfelshop: beim Vorbeilaufen oder Landen ein Würfel-Item kaufen */
-  | { k: 'shop'; pid: string; left: number }
+  /**
+   * Würfelshop: beim Vorbeilaufen ein Würfel-Item kaufen (to = nächstes Feld, der Schritt dorthin zählt erst danach).
+   * Kein Zeitlimit: Erst nach einer Weile darf der Host drängeln (hurry 'can'), dann läuft ein Countdown ('on').
+   */
+  | { k: 'shop'; pid: string; left: number; to: number; hurry?: 'can' | 'on' }
   /** Fähre am Steg: gegen Konfetti zur gegenüberliegenden Insel (ride = gerade unterwegs) */
   | { k: 'ferry'; pid: string; left: number; from: number; to: number; ride?: boolean }
   /** Schummelhummel: „Pssst … brauchst du einen Pokal?“ (options = gültige Opfer) */
@@ -276,6 +285,8 @@ export type Action =
   | { t: 'buy'; yes: boolean }
   /** Würfelshop: Item kaufen oder (null) weitergehen */
   | { t: 'shop'; item: ItemId | null }
+  /** Nur der Host: Wer im Würfelshop trödelt, bekommt einen Countdown */
+  | { t: 'hurry' }
   /** Fähre nehmen oder weiterlaufen */
   | { t: 'ferry'; yes: boolean }
   /** Schnapp-Kirsche pflanzen oder weitergehen */
@@ -306,6 +317,11 @@ export const SHOP: { item: ItemId; price: number }[] = [
   { item: 'mini', price: 10 },
   { item: 'double', price: 15 },
 ];
+/** Würfelshop ohne Zeitlimit: Nach so vielen ms darf der Host drängeln, dann bleibt noch der Countdown */
+export const SHOP_HURRY_MS = 15000;
+export const SHOP_RUSH_MS = 10000;
+/** Der Händler am Würfelshop */
+export const SHOPKEEPER = 'Waschbär Willi';
 /** Die Schummelhummel klaut für diesen Preis einen Pokal */
 export const BEE_PRICE = 20;
 /** Schnapp-Kirsche: Preis, höchstens so viele je Spieler, Ersatz in Konfetti, wenn das Opfer keinen Pokal hat */

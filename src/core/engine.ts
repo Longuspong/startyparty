@@ -10,6 +10,8 @@ import {
   DUEL_STAKES,
   FERRY_PRICE,
   SHOP,
+  SHOP_HURRY_MS,
+  SHOP_RUSH_MS,
   MAX_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
@@ -69,6 +71,9 @@ export const T = {
   botThink: 2000,
   afkTurn: 35000,
   afkChoice: 20000,
+  /** Würfelshop ohne Zeitlimit: Erst danach darf der Host drängeln, dann bleibt noch der Countdown */
+  shopHurry: SHOP_HURRY_MS,
+  shopRush: SHOP_RUSH_MS,
   /** Notbremse, falls bei Textboxen/Auswertung niemand tippt */
   afkRead: 90000,
   mgIntroMax: 40000,
@@ -356,13 +361,20 @@ export class Engine {
         if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item);
         return;
       case 'branch':
-        if (ph.k === 'branch' && ph.pid === from && ph.options.includes(a.to)) this.advance(ph.pid, a.to, ph.left);
+        if (ph.k === 'branch' && ph.pid === from && ph.options.includes(a.to)) this.go(ph.pid, a.to, ph.left);
         return;
       case 'buy':
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
       case 'shop':
         if (ph.k === 'shop' && ph.pid === from) this.resolveShop(a.item);
+        return;
+      case 'hurry':
+        if (isHost && ph.k === 'shop' && ph.hurry === 'can') {
+          ph.hurry = 'on';
+          this.emit();
+          this.after(T.shopRush, () => this.resolveShop(null));
+        }
         return;
       case 'bee':
         if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
@@ -563,8 +575,8 @@ export class Engine {
       }
       case 'branch':
         if (this.botLike(ph.pid))
-          this.after(T.botThink, () => this.advance(ph.pid, botBranch(this.s, ph.pid, botAvoidCherries(this.s, ph.pid, ph.options, ph.left, this.rng), this.rng), ph.left));
-        else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
+          this.after(T.botThink, () => this.go(ph.pid, botBranch(this.s, ph.pid, botAvoidCherries(this.s, ph.pid, ph.options, ph.left, this.rng), this.rng), ph.left));
+        else this.after(T.afkChoice, () => this.go(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
         if (!ph.canBuy) this.after(this.humansOn().length ? T.quickInfo : T.trophyInfo, () => this.resolveTrophy(false));
@@ -573,7 +585,13 @@ export class Engine {
         break;
       case 'shop':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveShop(botShop(this.s, ph.pid, this.rng)));
-        else this.after(T.afkChoice, () => this.resolveShop(null));
+        // Menschen dürfen in Ruhe überlegen; erst nach einer Weile kann der Host drängeln
+        else if (ph.hurry === 'on') this.after(T.shopRush, () => this.resolveShop(null));
+        else if (!ph.hurry)
+          this.after(T.shopHurry, () => {
+            ph.hurry = 'can';
+            this.emit();
+          });
         break;
       case 'ferry':
         if (ph.ride) this.after(T.ferryRide, () => this.arriveFerry());
@@ -737,7 +755,15 @@ export class Engine {
     const p = this.s.players[ph.pid];
     const sp = BOARD.spaces[p.pos];
     if (sp.next.length > 1) this.setPhase({ k: 'branch', pid: ph.pid, left: ph.left, options: sp.next });
-    else this.advance(ph.pid, sp.next[0], ph.left);
+    else this.go(ph.pid, sp.next[0], ph.left);
+  }
+
+  /** Ein Schritt zum Feld to; liegt auf dem Weg dorthin der Würfelshop, hält man vorher dort an. */
+  private go(pid: string, to: number, left: number) {
+    const p = this.s.players[pid];
+    const shop = BOARD.shop;
+    if (shop && p.pos === shop.from && to === shop.to && this.canShop(p)) this.setPhase({ k: 'shop', pid, left, to });
+    else this.advance(pid, to, left);
   }
 
   private advance(pid: string, to: number, left: number) {
@@ -747,7 +773,6 @@ export class Engine {
     p.pos = to;
     left -= 1;
     if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
-    else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
       this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
     // Beim Vorbeilaufen an einem freien Sahnetupfer: Kirsche pflanzen? (Beim Landen fragt land())
@@ -877,19 +902,13 @@ export class Engine {
     if (ph.k !== 'shop') return;
     const p = this.s.players[ph.pid];
     const offer = SHOP.find((o) => o.item === item);
-    let bought: ItemId | null = null;
     if (offer && p.confetti >= offer.price && p.items.length < MAX_ITEMS) {
       p.confetti -= offer.price;
       p.items.push(offer.item);
-      bought = offer.item;
       this.fx('item', p.id, 0, itemName(offer.item));
     }
-    if (ph.left > 0) {
-      this.setPhase({ k: 'move', pid: p.id, left: ph.left });
-      return;
-    }
-    p.color = 'green';
-    this.setPhase({ k: 'event', pid: p.id, text: bought ? `Gekauft: ${itemName(bought)}` : 'Würfelshop: heute nichts gekauft.', tone: 'green', quick: true });
+    // Weiter auf dem Weg: erst jetzt zählt der Schritt zum nächsten Feld
+    this.advance(p.id, ph.to, ph.left);
   }
 
   // ---------- Schummelhummel ----------
@@ -1023,13 +1042,6 @@ export class Engine {
         });
         return;
       }
-      case 'shop':
-        if (this.canShop(p)) {
-          this.setPhase({ k: 'shop', pid, left: 0 });
-          return;
-        }
-        text = p.items.length >= MAX_ITEMS ? 'Würfelshop: deine Tasche ist voll.' : 'Würfelshop: zu wenig Konfetti.';
-        break;
       case 'bee':
         this.meetBee(p);
         return;
