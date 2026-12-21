@@ -198,69 +198,108 @@ const SPUR: [SpaceType, SpaceType][] = [
   ['plus', 'event'],
   ['minus', 'plus'],
 ];
+type Mark = BoardDef['marks'][number];
 /**
  * Die vier Inseln liegen grob in den Ecken eines Quadrats (Startbucht unten links, Palmenhain oben links,
- * Konfetti-Markt oben rechts, Hummelhügel unten rechts), jede etwas anders groß und verschoben.
- * c: Mitte, inn/out: Richtung zur Brücke, über die man kommt bzw. geht, r: Größe
+ * Konfetti-Markt oben rechts, Hummelhügel unten rechts). Jede hat ihre eigene Form und ihren eigenen Weg.
+ * Alles in Inselkoordinaten (relativ zu c): path läuft von der ankommenden Brücke zur abgehenden,
+ * spur ist der Weg zum Steg (hin, Steg, zurück), land sind Ellipsen [x, z, rx, rz].
  */
-const ARCH_ISLANDS: { c: P2; inn: P2; out: P2; r: number; lobes: [number, number, number][] }[] = [
-  { c: [-8.1, 7.3], inn: [1, 0.2], out: [-0.15, -1], r: 4.8, lobes: [[2.3, 3.0, 2.4], [3.4, 2.9, 2.2], [1.4, 3.9, 1.9]] },
-  { c: [-7.5, -7.7], inn: [-0.1, 1], out: [1, -0.2], r: 4.5, lobes: [[3.9, 3.1, 2.3], [3.0, 2.8, 2.0], [4.7, 3.3, 1.7]] },
-  { c: [8.4, -7.1], inn: [-1, 0.15], out: [0.2, 1], r: 4.9, lobes: [[5.5, 3.0, 2.4], [4.5, 3.1, 2.0], [6.1, 3.8, 1.6]] },
-  { c: [7.4, 8.0], inn: [0.15, -1], out: [-1, -0.1], r: 4.5, lobes: [[0.9, 3.0, 2.3], [-0.2, 2.9, 2.1], [1.6, 3.7, 1.8]] },
+const ARCH_ISLANDS: {
+  c: P2;
+  path: P2[];
+  spur: [P2, P2, P2];
+  land: [number, number, number, number][];
+  hills?: [number, number, number, number][];
+  pond?: [number, number, number, number];
+  marks?: Mark[];
+}[] = [
+  // Startbucht: breite, flache Bucht; der Weg wellt sich am Strand entlang und biegt dann nach Norden
+  {
+    c: [-8.6, 7.8],
+    path: [[5.5, -0.4], [3.7, 1.2], [1.4, 2.1], [-0.9, 1.5], [-3.2, 2.3], [-5.3, 1.3], [-5.4, -1.0], [-3.6, -2.4], [-2.3, -4.0]],
+    spur: [[1.0, -0.4], [3.0, -2.6], [-1.6, -0.6]],
+    land: [[0, 0.5, 6.6, 3.5], [-3.6, -1.6, 2.8, 2.6], [3.2, -1.6, 2.6, 2.0], [6.4, 0.9, 1.6, 1.1]],
+    marks: [
+      { kind: 'hut', x: -6.5, z: 0.4, rot: 1.4 },
+      { kind: 'umbrella', x: 3.0, z: 3.0 },
+      { kind: 'umbrella', x: -1.8, z: 3.5 },
+      { kind: 'castle', x: 0.6, z: 3.6 },
+    ],
+  },
+  // Palmenhain: schmale, hohe Felseninsel; Serpentinen hinauf, oben ein Wasserfall in einen Teich
+  {
+    c: [-7.4, -8.0],
+    path: [[-0.4, 4.7], [-2.4, 3.7], [-3.6, 1.6], [-2.8, -0.6], [-0.8, -1.2], [1.4, -0.6], [2.6, -2.4], [1.4, -4.4], [3.2, -4.9], [4.6, -3.2]],
+    spur: [[-1.4, 1.5], [1.6, 3.4], [2.7, 1.4]],
+    land: [[-0.4, 0, 3.7, 5.4], [1.8, -2.8, 2.6, 2.4], [1.6, 2.4, 2.2, 2.0], [-2.4, 2.8, 1.9, 1.8], [-2.6, -3.4, 2.2, 2.0]],
+    hills: [[-3.6, -4.2, 2.0, 1.8], [-4.0, -2.2, 1.2, 0.8]],
+    pond: [-2.0, -2.9, 0.95, 0.75],
+    marks: [
+      { kind: 'waterfall', x: -2.9, z: -3.8, rot: 0.6 },
+      { kind: 'ruin', x: -0.3, z: -5.6, rot: 0.2 },
+    ],
+  },
+  // Konfetti-Markt: große, eckige Insel; der Weg läuft einmal um den Marktplatz in der Mitte
+  {
+    c: [8.9, -7.6],
+    path: [[-5.0, 0.4], [-3.6, -0.7], [-3.5, -3.0], [-1.2, -3.9], [1.3, -3.9], [3.6, -3.2], [3.9, -0.9], [3.7, 1.5], [2.3, 3.5], [0.3, 4.8]],
+    spur: [[-0.6, -1.6], [-3.4, 3.2], [0.8, 1.0]],
+    land: [[-2.5, -1.9, 2.9, 2.9], [2.1, -1.9, 2.9, 2.9], [2.1, 1.9, 2.9, 2.7], [-2.1, 2.1, 2.7, 2.7], [0, 0, 3.2, 3.2]],
+    marks: [
+      { kind: 'tent', x: 1.5, z: -2.0, rot: 0.2 },
+      { kind: 'market', x: -1.8, z: -2.7, rot: 0.1 },
+      { kind: 'tent', x: -1.2, z: 4.4, rot: -0.4 },
+      { kind: 'umbrella', x: 5.6, z: -2.0 },
+    ],
+  },
+  // Hummelhügel: lange Insel schräg nach Südosten; außen der große Hügel mit dem Nest
+  {
+    c: [7.4, 8.3],
+    path: [[0.6, -4.8], [2.3, -3.0], [3.4, -0.8], [2.8, 1.6], [0.8, 2.6], [-1.4, 2.6], [-3.4, 1.9], [-4.9, 0.4]],
+    spur: [[1.0, -0.8], [-2.6, -2.8], [-0.9, 0.5]],
+    land: [[0, 0, 4.6, 4.0], [3.2, 3.2, 3.2, 2.8], [5.0, 5.0, 2.2, 1.9], [-2.4, -2.2, 2.0, 1.9]],
+    hills: [[4.2, 4.0, 2.4, 1.6], [5.4, 5.4, 1.4, 0.8]],
+    marks: [{ kind: 'hive', x: 4.2, z: 3.9, rot: -0.8 }],
+  },
 ];
 
 function buildArchipel(): BoardDef {
   const spaces: Space[] = [];
   const lands: BoardDef['lands'] = [];
-  const blob = (x: number, z: number, r: number, area: number, rz = r) => lands.push({ x, z, rx: r, rz, area });
   const add = (p: P2, q: P2): P2 => [p[0] + q[0], p[1] + q[1]];
-  const mul = (p: P2, k: number): P2 => [p[0] * k, p[1] * k];
-  const dir = (a: number): P2 => [Math.cos(a), Math.sin(a)];
-  const norm = (p: P2): P2 => mul(p, 1 / Math.hypot(p[0], p[1]));
   /** Gerade Verbindung mit so vielen Zwischenhüpfern wie nötig */
   const line = (a: P2, b: P2): P2[] => {
     const hops = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HOP - 0.08);
     return Array.from({ length: hops - 1 }, (_, j) => toBoard([a[0] + ((b[0] - a[0]) * (j + 1)) / hops, a[1] + ((b[1] - a[1]) * (j + 1)) / hops]));
   };
-  // Je Insel: der Weg kommt von der einen Brücke, schwingt im großen Bogen an der Außenseite entlang
-  // und verlässt die Insel zur nächsten Brücke; die Innenseite (zur Meeresmitte) bleibt für den Steg frei.
   type R = { p: P2; area?: number; via: P2[] };
   const ring: R[] = [];
   const ends: { e: P2; x: P2 }[] = [];
+  const hills: BoardDef['hills'] = [];
+  const marks: Mark[] = [];
+  const ponds: NonNullable<BoardDef['ponds']> = [];
   ARCH_ISLANDS.forEach((isl, i) => {
-    const a0 = Math.atan2(isl.inn[1], isl.inn[0]);
-    const a1 = Math.atan2(isl.out[1], isl.out[0]);
-    let d = a1 - a0;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    const long = d - Math.sign(d) * Math.PI * 2;
-    const ctrl: P2[] = [];
-    for (let k = 0; k <= 8; k++) {
-      const t = k / 8;
-      const r = k === 0 || k === 8 ? isl.r - 0.25 : 3.25 + 0.32 * Math.sin(t * Math.PI * 3 + i * 1.7);
-      ctrl.push(add(isl.c, mul(dir(a0 + long * t), r)));
-    }
+    const ctrl = isl.path.map((p) => add(isl.c, p));
     const poly = curve(ctrl);
     const n = PER_ISLAND;
-    const at = (k: number) => along(poly, (k + 0.5) / n);
+    const seg = arcLen(poly) / n;
     for (let k = 0; k < n; k++) {
       const via: P2[] = [];
       if (k < n - 1) {
-        const seg = arcLen(poly) / n;
         const hops = Math.ceil(seg / HOP - 0.08);
         for (let j = 1; j < hops; j++) via.push(toBoard(along(poly, (k + 0.5 + j / hops) / n)));
       }
-      ring.push({ p: at(k), area: i, via });
+      ring.push({ p: along(poly, (k + 0.5) / n), area: i, via });
     }
-    ends.push({ e: ctrl[0], x: ctrl[8] });
+    ends.push({ e: ctrl[0], x: ctrl[ctrl.length - 1] });
     // Brückenfeld mitten auf der Brücke zur nächsten Insel (Platz wird gleich ausgerechnet)
     ring.push({ p: [0, 0], via: [] });
-    for (const p of poly.filter((_, j) => j % 6 === 0)) blob(p[0], p[1], 1.5, i);
-    blob(isl.c[0], isl.c[1], isl.r * 0.82, i, isl.r * 0.74);
-    for (const [ang, dd, rr] of isl.lobes) {
-      const q = add(isl.c, mul(dir(ang), dd));
-      blob(q[0], q[1], rr, i, rr * 0.8);
-    }
+    for (const p of poly.filter((_, j) => j % 6 === 0)) lands.push({ x: p[0], z: p[1], rx: 1.45, rz: 1.45, area: i });
+    for (const [x, z, rx, rz] of isl.land) lands.push({ x: isl.c[0] + x, z: isl.c[1] + z, rx, rz, area: i });
+    for (const [x, z, r, h] of isl.hills ?? []) hills.push([isl.c[0] + x, isl.c[1] + z, r, h]);
+    for (const m of isl.marks ?? []) marks.push({ ...m, x: isl.c[0] + m.x, z: isl.c[1] + m.z });
+    if (isl.pond) ponds.push({ x: isl.c[0] + isl.pond[0], z: isl.c[1] + isl.pond[1], rx: isl.pond[2], rz: isl.pond[3] });
   });
   const per = PER_ISLAND + 1;
   for (let i = 0; i < 4; i++) {
@@ -282,41 +321,29 @@ function buildArchipel(): BoardDef {
     const [x, y] = toBoard(r.p);
     spaces.push({ id: i, x, y, type: ARCH_RING[i], next: [(i + 1) % order.length], via: [r.via], area: r.area });
   });
-  // Weg zum Steg: Abzweig beim Feld vor der Inselmitte, quer über die Insel zum Steg an der Innenseite, zurück zum Feld nach der Mitte
+  // Weg zum Steg: Abzweig beim Feld vor der Inselmitte, hin, Steg an der Innenseite, zurück zum Feld nach der Mitte
   const piers: number[] = [];
   for (let i = 0; i < 4; i++) {
     const isl = ARCH_ISLANDS[i];
     const mid = (i * per) % order.length;
     const fork = (mid + order.length - 1) % order.length;
     const back = (mid + 1) % order.length;
-    const inward = norm(mul(isl.c, -1));
-    const side: P2 = [-inward[1], inward[0]];
-    const fp = order[fork].p;
-    const s = (fp[0] - isl.c[0]) * side[0] + (fp[1] - isl.c[1]) * side[1] > 0 ? 1 : -1;
-    const a1 = add(isl.c, add(mul(inward, 0.75), mul(side, 0.98 * s)));
-    const pier = add(isl.c, mul(inward, isl.r - 0.7));
-    const a2 = add(isl.c, add(mul(inward, 0.75), mul(side, -0.98 * s)));
+    const [a1, pier, a2] = isl.spur.map((p) => add(isl.c, p));
     const id = spaces.length;
     const at = (p: P2) => toBoard(p);
     spaces.push({ id, x: at(a1)[0], y: at(a1)[1], type: SPUR[i][0], next: [id + 1], area: i, label: 'Zum Steg', via: [line(a1, pier)] });
     spaces.push({ id: id + 1, x: at(pier)[0], y: at(pier)[1], type: 'ferry', next: [id + 2], area: i, via: [line(pier, a2)] });
     spaces.push({ id: id + 2, x: at(a2)[0], y: at(a2)[1], type: SPUR[i][1], next: [back], area: i, via: [line(a2, order[back].p)] });
     spaces[fork].next = [mid, id];
-    spaces[fork].via = [spaces[fork].via![0], line(fp, a1)];
+    spaces[fork].via = [spaces[fork].via![0], line(order[fork].p, a1)];
     spaces[mid].label = 'Inselweg';
     piers.push(id + 1);
-    blob(pier[0], pier[1], 1.4, i);
+    for (const p of [a1, a2]) lands.push({ x: p[0], z: p[1], rx: 1.4, rz: 1.4, area: i });
+    lands.push({ x: pier[0], z: pier[1], rx: 1.4, rz: 1.4, area: i });
   }
   for (let i = 0; i < 4; i++) spaces[piers[i]].ferry = piers[(i + 2) % 4];
   for (const s of spaces) if (ARCH_TROPHY.has(s.id)) s.trophy = true;
-  /** Punkt auf Insel i: Winkel (Grad, 0 = nach außen weg von der Meeresmitte) und Abstand zur Inselmitte */
-  const spot = (i: number, deg: number, d: number): [number, number] => {
-    const c = ARCH_ISLANDS[i].c;
-    const a = Math.atan2(c[1], c[0]) + (deg * Math.PI) / 180;
-    return [c[0] + Math.cos(a) * d, c[1] + Math.sin(a) * d];
-  };
   const extent = Math.max(...lands.map((l) => Math.hypot(l.x, l.z) + Math.max(l.rx, l.rz))) + 0.3;
-  const [hx, hz] = spot(3, 0, 1.0);
   return {
     id: 'konfetti',
     name: 'Konfetti-Inseln',
@@ -328,29 +355,11 @@ function buildArchipel(): BoardDef {
     areas: ARCH_AREAS,
     extent,
     paving: 'pastel',
-    // kleiner Teich unter dem Wasserfall im Palmenhain
-    ponds: [{ ...xz(spot(1, 0, 1.0)), rx: 0.9, rz: 0.7 }],
+    ponds,
     hint: `Am Steg fährt für 10 Konfetti eine Fähre zur gegenüberliegenden Insel.`,
-    hills: [
-      // Hummelhügel: Hügel mit dem Nest
-      [hx, hz, 1.7, 1.3],
-      // Palmenhain: Felsen hinter dem Wasserfall
-      [...spot(1, 0, 2.2), 1.4, 1.0] as [number, number, number, number],
-      [...spot(1, 60, 2.6), 1.3, 0.7] as [number, number, number, number],
-    ],
-    marks: [
-      { kind: 'hive', x: hx, z: hz },
-      { kind: 'market', ...xz(spot(2, -25, 1.1)), rot: 0.4 },
-      { kind: 'tent', ...xz(spot(2, 30, 1.2)), rot: -0.2 },
-      { kind: 'waterfall', ...xz(spot(1, 0, 1.9)), rot: Math.atan2(-ARCH_ISLANDS[1].c[0], -ARCH_ISLANDS[1].c[1]) },
-      { kind: 'umbrella', ...xz(spot(0, -30, 1.2)) },
-      { kind: 'umbrella', ...xz(spot(0, 35, 1.0)) },
-    ],
+    hills,
+    marks,
   };
-}
-
-function xz([x, z]: [number, number]) {
-  return { x, z };
 }
 
 export const BOARDS: Record<string, BoardDef> = { konfetti: buildArchipel(), insel: buildLake() };

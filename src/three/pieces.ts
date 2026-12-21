@@ -838,3 +838,78 @@ export function buildFence(len: number): THREE.Group {
   g.add(rope);
   return g;
 }
+
+/** Strandhütte mit Strohdach (Startbucht) */
+export function buildHut(): THREE.Group {
+  const g = new THREE.Group();
+  const floor = mesh(new THREE.BoxGeometry(1.5, 0.12, 1.2), '#b07a48');
+  floor.position.y = 0.1;
+  g.add(floor);
+  for (const [x, z] of [[-0.65, -0.5], [0.65, -0.5], [-0.65, 0.5], [0.65, 0.5]]) {
+    const post = mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.1, 5), '#7a4a2a');
+    post.position.set(x, 0.65, z);
+    g.add(post);
+  }
+  const roof = mesh(new THREE.ConeGeometry(1.25, 0.75, 4), '#e3c16f');
+  roof.position.y = 1.5;
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.1, 1, 0.95);
+  g.add(roof);
+  const counter = mesh(new THREE.BoxGeometry(1.2, 0.4, 0.2), '#c08a55');
+  counter.position.set(0, 0.4, 0.5);
+  g.add(counter);
+  const board = mesh(new THREE.BoxGeometry(0.22, 1.0, 0.06), '#ff8fb3');
+  board.position.set(0.95, 0.55, 0.45);
+  board.rotation.z = -0.15;
+  g.add(board);
+  return g;
+}
+
+/** Sandburg mit Fähnchen */
+export function buildCastle(): THREE.Group {
+  const g = new THREE.Group();
+  const base = mesh(new THREE.BoxGeometry(0.8, 0.3, 0.8), '#e9cf8f');
+  base.position.y = 0.15;
+  g.add(base);
+  for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) {
+    const t = mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.5, 6), '#f0d9a0');
+    t.position.set(x, 0.25, z);
+    g.add(t);
+  }
+  const keep = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.65, 6), '#f0d9a0');
+  keep.position.y = 0.45;
+  const flag = mesh(new THREE.BoxGeometry(0.2, 0.12, 0.02), '#ef476f', false);
+  flag.position.set(0.1, 0.95, 0);
+  const pole = mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 4), '#7a4a2a', false);
+  pole.position.y = 0.88;
+  g.add(keep, flag, pole);
+  return g;
+}
+
+/** Bewachsene Tempelruine (Palmenhain) */
+export function buildRuin(): THREE.Group {
+  const g = new THREE.Group();
+  const stone = ['#9a9ca8', '#a7a9b4', '#8d8f9a'];
+  for (const x of [-0.55, 0.55]) {
+    const col = mesh(new THREE.BoxGeometry(0.35, 1.3, 0.35), stone[0]);
+    col.position.set(x, 0.65, 0);
+    g.add(col);
+  }
+  const lintel = mesh(new THREE.BoxGeometry(1.55, 0.3, 0.45), stone[1]);
+  lintel.position.y = 1.42;
+  g.add(lintel);
+  const top = mesh(new THREE.BoxGeometry(0.9, 0.3, 0.4), stone[2]);
+  top.position.y = 1.72;
+  g.add(top);
+  const fallen = mesh(new THREE.BoxGeometry(0.35, 0.35, 0.9), stone[2]);
+  fallen.position.set(1.1, 0.18, 0.4);
+  fallen.rotation.y = 0.7;
+  g.add(fallen);
+  for (const [x, y, z] of [[-0.6, 1.3, 0.2], [0.4, 1.65, 0.15], [0.6, 0.4, 0.2]]) {
+    const moss = mesh(new THREE.IcosahedronGeometry(0.2, 0), '#4aa64e');
+    moss.position.set(x, y, z);
+    moss.scale.y = 0.6;
+    g.add(moss);
+  }
+  return g;
+}

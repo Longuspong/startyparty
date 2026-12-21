@@ -13,6 +13,9 @@ import {
   buildDie,
   buildBridge,
   buildBigTree,
+  buildCastle,
+  buildHut,
+  buildRuin,
   buildFence,
   buildSlab,
   buildWaterfall,
@@ -220,7 +223,13 @@ export class BoardView3D {
                     ? buildBigTree()
                     : m.kind === 'fence'
                       ? buildFence(m.len ?? 2)
-                      : umbrella(0.85, mrng);
+                      : m.kind === 'hut'
+                        ? buildHut()
+                        : m.kind === 'castle'
+                          ? buildCastle()
+                          : m.kind === 'ruin'
+                            ? buildRuin()
+                            : umbrella(0.85, mrng);
       o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : m.kind === 'waterfall' ? PLATEAU - 0.12 : heightAt(m.x, m.z) - 0.05, m.z);
       if (m.kind === 'waterfall') o.scale.setScalar(1.45);
       if (m.kind === 'pier') {

@@ -57,7 +57,7 @@ export interface BoardDef {
   /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
   hills: [number, number, number, number][];
   /** Wahrzeichen in Weltkoordinaten */
-  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence'; x: number; z: number; rot?: number; len?: number }[];
+  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
