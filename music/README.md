@@ -14,3 +14,10 @@ Spuren: Melodie (Rechteck mit Vibrato), Arpeggio-Akkorde (Puls), Bass (Dreieck, 
 
 Aufbau: 1 Takt Intro (Trommeln und Akkorde, Melodie-Auftakt), danach 8 Takte Schleife (A-Teil C–F–G–C, B-Teil Am–F–C–G, in F transponiert).
 Spuren: Melodie (weich gezupft, leicht schwebend wie eine Steel-Drum), Akkorde auf den Offbeats, Bass im 3-3-2-Rhythmus, Kick/Snare und Shaker.
+
+## Riesentorte: „Tortenwalzer“
+
+`riesentorte-tortenwalzer.json`: Musik für das Brett Riesentorte. Ein verspielter Spieluhr-Walzer im 3/4-Takt (D-Dur, 160 BPM, ca. 29 s, läuft in Schleife). [In BeepBox öffnen](https://www.beepbox.co/#9n31s6k2l01e0bt2wa5g0cj0cr1i0o442T0v0u00f0q012d06w1h6E118T0v3u00f0q011d03w3h0E0T0v2u00f0q00d04w1h0E118T2v2u02f0q00d04w1E116b4zhmu9GYQid5pUCHPh8QlDyqLd0h4h4i4h4p26ZDpFE_o61FHYdrsCOZ1d7EFH-YCwr4SLWnYVrjND7rCRlCSrF7yQ7Q1ntIrSZHlgmErKTFlQSQRt1reRBmGqfVtaJdvUIJjpvOqf_kJOOTgtDuQHWqHXZOG-hFJBXCFRKEmGGcmhEcmGG5BZBobll6bpm2RlgILG1EmGGcmTd5GGxpvll2RlhyS1kbll2O-W-5GGz5KXhqGEmnRtgJlkoJJkbll2O-La5GGz5KHxqGEmnSrEJlkoJRkbll2O-WX5GGz5GHhqGEmnQTwJlkoJLkbll2O-Xt5GGz5GPxqGEmnSpEJlkoJSQbll2O-Xt5GGz5GHxqGEmCLU6Lqq-AqZ9HW1HQCLE6LaCLG6Lkq-i6Lmq-EqZpHWNHRCLxhHRCLG6Loq-IqZpHWNHRCLH6LmqZ8IwakiEpjgkV9jABd1jOhjABd1jABeibgbAkkk00)
+
+Aufbau: 1 Takt Intro, danach 12 Takte Schleife: A-Teil, B-Teil, der mit der **Zuckerrutsche** endet (die Melodie gleitet eine Oktave hinunter, davor ein kleiner Wirbel), dann der helle C-Teil „Kerzen“ und zurück zum Anfang.
+Spuren: Spieluhr-Melodie (Dreieck mit Oktave und viel Hall), „Umm-pa-pa“-Begleitung (Bass auf 1, Akkorde auf 2 und 3), leise Hi-Hat.
