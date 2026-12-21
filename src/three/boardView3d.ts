@@ -25,6 +25,7 @@ import {
   buildHive,
   buildJetty,
   buildMarket,
+  buildShopkeeper,
   buildPier,
   buildPlatform,
   buildTent,
@@ -80,6 +81,10 @@ interface Tok {
   queue: THREE.Vector3[];
   /** Auf welchem Feld die Figur zuletzt stand */
   space: number;
+  /** Steht am Geschenkeladen (zwischen zwei Feldern) */
+  atShop: boolean;
+  /** Blickrichtung im Stehen (z. B. zum Händler), sonst null */
+  look: number | null;
 }
 
 /** Laufende Ereignis-Animation auf dem Brett */
@@ -153,6 +158,10 @@ export class BoardView3D {
   /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
   private beeGone = false;
   private beeBack = 1;
+  /** Händler am Geschenkeladen mit Sprechblase */
+  private keeper: THREE.Group | null = null;
+  private keeperBubble: THREE.Sprite | null = null;
+  private shopOn = false;
   /** Fähren je Steg: liegen am Anleger, fahren beim Übersetzen hinüber und danach zurück */
   private ferries = new Map<
     number,
@@ -294,6 +303,24 @@ export class BoardView3D {
       o.rotation.y = m.rot ?? 0;
       sc.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
+    }
+    // Geschenkeladen: Der Papagei sitzt vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
+    const shop = BOARD.shop;
+    if (shop) {
+      const k = buildShopkeeper();
+      k.scale.setScalar(0.85);
+      const [lx, lz] = [0.8, 0.6];
+      const bx = shop.x + Math.cos(shop.rot) * lx + Math.sin(shop.rot) * lz;
+      const bz = shop.z - Math.sin(shop.rot) * lx + Math.cos(shop.rot) * lz;
+      k.position.set(bx, heightAt(bx, bz) - 0.05, bz);
+      k.rotation.y = Math.atan2(wx(shop.at[0]) - bx, wz(shop.at[1]) - bz);
+      sc.add(k);
+      this.keeper = k;
+      const bubble = textSprite('Möchtest du was kaufen?', { bg: '#ffffff', size: 56, scale: 0.45 });
+      bubble.position.set(bx, k.position.y + 1.6, bz);
+      bubble.visible = false;
+      sc.add(bubble);
+      this.keeperBubble = bubble;
     }
     // Riesentorte mit Sahnetreppen, Wendelrampe und der Brücke nach unten
     const cake = BOARD.cake;
@@ -582,14 +609,24 @@ export class BoardView3D {
       bySpace.get(p.pos)!.push(id);
     }
     const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'plant';
+    // Geschenkeladen: Wer einkauft, steht auf dem Weg vor dem Stand und schaut zum Händler
+    const shop = BOARD.shop;
+    const shopper = shop && ph.k === 'shop' ? ph.pid : null;
+    const shopStop = shop ? new THREE.Vector3(wx(shop.at[0]), groundY(wx(shop.at[0]), wz(shop.at[1])), wz(shop.at[1])) : null;
+    this.shopOn = !!shopper;
+    if (this.keeperBubble) this.keeperBubble.visible = this.shopOn;
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
         // Wer auf der Fähre steht, bleibt auf dem Boot, bis sie angelegt hat
         if (id === this.rider) return;
         const [ox, oz] = ids.length > 1 ? OFFS[Math.min(3, ids.length - 1)][i] : [0, 0];
-        const target = lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz));
+        const atShop = id === shopper && !!shopStop;
+        const target = atShop ? shopStop.clone() : (lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz)));
         const tok = this.token(id, s);
+        const wasAtShop = tok.atShop;
+        tok.atShop = atShop;
+        tok.look = atShop ? Math.atan2(shop!.x - shopStop.x, shop!.z - shopStop.z) : null;
         tok.hopping = walkPhase && ph.pid === id;
         const prev = tok.space;
         tok.space = pos;
@@ -625,7 +662,13 @@ export class BoardView3D {
             tok.dur = 0.56;
             tok.h = 0.55;
             const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
-            const via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
+            let via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
+            if (shop && prev === shop.from && (atShop || wasAtShop)) {
+              // Zum Shop nur die Zwischenhüpfer davor, danach nur die dahinter
+              const all = BOARD.spaces[shop.from].via?.[0] ?? [];
+              const cut = shop.hop >= 0 ? shop.hop : all.length / 2;
+              via = atShop ? all.slice(0, cut) : all.slice(shop.hop >= 0 ? shop.hop + 1 : cut);
+            }
             if (via?.length) {
               tok.queue = [...via.map(([x, y, h]) => new THREE.Vector3(wx(x), h === undefined ? groundY(wx(x), wz(y)) : PLATEAU + 0.3 + h, wz(y))), target.clone()];
               tok.to.copy(tok.queue.shift()!);
@@ -688,7 +731,8 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
+    // Am Geschenkeladen spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
+    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
       if (this.stepSprite) this.scene.remove(this.stepSprite);
@@ -755,6 +799,8 @@ export class BoardView3D {
       launch: null,
       queue: [],
       space: s.players[id]?.pos ?? BOARD.start,
+      atShop: false,
+      look: null,
     };
     this.tokens.set(id, t);
     return t;
@@ -1088,7 +1134,13 @@ export class BoardView3D {
         // Zwischen zwei Hüpfern weiter in Laufrichtung schauen, erst nach einer Pause zur Kamera drehen
         tk.still = tk.t < 1 || tk.hopping ? 0 : tk.still + dt;
         const toCam = tk.still > 1.2;
-        const want = toCam ? Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z) : tk.facing;
+        const arrived = tk.t >= 1 && !tk.queue.length;
+        const want =
+          tk.look !== null && arrived
+            ? tk.look
+            : toCam
+              ? Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z)
+              : tk.facing;
         let d = want - tk.obj.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         tk.obj.rotation.y += d * Math.min(1, dt * (toCam ? 4 : 10));
@@ -1139,6 +1191,7 @@ export class BoardView3D {
     // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
     const beeFly = this.animBee(dt, t, activeId);
     this.animFerries(now, t);
+    this.animKeeper(t);
     for (const f of this.falls) animWaterfall(f, t);
     if (this.cake) animCake(this.cake, t);
     const lootAt = this.animCherries(now, dt, t);
@@ -1184,6 +1237,22 @@ export class BoardView3D {
   }
 
   /** Bewegt die Hummel; gibt ihre Position zurück, wenn die Kamera ihr folgen soll */
+  /** Papagei: wippt leicht, winkt mit dem Flügel und spricht, solange jemand am Laden steht */
+  private animKeeper(t: number) {
+    const k = this.keeper;
+    if (!k) return;
+    const wing = k.getObjectByName('wave');
+    if (wing) wing.rotation.z = this.shopOn ? 2.2 + Math.sin(t * 10) * 0.45 : 0;
+    const base = k.userData.y ?? (k.userData.y = k.position.y);
+    k.position.y = base + (this.shopOn ? Math.abs(Math.sin(t * 5)) * 0.08 : Math.abs(Math.sin(t * 1.6)) * 0.02);
+    if (this.keeperBubble) {
+      this.keeperBubble.position.y = base + 1.6 + Math.sin(t * 3) * 0.05;
+      const sc = 0.45 * (1 + Math.sin(t * 4) * 0.03);
+      const sp = this.keeperBubble;
+      sp.scale.set((sp.scale.x / sp.scale.y) * sc, sc, 1);
+    }
+  }
+
   private animBee(dt: number, t: number, activeId: string | null): THREE.Vector3 | undefined {
     const b = this.bee;
     if (!b) return undefined;

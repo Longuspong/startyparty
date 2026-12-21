@@ -1,6 +1,5 @@
 import { catcher } from './catcher';
 import { climb } from './climb';
-import { lever } from './lever';
 import { cross } from './cross';
 import { frost } from './frost';
 import { golf } from './golf';
@@ -21,4 +20,4 @@ import { tower } from './tower';
 import { tug } from './tug';
 import type { MgStart } from './types';
 
-export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, lever, cross, climb, golf, rps, hockey, row, trail, mole, pillow, cookie, bike };
+export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, cross, climb, golf, rps, hockey, row, trail, mole, pillow, cookie, bike };

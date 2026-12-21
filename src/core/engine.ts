@@ -10,6 +10,8 @@ import {
   DUEL_STAKES,
   FERRY_PRICE,
   SHOP,
+  HURRY_MS,
+  RUSH_MS,
   MAX_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
@@ -19,6 +21,7 @@ import {
   type EventKind,
   type FxKind,
   type GameState,
+  type Hurry,
   type ItemId,
   type Phase,
   type Player,
@@ -67,8 +70,9 @@ export const T = {
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
-  afkTurn: 35000,
-  afkChoice: 20000,
+  /** Menschen haben kein Zeitlimit: Erst danach darf der Host drängeln, dann bleibt noch der Countdown */
+  hurry: HURRY_MS,
+  rush: RUSH_MS,
   /** Notbremse, falls bei Textboxen/Auswertung niemand tippt */
   afkRead: 90000,
   mgIntroMax: 40000,
@@ -235,6 +239,7 @@ export class Engine {
     this.emit();
     // Wer in der Pause gegangen ist, wird jetzt vertreten
     const ph = s.phase;
+    for (const p of this.humans) if (!p.connected) this.coverAbsent(p.id);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
   }
@@ -356,13 +361,20 @@ export class Engine {
         if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item);
         return;
       case 'branch':
-        if (ph.k === 'branch' && ph.pid === from && ph.options.includes(a.to)) this.advance(ph.pid, a.to, ph.left);
+        if (ph.k === 'branch' && ph.pid === from && ph.options.includes(a.to)) this.go(ph.pid, a.to, ph.left);
         return;
       case 'buy':
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
       case 'shop':
         if (ph.k === 'shop' && ph.pid === from) this.resolveShop(a.item);
+        return;
+      case 'hurry':
+        if (isHost && 'hurry' in ph && ph.hurry === 'can' && this.rushFallback) {
+          ph.hurry = 'on';
+          this.emit();
+          this.after(T.rush, this.rushFallback);
+        }
         return;
       case 'bee':
         if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
@@ -432,8 +444,7 @@ export class Engine {
     // In der Pause übernimmt der Bot erst danach (die eingefrorenen Timer laufen dann weiter)
     if (this.s.paused) return;
     const ph = this.s.phase;
-    // Ein Bot übernimmt, bis der Spieler zurück ist
-    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'duel') && ph.pid === pid) this.drive();
+    this.coverAbsent(pid);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
@@ -441,6 +452,14 @@ export class Engine {
       if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = def.bot('medium', this.rng);
       this.checkMgDone();
     }
+  }
+
+  /** Ein Bot übernimmt die Entscheidungen, bis der Spieler zurück ist (es gibt ja kein Zeitlimit mehr) */
+  private coverAbsent(pid: string) {
+    const ph = this.s.phase;
+    if ((ph.k === 'turn' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'duel') && ph.pid === pid) this.drive();
+    // Startwürfeln: Für Abwesende würfelt der Bot gleich
+    if (ph.k === 'order' && !ph.ranking && ph.need.includes(pid)) this.after(900, () => this.orderRoll(pid));
   }
 
   // ---------- Lobby ----------
@@ -518,8 +537,26 @@ export class Engine {
 
   // ---------- Ablauf ----------
 
+  /** Was passiert, wenn der Countdown nach dem Drängeln abläuft (gehört zur aktuellen Phase) */
+  private rushFallback: (() => void) | null = null;
+
+  /**
+   * Ein Mensch entscheidet: kein Zeitlimit. Nach einer Weile darf der Host drängeln, dann läuft ein Countdown,
+   * und danach entscheidet fallback (wie früher nach dem Zeitlimit).
+   */
+  private waitHuman(ph: { hurry?: Hurry }, fallback: () => void) {
+    this.rushFallback = fallback;
+    if (ph.hurry === 'on') this.after(T.rush, fallback);
+    else if (!ph.hurry)
+      this.after(T.hurry, () => {
+        ph.hurry = 'can';
+        this.emit();
+      });
+  }
+
   /** Startet Timer / Bot-Entscheidungen für die aktuelle Phase. */
   private drive() {
+    this.rushFallback = null;
     const ph = this.s.phase;
     switch (ph.k) {
       case 'order':
@@ -529,12 +566,13 @@ export class Engine {
             this.s.order = ranking;
             this.setPhase({ k: 'roundIntro' });
           });
-        } else
+        } else {
           ph.need.forEach((id, i) => {
             const wait = ph.tie ? 1800 : 900;
             if (this.botLike(id)) this.after(wait + i * 450 + this.rng.int(0, 500), () => this.orderRoll(id));
-            else this.after(T.afkChoice, () => this.orderRoll(id));
           });
+          if (ph.need.some((id) => !this.botLike(id))) this.waitHuman(ph, () => [...ph.need].forEach((id) => this.orderRoll(id)));
+        }
         break;
       case 'roundIntro':
         this.after(T.roundIntro, () => {
@@ -551,7 +589,7 @@ export class Engine {
               this.after(T.botThink, () => this.doRoll());
             } else this.doRoll();
           });
-        } else this.after(T.afkTurn, () => this.doRoll());
+        } else this.waitHuman(ph, () => this.doRoll());
         break;
       case 'move': {
         // Auf langen Wegen hüpft die Figur mehrmals: so lange warten
@@ -563,30 +601,30 @@ export class Engine {
       }
       case 'branch':
         if (this.botLike(ph.pid))
-          this.after(T.botThink, () => this.advance(ph.pid, botBranch(this.s, ph.pid, botAvoidCherries(this.s, ph.pid, ph.options, ph.left, this.rng), this.rng), ph.left));
-        else this.after(T.afkChoice, () => this.advance(ph.pid, ph.options[0], ph.left));
+          this.after(T.botThink, () => this.go(ph.pid, botBranch(this.s, ph.pid, botAvoidCherries(this.s, ph.pid, ph.options, ph.left, this.rng), this.rng), ph.left));
+        else this.waitHuman(ph, () => this.go(ph.pid, ph.options[0], ph.left));
         break;
       case 'trophy':
         if (!ph.canBuy) this.after(this.humansOn().length ? T.quickInfo : T.trophyInfo, () => this.resolveTrophy(false));
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveTrophy(botBuy(this.s, ph.pid, this.rng)));
-        else this.after(T.afkChoice, () => this.resolveTrophy(true));
+        else this.waitHuman(ph, () => this.resolveTrophy(true));
         break;
       case 'shop':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveShop(botShop(this.s, ph.pid, this.rng)));
-        else this.after(T.afkChoice, () => this.resolveShop(null));
+        else this.waitHuman(ph, () => this.resolveShop(null));
         break;
       case 'ferry':
         if (ph.ride) this.after(T.ferryRide, () => this.arriveFerry());
         else if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveFerry(botFerry(this.s, ph.pid, ph.to, this.rng)));
-        else this.after(T.afkChoice, () => this.resolveFerry(false));
+        else this.waitHuman(ph, () => this.resolveFerry(false));
         break;
       case 'bee':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveBee(botBee(this.s, ph.pid, ph.options, this.rng)));
-        else this.after(T.afkChoice, () => this.resolveBee(null));
+        else this.waitHuman(ph, () => this.resolveBee(null));
         break;
       case 'plant':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolvePlant(botPlant(this.s, ph.pid, this.rng)));
-        else this.after(T.afkChoice, () => this.resolvePlant(false));
+        else this.waitHuman(ph, () => this.resolvePlant(false));
         break;
       case 'event':
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
@@ -607,7 +645,7 @@ export class Engine {
           break;
         }
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.startDuel(ph.pid, botDuel(this.s, ph.pid, ph.options, this.rng, ph.trophy)));
-        else this.after(T.afkChoice, () => this.startDuel(ph.pid, this.rng.pick(ph.options)));
+        else this.waitHuman(ph, () => this.startDuel(ph.pid, this.rng.pick(ph.options)));
         break;
       case 'mgIntro':
         // Erst dreht das Glücksrad, dann darf gestartet werden
@@ -737,7 +775,15 @@ export class Engine {
     const p = this.s.players[ph.pid];
     const sp = BOARD.spaces[p.pos];
     if (sp.next.length > 1) this.setPhase({ k: 'branch', pid: ph.pid, left: ph.left, options: sp.next });
-    else this.advance(ph.pid, sp.next[0], ph.left);
+    else this.go(ph.pid, sp.next[0], ph.left);
+  }
+
+  /** Ein Schritt zum Feld to; liegt auf dem Weg dorthin der Geschenkeladen, hält man vorher dort an. */
+  private go(pid: string, to: number, left: number) {
+    const p = this.s.players[pid];
+    const shop = BOARD.shop;
+    if (shop && p.pos === shop.from && to === shop.to && this.canShop(p)) this.setPhase({ k: 'shop', pid, left, to });
+    else this.advance(pid, to, left);
   }
 
   private advance(pid: string, to: number, left: number) {
@@ -747,7 +793,6 @@ export class Engine {
     p.pos = to;
     left -= 1;
     if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
-    else if (BOARD.spaces[to].type === 'shop' && this.canShop(p)) this.setPhase({ k: 'shop', pid, left: Math.max(0, left) });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
       this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
     // Beim Vorbeilaufen an einem freien Sahnetupfer: Kirsche pflanzen? (Beim Landen fragt land())
@@ -865,7 +910,7 @@ export class Engine {
     }
   }
 
-  // ---------- Würfelshop ----------
+  // ---------- Geschenkeladen ----------
 
   /** Lohnt sich der Halt am Shop? (Platz in der Tasche und genug für das billigste Item) */
   private canShop(p: Player) {
@@ -877,19 +922,13 @@ export class Engine {
     if (ph.k !== 'shop') return;
     const p = this.s.players[ph.pid];
     const offer = SHOP.find((o) => o.item === item);
-    let bought: ItemId | null = null;
     if (offer && p.confetti >= offer.price && p.items.length < MAX_ITEMS) {
       p.confetti -= offer.price;
       p.items.push(offer.item);
-      bought = offer.item;
       this.fx('item', p.id, 0, itemName(offer.item));
     }
-    if (ph.left > 0) {
-      this.setPhase({ k: 'move', pid: p.id, left: ph.left });
-      return;
-    }
-    p.color = 'green';
-    this.setPhase({ k: 'event', pid: p.id, text: bought ? `Gekauft: ${itemName(bought)}` : 'Würfelshop: heute nichts gekauft.', tone: 'green', quick: true });
+    // Weiter auf dem Weg: erst jetzt zählt der Schritt zum nächsten Feld
+    this.advance(p.id, ph.to, ph.left);
   }
 
   // ---------- Schummelhummel ----------
@@ -1023,13 +1062,6 @@ export class Engine {
         });
         return;
       }
-      case 'shop':
-        if (this.canShop(p)) {
-          this.setPhase({ k: 'shop', pid, left: 0 });
-          return;
-        }
-        text = p.items.length >= MAX_ITEMS ? 'Würfelshop: deine Tasche ist voll.' : 'Würfelshop: zu wenig Konfetti.';
-        break;
       case 'bee':
         this.meetBee(p);
         return;

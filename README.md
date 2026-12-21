@@ -16,6 +16,8 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
+**App aktualisieren:** Im Hauptmenü und im Pause-Bildschirm gibt es den Knopf „App aktualisieren“. Er lädt die neueste Version, ohne dass man die Browserdaten löschen muss (auch in der installierten App). Darunter steht die laufende Version. Liegt auf dem Server schon eine neuere, wird der Knopf blau. Mitten im Spiel fragt er vorher nach: Mitspieler kommen danach von selbst zurück in die Party, der Host macht mit „Letzte Party fortsetzen“ weiter.
+
 ## Spielbretter
 
 In Solo und Lobby unter „Spielbrett“ wählbar.
@@ -24,25 +26,27 @@ In Solo und Lobby unter „Spielbrett“ wählbar.
 
 - **Startbucht** (unten links): breite, flache Bucht; der Weg wellt sich am Strand entlang. Strandhütte, Sandburg, heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
 - **Palmenhain** (oben links): schmale, hohe Felseninsel mit Serpentinenweg; dichter Dschungel mit Palmen und Farnen, Wasserfall in einen kleinen Teich und eine Tempelruine.
-- **Konfetti-Markt** (oben rechts): große, eckige Insel; der Weg führt einmal um den Marktplatz, der Weg zum Steg mitten hindurch. Bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
+- **Konfetti-Markt** (oben rechts): große, eckige Insel; der Weg führt einmal um den Marktplatz, der Weg zum Steg mitten hindurch. Bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Geschenkeladen** am Weg zwischen zwei blauen Feldern.
 - **Hummelhügel** (unten rechts): lange Insel schräg nach außen; goldene Blumenwiese mit Sonnenblumen, ganz außen der große Hügel mit dem Nest der **Schummelhummel**.
 
 Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld in der Mitte) zur nächsten. Auf jeder Insel zweigt ein Weg zum **Steg** an der Innenseite ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
 
-**Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Marktstand mit dem Würfelshop, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
+**Small Lake Island:** eine Insel mit großem See in der Mitte. Der Rundweg aus Steinplatten windet sich um den See: oben am Wasserfall vorbei, links am Geschenkeladen, unten am Sandstrand und rechts am Steg mit Ruderboot. Am Markt zweigt der Hummelgang ab (Abkürzung mit Schummelhummel): über eine Holzbrücke und einen Trampelpfad hinauf zum Hummelbaum. Auf längeren Wegstücken hüpft die Figur zwischen zwei Feldern mehrmals.
 
-**Riesentorte:** eine Festwiese mit einer dreistöckigen Torte in der Mitte (Erdbeer, Pistazie, oben ein Schoko-Gipfel). Außen läuft ein Rundweg mit Würfelshop. Kurz hinter dem Start zweigt die **Sahnetreppe** ab: einmal ganz rund um die erste Etage, über eine Treppe auf die zweite und dort wieder ganz rund herum, dann über die **Wendelrampe** hinauf zum **Pokal** auf dem Gipfel. Vom Gipfel führt die **Brücke nach unten** (am Ende eine Rutsche) zurück zum Start; beide Etagenwege laufen unter ihr durch. Der Pokal steht hier fest und wandert nie. Wer ihn kauft, nimmt ihn mit: Eine volle Runde lang steht keiner da, zu Beginn der übernächsten Runde wächst ein neuer (Rundenbanner und Zug-Hinweis sagen, wann). Auf den Etagen liegen fünf der sieben Sahnetupfer.
+**Riesentorte:** eine Festwiese mit einer dreistöckigen Torte in der Mitte (Erdbeer, Pistazie, oben ein Schoko-Gipfel). Außen läuft ein Rundweg, an dem der Geschenkeladen steht. Kurz hinter dem Start zweigt die **Sahnetreppe** ab: einmal ganz rund um die erste Etage, über eine Treppe auf die zweite und dort wieder ganz rund herum, dann über die **Wendelrampe** hinauf zum **Pokal** auf dem Gipfel. Vom Gipfel führt die **Brücke nach unten** (am Ende eine Rutsche) zurück zum Start; beide Etagenwege laufen unter ihr durch. Der Pokal steht hier fest und wandert nie. Wer ihn kauft, nimmt ihn mit: Eine volle Runde lang steht keiner da, zu Beginn der übernächsten Runde wächst ein neuer (Rundenbanner und Zug-Hinweis sagen, wann). Auf den Etagen liegen fünf der sieben Sahnetupfer.
 
 **Schnapp-Kirschen** (rosa Feld mit Sahnetupfer, nur auf der Riesentorte): Wer an einem freien Sahnetupfer vorbeikommt oder dort landet, darf für 10 Konfetti eine Schnapp-Kirsche in seiner Farbe pflanzen (höchstens eine pro Zug, höchstens zwei gleichzeitig). Landet jemand anderes genau darauf, schnappt sie zu: Er gibt dem Besitzer einen Pokal, ohne Pokal 10 Konfetti. Danach welkt die Kirsche, das Feld ist wieder frei. Vorbeilaufen ist sicher, eigene Kirschen und im Teammodus die des Partners schnappen nicht zu. Ein freier Sahnetupfer zählt sonst wie ein blaues Feld. Bots pflanzen mit Bedacht und meiden an der Abzweigung Wege, auf denen sie genau auf einer fremden Kirsche landen würden. Die Schummelhummel gibt es auf diesem Brett nicht, und die Pokal-Wanderung entfällt. Ist der Pokal gerade weg, gehen Bots lieber außen herum.
 
-**Würfelshop** (türkises Feld): Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
+**Geschenkeladen** (Marktstand am Weg, kein eigenes Feld): Auf jedem Brett steht er zwischen zwei blauen Feldern. Wer daran vorbeikommt, Platz in der Tasche und genug Konfetti hat, bleibt kurz davor stehen und dreht sich zum Stand. Papagei Pepe winkt und fragt: „Möchtest du was kaufen?“ Im Angebot: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15; später können weitere Dinge dazukommen (`SHOP` in `src/core/types.ts`). Der Halt kostet keinen Schritt. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
+
+**Kein Zeitlimit für Entscheidungen:** Würfeln (auch beim Startwürfeln), Wegwahl, Pokal kaufen, Geschenkeladen, Fähre, Schnapp-Kirsche, Schummelhummel und Duell-Gegner: Menschen dürfen in Ruhe überlegen. Erst nach 15 Sekunden bekommt der Host den Knopf „Drängeln“. Dann läuft beim Spieler ein Countdown von 10 Sekunden, danach entscheidet das Spiel (würfeln, erster Weg, Pokal kaufen, nichts kaufen, keine Fähre, keine Kirsche, nichts klauen, zufälliger Gegner). Bots überlegen nur kurz, und wer die Verbindung verliert, wird sofort vom Bot vertreten.
 
 **Schummelhummel** (gelb-schwarzes Feld): „Pssst … brauchst du einen Pokal?“ Für 20 Konfetti klaut sie einem Mitspieler einen Pokal und bringt ihn dir. Freiwillig. Bestohlen werden darf nur, wer mehr Pokale hat als man selbst und mindestens zwei (der letzte Pokal ist sicher); im Teammodus nur das andere Team. Gibt es kein Ziel oder fehlt das Konfetti, summt sie nur vorbei. Der Host prüft Preis und Ziel, Bots handeln mit.
 
 ## Regeln in Kürze
 
 - Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
-- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Türkis mit Würfel: Würfelshop. Gelb-schwarz gestreift: Schummelhummel. Holzfarben mit Boot: Steg mit Fähre. Rosa mit Sahnetupfer: Schnapp-Kirsche (Riesentorte).
+- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Gelb-schwarz gestreift: Schummelhummel. Holzfarben mit Boot: Steg mit Fähre. Rosa mit Sahnetupfer: Schnapp-Kirsche (Riesentorte).
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Erst dreht das Einsatz-Rad: 10 Konfetti, 20 Konfetti oder ein Pokal (der Pokal kommt nur aufs Rad, wenn jemand Beteiligtes einen hat). Dann fordert man jemanden heraus, und ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt den Einsatz vom anderen; beim Pokal-Duell nimmt er ihm einen Pokal ab (hat der keinen: 20 Konfetti).
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.
@@ -64,7 +68,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Wipp-Express, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
 
@@ -87,7 +91,6 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
-| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, ganz oben abspringen gibt deutlich mehr Schub (goldene Funken, der Knopf leuchtet erst dann), zu früh springen = stolpern und bremst; Dauer-Tippen lohnt sich nicht |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
