@@ -497,10 +497,11 @@ export function buildBee(): THREE.Group {
   const knot = mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.06, 5), '#6b4320', false);
   knot.position.set(0.24, -0.13, 0.05);
   body.add(bag, knot);
-  const wingMat = { transparent: true, opacity: 0.7 };
+  // beidseitig, sonst verschwinden die Flügel, wenn die Hummel wegfliegt
+  const wingMat = { transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, emissive: '#8aa4b8' };
   const wings: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
-    const w = mesh(new THREE.CircleGeometry(0.24, 8), '#e8f6ff', false, wingMat);
+    const w = mesh(new THREE.CircleGeometry(0.24, 8), '#f4fbff', false, wingMat);
     w.geometry.translate(0, 0.24, 0);
     w.rotation.set(-0.3, s * 0.5, s * 0.9);
     w.position.set(s * 0.1, 0.22, 0);
