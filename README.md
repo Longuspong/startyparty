@@ -18,15 +18,27 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 ## Spielbretter
 
-In Solo und Lobby unter „Spielbrett“ wählbar:
+In Solo und Lobby unter „Spielbrett“ wählbar.
 
-- **Konfetti-Insel:** grüne Insel mit Teich, runder Rundkurs und eine riskante Abkürzung quer über die Insel.
-- **Frostgipfel:** verschneite Insel mit Berg in der Mitte, eckigerer Rundkurs mit zwei Abzweigungen: der Eisweg über den gefrorenen See (Minus, Item, Duell) und der Gipfelpass am Berg vorbei (eher freundlich, mit Ereignis).
+**Konfetti-Inseln** (Standard): vier Inseln im Kreis, jede mit sieben Feldern und eigenem Aussehen.
+
+- **Startbucht** (Süden): heller Sandstrand mit Sonnenschirmen, Palmen und Seesternen, hier ist der Start.
+- **Palmenhain** (Westen): dichter, dunkelgrüner Dschungel mit Palmen und Farnen.
+- **Konfetti-Markt** (Norden): bunte Pastellwiese mit Marktstand, Zelt, Wimpeln und Kisten. Hier steht der **Würfelshop**.
+- **Hummelhügel** (Osten): goldene Blumenwiese mit Sonnenblumen und großem Hügel mit dem Nest der **Schummelhummel**.
+
+Die vier Inseln liegen in einem unregelmäßigen Rundgang (kein exakter Kreis). Im Uhrzeigersinn führt von jeder Insel eine Brücke (mit einem Feld darauf) zur nächsten. Auf jeder Insel zweigt ein Weg nach innen zum **Steg** ab: ein Feld hin, der Steg, ein Feld zurück (zwei Felder länger als der Inselweg). Am Steg fährt für 10 Konfetti eine **Fähre** zur gegenüberliegenden Insel (Startbucht ↔ Konfetti-Markt, Palmenhain ↔ Hummelhügel); man fährt sichtbar mit und läuft drüben die restlichen Schritte weiter. Gefragt wird nur, wer genug Konfetti hat.
+
+**Small Lake Island:** die runde Insel mit Teich, Hummelgang (Abkürzung mit Schummelhummel), Würfelshop am Außenweg, Hummelnest, Marktstand, Steg mit Boot und Palmenhain.
+
+**Würfelshop** (türkises Feld): Wer vorbeikommt oder dort landet und Platz in der Tasche hat, darf einkaufen: Mini-Würfel (1–3) für 10 Konfetti, Doppelwürfel (2–12) für 15. Die Items werden wie gefundene Items vor dem Würfeln eingesetzt.
+
+**Schummelhummel** (gelb-schwarzes Feld): „Pssst … brauchst du einen Pokal?“ Für 20 Konfetti klaut sie einem Mitspieler einen Pokal und bringt ihn dir. Freiwillig. Bestohlen werden darf nur, wer mehr Pokale hat als man selbst und mindestens zwei (der letzte Pokal ist sicher); im Teammodus nur das andere Team. Gibt es kein Ziel oder fehlt das Konfetti, summt sie nur vorbei. Der Host prüft Preis und Ziel, Bots handeln mit.
 
 ## Regeln in Kürze
 
 - Zu Beginn stellen sich alle nebeneinander und würfeln. Die höchste Zahl fängt an, bei Gleichstand wird nachgewürfelt.
-- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell.
+- Blaues Feld: +3 Konfetti. Rotes Feld: −3. Grünes `?`: Ereignis. Lila Geschenk: Item. Orange `VS`: Duell. Türkis mit Würfel: Würfelshop. Gelb-schwarz gestreift: Schummelhummel. Holzfarben mit Boot: Steg mit Fähre.
 - Ereignisse: Konfetti-Regen, Wirbelwind (Platztausch), Pokal-Wanderung, Spendierlaune, Konfetti-Kanone.
 - Duell: Erst dreht das Einsatz-Rad: 10 Konfetti, 20 Konfetti oder ein Pokal (der Pokal kommt nur aufs Rad, wenn jemand Beteiligtes einen hat). Dann fordert man jemanden heraus, und ein 1-gegen-1-Minispiel entscheidet. Der Sieger bekommt den Einsatz vom anderen; beim Pokal-Duell nimmt er ihm einen Pokal ab (hat der keinen: 20 Konfetti).
 - Ein Pokal kostet 20 Konfetti. Wer am Pokal vorbeikommt, darf ihn kaufen. Danach taucht ein neuer Pokal woanders auf. Sonst wandert er nur beim Ereignis „Pokal-Wanderung“.

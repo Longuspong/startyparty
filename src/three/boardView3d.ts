@@ -5,11 +5,21 @@ import type { EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
 import { sfx } from '../ui/sfx';
 import {
+  animBee,
   animTornado,
+  buildBee,
   buildCannon,
   buildChar,
   buildDie,
+  buildBridge,
+  buildFerry,
   buildGift,
+  buildHive,
+  buildJetty,
+  buildMarket,
+  buildPier,
+  buildPlatform,
+  buildTent,
   buildRainCloud,
   buildSpace,
   buildStone,
@@ -17,7 +27,8 @@ import {
   buildTrophy,
   dieFaceNormal,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildTerrain, mesh, textSprite, wx, wz } from './world';
+import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, heightAt, landAt, mesh, textSprite, umbrella, wx, wz } from './world';
+import { makeRng } from '../core/rng';
 
 const OFFS: [number, number][][] = [
   [[0, 0]],
@@ -102,6 +113,24 @@ export class BoardView3D {
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
   private choices = new THREE.Group();
+  /** Schummelhummel: wohnt im Nest, fliegt zum Kunden, zum Opfer und mit dem Pokal zurück */
+  private bee: THREE.Group | null = null;
+  private beeHome = new THREE.Vector3();
+  private beeTo: { pid: string; carry: boolean } | null = null;
+  private beeLoot = new THREE.Group();
+  /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
+  private beeGone = false;
+  private beeBack = 1;
+  /** Fähren je Steg: liegen am Anleger, fahren beim Übersetzen hinüber und danach zurück */
+  private ferries = new Map<
+    number,
+    { boat: THREE.Group; home: THREE.Vector3; dock: THREE.Vector3; homeRot: number; ride: { pid: string; from: THREE.Vector3; to: THREE.Vector3; start: number; wait: number; dur: number; back: boolean } | null }
+  >();
+  /** Wer gerade mit der Fähre übersetzt (Figur fährt auf dem Boot mit) */
+  private rider: string | null = null;
+  /** Ruderboot am Steg (Small Lake Island) */
+  private boat: THREE.Object3D | null = null;
+  private fog: THREE.Fog;
   private raf = 0;
   private ro: ResizeObserver;
   private paused = false;
@@ -140,31 +169,97 @@ export class BoardView3D {
     parent.append(this.mapBtn);
 
     const sc = this.scene;
-    const frost = BOARD.theme === 'frost';
-    const sky = frost ? '#c4e2f4' : '#9fd8f5';
+    const sky = '#9fd8f5';
     sc.background = new THREE.Color(sky);
-    sc.fog = new THREE.Fog(sky, 30, 70);
-    sc.add(new THREE.HemisphereLight('#dff3ff', frost ? '#9fb4c8' : '#6aa05a', frost ? 1.45 : 1.6));
+    this.fog = new THREE.Fog(sky, 30, 70);
+    sc.fog = this.fog;
+    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
     const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 40 });
+    const ext = BOARD.extent ?? 10;
+    Object.assign(sun.shadow.camera, { left: -ext * 1.3, right: ext * 1.3, top: ext * 1.3, bottom: -ext * 1.3, near: 1, far: 40 + ext });
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water(90, 40, frost ? '#2f7fb8' : undefined);
-    sc.add(this.water.mesh, buildTerrain(), buildPond());
+    this.water = new Water(90, 40);
+    sc.add(this.water.mesh, buildSeaFloor(), buildTerrain(), buildPond());
     const decor = buildDecor();
     decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));
     sc.add(decor);
 
-    // Wegsteine und Felder
+    // Wahrzeichen
+    const mrng = makeRng(5);
+    for (const m of BOARD.marks) {
+      const o =
+        m.kind === 'hive' ? buildHive() : m.kind === 'market' ? buildMarket() : m.kind === 'tent' ? buildTent() : m.kind === 'pier' ? buildPier() : umbrella(0.85, mrng);
+      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : heightAt(m.x, m.z) - 0.05, m.z);
+      if (m.kind === 'pier') this.boat = o.userData.boat;
+      // zur Inselmitte bzw. Kamera drehen
+      o.rotation.y = m.rot ?? 0;
+      sc.add(o);
+      if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
+    }
+    // Schummelhummel nur auf Brettern mit Hummel-Feld
+    if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
+      this.bee = buildBee();
+      this.bee.position.copy(this.beeHome);
+      this.beeLoot = buildTrophy();
+      this.beeLoot.scale.setScalar(0.45);
+      this.beeLoot.position.set(0, -0.62, 0.25);
+      this.beeLoot.visible = false;
+      this.bee.add(this.beeLoot);
+      sc.add(this.bee);
+    }
+
+    // Fähranleger: vom Steg-Feld nach innen ins Wasser, dort liegt die Fähre
+    const ferryCols = ['#ef476f', '#3a86ff', '#9b5de5', '#ff9f1c'];
+    BOARD.spaces
+      .filter((sp) => sp.type === 'ferry')
+      .forEach((sp, i) => {
+        const p = spacePos(sp.id);
+        const inward = new THREE.Vector3(-p.x, 0, -p.z).normalize();
+        const start = p.clone().addScaledVector(inward, 0.55);
+        // so lang, bis tiefes Wasser kommt
+        let len = 1;
+        while (len < 4 && landAt(start.x + inward.x * len, start.z + inward.z * len).d < 1.08) len += 0.2;
+        len += 0.6;
+        const jetty = buildJetty(len);
+        jetty.position.set(start.x, PLATEAU - 0.02, start.z);
+        jetty.rotation.y = Math.atan2(inward.x, inward.z);
+        sc.add(jetty);
+        const side = new THREE.Vector3(inward.z, 0, -inward.x);
+        const end = start.clone().addScaledVector(inward, len - 0.5);
+        const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
+        const boat = buildFerry(ferryCols[i % 4]);
+        const homeRot = Math.atan2(inward.x, inward.z);
+        boat.position.copy(home);
+        boat.rotation.y = homeRot;
+        sc.add(boat);
+        const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
+        this.ferries.set(sp.id, { boat, home, dock, homeRot, ride: null });
+      });
+
+    // Wegsteine, Brücken und Felder
+    const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9;
     for (const s of BOARD.spaces) {
+      if (wet(spacePos(s.id))) {
+        const pl = buildPlatform();
+        pl.position.set(wx(s.x), PLATEAU - 0.12, wz(s.y));
+        sc.add(pl);
+      }
       for (const n of s.next) {
         const a = spacePos(s.id);
         const b = spacePos(n);
         const len = a.distanceTo(b);
+        // Führt der Weg übers Wasser, wird er zur Brücke
+        const overWater = [0.25, 0.5, 0.75].some((t) => wet(a.clone().lerp(b, t)));
+        if (overWater) {
+          const br = buildBridge(a.clone().setY(PLATEAU - 0.06), b.clone().setY(PLATEAU - 0.06));
+          sc.add(br);
+          continue;
+        }
         const steps = Math.floor((len - 1.2) / 0.5);
         for (let i = 1; i <= steps; i++) {
           const st = buildStone();
@@ -248,6 +343,53 @@ export class BoardView3D {
     }
     this.trophyShake = ph.k === 'event' && ph.kind === 'trophy' && ph.stage === 'announce';
 
+    // Schummelhummel: Wohin fliegt sie gerade?
+    const beeTo =
+      ph.k === 'bee'
+        ? { pid: ph.pid, carry: false }
+        : ph.k === 'event' && ph.kind === 'bee'
+          ? ph.other && ph.stage === 'announce'
+            ? { pid: ph.other, carry: false }
+            : { pid: ph.pid, carry: !!ph.other }
+          : null;
+    if (!beeTo && this.beeGone) {
+      // Szene vorbei: zurück ins Nest, dort taucht sie wieder auf
+      this.beeGone = false;
+      this.bee?.position.copy(this.beeHome);
+      this.beeBack = 0;
+    }
+    if (beeTo?.carry && !this.beeTo?.carry && !this.beeGone) this.beeLoot.visible = true;
+    this.beeTo = beeTo;
+
+    // Fähre: Figur steigt ein und fährt auf dem Boot mit
+    const riding = ph.k === 'ferry' && ph.ride ? ph : null;
+    if (riding && this.rider !== riding.pid) {
+      this.rider = riding.pid;
+      const f = this.ferries.get(riding.from);
+      const dest = this.ferries.get(riding.to);
+      const tk = this.tokens.get(riding.pid);
+      if (f && dest && tk) {
+        const from = f.boat.position.clone();
+        // Fahrzeit nach Strecke, passt in die Überfahrt der Engine (4,6 s)
+        const ride = { pid: riding.pid, from, to: dest.dock.clone(), start: now, wait: 0.7, dur: Math.min(3.6, Math.max(2.2, from.distanceTo(dest.dock) / 3.6)), back: false };
+        f.ride = ride;
+        const board = tk.obj.position.clone();
+        const boat = f.boat;
+        tk.hold = (n) => {
+          const e = (n - ride.start) / 1000;
+          const deck = boat.position.clone().setY(boat.position.y + 0.16);
+          if (e >= 0.55) return deck;
+          // aufs Boot hüpfen
+          const u = e / 0.55;
+          const p = board.clone().lerp(deck, u);
+          p.y += Math.sin(Math.PI * u) * 0.7;
+          return p;
+        };
+        sfx.go();
+      }
+    }
+    if (!riding) this.rider = null;
+
     this.updateOrder(s, now);
     // Beim Startwürfeln stehen alle nebeneinander am Start
     const lineup = new Map<string, THREE.Vector3>();
@@ -266,10 +408,12 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
-    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy';
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry';
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
+        // Wer auf der Fähre steht, bleibt auf dem Boot, bis sie angelegt hat
+        if (id === this.rider) return;
         const [ox, oz] = ids.length > 1 ? OFFS[Math.min(3, ids.length - 1)][i] : [0, 0];
         const target = lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz));
         const tok = this.token(id, s);
@@ -325,7 +469,7 @@ export class BoardView3D {
     // Wurde jemand vom Ereignis festgehalten, ohne das Feld zu wechseln: sanft absetzen
     if (this.ev && this.ev.resultAt > 0)
       for (const tk of this.tokens.values())
-        if (tk.hold && this.ev.kind !== 'cannon') {
+        if (tk.hold && this.ev.kind !== 'cannon' && tk !== (this.rider ? this.tokens.get(this.rider) : undefined)) {
           tk.hold = null;
           tk.from.copy(tk.obj.position);
           tk.t = 0;
@@ -339,7 +483,7 @@ export class BoardView3D {
         this.scene.remove(t.obj);
         this.tokens.delete(id);
       }
-    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'event', 'duel'].includes(ph.k);
+    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
     // Würfel
@@ -359,7 +503,7 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' ? ph.left : -1;
+    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
       if (this.stepSprite) this.scene.remove(this.stepSprite);
@@ -751,7 +895,9 @@ export class BoardView3D {
     }
     const act = activeId ? this.tokens.get(activeId) : undefined;
     if (act) {
-      this.ring.position.set(act.to.x, act.to.y + 0.02, act.to.z);
+      // Auf der Fähre fährt der Ring mit
+      const rp = act.hold ? act.obj.position : act.to;
+      this.ring.position.set(rp.x, act.hold ? rp.y - 0.05 : act.to.y + 0.02, rp.z);
       this.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.06);
     }
     // Würfel über dem Kopf
@@ -789,9 +935,84 @@ export class BoardView3D {
     const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
     // Beim Spendieren fliegt die Kamera mit dem Geschenk zum Beschenkten
     const gift = this.ev?.gift && this.ev.giftTo && this.ev.gift.visible ? this.ev.gift.position : (this.giftHold ?? undefined);
-    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : gift;
+    // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
+    const beeFly = this.animBee(dt, t, activeId);
+    this.animFerries(now, t);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly);
     this.updateCamera(dt, act, look);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Fähren schaukeln am Anleger, fahren beim Übersetzen hinüber und kehren danach leer zurück */
+  private animFerries(now: number, t: number) {
+    if (this.boat) {
+      this.boat.position.y = -0.36 + Math.sin(t * 1.3) * 0.04;
+      this.boat.rotation.z = Math.sin(t * 1.1) * 0.05;
+    }
+    const ease = (u: number) => u * u * (3 - 2 * u);
+    let i = 0;
+    for (const f of this.ferries.values()) {
+      const b = f.boat;
+      const bob = Math.sin(t * 1.3 + i) * 0.04;
+      i++;
+      const r = f.ride;
+      let wantRot = f.homeRot;
+      if (r) {
+        const e = (now - r.start) / 1000;
+        const u = clamp01((e - r.wait) / r.dur);
+        if (u > 0 && u < 1) {
+          b.position.lerpVectors(r.from, r.to, ease(u));
+          wantRot = Math.atan2(r.to.x - r.from.x, r.to.z - r.from.z);
+        } else wantRot = u >= 1 && !r.back ? Math.atan2(r.to.x - r.from.x, r.to.z - r.from.z) : b.rotation.y;
+        if (u >= 1) {
+          if (r.back) f.ride = null;
+          // angelegt: sobald die Figur ausgestiegen ist, leer zurück zum eigenen Anleger
+          else if (this.rider !== r.pid) f.ride = { pid: '', from: b.position.clone(), to: f.home.clone(), start: now, wait: 1.2, dur: 3.2, back: true };
+        }
+      }
+      let d = wantRot - b.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      b.rotation.y += d * 0.08;
+      b.position.y = 0.05 + bob;
+      b.rotation.z = Math.sin(t * 1.1 + i) * 0.04;
+    }
+  }
+
+  /** Bewegt die Hummel; gibt ihre Position zurück, wenn die Kamera ihr folgen soll */
+  private animBee(dt: number, t: number, activeId: string | null): THREE.Vector3 | undefined {
+    const b = this.bee;
+    if (!b) return undefined;
+    animBee(b, t);
+    if (this.beeGone) {
+      b.visible = false;
+      return undefined;
+    }
+    b.visible = true;
+    this.beeBack = Math.min(1, this.beeBack + dt * 1.5);
+    b.scale.setScalar(Math.max(0.01, easeOutBack(this.beeBack)) * 1.3);
+    const tk = this.beeTo ? this.tokens.get(this.beeTo.pid) : undefined;
+    const target = tk ? tk.to.clone().add(new THREE.Vector3(0.55, 1.35, 0.25)) : this.beeHome.clone().add(new THREE.Vector3(Math.sin(t * 0.7) * 0.5, 0, Math.cos(t * 0.9) * 0.35));
+    const prev = b.position.clone();
+    const d = b.position.distanceTo(target);
+    // schnell, aber nicht ruckartig; auf langen Wegen leicht im Bogen
+    const k = 1 - Math.exp(-dt * (d > 3 ? 2.2 : 3.2));
+    b.position.lerp(target, k);
+    b.position.y += Math.min(1, d / 6) * dt * 2;
+    const v = b.position.clone().sub(prev);
+    const want = v.lengthSq() > 1e-6 ? Math.atan2(v.x, v.z) : Math.atan2(this.camera.position.x - b.position.x, this.camera.position.z - b.position.z);
+    let dr = want - b.rotation.y;
+    dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    b.rotation.y += dr * Math.min(1, dt * 6);
+    // Lieferung: beim Auftraggeber angekommen, Pokal abgeben und in einer Konfettiwolke verschwinden
+    if (this.beeTo?.carry && tk && d < 0.35) {
+      this.beeLoot.visible = false;
+      this.beeGone = true;
+      this.fx.burst(b.position.clone(), ['#ffc23d', '#2b2340', '#ff5d8f', '#ffd166', '#ffffff'], 50, 4, 6);
+      sfx.trophy();
+      return undefined;
+    }
+    const flying = !!this.beeTo && (this.beeTo.pid !== activeId || this.beeTo.carry) && d > 0.5;
+    return flying ? b.position : undefined;
   }
 
   private animTrophy(now: number, dt: number, t: number) {
@@ -844,10 +1065,15 @@ export class BoardView3D {
     const me = this.meId ? this.tokens.get(this.meId) : undefined;
     const focus = act ?? me;
     const pos = look ?? focus?.obj.position;
+    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
+    const far = wide || this.overview;
+    this.fog.near = far ? 400 : 30;
+    this.fog.far = far ? 500 : 70;
     if (wide || this.overview || !pos) {
       target = new THREE.Vector3(0, 0, 0.8);
       if (pos) target.lerp(pos, 0.25);
-      dist = Math.max(10.8 / (tanH * Math.min(aspect, 1.6)), 9.8 / tanH) * 0.98;
+      const k = (BOARD.extent ?? 10) / 10;
+      dist = Math.max((10.8 * k) / (tanH * Math.min(aspect, 1.6)), (9.8 * k) / tanH) * 0.98;
     } else {
       target = pos.clone();
       dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));

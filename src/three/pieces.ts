@@ -65,6 +65,34 @@ export function buildSpace(type: SpaceType) {
     bow.position.y = 0.52;
     bow.scale.set(1.6, 0.7, 0.8);
     g.add(box, r1, r2, bow);
+  } else if (type === 'shop') {
+    // Würfelshop: ein kleiner Würfel mit Augen
+    const die = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), W, false);
+    die.position.y = 0.45;
+    die.rotation.set(0.3, 0.6, 0);
+    for (const [x, z] of [[-0.07, -0.07], [0.07, 0.07], [0, 0]]) {
+      const pip = mesh(new THREE.BoxGeometry(0.06, 0.02, 0.06), '#0e8a7d', false);
+      pip.position.set(x, 0.16, z);
+      die.add(pip);
+    }
+    g.add(die);
+  } else if (type === 'bee') {
+    // Schummelhummel-Feld: schwarze Streifen
+    for (const x of [-0.24, 0, 0.24]) {
+      const st = mesh(new THREE.BoxGeometry(0.1, 0.05, 0.6 - Math.abs(x) * 0.9), '#2b2340', false);
+      st.position.set(x, y, 0);
+      g.add(st);
+    }
+  } else if (type === 'ferry') {
+    // Steg: kleines Boot mit Segel
+    const hull = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.2), W, false);
+    hull.position.y = 0.34;
+    const mast = mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.36, 4), '#5a3d00', false);
+    mast.position.set(0, 0.55, 0);
+    const sail = mesh(new THREE.ConeGeometry(0.14, 0.3, 3), W, false);
+    sail.scale.set(1, 1, 0.2);
+    sail.position.set(0.08, 0.56, 0);
+    g.add(hull, mast, sail);
   } else if (type === 'start') {
     const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), '#5a3d00');
     pole.position.set(-0.2, 0.7, 0);
@@ -422,4 +450,267 @@ export function buildDie(maxFace = 6) {
 export function dieFaceNormal(v: number, maxFace = 6) {
   const idx = FACE_VALUES.findIndex((f) => (maxFace === 3 ? ((f - 1) % 3) + 1 : f) === v);
   return FACE_NORMALS[Math.max(0, idx)];
+}
+
+// ---------- Schummelhummel und Wahrzeichen ----------
+
+/** Die Schummelhummel: gelb-schwarz gestreift, Augenmaske, Beutel für Pokale. Schaut Richtung +z. */
+export function buildBee(): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  const yel = '#ffc23d';
+  const blk = '#2b2340';
+  const torso = mesh(new THREE.IcosahedronGeometry(0.3, 1), yel);
+  torso.scale.set(0.9, 0.85, 1.15);
+  body.add(torso);
+  for (const z of [-0.12, 0.08]) {
+    const band = mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.09, 10), blk, false);
+    band.rotation.x = Math.PI / 2;
+    band.position.z = z;
+    band.scale.set(0.95, 1, 0.86);
+    body.add(band);
+  }
+  const sting = mesh(new THREE.ConeGeometry(0.06, 0.18, 5), blk, false);
+  sting.rotation.x = -Math.PI / 2;
+  sting.position.z = -0.38;
+  body.add(sting);
+  const head = mesh(new THREE.IcosahedronGeometry(0.2, 1), yel);
+  head.position.set(0, 0.08, 0.38);
+  body.add(head);
+  // Gaunermaske
+  const mask = mesh(new THREE.BoxGeometry(0.34, 0.09, 0.08), blk, false);
+  mask.position.set(0, 0.12, 0.54);
+  body.add(mask);
+  for (const s of [-1, 1]) {
+    const eye = mesh(new THREE.BoxGeometry(0.06, 0.05, 0.02), '#ffffff', false);
+    eye.position.set(s * 0.08, 0.12, 0.59);
+    const ant = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), blk, false);
+    ant.position.set(s * 0.08, 0.32, 0.42);
+    ant.rotation.z = -s * 0.35;
+    const tip = mesh(new THREE.IcosahedronGeometry(0.035, 0), blk, false);
+    tip.position.set(s * 0.12, 0.43, 0.42);
+    body.add(eye, ant, tip);
+  }
+  // Beutel für ergaunerte Pokale
+  const bag = mesh(new THREE.IcosahedronGeometry(0.13, 0), '#8a5a2b');
+  bag.position.set(0.24, -0.25, 0.05);
+  const knot = mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.06, 5), '#6b4320', false);
+  knot.position.set(0.24, -0.13, 0.05);
+  body.add(bag, knot);
+  // beidseitig, sonst verschwinden die Flügel, wenn die Hummel wegfliegt
+  const wingMat = { transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, emissive: '#8aa4b8' };
+  const wings: THREE.Mesh[] = [];
+  for (const s of [-1, 1]) {
+    const w = mesh(new THREE.CircleGeometry(0.24, 8), '#f4fbff', false, wingMat);
+    w.geometry.translate(0, 0.24, 0);
+    w.rotation.set(-0.3, s * 0.5, s * 0.9);
+    w.position.set(s * 0.1, 0.22, 0);
+    w.userData.side = s;
+    wings.push(w);
+    body.add(w);
+  }
+  g.userData.wings = wings;
+  g.userData.body = body;
+  g.add(body);
+  return g;
+}
+
+/** Flügelschlag und Schweben der Hummel */
+export function animBee(g: THREE.Group, t: number) {
+  for (const w of g.userData.wings as THREE.Mesh[]) w.rotation.z = w.userData.side * (0.6 + Math.sin(t * 46) * 0.55);
+  (g.userData.body as THREE.Group).position.y = Math.sin(t * 3) * 0.06;
+}
+
+/** Bienenkorb (Hummelnest) auf dem Hummelhügel, mit Eingang des Hummelgangs */
+export function buildHive(): THREE.Group {
+  const g = new THREE.Group();
+  const cols = ['#e0a542', '#d39432', '#e8b456', '#cc8a2a'];
+  for (let i = 0; i < 4; i++) {
+    const r = 0.62 - i * 0.12;
+    const ring = mesh(new THREE.TorusGeometry(r, 0.13, 5, 10), cols[i]);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.12 + i * 0.22;
+    g.add(ring);
+  }
+  const top = mesh(new THREE.IcosahedronGeometry(0.2, 0), cols[0]);
+  top.position.y = 0.95;
+  const hole = mesh(new THREE.CircleGeometry(0.15, 8), '#2b2340', false);
+  hole.position.set(0, 0.3, 0.66);
+  g.add(top, hole);
+  return g;
+}
+
+/** Marktstand mit übergroßen Würfeln als Ladenschild (Konfetti-Markt) */
+export function buildMarket(): THREE.Group {
+  const g = new THREE.Group();
+  const counter = mesh(new THREE.BoxGeometry(1.3, 0.45, 0.55), '#b9773f');
+  counter.position.y = 0.23;
+  const front = mesh(new THREE.BoxGeometry(1.32, 0.12, 0.57), '#14b8a6', false);
+  front.position.y = 0.4;
+  g.add(counter, front);
+  for (const x of [-0.6, 0.6]) {
+    const pole = mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 5), '#7a4a2a');
+    pole.position.set(x, 0.65, -0.2);
+    g.add(pole);
+  }
+  // gestreiftes Dach
+  for (let i = 0; i < 5; i++) {
+    const st = mesh(new THREE.BoxGeometry(0.29, 0.06, 0.8), i % 2 ? '#ffffff' : '#ef476f');
+    st.position.set(-0.58 + i * 0.29, 1.33, 0.0);
+    st.rotation.x = 0.25;
+    g.add(st);
+  }
+  // Ladenschild: zwei große Würfel
+  const big = (x: number, s: number, rx: number) => {
+    const d = buildDie(6);
+    d.scale.setScalar(s);
+    d.position.set(x, 1.72, -0.1);
+    d.rotation.set(rx, 0.5, 0.2);
+    d.castShadow = true;
+    g.add(d);
+  };
+  big(-0.22, 0.55, 0.4);
+  big(0.3, 0.45, -0.3);
+  // kleine Würfel auf der Theke
+  for (const [x, c] of [[-0.35, '#ffd166'], [0, '#3a86ff'], [0.35, '#ff5d8f']] as [number, string][]) {
+    const d = mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), c);
+    d.position.set(x, 0.54, 0.1);
+    d.rotation.y = x * 2;
+    g.add(d);
+  }
+  return g;
+}
+
+/** Holzsteg in +z-Richtung, len lang (für den Fähranleger) */
+export function buildJetty(len: number): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.max(2, Math.round(len / 0.34));
+  for (let i = 0; i < n; i++) {
+    const plank = mesh(new THREE.BoxGeometry(0.9, 0.06, 0.3), i % 2 ? '#c08a55' : '#b07a48');
+    plank.position.set(0, 0, (i + 0.5) * (len / n));
+    g.add(plank);
+  }
+  for (let z = 0.6; z < len; z += 1.1)
+    for (const x of [-0.42, 0.42]) {
+      const post = mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 5), '#7a4a2a');
+      post.position.set(x, -0.35, z);
+      g.add(post);
+    }
+  // Poller am Ende
+  for (const x of [-0.38, 0.38]) {
+    const b = mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 6), '#2b2340');
+    b.position.set(x, 0.12, len - 0.15);
+    g.add(b);
+  }
+  return g;
+}
+
+/** Fähre: flaches Boot mit Kabine und Wimpel. Fahrtrichtung +z. */
+export function buildFerry(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const hull = mesh(new THREE.BoxGeometry(0.85, 0.26, 1.4), color);
+  hull.position.y = 0.0;
+  const bow = mesh(new THREE.BoxGeometry(0.6, 0.26, 0.6), color);
+  bow.rotation.y = Math.PI / 4;
+  bow.position.z = 0.7;
+  const deck = mesh(new THREE.BoxGeometry(0.75, 0.04, 1.3), '#c08a55', false);
+  deck.position.y = 0.14;
+  const cabin = mesh(new THREE.BoxGeometry(0.5, 0.36, 0.42), '#ffffff');
+  cabin.position.set(0, 0.34, -0.42);
+  const roof = mesh(new THREE.BoxGeometry(0.58, 0.06, 0.5), color);
+  roof.position.set(0, 0.55, -0.42);
+  const mast = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 4), '#5a3d00', false);
+  mast.position.set(0, 0.82, -0.42);
+  const flag = mesh(new THREE.BoxGeometry(0.02, 0.14, 0.24), '#ffd166', false);
+  flag.position.set(0, 0.98, -0.3);
+  g.add(hull, bow, deck, cabin, roof, mast, flag);
+  return g;
+}
+
+/** Brücke von a nach b (Weltpunkte auf Wegehöhe): Bohlen, Geländer, Pfosten */
+export function buildBridge(a: THREE.Vector3, b: THREE.Vector3): THREE.Group {
+  const g = new THREE.Group();
+  const len = a.distanceTo(b);
+  const n = Math.max(2, Math.round(len / 0.3));
+  for (let i = 0; i < n; i++) {
+    const plank = mesh(new THREE.BoxGeometry(1.0, 0.07, 0.26), i % 2 ? '#c08a55' : '#a8743f');
+    plank.position.set(0, 0, (i + 0.5) * (len / n) - len / 2);
+    plank.rotation.y = (i % 3) * 0.02;
+    g.add(plank);
+  }
+  for (const x of [-0.5, 0.5]) {
+    const rail = mesh(new THREE.BoxGeometry(0.06, 0.06, len), '#7a4a2a');
+    rail.position.set(x, 0.42, 0);
+    g.add(rail);
+    for (let z = -len / 2 + 0.2; z <= len / 2 - 0.1; z += 0.6) {
+      const post = mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.1, 5), '#7a4a2a');
+      post.position.set(x, -0.1, z);
+      g.add(post);
+    }
+  }
+  g.position.lerpVectors(a, b, 0.5);
+  g.lookAt(b.x, g.position.y, b.z);
+  return g;
+}
+
+/** Runde Holzplattform unter einem Feld auf der Brücke */
+export function buildPlatform(): THREE.Group {
+  const g = new THREE.Group();
+  const top = mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 10), '#b07a48');
+  const ring = mesh(new THREE.TorusGeometry(0.95, 0.05, 4, 12), '#7a4a2a');
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.05;
+  g.add(top, ring);
+  for (let k = 0; k < 4; k++) {
+    const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.1, 5), '#7a4a2a');
+    post.position.set(Math.cos((k * Math.PI) / 2 + 0.5) * 0.75, -0.55, Math.sin((k * Math.PI) / 2 + 0.5) * 0.75);
+    g.add(post);
+  }
+  return g;
+}
+
+/** Kleines Marktzelt */
+export function buildTent(): THREE.Group {
+  const g = new THREE.Group();
+  const cols = ['#ffd166', '#3a86ff', '#ffd166', '#3a86ff', '#ffd166', '#3a86ff'];
+  for (let k = 0; k < 6; k++) {
+    const side = mesh(new THREE.ConeGeometry(0.75, 1.0, 6, 1, true, (k * Math.PI) / 3, Math.PI / 3), cols[k], true, { side: THREE.DoubleSide });
+    side.position.y = 0.5;
+    g.add(side);
+  }
+  const tip = mesh(new THREE.OctahedronGeometry(0.08), '#ef476f', false);
+  tip.position.y = 1.05;
+  g.add(tip);
+  return g;
+}
+
+/** Steg mit Boot in der Startbucht */
+export function buildPier(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const plank = mesh(new THREE.BoxGeometry(0.9, 0.06, 0.32), i % 2 ? '#c08a55' : '#b07a48');
+    plank.position.set(0, 0, i * 0.36);
+    g.add(plank);
+  }
+  for (const z of [0.4, 1.6]) for (const x of [-0.42, 0.42]) {
+    const post = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 5), '#7a4a2a');
+    post.position.set(x, -0.3, z);
+    g.add(post);
+  }
+  const boat = new THREE.Group();
+  const hull = mesh(new THREE.BoxGeometry(0.55, 0.24, 0.9), '#ef476f');
+  // Bug: ein auf die Spitze gedrehter Quader
+  const bow = mesh(new THREE.BoxGeometry(0.39, 0.24, 0.39), '#ef476f');
+  bow.rotation.y = Math.PI / 4;
+  bow.position.z = 0.45;
+  const inner = mesh(new THREE.BoxGeometry(0.43, 0.04, 0.8), '#7a4a2a', false);
+  inner.position.y = 0.11;
+  const seat = mesh(new THREE.BoxGeometry(0.47, 0.05, 0.14), '#c08a55', false);
+  seat.position.set(0, 0.16, -0.1);
+  boat.add(hull, bow, inner, seat);
+  boat.position.set(0.95, -0.2, 1.4);
+  boat.rotation.y = 0.15;
+  g.userData.boat = boat;
+  g.add(boat);
+  return g;
 }

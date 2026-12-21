@@ -64,8 +64,12 @@ function phaseKey(ph: Phase) {
     case 'turn':
     case 'branch':
     case 'trophy':
+    case 'shop':
+    case 'bee':
     case 'duel':
       return `${ph.k}:${ph.pid}`;
+    case 'ferry':
+      return `ferry:${ph.pid}:${ph.ride ? 1 : 0}`;
     case 'roll':
       return `roll:${ph.pid}:${ph.value === null ? 0 : 1}`;
     case 'move':
@@ -209,6 +213,15 @@ export class GameLogger {
         break;
       case 'event':
         this.add('event', { pid: ph.pid, stage: ph.stage, kind: ph.kind, text: ph.text, quick: ph.quick });
+        break;
+      case 'shop':
+        this.add('shop', { pid: ph.pid });
+        break;
+      case 'ferry':
+        this.add('ferry', { pid: ph.pid, from: ph.from, to: ph.to, ride: !!ph.ride });
+        break;
+      case 'bee':
+        this.add('bee', { pid: ph.pid, options: ph.options });
         break;
       case 'duel':
         this.add('duel', { pid: ph.pid, stake: ph.trophy ? 'trophy' : ph.stake });

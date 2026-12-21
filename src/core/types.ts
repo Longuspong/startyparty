@@ -2,8 +2,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
 export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel';
-export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'shop' | 'bee' | 'ferry';
+export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
 
@@ -17,7 +17,14 @@ export interface Space {
   trophy?: boolean;
   /** Name des Weges, wenn dieses Feld hinter einer Abzweigung liegt */
   label?: string;
+  /** Steg: Die Fähre bringt einen zu diesem Feld (dem Steg gegenüber) */
+  ferry?: number;
+  /** Zu welcher Insel (Index in BoardDef.areas) das Feld gehört */
+  area?: number;
 }
+
+/** Aussehen einer Insel: Bodenfarben und Deko */
+export type AreaTheme = 'classic' | 'beach' | 'jungle' | 'market' | 'bee';
 
 export interface Decor {
   kind: 'tree' | 'pine' | 'rock' | 'bush';
@@ -33,11 +40,20 @@ export interface BoardDef {
   h: number;
   start: number;
   spaces: Space[];
-  pond: { x: number; y: number; rx: number; ry: number };
-  /** Aussehen der Insel (Farben, Deko) */
-  theme: 'insel' | 'frost';
+  /** Teich in der Mitte (Brettkoordinaten) */
+  pond?: { x: number; y: number; rx: number; ry: number };
+  /** Land als Ellipsen in Weltkoordinaten; area = Index in areas */
+  lands: { x: number; z: number; rx: number; rz: number; area: number }[];
+  /** Inseln bzw. Gebiete mit Namen und Aussehen */
+  areas: { name: string; theme: AreaTheme; /** „zur Startbucht“ */ to?: string }[];
   /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
   hills: [number, number, number, number][];
+  /** Wahrzeichen in Weltkoordinaten */
+  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier'; x: number; z: number; rot?: number }[];
+  /** Hinweis unter der Wegwahl */
+  hint?: string;
+  /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
+  extent?: number;
 }
 
 export interface PlayerStats {
@@ -94,6 +110,12 @@ export type Phase =
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[] }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
+  /** Würfelshop: beim Vorbeilaufen oder Landen ein Würfel-Item kaufen */
+  | { k: 'shop'; pid: string; left: number }
+  /** Fähre am Steg: gegen Konfetti zur gegenüberliegenden Insel (ride = gerade unterwegs) */
+  | { k: 'ferry'; pid: string; left: number; from: number; to: number; ride?: boolean }
+  /** Schummelhummel: „Pssst … brauchst du einen Pokal?“ (options = gültige Opfer) */
+  | { k: 'bee'; pid: string; options: string[] }
   | {
       k: 'event';
       pid: string;
@@ -207,6 +229,12 @@ export type Action =
   | { t: 'item'; item: ItemId }
   | { t: 'branch'; to: number }
   | { t: 'buy'; yes: boolean }
+  /** Würfelshop: Item kaufen oder (null) weitergehen */
+  | { t: 'shop'; item: ItemId | null }
+  /** Fähre nehmen oder weiterlaufen */
+  | { t: 'ferry'; yes: boolean }
+  /** Schummelhummel: Opfer wählen oder (null) ablehnen */
+  | { t: 'bee'; pid: string | null }
   | { t: 'ready' }
   /** Übungsrunde vor dem Minispiel an/aus */
   | { t: 'practice'; on: boolean }
@@ -224,6 +252,15 @@ export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;
 export const MAX_ITEMS = 3;
 export const DUEL_STAKE = 10;
+/** Würfelshop auf dem Konfetti-Markt */
+export const SHOP: { item: ItemId; price: number }[] = [
+  { item: 'mini', price: 10 },
+  { item: 'double', price: 15 },
+];
+/** Die Schummelhummel klaut für diesen Preis einen Pokal */
+export const BEE_PRICE = 20;
+/** Überfahrt mit der Fähre zur gegenüberliegenden Insel */
+export const FERRY_PRICE = 10;
 /** Einsatz-Rad beim Duell: 10 oder 20 Konfetti oder ein Pokal (Gewichte für die Ziehung) */
 export const DUEL_STAKES: { label: string; stake: number; trophy?: boolean; w: number }[] = [
   { label: '10 Konfetti', stake: 10, w: 45 },
