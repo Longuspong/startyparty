@@ -467,35 +467,6 @@ describe('Engine', () => {
 });
 
 describe('Echtzeit-Spiele', () => {
-  it('Wipp-Express: Bot-Teams kommen ins Ziel, schwere sind schneller, Team bekommt gleiche Wertung', async () => {
-    const { leverSim, LEVER } = await import('../minigames/rt/leverSim');
-    const { makeRng } = await import('./rng');
-    const sim = leverSim([['a', 'b'], ['c', 'd']], makeRng(3), { a: 'easy', b: 'easy', c: 'hard', d: 'hard' }, LEVER.duration);
-    const bots = new Set(['a', 'b', 'c', 'd']);
-    for (let n = 0; n < 3000 && !sim.done(); n++) sim.step(1 / 30, {}, bots);
-    const sc = sim.scores();
-    expect(sc.c).toBeGreaterThan(1000);
-    expect(sc.c).toBeGreaterThan(sc.a);
-    expect(sc.a).toBe(sc.b);
-  });
-  it('Wipp-Express: im Takt springen bringt Tempo, aufs untere Ende springen nicht', async () => {
-    const { leverSim, leverInput, LEVER } = await import('../minigames/rt/leverSim');
-    const { makeRng } = await import('./rng');
-    const go = (pattern: (k: number) => number) => {
-      const sim = leverSim([['h'], ['x']], makeRng(1), {}, LEVER.duration);
-      const c = [0, 0];
-      for (let n = 0; n < 30 * 8; n++) {
-        if (n % 18 === 0) c[pattern(n / 18)]++;
-        sim.step(1 / 30, { h: leverInput(c[0], c[1]) }, new Set());
-      }
-      return sim.snap().w[0];
-    };
-    // Wippe steht anfangs links unten: also rechts anfangen, dann abwechseln
-    const good = go((k) => (k % 2 ? 0 : 1));
-    const bad = go(() => 0);
-    expect(good).toBeGreaterThan(20);
-    expect(bad).toBeLessThan(3);
-  });
   it('Eisscholle endet und vergibt Überlebenszeiten', async () => {
     const { iceSim } = await import('../minigames/rt/iceSim');
     const { makeRng } = await import('./rng');

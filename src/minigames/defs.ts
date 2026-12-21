@@ -4,7 +4,6 @@ import { COOKIE } from './cookieShapes';
 import { CROSS, crossBotScore } from './crossCourse';
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
-import { LEVER, leverSim } from './rt/leverSim';
 import { BIKE, bikeSim } from './rt/bikeSim';
 import { frostSim } from './rt/frostSim';
 import { HOCKEY, hockeySim } from './rt/hockeySim';
@@ -327,22 +326,6 @@ export const MINIGAMES: MinigameDef[] = [
     },
   },
   {
-    id: 'lever',
-    name: 'Wipp-Express',
-    cat: '2v2',
-    needsTwoTeams: true,
-    shared: true,
-    rules: 'Wettrennen auf der Draisine! Auf dem Wagen steht eine große Wippe. Springt abwechselnd links und rechts auf das Ende, das gerade oben ist: Sobald du landest, drückst du die Wippe runter und schiebst den Wagen an. Je höher dein Ende steht, desto mehr Hebel: Warte, bis die Wippe ganz gekippt ist, dann gibt es Extra-Schub. Wer zu früh springt, solange das Ende noch tief steht, stolpert. Im 2 gegen 2 hat jeder seine Seite, also findet euren Takt! Im Duell springst du selbst hin und her.',
-    controls: 'Tippen = springen (Duell: links und rechts abwechselnd)',
-    duration: LEVER.duration,
-    higherBetter: true,
-    worst: 0,
-    unit: 'm',
-    rt: leverSim,
-    fmt: (v) => (v >= 1000 ? `im Ziel nach ${((LEVER.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} m geschafft`),
-    bot: () => 0,
-  },
-  {
     id: 'ice',
     name: 'Eisscholle',
     cat: 'ffa',
@@ -475,7 +458,6 @@ export const SLOTS: Record<string, Slot[]> = {
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
-  lever: ['duel', '2v2'],
   frost: ['1v3'],
   mole: ['1v3'],
   pillow: ['1v3'],

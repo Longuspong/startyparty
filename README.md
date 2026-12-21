@@ -64,7 +64,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Wipp-Express, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
 
@@ -87,7 +87,6 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
-| Wipp-Express | Duell / 2 gegen 2 | Draisinen-Rennen: abwechselnd links und rechts auf das hochstehende Ende der Wippe springen; im Team hat jeder seine Seite, ganz oben abspringen gibt deutlich mehr Schub (goldene Funken, der Knopf leuchtet erst dann), zu früh springen = stolpern und bremst; Dauer-Tippen lohnt sich nicht |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |

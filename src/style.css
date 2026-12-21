@@ -2119,7 +2119,7 @@ body.fullon .mghead {
   flex: 1;
 }
 
-/* Wipp-Express: Fortschritt und Sprungflächen */
+/* Fortschrittsbalken und Halteflächen (Fahrrad-Spiel) */
 .levbar {
   position: absolute;
   left: 8%;
