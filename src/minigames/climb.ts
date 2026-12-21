@@ -13,7 +13,9 @@ const GAP = 1.5;
 /** Ein ganzer Bildschirm Daumenweg = so viele Meter */
 const PULL_H = 3.4;
 /** Sichtbare Höhe (Meter) am Seil */
-const VIEW_H = 5.2;
+const VIEW_H = 6.6;
+/** So lange (s) fährt die Kamera nach dem Start von der Übersicht zur eigenen Figur */
+const ZOOM_IN = 0.9;
 const SLIDE_MAX = 7;
 
 /**
@@ -92,13 +94,12 @@ export const climb: MgStart = (ctx) => {
   }
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-h></span></div><div class="hudmsg" data-msg>${
-    me ? 'Zwei Daumen: abwechselnd von oben nach unten ziehen. Erst loslassen, wenn der andere greift!' : 'Wer ist zuerst oben?'
-  }</div>`;
+  // Keine Erklärtexte im Spiel (dafür gibt es den Übungsmodus), nur Rückmeldungen wie „Abgerutscht!“
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-h></span></div><div class="hudmsg" data-msg hidden></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const hEl = st.hud.querySelector<HTMLElement>('[data-h]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('[data-msg]')!;
-  let msgUntil = performance.now() + 6000;
+  let msgUntil = 0;
   const flash = (t: string, ms = 1200) => {
     msgEl.textContent = t;
     msgEl.hidden = false;
@@ -113,7 +114,8 @@ export const climb: MgStart = (ctx) => {
   let fin: number | null = null;
   let everGrabbed = false;
   let pullAcc = 0;
-  const grips = new Map<number, { y: number; el: HTMLElement }>();
+  /** Daumen auf dem Seil; dy = Weg seit dem letzten Bild */
+  const grips = new Map<number, { y: number; dy: number; el: HTMLElement }>();
   const mPerPx = () => PULL_H / (ctx.root.clientHeight || window.innerHeight);
   const over = () => gtime() * 1000 > CLIMB.duration;
   const score = () => (fin !== null && fin <= CLIMB.duration ? 1000 + Math.round((CLIMB.duration - fin) / 100) : Math.round(Math.min(h, H - 0.1) * 10) / 10);
@@ -140,7 +142,7 @@ export const climb: MgStart = (ctx) => {
       vibrate(30);
       sfx.tap();
     }
-    grips.set(e.pointerId, { y: e.clientY, el: thumbEl(e.clientX, e.clientY) });
+    grips.set(e.pointerId, { y: e.clientY, dy: 0, el: thumbEl(e.clientX, e.clientY) });
     slide = 0;
     everGrabbed = true;
   };
@@ -148,12 +150,24 @@ export const climb: MgStart = (ctx) => {
     const g = grips.get(e.pointerId);
     if (!g || fin !== null || over()) return;
     e.preventDefault();
-    const dy = e.clientY - g.y;
+    g.dy += e.clientY - g.y;
     g.y = e.clientY;
     const box = ctx.root.getBoundingClientRect();
     g.el.style.left = `${e.clientX - box.left}px`;
     g.el.style.top = `${e.clientY - box.top}px`;
-    // Seil klebt am Daumen: runter = hoch, rauf = runter
+  };
+  /**
+   * Seil klebt am Daumen: runter = hoch, rauf = runter. Pro Bild zählt nur ein Daumen (der am weitesten
+   * nach unten zieht), sonst wäre man mit zwei gleichzeitig wischenden Fingern doppelt so schnell.
+   * Ein ruhender Daumen hält das Seil fest.
+   */
+  const pull = () => {
+    if (!grips.size) return;
+    let dy = -Infinity;
+    for (const g of grips.values()) {
+      dy = Math.max(dy, g.dy);
+      g.dy = 0;
+    }
     h = Math.max(0, Math.min(H, h + dy * mPerPx()));
     if (dy > 0) {
       pullAcc += dy * mPerPx();
@@ -213,6 +227,7 @@ export const climb: MgStart = (ctx) => {
   };
 
   let camY = 1.5;
+  let camD = 0;
   let aspect = 0.5;
   st.fit((a) => {
     aspect = a;
@@ -222,6 +237,7 @@ export const climb: MgStart = (ctx) => {
     fx.update(dt);
     const tg = gtime();
     if (me && fin === null && tg >= 0 && !over()) {
+      pull();
       const keyHold = performance.now() - keyAt < 450;
       if (!grips.size && !keyHold && everGrabbed && h > 0) {
         // nichts in der Hand: abrutschen, immer schneller
@@ -265,15 +281,27 @@ export const climb: MgStart = (ctx) => {
     timeEl.textContent = `${Math.max(0, Math.ceil(CLIMB.duration / 1000 - Math.max(0, tg)))} s`;
     hEl.textContent = me ? (fin !== null ? 'Oben!' : `${h.toFixed(1).replace('.', ',')} / ${H} m`) : `Vorne: ${Math.round(lead)} m`;
     if (performance.now() > msgUntil) msgEl.hidden = true;
-    // Kamera: eigene Höhe (Zuschauer: der Vorderste), sichtbare Höhe passt zum Daumen
-    const focus = (me ? h : lead) + 1.0;
-    camY += (focus - camY) * Math.min(1, me ? 1 : dt * 3);
+    // Kamera. Übersicht: alle Seile im Bild, Höhe des Vordersten (Zuschauer, und im Countdown).
+    // Duell: beide im Bild. Sonst fährt sie nach dem Start an die eigene Figur heran.
     const fovR = THREE.MathUtils.degToRad(st.camera.fov / 2);
-    const dist = VIEW_H / 2 / Math.tan(fovR);
-    const camX = me ? ropeX(me) * (aspect < 0.8 ? 1 : 0.6) : 0;
-    const wide = me ? 1 : Math.max(1, (ids.length * GAP) / (2 * Math.tan(fovR) * aspect * dist) + 0.1);
-    st.camera.position.set(camX, camY + 0.4, dist * wide);
-    st.camera.lookAt(camX, camY, 0);
+    const distFor = (viewH: number, width: number) => Math.max(viewH / 2 / Math.tan(fovR), width / 2 / (Math.tan(fovR) * aspect));
+    const allW = ids.length * GAP + 0.6;
+    let want: { x: number; y: number; d: number };
+    const over_ = { x: 0, y: lead + 1, d: distFor(VIEW_H, allW) };
+    if (me && ids.length === 2) {
+      const oh = climbers.get(ids.find((id) => id !== me)!)!.shown;
+      want = { x: 0, y: (h + oh) / 2 + 1, d: distFor(Math.max(VIEW_H, Math.abs(h - oh) + 3.2), allW) };
+    } else if (me) {
+      const k = THREE.MathUtils.smoothstep(tg, 0, ZOOM_IN);
+      const own = { x: ropeX(me) * (aspect < 0.8 ? 1 : 0.6), y: h + 1, d: distFor(VIEW_H, 0) };
+      want = { x: over_.x + (own.x - over_.x) * k, y: over_.y + (own.y - over_.y) * k, d: over_.d + (own.d - over_.d) * k };
+    } else want = over_;
+    // Eigene Figur: Kamera folgt sofort (Seil klebt am Daumen), sonst weich
+    const solo = me && ids.length !== 2;
+    camY += (want.y - camY) * Math.min(1, solo ? 1 : dt * (me ? 8 : 3));
+    camD = camD ? camD + (want.d - camD) * Math.min(1, solo ? 1 : dt * 4) : want.d;
+    st.camera.position.set(want.x, camY + 0.4, camD);
+    st.camera.lookAt(want.x, camY, 0);
   });
 
   return {

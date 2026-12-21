@@ -117,13 +117,7 @@ export const mole: MgStart = (ctx) => {
 
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>35</span><span class="hudpill" data-goal></span></div>
     <div class="molebar"><i></i></div>
-    <div class="hudmsg">${
-      !playing
-        ? 'Hammer gegen Maulwürfe'
-        : amHammer
-          ? 'Tipp auf ein Loch, um draufzuhauen! Triff die Maulwürfe, bevor sie genug Konfetti sammeln.'
-          : 'Tipp auf ein Loch: Dein Maulwurf taucht dort auf und sammelt Konfetti. Siehst du den Schatten vom Hammer? Schnell auf ein anderes Loch tippen!'
-    }</div>`;
+    <div class="hudmsg" ${playing ? '' : 'hidden'}>${!playing ? '' : amHammer ? 'Du bist der Hammer!' : 'Du bist ein Maulwurf!'}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const goalEl = st.hud.querySelector<HTMLElement>('[data-goal]')!;
   const barEl = st.hud.querySelector<HTMLElement>('.molebar i')!;

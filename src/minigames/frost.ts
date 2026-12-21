@@ -112,7 +112,7 @@ export const frost: MgStart = (ctx) => {
   const amHunter = hunters.has(ctx.me);
   const playing = !!ctx.me && ids.includes(ctx.me);
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>35</span><span class="hudpill" data-frozen></span></div>
-    <div class="hudmsg">${playing ? (amHunter ? 'Du bist der Fänger! Friere alle gleichzeitig ein.' : 'Lauf vor dem Fänger weg! Stell dich zu eingefrorenen Freunden, um sie aufzutauen.') : 'Fänger gegen den Rest'}</div>`;
+    <div class="hudmsg" ${playing ? '' : 'hidden'}>${playing ? (amHunter ? 'Du bist der Fänger!' : 'Lauf vor dem Fänger weg!') : ''}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const frozenEl = st.hud.querySelector<HTMLElement>('[data-frozen]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;

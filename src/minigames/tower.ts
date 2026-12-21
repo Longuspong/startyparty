@@ -43,6 +43,8 @@ export const tower: MgStart = (ctx) => {
   let level = 0;
   let cur = { x: startDir > 0 ? 0 : 400 - 200, w: 200, dir: startDir };
   let ended = false;
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
   sc.add(blockMesh(below.x, below.w, 0, 0));
   let moving = blockMesh(cur.x, cur.w, 1, 1);
   sc.add(moving);
@@ -50,7 +52,7 @@ export const tower: MgStart = (ctx) => {
   let figHop = 1;
 
   st.fit(() => undefined);
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg>Tippen zum Fallenlassen</div></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg></div></div>`;
   const scoreT = st.hud.querySelector<HTMLElement>('[data-score]')!;
   const timeT = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const msgT = st.hud.querySelector<HTMLElement>('[data-msg]')!;
@@ -101,7 +103,7 @@ export const tower: MgStart = (ctx) => {
   };
 
   const drop = () => {
-    if (ended) return;
+    if (ended || performance.now() < t0) return;
     const l = Math.max(cur.x, below.x);
     const r = Math.min(cur.x + cur.w, below.x + below.w);
     if (r - l <= 2) {
@@ -156,12 +158,13 @@ export const tower: MgStart = (ctx) => {
     addEventListener('keydown', onKey);
   } else msgT.textContent = '';
 
-  const t0 = performance.now();
   st.start((dt, t) => {
     fx.update(dt);
     const el = performance.now() - t0;
     if (pup) {
       follow();
+    } else if (el < 0) {
+      timeT.textContent = String(Math.ceil(DURATION / 1000));
     } else if (!ended) {
       const speed = (0.17 + level * 0.012) * speedJitter[level % speedJitter.length];
       cur.x += cur.dir * speed * dt * 1000;

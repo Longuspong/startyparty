@@ -252,13 +252,10 @@ export const row: MgStart = (ctx) => {
   }
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div><div class="hudmsg" data-intro>${
-    !playing ? 'Wer ist zuerst im Ziel?' : mySide < 0 ? 'Links und rechts nach unten ziehen! Beide zusammen = geradeaus, nur eine Seite = lenken.' : 'Zieh nach unten, um zu rudern. Rudert nur einer, dreht das Boot – sprecht euch ab!'
-  }</div>`;
+  // Keine Erklärtexte im Spiel: dafür gibt es den Übungsmodus
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
-  const introEl = st.hud.querySelector<HTMLElement>('[data-intro]')!;
-  setTimeout(() => (introEl.hidden = true), 6500);
 
   // ---------- Kamera ----------
   let camIdx = 0;
@@ -357,7 +354,7 @@ export const row: MgStart = (ctx) => {
       lastFin[b.team] = fin;
     }
     // HUD
-    timeEl.textContent = String(Math.max(0, Math.ceil(60 - snap.t / 1000)));
+    timeEl.textContent = String(Math.max(0, Math.min(60, Math.ceil(60 - snap.t / 1000))));
     progEl.textContent = boats
       .map((b) => {
         const base = b.team * 4;
@@ -368,8 +365,9 @@ export const row: MgStart = (ctx) => {
     const [fxp, fzp] = myPos ?? leadPos;
     camIdx = nearest(pts, fxp, fzp, camIdx);
     const [tx, tz] = tangent(pts, Math.min(pts.length - 1, camIdx + 4));
-    const back = playing ? (aspect < 0.8 ? 7 : 5.8) : 9;
-    const up = playing ? (aspect < 0.8 ? 7.2 : 5) : 8;
+    // etwas weiter weg: man sieht mehr vom Fluss und das andere Boot
+    const back = playing ? (aspect < 0.8 ? 9.5 : 7.5) : 11;
+    const up = playing ? (aspect < 0.8 ? 9.5 : 6.5) : 10;
     cam.lerp(new THREE.Vector3(fxp - tx * back, up, fzp - tz * back), 1 - Math.exp(-dt * 3));
     look.lerp(new THREE.Vector3(fxp + tx * 4, 0, fzp + tz * 4), 1 - Math.exp(-dt * 4));
     st.camera.position.copy(cam);

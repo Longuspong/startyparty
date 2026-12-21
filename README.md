@@ -55,8 +55,10 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - Weiter per Antippen: Textboxen auf dem Brett und die Auswertung bleiben stehen, bis man „Weiter“ tippt. Bei der Auswertung geht es weiter, wenn alle getippt haben (Notbremse nach 90 s). Bei Bot-Zügen darf jeder Mensch weitertippen.
 - Kamera: Sie fährt zu dem, der dran ist, bzw. zum Ereignis (Hummel, Geschenk, fliegender Pokal). Auf allen Brettern kreist sie dabei um die Brettmitte und schaut immer von außen aufs Geschehen, damit nichts Hohes (etwa die Torte) die Sicht verdeckt; die Zeichen auf den Feldern drehen sich mit. Der Fernseher bzw. ein breiter Bildschirm zeigt das ganze Brett schräg von oben und dreht es zu dem, der dran ist. „Übersicht“ (Handy) zeigt das ganze Brett von oben. Die Wolken ziehen im Kreis um die Insel statt quer übers Brett.
 - Selbst umschauen: Auf dem Brett mit einem Finger ziehen verschiebt die Karte, mit zwei Fingern zoomen und drehen (Maus: ziehen, Mausrad, rechte Taste dreht und neigt). „Kamera folgt“ holt die automatische Kamera zurück; das passiert auch von selbst nach 4 Sekunden ohne Berührung und beim eigenen Zug. Die „Übersicht“ bleibt dagegen, bis man sie wieder ausschaltet. Im TV-Modus blendet „Karte ansehen“ das Brett auch auf dem Controller-Handy ein.
-- Beim Countdown vor Echtzeit-Spielen ist die Szene schon grau zu sehen, so weiß man gleich, wo man steht.
-- Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben.
+- Beim Countdown vor jedem Minispiel ist die Szene schon grau zu sehen, so weiß man gleich, wo man steht. Uhr und Eingaben starten erst bei „Los“.
+- Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben. Jeder hat dort einen festen, gleich breiten Platz in einer Zeile; die schwarze Kopfleiste hat eine feste Höhe.
+- Keine Erklärtexte im Minispiel (dafür gibt es „Üben“ vor jedem Spiel), höchstens die eigene Rolle, z. B. „Du bist der Fänger!“. Keine großen Schriftzüge mitten übers Spielfeld (etwa „TOR!“ oder „Sturz!“).
+- Texte lassen sich nicht markieren (langes Drücken öffnet kein Kopieren-Menü); Eingabefelder ausgenommen.
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
@@ -85,10 +87,10 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kurzen Stoß-Impuls rundum von der schrumpfenden Scholle schleudern; mit Anlauf ist der Stoß viel stärker |
 | Tauziehen | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
-| Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab |
+| Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab; es zählt immer nur ein Finger. Im Duell sind beide im Bild, sonst zeigt der Countdown alle und die Kamera fährt dann zur eigenen Figur |
 | Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
 | Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt; ein Balken zählt die Wahlzeit herunter, danach steht das Zeichen fest |
-| Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm |
+| Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm. Liegt der Puck 5 s lang still (z. B. weil jemand mauert), wird er in der Mitte neu eingeworfen. Ein Tor zeigt der Spielstand oben, kein Schriftzug übers Feld |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |

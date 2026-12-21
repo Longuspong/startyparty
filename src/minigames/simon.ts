@@ -63,7 +63,8 @@ export const simon: MgStart = (ctx) => {
   let pos = 0;
   let mode: 'show' | 'input' | 'done' = 'show';
   const timers: ReturnType<typeof setTimeout>[] = [];
-  const t0 = performance.now();
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
   const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
   let flashes = 0;
   let wins = 0;
@@ -158,13 +159,14 @@ export const simon: MgStart = (ctx) => {
   if (pup) msg.textContent = '';
   else {
     ctx.root.addEventListener('pointerdown', onTap);
-    show();
+    msg.textContent = 'Gleich geht’s los…';
+    later(Math.max(0, t0 - performance.now()), show);
   }
 
   st.start((dt, t) => {
     if (pup) follow();
     else {
-      const left = DURATION - (performance.now() - t0);
+      const left = Math.min(DURATION, DURATION - (performance.now() - t0));
       time.textContent = String(Math.max(0, Math.ceil(left / 1000)));
       if (left <= 0) end();
     }
