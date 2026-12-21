@@ -203,7 +203,6 @@ export const bike: MgStart = (ctx) => {
   // ---------- HUD und Pedale ----------
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time></span><span class="hudpill" data-prog></span></div>
     <div class="levbar"><span class="levflag">🏁</span>${ctx.teams.map((_, i) => `<i style="background:${colOf(i)}${i === myTeam ? ';border-color:#ffd166;z-index:2' : ''}"></i>`).join('')}</div>
-    <div class="hudbig" data-big hidden></div>
     <div class="hudmsg" data-msg ${playing && ctx.teams[myTeam].length > 1 ? '' : 'hidden'}>${
       // Keine Erklärtexte im Spiel (dafür gibt es den Übungsmodus), nur die eigene Rolle im Tandem
       playing && ctx.teams[myTeam].length > 1 ? (ctx.teams[myTeam][0] === ctx.me ? 'Tandem: Du gibst Gas' : 'Tandem: Du bremst') : ''
@@ -211,7 +210,6 @@ export const bike: MgStart = (ctx) => {
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('[data-msg]')!;
-  const bigEl = st.hud.querySelector<HTMLElement>('[data-big]')!;
   setTimeout(() => (msgEl.hidden = true), 6000);
   const barDots = [...st.hud.querySelectorAll<HTMLElement>('.levbar i')];
 
@@ -268,7 +266,6 @@ export const bike: MgStart = (ctx) => {
   }
 
   let shownFin = false;
-  let bigUntil = 0;
   st.start((dt, t) => {
     fx.update(dt);
     const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
@@ -302,9 +299,6 @@ export const bike: MgStart = (ctx) => {
         if (i === myTeam) {
           sfx.bad();
           vibrate([80, 40, 80]);
-          bigEl.hidden = false;
-          bigEl.textContent = 'Sturz!';
-          bigUntil = t + 1.2;
         }
       }
       b.st = bst;
@@ -312,10 +306,6 @@ export const bike: MgStart = (ctx) => {
       lead = Math.max(lead, x);
       barDots[i].style.left = `${Math.min(1, x / L) * 100}%`;
     });
-    if (bigUntil && t > bigUntil) {
-      bigUntil = 0;
-      bigEl.hidden = true;
-    }
     // Kamera seitlich, folgt dem eigenen Rad
     const focus = playing ? snap.w[myTeam * W] : lead;
     camX += (focus + 1.5 - camX) * Math.min(1, dt * 4);

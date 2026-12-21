@@ -29,12 +29,10 @@ export const HOCKEY = {
   duration: 60000,
   /** Pause nach einem Tor (ms) */
   pause: 1300,
-  /**
-   * Gegen das Mauern: Alle so viele ms wird der Puck eine Stufe schneller (bis maxLevel).
-   * Je Stufe: höhere Höchstgeschwindigkeit, weniger Reibung, nach jedem Schlag ein Mindesttempo.
-   */
-  levelEvery: 15000,
-  maxLevel: 3,
+  /** Liegt der Puck so lange (ms) praktisch still, wird er in der Mitte neu eingeworfen */
+  idle: 5000,
+  /** „Still“ heißt: er bleibt in diesem Umkreis um die Stelle, an der er zuletzt war */
+  idleR: 0.35,
   /** Eingabe-Skalierung: x/y liegen in -IN..IN (damit die Länge ≤ 1 bleibt) */
   IN: 0.7,
 };
@@ -126,8 +124,11 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
   let walls = 0;
   let lastGoal = -1;
   let ended = false;
-  /** Tempostufe (0 = Anfang): Puck wird mit der Zeit schneller, damit Tore fallen */
-  const level = () => Math.min(H.maxLevel, Math.floor(t / H.levelEvery));
+  /** Gegen das Mauern: wo der Puck zuletzt lag und seit wann (ms) er dort bleibt */
+  let restX = 0;
+  let restZ = 0;
+  let restSince = 0;
+  let rethrows = 0;
 
   const serve = (toTeam: number) => {
     // Puck liegt ruhig in der Hälfte des Teams, das den Gegentreffer kassiert hat
@@ -136,9 +137,14 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
     pvx = 0;
     pvz = 0;
   };
-  // Anstoß: Puck in der Mitte, rollt langsam zu einer Seite
-  pvz = rng.chance(0.5) ? 0.7 : -0.7;
-  pvx = (rng.next() - 0.5) * 0.6;
+  /** Anstoß: Puck in der Mitte, rollt langsam zu einer Seite */
+  const kickoff = () => {
+    px = 0;
+    pz = 0;
+    pvz = rng.chance(0.5) ? 0.7 : -0.7;
+    pvx = (rng.next() - 0.5) * 0.6;
+  };
+  kickoff();
 
   function botThink(m: Mallet, dt: number) {
     const sk = SKILL[diffs[m.id] ?? 'medium'];
@@ -232,11 +238,6 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
       }
       const SUB = 4;
       const h = dt / SUB;
-      const lv = level();
-      const fast = 1 + 0.25 * lv;
-      const pMax = H.puckMax * fast;
-      const drag = H.drag * (1 - 0.3 * lv);
-      const minShot = 1.5 + 1.2 * lv;
       for (let s = 0; s < SUB; s++) {
         for (const m of mallets) {
           const sk = bots.has(m.id) ? SKILL[diffs[m.id] ?? 'medium'] : null;
@@ -273,7 +274,7 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
           }
         if (paused) continue;
         // Puck bewegen
-        const dr = Math.exp(-drag * h);
+        const dr = Math.exp(-H.drag * h);
         pvx *= dr;
         pvz *= dr;
         px += pvx * h;
@@ -326,13 +327,6 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
           if (vn < 0) {
             pvx -= (1 + H.hitBounce) * vn * nx;
             pvz -= (1 + H.hitBounce) * vn * nz;
-            // Später im Spiel schleicht der Puck nach einer Berührung nicht mehr, sondern fliegt los
-            const out = Math.hypot(pvx, pvz);
-            if (-vn > 0.3 && out < minShot) {
-              const k = out > 0.01 ? minShot / out : 0;
-              pvx = k ? pvx * k : nx * minShot;
-              pvz = k ? pvz * k : nz * minShot;
-            }
             if (-vn > 1.2) {
               hits++;
               // Die Gegner-Bots brauchen einen Moment, bis sie den Schuss "lesen"
@@ -340,20 +334,36 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
             }
           }
           const sp = Math.hypot(pvx, pvz);
-          if (sp > pMax) {
-            pvx *= pMax / sp;
-            pvz *= pMax / sp;
+          if (sp > H.puckMax) {
+            pvx *= H.puckMax / sp;
+            pvz *= H.puckMax / sp;
           }
         }
         // Eingeklemmt an der Bande: Puck bleibt auf dem Tisch
         px = Math.max(-xs, Math.min(xs, px));
       }
+      // Bewegt sich der Puck 5 s lang nicht vom Fleck (z. B. weil jemand mauert), wird er neu eingeworfen
+      if (!ended && t >= pauseUntil) {
+        if (Math.hypot(px - restX, pz - restZ) > H.idleR) {
+          restX = px;
+          restZ = pz;
+          restSince = t;
+        } else if (t - restSince >= H.idle) {
+          kickoff();
+          rethrows++;
+          // kurz blinken lassen (wie nach einem Tor), dann rollt er los
+          pauseUntil = t + 700;
+          restX = px;
+          restZ = pz;
+          restSince = pauseUntil;
+        }
+      } else restSince = t;
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
       for (const m of mallets) p[m.id] = [r2(m.x), r2(m.z), 0, m.team, 0];
       const pause = t < pauseUntil ? 1 : 0;
-      return { t: Math.round(t), p, w: [r2(px), r2(pz), goals[0], goals[1], pause, hits, walls, lastGoal, level()] };
+      return { t: Math.round(t), p, w: [r2(px), r2(pz), goals[0], goals[1], pause, hits, walls, lastGoal, rethrows] };
     },
     done() {
       return ended || t >= duration;

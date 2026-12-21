@@ -1282,6 +1282,21 @@ input.code {
   text-align: center;
   max-width: 420px;
 }
+/* Luft-Hockey: Tor = Spielstand leuchtet kurz auf (statt Schriftzug übers Feld) */
+.hkscore.goal {
+  animation: hkgoal 1.2s ease-out;
+}
+@keyframes hkgoal {
+  0%,
+  40% {
+    box-shadow: 0 0 0 6px var(--goalc, #ffd166);
+    transform: scale(1.15);
+  }
+  100% {
+    box-shadow: 0 0 0 0 var(--goalc, #ffd166);
+    transform: none;
+  }
+}
 .hudbig {
   align-self: center;
   font-size: clamp(40px, 12vw, 80px);

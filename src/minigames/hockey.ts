@@ -111,8 +111,6 @@ export const hockey: MgStart = (ctx) => {
   pr.position.y = 0.125;
   puck.add(pd, pr);
   sc.add(puck);
-  /** Farbe des Puck-Rings je Tempostufe */
-  const LV_COL = ['#ffd166', '#ffa94d', '#ff7043', '#ef476f'];
   const fx = new Particles();
   sc.add(fx.group);
 
@@ -169,10 +167,9 @@ export const hockey: MgStart = (ctx) => {
   const nameOf = (ti: number) => (solo ? ctx.players[ctx.teams[ti][0]].name : ti === 0 ? 'Blau' : 'Rot');
   const left = viewer ? myTeam : 0;
   const right = 1 - left;
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill hkscore" data-score></span></div><div class="hudbig" hidden></div><div class="hudmsg" data-hint hidden></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill hkscore" data-score></span></div><div class="hudmsg" data-hint hidden></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const scoreEl = st.hud.querySelector<HTMLElement>('[data-score]')!;
-  const bigEl = st.hud.querySelector<HTMLElement>('.hudbig')!;
   const hintEl = st.hud.querySelector<HTMLElement>('[data-hint]')!;
   const scoreHtml = (g: number[]) =>
     `<b style="color:${teamCol(left)}">${viewer && playing ? (solo ? 'Du' : 'Ihr') : nameOf(left)}</b> ${g[left]} : ${g[right]} <b style="color:${teamCol(right)}">${nameOf(right)}</b>`;
@@ -226,24 +223,17 @@ export const hockey: MgStart = (ctx) => {
   let lastHits = 0;
   let lastWalls = 0;
   let lastGoals = [0, 0];
-  let bigT = 0;
-  let lastLv = 0;
+  let lastThrow = 0;
   st.start((dt, t) => {
     fx.update(dt);
     const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
     if (!snap) return;
-    const [px, pz, g0, g1, pause, hits, walls, , lvRaw] = snap.w;
-    // Tempostufe: Ansage und Puck-Ring wird wärmer (gelb → orange → rot)
-    const lv = Math.round(lvRaw ?? 0);
-    if (lv > lastLv) {
-      lastLv = lv;
-      if (bigT <= 0) {
-        bigEl.hidden = false;
-        bigEl.textContent = 'Schneller!';
-        bigEl.style.color = '#ff8c42';
-        bigT = 1.2;
-      }
-      pr.material.color.set(LV_COL[Math.min(LV_COL.length - 1, lv)]);
+    const [px, pz, g0, g1, pause, hits, walls, , thrown] = snap.w;
+    // Neu eingeworfen (lag zu lange still): kleiner Wirbel in der Mitte, ohne Schriftzug
+    if (Math.round(thrown ?? 0) > lastThrow) {
+      lastThrow = Math.round(thrown ?? 0);
+      fx.burst(new THREE.Vector3(0, 0.2, 0), ['#ffffff', '#ffd166'], 14, 2.5, 4);
+      sfx.tap();
     }
     puck.position.set(px, 0, pz);
     puck.visible = !(pause > 0.5 && Math.sin(t * 18) < 0);
@@ -252,10 +242,11 @@ export const hockey: MgStart = (ctx) => {
       const scorer = goals[0] > lastGoals[0] ? 0 : 1;
       lastGoals = goals;
       scoreEl.innerHTML = scoreHtml(goals);
-      bigEl.hidden = false;
-      bigEl.textContent = 'TOR!';
-      bigEl.style.color = teamCol(scorer);
-      bigT = 1.2;
+      // Kein Schriftzug übers Spielfeld: der Spielstand oben leuchtet kurz in der Farbe des Schützen auf
+      scoreEl.style.setProperty('--goalc', teamCol(scorer));
+      scoreEl.classList.remove('goal');
+      void scoreEl.offsetWidth;
+      scoreEl.classList.add('goal');
       const goalZ = scorer === 0 ? -H.L : H.L;
       fx.burst(new THREE.Vector3(0, 0.3, goalZ), [teamCol(scorer), '#ffd166', '#ffffff'], 40, 5, 6);
       if (viewer) {
@@ -263,10 +254,6 @@ export const hockey: MgStart = (ctx) => {
         else sfx.bad();
       } else sfx.good();
       if (playing) vibrate(scorer === myTeam ? [40, 30, 40] : 120);
-    }
-    if (bigT > 0) {
-      bigT -= dt;
-      if (bigT <= 0) bigEl.hidden = true;
     }
     if (Math.round(hits) !== lastHits) {
       lastHits = Math.round(hits);
