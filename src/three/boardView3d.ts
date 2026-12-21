@@ -38,7 +38,7 @@ import {
   buildCakeModel,
   buildCherry,
   buildStairs,
-  buildSlide,
+  buildCakeBridge,
 } from './pieces';
 import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
 import { makeRng } from '../core/rng';
@@ -291,12 +291,12 @@ export class BoardView3D {
       sc.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
-    // Riesentorte mit Sahnetreppen und Zuckerrutsche
+    // Riesentorte mit Sahnetreppen, Wendelrampe und der Brücke nach unten
     const cake = BOARD.cake;
     if (cake) {
       const ang = (x: number, z: number) => Math.atan2(x - cake.x, z - cake.z);
-      const skip = [...cake.ramps.map(([, , bx, bz]) => ang(bx, bz)), ang(cake.slide[2], cake.slide[3])];
-      this.cake = buildCakeModel(cake.tiers, skip);
+      const skip = [...cake.ramps.map(([, , bx, bz]) => ang(bx, bz)), ang(cake.bridge[1][0], cake.bridge[1][1])];
+      this.cake = buildCakeModel(cake.tiers, skip, cake.helix);
       this.cake.position.set(cake.x, PLATEAU - 0.05, cake.z);
       sc.add(this.cake);
       for (const [ax, az, bx, bz, h0, h1] of cake.ramps) {
@@ -304,10 +304,9 @@ export class BoardView3D {
         st.position.y = PLATEAU - 0.05;
         sc.add(st);
       }
-      const [ax, az, bx, bz, ha, hb] = cake.slide;
-      const sl = buildSlide(ax, az, bx, bz, ha, hb);
-      sl.position.y = PLATEAU - 0.05;
-      sc.add(sl);
+      const br = buildCakeBridge(cake.bridge, (x, z) => levelAt(BOARD, x, z));
+      br.position.y = PLATEAU - 0.05;
+      sc.add(br);
     }
     // Schummelhummel nur auf Brettern mit Hummel-Feld
     if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
@@ -361,6 +360,8 @@ export class BoardView3D {
         sc.add(pl);
       }
       s.next.forEach((_, k) => {
+        // Rutsche, Brücke und Wendelrampe sind selbst der Weg
+        if (s.track) return;
         const pts = edgePoints(s.id, k).map(([x, z]) => new THREE.Vector3(x, PLATEAU, z));
         // Weg als Folge von Stücken; Anfang und Ende bleiben fürs Feld frei
         const lens = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
@@ -622,7 +623,7 @@ export class BoardView3D {
             const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
             const via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
             if (via?.length) {
-              tok.queue = [...via.map(([x, y]) => new THREE.Vector3(wx(x), groundY(wx(x), wz(y)), wz(y))), target.clone()];
+              tok.queue = [...via.map(([x, y, h]) => new THREE.Vector3(wx(x), h === undefined ? groundY(wx(x), wz(y)) : PLATEAU + 0.3 + h, wz(y))), target.clone()];
               tok.to.copy(tok.queue.shift()!);
               tok.dur = HOP_S;
               tok.h = 0.45;

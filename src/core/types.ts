@@ -21,10 +21,15 @@ export interface Space {
   ferry?: number;
   /** Zu welcher Insel (Index in BoardDef.areas) das Feld gehört */
   area?: number;
-  /** Wegpunkte (Brettkoordinaten) bis zum jeweiligen Feld in next, gleiche Reihenfolge: Auf langen Wegen hüpft man öfter */
-  via?: [number, number][][];
+  /**
+   * Wegpunkte (Brettkoordinaten) bis zum jeweiligen Feld in next, gleiche Reihenfolge: Auf langen Wegen hüpft man öfter.
+   * Optional dritter Wert: Bodenhöhe dort (z. B. auf einer Rampe oder unter einer Brücke), sonst aus dem Gelände.
+   */
+  via?: [number, number, number?][][];
   /** Weg ab diesem Feld als Trampelpfad statt Steinplatten */
   dirt?: boolean;
+  /** Weg ab diesem Feld läuft auf eigener Bahn (Rutsche, Wendelrampe): keine Wegplatten */
+  track?: boolean;
 }
 
 /** Aussehen einer Insel: Bodenfarben und Deko */
@@ -63,12 +68,10 @@ export interface BoardDef {
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
   extent?: number;
   /**
-   * Begehbare Torte (Weltkoordinaten): Mitte, Radius und Höhe der Oberseite.
-   * ramps: Sahnetreppen von unten [ax, az] bis an den Tortenrand [bx, bz].
-   */
-  /**
-   * Begehbare Torte: Etagen von unten nach oben (Radius, Höhe der Oberseite), Treppen hinauf und eine Rutsche
-   * hinunter, je [von x, z, bis x, z, Höhe am Anfang, Höhe am Ende]. r = unterster Radius, h = ganz oben.
+   * Begehbare Torte (Weltkoordinaten): Etagen von unten nach oben (Radius, Höhe der Oberseite); r = unterster Radius,
+   * h = ganz oben. ramps: Treppen [von x, z, bis x, z, Höhe unten, Höhe oben]. bridge: die Brücke nach unten als
+   * Linienzug [x, z, Höhe] vom Gipfel bis auf die Wiese (die Etagenwege laufen darunter durch).
+   * helix: Wendelrampe um den Gipfel (Radius, Breite, Winkel in rad von/bis wie ringAt, Höhe von/bis).
    */
   cake?: {
     x: number;
@@ -77,7 +80,8 @@ export interface BoardDef {
     h: number;
     tiers: { r: number; h: number }[];
     ramps: [number, number, number, number, number, number][];
-    slide: [number, number, number, number, number, number];
+    bridge: [number, number, number][];
+    helix: { r: number; w: number; a0: number; a1: number; h0: number; h1: number };
   };
   /** Der Pokal steht fest auf diesem Feld und wandert nie */
   fixedTrophy?: number;

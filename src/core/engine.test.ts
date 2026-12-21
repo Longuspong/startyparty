@@ -1105,20 +1105,34 @@ describe('Riesentorte', () => {
     expect(c.tiers).toHaveLength(3);
     expect(b.spaces.filter((sp) => sp.type === 'cream')).toHaveLength(7);
     expect(b.spaces[4].next).toEqual([5, 18]);
-    expect(b.spaces[29].next).toEqual([2]);
-    expect(b.fixedTrophy).toBe(29);
-    // Etage 1: 18–24, Etage 2: 25–28, ganz oben der Pokal
-    for (let id = 18; id <= 24; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[0].h);
-    for (let id = 25; id <= 28; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[1].h);
-    expect(spaceLevel(b, 29)).toBeCloseTo(c.tiers[2].h);
+    expect(b.spaces[28].next).toEqual([0]);
+    expect(b.fixedTrophy).toBe(28);
+    // Etage 1: 18–23, Etage 2: 24–27, ganz oben der Pokal
+    for (let id = 18; id <= 23; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[0].h);
+    for (let id = 24; id <= 27; id++) expect(spaceLevel(b, id)).toBeCloseTo(c.tiers[1].h);
+    expect(spaceLevel(b, 28)).toBeCloseTo(c.tiers[2].h);
     for (let id = 0; id < 18; id++) expect(spaceLevel(b, id)).toBeLessThan(0.02);
-    // Jede Etage rund herum (nur die Lücke für die Rutsche bleibt frei)
+    // Jede Etage ganz rund herum: mit dem Schritt unter der Brücke durch schließt sich der Kreis
     const ang = (id: number) => Math.atan2((b.spaces[id].x - 500) / 50 - c.x, (b.spaces[id].y - 500) / 50 - c.z);
     const sweep = (ids: number[]) => ids.slice(1).reduce((sum, id, k) => sum + Math.abs(Math.atan2(Math.sin(ang(id) - ang(ids[k])), Math.cos(ang(id) - ang(ids[k])))), 0);
-    expect(sweep([18, 19, 20, 21, 22, 23, 24])).toBeGreaterThan(Math.PI * 1.45);
-    expect(sweep([25, 26, 27, 28])).toBeGreaterThan(Math.PI * 1.2);
+    expect(sweep([18, 19, 20, 21, 22, 23])).toBeGreaterThan(Math.PI * 1.55);
+    expect(sweep([24, 25, 26, 27])).toBeGreaterThan(Math.PI * 1.45);
+    // Unter der Brücke: der Schritt 22 → 23 und der Weg von 27 zum Gipfel bleiben unten (Brücke deutlich höher)
+    const bridgeAt = (r: number) => {
+      const pts = c.bridge.map(([x, z, h]) => [Math.hypot(x, z), h]);
+      for (let i = 1; i < pts.length; i++) if (r <= pts[i][0]) return pts[i - 1][1] + ((pts[i][1] - pts[i - 1][1]) * (r - pts[i - 1][0])) / (pts[i][0] - pts[i - 1][0]);
+      return 0;
+    };
+    const rOf = (id: number) => Math.hypot((b.spaces[id].x - 500) / 50, (b.spaces[id].y - 500) / 50);
+    expect(bridgeAt(rOf(22)) - c.tiers[0].h).toBeGreaterThan(1.1);
+    expect(bridgeAt(rOf(27)) - c.tiers[1].h).toBeGreaterThan(1.1);
+    expect(b.spaces[22].via![0]).toHaveLength(0);
+    // Wendelrampe: die Wegpunkte steigen stetig bis kurz unter den Gipfel
+    const hs = b.spaces[27].via![0].map((v) => v[2]!);
+    for (let i = 1; i < hs.length; i++) expect(hs[i]).toBeGreaterThanOrEqual(hs[i - 1]);
+    expect(hs.at(-1)!).toBeGreaterThan(c.tiers[1].h + 1);
     // Rutsche hinunter kurz vor die Abzweigung: beide Wege führen wieder zu Feld 4
-    expect(distance(b, 18, 4)).toBeLessThan(distance(b, 5, 4) + 2);
+    expect(distance(b, 18, 4)).toBeLessThan(distance(b, 5, 4));
     for (const sp of b.spaces)
       sp.next.forEach((n, k) => {
         const pts = [[sp.x, sp.y], ...sp.via![k], [b.spaces[n].x, b.spaces[n].y]];
@@ -1134,9 +1148,9 @@ describe('Riesentorte', () => {
     const a = e.s.players.a;
     const r = e.s.round;
     a.confetti = 60;
-    a.pos = 28;
+    a.pos = 27;
     e.s.phase = { k: 'move', pid: 'a', left: 2 };
-    priv.advance('a', 29, 2);
+    priv.advance('a', 28, 2);
     expect(e.s.phase.k).toBe('trophy');
     e.dispatch('a', { t: 'buy', yes: true });
     expect(a.trophies).toBe(1);
@@ -1145,16 +1159,16 @@ describe('Riesentorte', () => {
     const next = e as unknown as { nextRound(): void };
     next.nextRound();
     expect(e.s.trophyBack).toBe(r + 2);
-    a.pos = 28;
+    a.pos = 27;
     e.s.phase = { k: 'move', pid: 'a', left: 2 };
-    priv.advance('a', 29, 2);
+    priv.advance('a', 28, 2);
     expect(e.s.phase.k).toBe('move');
     // Übernächste Runde: ein neuer Pokal
     next.nextRound();
     expect(e.s.trophyBack).toBeUndefined();
-    a.pos = 28;
+    a.pos = 27;
     e.s.phase = { k: 'move', pid: 'a', left: 2 };
-    priv.advance('a', 29, 2);
+    priv.advance('a', 28, 2);
     expect(e.s.phase.k).toBe('trophy');
     done();
   });
@@ -1252,7 +1266,7 @@ describe('Riesentorte', () => {
         cherries = n;
         if (s.phase.k === 'event' && s.phase.kind === 'cherry' && s.phase.stage === 'announce') snaps++;
         if (s.phase.k === 'event') expect(s.phase.kind).not.toBe('trophy');
-        expect(s.trophyAt).toBe(29);
+        expect(s.trophyAt).toBe(28);
         for (const p of Object.values(s.players)) {
           expect(p.confetti).toBeGreaterThanOrEqual(0);
           expect(p.trophies).toBeGreaterThanOrEqual(0);

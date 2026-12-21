@@ -931,12 +931,17 @@ export function buildRuin(): THREE.Group {
 // ---------- Riesentorte ----------
 
 /**
- * Die begehbare Torte: drei Etagen (Biskuit, Creme, Zuckerguss mit Tropfen, Sahnetupfer am Rand),
- * unten ein Teller, ganz oben Kerzen um den Pokalplatz. Steht mit der Unterkante auf y = 0.
- * tiers: von unten nach oben, je Radius und Höhe der Oberseite.
- * skip: Winkel (rad), an denen Treppen oder die Rutsche ankommen (dort keine Tupfer und Kerzen)
+ * Die begehbare Torte: zwei Etagen (Biskuit, Creme, Zuckerguss mit Tropfen, Sahnetupfer am Rand) und ein
+ * Schoko-Gipfel, um den sich eine Wendelrampe hinaufschraubt; unten ein Teller. Steht mit der Unterkante auf y = 0.
+ * tiers: von unten nach oben, je Radius und Höhe der Oberseite (die letzte ist der Gipfel).
+ * skip: Winkel (rad, atan2(x, z)), an denen Treppen oder die Brücke ankommen (dort keine Tupfer).
+ * helix: Wendelrampe (Winkel wie ringAt auf dem Brett: x = −sin a · r, z = cos a · r)
  */
-export function buildCakeModel(tiers: { r: number; h: number }[], skip: number[]): THREE.Group {
+export function buildCakeModel(
+  tiers: { r: number; h: number }[],
+  skip: number[],
+  helix: { r: number; w: number; a0: number; a1: number; h0: number; h1: number },
+): THREE.Group {
   const g = new THREE.Group();
   const R = tiers[0].r;
   const plate = mesh(new THREE.CylinderGeometry(R + 0.75, R + 0.6, 0.12, 32), '#f7f3ee');
@@ -952,6 +957,7 @@ export function buildCakeModel(tiers: { r: number; h: number }[], skip: number[]
   const rng = mulberry(7);
   const cols = ['#ff5d8f', '#3a86ff', '#ffd166', '#2bb673', '#9b5de5'];
   tiers.forEach((t, i) => {
+    const peak = i === tiers.length - 1;
     const y0 = i === 0 ? 0.1 : tiers[i - 1].h;
     const r = t.r;
     const seg = Math.max(16, Math.round(r * 7));
@@ -976,7 +982,8 @@ export function buildCakeModel(tiers: { r: number; h: number }[], skip: number[]
       d.position.set(Math.sin(a) * (r + 0.06), t.h - 0.15 - len / 2 + 0.02, Math.cos(a) * (r + 0.06));
       g.add(d);
     }
-    // Sahnetupfer am Rand, außer dort, wo eine Treppe ankommt
+    if (peak) return;
+    // Sahnetupfer am Rand, außer dort, wo eine Treppe oder die Brücke ankommt
     const dollops = Math.round(r * 5);
     for (let k = 0; k < dollops; k++) {
       const a = (k / dollops) * Math.PI * 2;
@@ -1000,24 +1007,26 @@ export function buildCakeModel(tiers: { r: number; h: number }[], skip: number[]
       g.add(sp);
     }
   });
-  // Kerzen ganz oben rund um den Pokalplatz
-  const top = tiers[tiers.length - 1];
-  const flames: THREE.Mesh[] = [];
-  const candleCols = ['#ff5d8f', '#3a86ff', '#ffd166', '#2bb673', '#9b5de5', '#ff9f1c'];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.3;
-    if (skipped(a, 0.4)) continue;
-    const rr = top.r - 0.12;
-    const c = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.55, 6), candleCols[i]);
-    c.position.set(Math.sin(a) * rr, top.h + 0.28, Math.cos(a) * rr);
-    const stripe = mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.08, 6), '#ffffff', false);
-    stripe.position.copy(c.position).setY(top.h + 0.32);
-    const fl = mesh(new THREE.ConeGeometry(0.07, 0.2, 5), '#ffd166', false, { emissive: '#ff9f1c' });
-    fl.position.copy(c.position).setY(top.h + 0.66);
-    flames.push(fl);
-    g.add(c, stripe, fl);
+  // Wendelrampe: Stufe für Stufe um den Gipfel herum nach oben, außen ein Zuckerstangen-Geländer
+  const base = tiers[tiers.length - 2].h;
+  const n = Math.ceil((helix.a1 - helix.a0) / (Math.PI / 18));
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n;
+    const a = helix.a0 + (helix.a1 - helix.a0) * u;
+    const top = helix.h0 + (helix.h1 - helix.h0) * ((i + 1) / n) - 0.02;
+    const len = ((helix.a1 - helix.a0) / n) * helix.r + 0.03;
+    const step = mesh(new THREE.BoxGeometry(helix.w, top - base, len), i % 2 ? '#ffd1e0' : '#fff4f8');
+    step.position.set(-Math.sin(a) * helix.r, (top + base) / 2, Math.cos(a) * helix.r);
+    step.rotation.y = -(a + Math.PI / 2);
+    g.add(step);
+    if (i % 3 === 1) {
+      const ro = helix.r + helix.w / 2 - 0.04;
+      const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 5), i % 2 ? '#ef476f' : '#ffffff');
+      post.position.set(-Math.sin(a) * ro, top + 0.21, Math.cos(a) * ro);
+      g.add(post);
+    }
   }
-  g.userData.flames = flames;
+  g.userData.flames = [];
   return g;
 }
 
@@ -1067,39 +1076,64 @@ export function buildStairs(ax: number, az: number, bx: number, bz: number, h1: 
   return g;
 }
 
-/** Zuckerrutsche von a (oben, Höhe ha) nach b (unten, Höhe hb), mit gestreiften Wänden und Stützen */
-export function buildSlide(ax: number, az: number, bx: number, bz: number, ha: number, hb: number): THREE.Group {
+/**
+ * Brücke nach unten vom Tortengipfel: Linienzug [x, z, Höhe]. Das erste Stück ist eine sanft abfallende
+ * Zuckerbrücke mit Geländer (die Etagenwege laufen darunter durch), das letzte eine gelbe Rutsche auf die Wiese.
+ * base(x, z): Bodenhöhe darunter, für die Stützen.
+ */
+export function buildCakeBridge(pts: [number, number, number][], base: (x: number, z: number) => number): THREE.Group {
   const g = new THREE.Group();
-  const dx = bx - ax;
-  const dz = bz - az;
-  const len = Math.hypot(dx, dz);
-  const drop = ha - hb;
-  const slope = Math.atan2(drop, len);
-  const long = Math.hypot(len, drop);
-  // Die Bahn: ein geneigtes Brett in Richtung a → b
-  const chute = new THREE.Group();
-  chute.position.set((ax + bx) / 2, (ha + hb) / 2 + 0.05, (az + bz) / 2);
-  chute.rotation.order = 'YXZ';
-  chute.rotation.y = Math.atan2(dx, dz);
-  chute.rotation.x = slope;
-  const bed = mesh(new THREE.BoxGeometry(1.15, 0.1, long), '#ffd166');
-  chute.add(bed);
-  const stripes = Math.round(long / 0.5);
-  for (const side of [-1, 1])
-    for (let i = 0; i < stripes; i++) {
-      const w = mesh(new THREE.BoxGeometry(0.1, 0.32, long / stripes + 0.01), i % 2 ? '#ef476f' : '#ffffff', false);
-      w.position.set(side * 0.6, 0.14, -long / 2 + (i + 0.5) * (long / stripes));
-      chute.add(w);
-    }
-  g.add(chute);
-  // Stützen außerhalb der Torte (dort, wo die Bahn über der Wiese liegt)
-  for (const t of [0.55, 0.8]) {
-    const y = ha + (hb - ha) * t;
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az, ha] = pts[i - 1];
+    const [bx, bz, hb] = pts[i];
+    const slide = i === pts.length - 1;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const long = Math.hypot(len, ha - hb);
+    const rot = Math.atan2(dx, dz);
+    const seg = new THREE.Group();
+    seg.position.set((ax + bx) / 2, (ha + hb) / 2 - 0.02, (az + bz) / 2);
+    seg.rotation.order = 'YXZ';
+    seg.rotation.y = rot;
+    seg.rotation.x = Math.atan2(ha - hb, len);
+    const bed = mesh(new THREE.BoxGeometry(1.15, 0.12, long + 0.1), slide ? '#ffd166' : '#ffb3cf');
+    seg.add(bed);
+    const parts = Math.round(long / 0.45);
+    for (const side of [-1, 1])
+      for (let k = 0; k < parts; k++) {
+        const w = mesh(new THREE.BoxGeometry(0.1, slide ? 0.32 : 0.22, long / parts + 0.01), k % 2 ? '#ef476f' : '#ffffff', false);
+        w.position.set(side * 0.6, slide ? 0.14 : 0.1, -long / 2 + (k + 0.5) * (long / parts));
+        seg.add(w);
+        if (!slide && k % 2 === 0) {
+          const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 5), '#ffffff', false);
+          post.position.set(side * 0.6, 0.32, -long / 2 + (k + 0.5) * (long / parts));
+          seg.add(post);
+        }
+      }
+    g.add(seg);
+  }
+  // Stützen dort, wo kein Weg unter der Brücke durchläuft (zwischen den Etagenwegen und auf der Wiese)
+  const along = (r: number) => {
+    const rs = pts.map(([x, z]) => Math.hypot(x, z));
+    for (let i = 1; i < pts.length; i++)
+      if (r <= rs[i]) {
+        const t = (r - rs[i - 1]) / (rs[i] - rs[i - 1]);
+        const [ax, az, ha] = pts[i - 1];
+        const [bx, bz, hb] = pts[i];
+        return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, h: ha + (hb - ha) * t, rot: Math.atan2(bx - ax, bz - az) };
+      }
+    return null;
+  };
+  for (const r of [2.77, 4.6]) {
+    const p = along(r);
+    if (!p) continue;
+    const y0 = base(p.x, p.z);
     for (const side of [-1, 1]) {
-      const ox = (Math.cos(Math.atan2(dx, dz)) * 0.5) * side;
-      const oz = (-Math.sin(Math.atan2(dx, dz)) * 0.5) * side;
-      const post = mesh(new THREE.CylinderGeometry(0.06, 0.06, y, 5), '#ffffff');
-      post.position.set(ax + dx * t + ox, y / 2, az + dz * t + oz);
+      const ox = Math.cos(p.rot) * 0.45 * side;
+      const oz = -Math.sin(p.rot) * 0.45 * side;
+      const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, p.h - y0, 6), '#fff4f8');
+      post.position.set(p.x + ox, (p.h + y0) / 2, p.z + oz);
       g.add(post);
     }
   }
