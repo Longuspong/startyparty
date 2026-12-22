@@ -29,6 +29,7 @@ import {
   type Settings,
 } from './types';
 import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, SLOT_LABEL, slotsOf, type MinigameDef, type Slot } from '../minigames/defs';
+import { botTraceOf, traceAt } from '../minigames/botTrace';
 import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
 export interface Scheduler {
@@ -120,6 +121,8 @@ export class Engine {
   private liveElapsed = 0;
   /** Wann das Minispiel (mit Countdown) losging, nach der echten Uhr */
   private mgStartAt: number | null = null;
+  /** Wann (ms Spielzeit) die Ergebnisse der Menschen ankamen (für Wettlauf-Spiele, def.race) */
+  private scoreAt: Record<string, number> = {};
   private wheelDone = false;
   private rt: RtSim | null = null;
   private rtInputs: Record<string, RtInput> = {};
@@ -410,6 +413,8 @@ export class Engine {
         if (ph.k === 'mgPlay' && from && ph.teams.flat().includes(from) && !(from in ph.scores)) {
           const v = Number(a.value);
           ph.scores[from] = Number.isFinite(v) ? Math.max(0, Math.min(1e6, v)) : MG_BY_ID[ph.game].worst;
+          const n = this.sched.now?.();
+          if (n !== undefined && this.mgStartAt !== null) this.scoreAt[from] = n - this.mgStartAt - COUNTDOWN_MS;
           this.emit();
           this.checkMgDone();
         }
@@ -449,7 +454,7 @@ export class Engine {
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
     if (ph.k === 'mgPlay') {
       const def = MG_BY_ID[ph.game];
-      if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = def.bot('medium', this.rng);
+      if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = this.botResult(def, pid, ph);
       this.checkMgDone();
     }
   }
@@ -1357,6 +1362,7 @@ export class Engine {
     const def = MG_BY_ID[ph.game];
     const ids = ph.teams.flat();
     this.botScores = {};
+    this.scoreAt = {};
     this.liveElapsed = 0;
     this.mgStartAt = this.sched.now?.() ?? null;
     this.rt = null;
@@ -1405,7 +1411,7 @@ export class Engine {
     }
     for (const id of ids) {
       if (this.botLike(id) && !def.live)
-        this.botScores[id] = def.botRun ? def.botRun(this.diffOf(id), ph.seed, id, ph.teams, this.s.players) : def.bot(this.diffOf(id), this.rng);
+        this.botScores[id] = this.botResult(def, id, ph);
     }
     ph.bots = { ...this.botScores };
     this.emit();
@@ -1436,21 +1442,60 @@ export class Engine {
     let wait = T.mgDoneHold;
     const def = MG_BY_ID[ph.game];
     const now = this.sched.now?.();
-    if (def.botLive && now !== undefined && this.mgStartAt !== null) {
+    if ((def.botLive || def.botTrace) && now !== undefined && this.mgStartAt !== null) {
       const el = now - this.mgStartAt - COUNTDOWN_MS;
       for (const id of ph.teams.flat()) {
         const b = ph.bots?.[id];
         if (b === undefined || !this.botLike(id)) continue;
-        let fin = def.duration;
-        for (let ms = 0; ms <= def.duration; ms += 200)
-          if (def.botLive(b, ms) === b) {
-            fin = ms;
-            break;
-          }
-        wait = Math.max(wait, fin - el + 900);
+        wait = Math.max(wait, this.botFin(def, ph, id) - el + 900);
       }
+      // Wettlauf: nach der Frist ist für alle Schluss
+      const cut = this.raceCut(ph, def);
+      if (cut !== null) wait = Math.min(wait, Math.max(T.mgDoneHold, cut - el + 900));
     }
     this.after(Math.min(wait, def.duration), () => this.finishMg());
+  }
+
+  /** Ergebnis eines Bots: wirklich durchgespielt (Verlauf), sonst nach Seed oder zufällig nach Stufe */
+  private botResult(def: MinigameDef, id: string, ph: Extract<Phase, { k: 'mgPlay' }>) {
+    const tr = this.botTrace(def, id, ph.seed);
+    if (tr) return tr.score;
+    return def.botRun ? def.botRun(this.diffOf(id), ph.seed, id, ph.teams, this.s.players) : def.bot(this.diffOf(id), this.rng);
+  }
+
+  private botTrace(def: MinigameDef, id: string, seed: number) {
+    return def.botTrace ? botTraceOf(def.id, def.botTrace, this.diffOf(id), seed, id) : null;
+  }
+
+  /** Bot-Stand nach ms Spielzeit */
+  private botAt(def: MinigameDef, ph: Extract<Phase, { k: 'mgPlay' }>, id: string, ms: number) {
+    const tr = this.botTrace(def, id, ph.seed);
+    if (tr) return traceAt(tr, ms);
+    return def.botLive ? def.botLive(this.botScores[id], ms) : this.botScores[id];
+  }
+
+  /** Wann (ms Spielzeit) ein Bot laut seinem Zwischenstand fertig ist */
+  private botFin(def: MinigameDef, ph: Extract<Phase, { k: 'mgPlay' }>, id: string) {
+    const tr = this.botTrace(def, id, ph.seed);
+    if (tr) return Math.min(def.duration, tr.fin);
+    const b = this.botScores[id] ?? ph.bots?.[id] ?? 0;
+    if (!def.botLive) return def.duration;
+    for (let ms = 0; ms <= def.duration; ms += 200) if (def.botLive(b, ms) === b) return ms;
+    return def.duration;
+  }
+
+  /** Wettlauf-Spiele: Ende der Frist (ms Spielzeit) = erster Fertiger + def.race, sonst null */
+  private raceCut(ph: Extract<Phase, { k: 'mgPlay' }>, def: MinigameDef): number | null {
+    if (!def.race) return null;
+    let first = Infinity;
+    for (const id of ph.teams.flat()) {
+      if (id in this.scoreAt) first = Math.min(first, this.scoreAt[id]);
+      else if (this.botLike(id) && ph.bots?.[id] !== undefined) {
+        const f = this.botFin(def, ph, id);
+        if (f < def.duration) first = Math.min(first, f);
+      }
+    }
+    return Number.isFinite(first) ? first + def.race : null;
   }
 
   private finishMg() {
@@ -1476,7 +1521,12 @@ export class Engine {
         let v = ph.live[id] ?? 0;
         if (rest > 0) v += def.botTick!(this.diffOf(id), this.rng, rest);
         scores[id] = Math.round(v);
-      } else scores[id] = this.botScores[id] ?? def.worst;
+      } else {
+        scores[id] = this.botScores[id] ?? def.worst;
+        // Wettlauf: wer bis zum Ende der Frist nicht fertig war, bekommt seinen Zwischenstand
+        const cut = this.raceCut(ph, def);
+        if (cut !== null && (def.botLive || def.botTrace) && id in this.botScores && this.botFin(def, ph, id) > cut) scores[id] = this.botAt(def, ph, id, cut);
+      }
     }
     if (def.settle) scores = def.settle(scores, ph.teams, (id) => this.botLike(id));
     const out = evaluate(def, ph.teams, scores);
@@ -1505,6 +1555,7 @@ export class Engine {
     this.setPhase({
       k: 'mgResult',
       game: ph.game,
+      seed: ph.seed,
       teams: ph.teams,
       scores,
       winners: out.winners,

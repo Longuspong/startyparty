@@ -2220,27 +2220,6 @@ body.fullon .mghead {
   font-size: 26px;
 }
 
-/* Keks-Ausstecher: Risse */
-.cookiecracks {
-  position: absolute;
-  top: 54px;
-  left: 0;
-  right: 0;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-}
-.cookiecracks i {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #e8b878;
-  border: 3px solid #5a3418;
-}
-.cookiecracks i.on {
-  background: #ef476f;
-}
-
 /* Kissen-Kanone: zwei große Knöpfe unten */
 .pillowpad {
   position: absolute;
@@ -2399,4 +2378,40 @@ body.fullon .mghead {
   to {
     transform: scaleX(0);
   }
+}
+
+/* Keks-Ausstecher: alle Kekse im Vergleich (Ergebnis) */
+.cookiegal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  width: min(560px, 100%);
+  margin: 4px auto 0;
+}
+.cookietile {
+  background: #fff8ec;
+  border: 3px solid var(--ink, #1d1b26);
+  border-radius: 18px;
+  padding: 8px 8px 6px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.cookietile.me {
+  background: #ffe7a3;
+}
+.cookietile svg {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.cookietile b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.cookietile small {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }

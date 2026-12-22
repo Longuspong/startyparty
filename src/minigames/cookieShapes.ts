@@ -1,14 +1,19 @@
-import type { Rng } from '../core/rng';
+import type { Difficulty } from '../core/types';
+import { makeRng, type Rng } from '../core/rng';
+import { bySkill, simRng, type BotTrace } from './botTrace';
 
 /**
  * Keks-Ausstecher: Formen als Umrisslinien (Punkte im Bereich etwa -1..1),
  * gleichmäßig neu verteilt, damit jeder Punkt gleich viel Strecke bedeutet.
  */
 /**
- * need: so viel vom Umriss muss die eigene Linie abdecken; acc: ab dieser mittleren
- * Abweichung gibt es 0 % Genauigkeit (0 Abweichung = 100 %)
+ * Ein Keks pro Runde, gewertet wird nur die Genauigkeit.
+ * need: so viel vom Umriss muss die eigene Linie abdecken (nur Stellen, an denen die Linie
+ * höchstens tol entfernt ist, zählen als ausgestochen); acc: ab dieser Abweichung zählt ein
+ * Messpunkt 0 % (0 Abweichung = 100 %); race: ist der Erste fertig, haben alle anderen noch
+ * so lange (ms); duration: Notbremse, falls niemand fertig wird.
  */
-export const COOKIE = { duration: 40000, cookies: 3, points: 140, need: 0.99, scale: 1.55, tol: 0.2, crackDist: 0.42, maxCracks: 3, maxSpeed: 7.5, acc: 0.28 };
+export const COOKIE = { duration: 40000, points: 140, need: 0.99, scale: 1.55, tol: 0.13, acc: 0.18, race: 5000 };
 
 export type Pt = [number, number];
 export interface Shape {
@@ -109,13 +114,10 @@ export const SHAPES: { name: string; make: () => Pt[] }[] = [
   { name: 'Blume', make: flower },
 ];
 
-/** Drei Kekse, für alle gleich (Seed): leicht, mittel, knifflig */
-export function cookieSet(rng: Rng): Shape[] {
-  const first = SHAPES[rng.int(0, 1) === 0 ? 0 : 2];
-  const rest = SHAPES.filter((s) => s !== first && s.name !== 'Kreis');
-  const a = rng.pick(rest);
-  const b = rng.pick(rest.filter((s) => s !== a));
-  return [first, a, b].map((s) => ({ name: s.name, pts: resample(s.make(), COOKIE.points).map(([x, y]) => [x * COOKIE.scale, y * COOKIE.scale] as Pt) }));
+/** Der Keks dieser Runde, für alle gleich (Seed) */
+export function cookieShape(rng: Rng): Shape {
+  const s = rng.pick(SHAPES.filter((x) => x.name !== 'Kreis'));
+  return { name: s.name, pts: resample(s.make(), COOKIE.points).map(([x, y]) => [x * COOKIE.scale, y * COOKIE.scale] as Pt) };
 }
 
 /** Abstand eines Punkts zur Umrisslinie */
@@ -133,8 +135,124 @@ export function distToShape(pts: Pt[], x: number, y: number) {
   return best;
 }
 
-/** Genauigkeit in Prozent aus der mittleren Abweichung der eigenen Linie */
+/** Genauigkeit in Prozent aus der mittleren Abweichung der eigenen Linie (Messpunkte je höchstens acc) */
 export function precisionOf(devSum: number, devN: number) {
   if (!devN) return 0;
   return Math.max(0, Math.min(100, 100 * (1 - devSum / devN / COOKIE.acc)));
+}
+
+/** Gezogene Linien eines Bots: Punkte [x, z] und wann (ms Spielzeit) er dort war; abgesetzt = neue Linie */
+export type CookieLine = { lines: Pt[][]; t: number[][] };
+
+/**
+ * Ein Bot sticht seinen Keks wirklich aus: Er fährt den Umriss mit der Hand nach, die etwas
+ * seitlich wackelt (je nach Stufe mehr oder weniger), und wird genauso gewertet wie Menschen.
+ * Was beim ersten Umlauf nicht nah genug war, fährt er in einer zweiten Runde nach.
+ */
+export function cookieBot(diff: Difficulty, seed: number, id: string): BotTrace<CookieLine> {
+  const shape = cookieShape(makeRng(seed));
+  const s = shape.pts;
+  const N = s.length;
+  const rng = simRng(seed, `cookie:${id}`);
+  const sd = bySkill(diff, 0.12, 0.085, 0.06);
+  const tau = bySkill(diff, 0.7, 0.85, 1); // wie lang (Einheiten Weg) ein Wackler dauert
+  const speed = bySkill(diff, 0.0013, 0.00115, 0.001) * (0.9 + rng.next() * 0.2); // Einheiten pro ms
+  const bias = rng.gauss(0, sd * 0.35);
+  const segLen = s.map((a, i) => Math.hypot(s[(i + 1) % N][0] - a[0], s[(i + 1) % N][1] - a[1]));
+  const cut = new Uint8Array(N);
+  let cutN = 0;
+  let devSum = 0;
+  let devN = 0;
+  const steps: [number, number][] = [];
+  const line: CookieLine = { lines: [], t: [] };
+  let lift = true;
+  const prec = () => precisionOf(devSum, devN);
+  const prog = () => Math.min(1, cutN / N / COOKIE.need);
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  let t = 700 + rng.next() * 700; // Finger ansetzen
+  let o = 0;
+  let lastStep = -1000;
+  const STEP = 0.05;
+  const start = rng.int(0, N - 1);
+  let i = start;
+  let u = 0;
+  for (let lap = 0; lap < 3; lap++) {
+    for (let walked = 0; walked < N; ) {
+      // auf dem Umriss weiter
+      u += STEP;
+      while (u >= segLen[i]) {
+        u -= segLen[i];
+        i = (i + 1) % N;
+        walked++;
+      }
+      const a = s[i];
+      const b = s[(i + 1) % N];
+      const f = segLen[i] ? u / segLen[i] : 0;
+      const nx = -(b[1] - a[1]) / (segLen[i] || 1);
+      const nz = (b[0] - a[0]) / (segLen[i] || 1);
+      // seitliches Wackeln: zieht zur Mitte zurück, bekommt immer neue kleine Stöße
+      o += (-o * STEP) / tau + sd * Math.sqrt((2 * STEP) / tau) * rng.gauss(0, 1);
+      const x = a[0] + (b[0] - a[0]) * f + nx * (o + bias);
+      const z = a[1] + (b[1] - a[1]) * f + nz * (o + bias);
+      t += STEP / speed;
+      // in der zweiten Runde nur an offenen Stellen langsam nachfahren, sonst schnell drüber
+      if (lap > 0 && cut[i]) {
+        lift = true;
+        continue;
+      }
+      if (lift) {
+        line.lines.push([]);
+        line.t.push([]);
+        lift = false;
+      }
+      const pts = line.lines[line.lines.length - 1];
+      const ts = line.t[line.t.length - 1];
+      const d = distToShape(s, x, z);
+      devSum += Math.min(d, COOKIE.acc);
+      devN++;
+      const lp = pts[pts.length - 1];
+      if (!lp || Math.hypot(lp[0] - x, lp[1] - z) >= 0.04) {
+        pts.push([x, z]);
+        ts.push(Math.round(t));
+      }
+      if (d < COOKIE.tol)
+        for (let k = 0; k < N; k++)
+          if (!cut[k] && Math.hypot(s[k][0] - x, s[k][1] - z) < COOKIE.tol * 1.2) {
+            cut[k] = 1;
+            cutN++;
+          }
+      if (t - lastStep >= 200) {
+        lastStep = t;
+        steps.push([Math.round(t), r1(prec() * prog())]);
+      }
+      if (t >= COOKIE.duration) return { score: r1(prec() * prog()), fin: COOKIE.duration, steps, extra: line };
+      if (prog() >= 1) {
+        const fin = Math.round(t);
+        steps.push([fin, r1(prec())]);
+        return { score: r1(prec()), fin, steps, extra: line };
+      }
+    }
+  }
+  return { score: r1(prec() * prog()), fin: COOKIE.duration, steps, extra: line };
+}
+
+// Gezogene Linien kompakt: je Koordinate zwei Zeichen (Basis 36), Linien durch Komma getrennt
+const enc = (v: number) => Math.round(Math.max(0, Math.min(1295, ((v + 2.4) / 4.8) * 1295))).toString(36).padStart(2, '0');
+const dec = (t: string) => (parseInt(t, 36) / 1295) * 4.8 - 2.4;
+export const encodeLines = (lines: Pt[][]) => lines.map((l) => l.map(([x, z]) => enc(x) + enc(z)).join('')).join(',');
+export const decodeLines = (str: string): Pt[][] =>
+  str ? str.split(',').map((l) => Array.from({ length: Math.floor(l.length / 4) }, (_, i) => [dec(l.slice(i * 4, i * 4 + 2)), dec(l.slice(i * 4 + 2, i * 4 + 4))] as Pt)) : [];
+
+/**
+ * Keks-Übersicht nach dem Spiel: ein kleines Bild je Spieler mit Umriss (gestrichelt) und der gezogenen Linie.
+ * Rand des Kekses: Radius r (Spielkoordinaten).
+ */
+export function cookieSvg(shape: Shape, lines: Pt[][], r = 2.2) {
+  const pt = ([x, z]: Pt) => `${x.toFixed(2)},${z.toFixed(2)}`;
+  const outline = `<polygon points="${shape.pts.map(pt).join(' ')}" fill="#f2c98f" stroke="#8a5a33" stroke-width="0.05" stroke-dasharray="0.12 0.09"/>`;
+  const drawn = lines
+    .filter((l) => l.length > 1)
+    .map((l) => `<polyline points="${l.map(pt).join(' ')}" fill="none" stroke="#d6336c" stroke-width="0.07" stroke-linecap="round" stroke-linejoin="round"/>`)
+    .join('');
+  return `<svg viewBox="${-r - 0.1} ${-r - 0.1} ${2 * r + 0.2} ${2 * r + 0.2}" aria-hidden="true"><circle r="${r}" fill="#e8b878" stroke="#c98b4f" stroke-width="0.08"/>${outline}${drawn}</svg>`;
 }

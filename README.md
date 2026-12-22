@@ -70,6 +70,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
+- Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
 - Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
@@ -83,12 +84,12 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
-| Keks-Ausstecher | Alle gegen alle / Duell | Drei Formen freihand nachziehen: Man sieht die eigene Linie, gewertet wird die Genauigkeit zum gestrichelten Umriss (je Keks bis 100 Punkte); weit daneben oder zu schnell = Riss, drei Risse = Keks bricht |
+| Keks-Ausstecher | Alle gegen alle / Duell | Einen Keks freihand ausstechen: Die Linie muss den gestrichelten Umriss fast berühren, nur dann zählt die Stelle als ausgestochen. Gewertet wird allein die Genauigkeit in Prozent. Ist der Erste fertig, haben alle anderen noch 5 Sekunden (Countdown oben); wer dann nicht fertig ist, bekommt nur den geschafften Anteil. Danach zeigt das Ergebnis alle Kekse nebeneinander mit der gezogenen Linie |
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kurzen Stoß-Impuls rundum von der schrumpfenden Scholle schleudern; mit Anlauf ist der Stoß viel stärker |
 | Tauziehen | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab; es zählt immer nur ein Finger. Im Duell sind beide im Bild, sonst zeigt der Countdown alle und die Kamera fährt dann zur eigenen Figur |
-| Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand, Teich, Drehmühle; wenigste Schläge gewinnt |
+| Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei von zehn Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand (bremst stark), Teich, Drehmühle, klassische Windmühle mit Tunnel (die Flügel versperren ihn immer wieder), Schlangenweg, Inselgrün, Trichter; wenigste Schläge gewinnt |
 | Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt; ein Balken zählt die Wahlzeit herunter, danach steht das Zeichen fest |
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm. Liegt der Puck 5 s lang still (z. B. weil jemand mauert), wird er in der Mitte neu eingeworfen. Ein Tor zeigt der Spielstand oben, kein Schriftzug übers Feld |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |

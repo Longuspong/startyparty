@@ -1,3 +1,5 @@
+import { botDiff, botTraceOf, traceAt } from '../minigames/botTrace';
+import { cookieBot, cookieShape, cookieSvg, decodeLines, type Pt } from '../minigames/cookieShapes';
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
@@ -704,8 +706,35 @@ export class GameView {
     return `<div class="mgintro">
       <div class="card" style="text-align:center"><span class="cat">${esc(def.name)}</span><h2 style="font-size:clamp(32px,8vw,52px);margin-top:10px">${title}</h2></div>
       <div class="results">${rows}</div>
+      ${def.id === 'cookie' ? this.cookieGallery(s, order) : ''}
       <p class="muted" style="text-align:center;color:#fff">${ph.trophyMove ? 'Der Duell-Sieger nimmt dem Verlierer einen Pokal ab!' : ph.trophy ? 'Pokal-Duell: Der Verlierer hatte keinen Pokal, also gibt es 20 Konfetti.' : ph.duel ? 'Der Duell-Sieger bekommt den Einsatz vom Verlierer.' : 'Belohnung in Konfetti.'}</p>
     </div>`;
+  }
+
+  /** Keks-Ausstecher: alle Kekse nebeneinander, mit der gezogenen Linie, damit man vergleichen kann */
+  private cookieGallery(s: GameState, order: string[]) {
+    const ph = s.phase as Extract<GameState['phase'], { k: 'mgResult' }>;
+    if (ph.seed === undefined) return '';
+    const shape = cookieShape(makeRng(ph.seed));
+    const tiles = order
+      .map((id) => {
+        const p = s.players[id];
+        let lines: Pt[][] = [];
+        if (p.bot) {
+          const tr = botTraceOf('cookie', cookieBot, botDiff(p), ph.seed!, id);
+          const line = tr.extra!;
+          // Bei Abbruch (Zeit um) nur das, was bis dahin gezogen war
+          const v = ph.scores[id];
+          const until = v === tr.score ? Infinity : (tr.steps.find(([, x]) => x >= v)?.[0] ?? Infinity);
+          lines = line.lines.map((l, k) => l.filter((_, i) => line.t[k][i] <= until));
+        } else {
+          const m = this.mirrors.get(id)?.d as { l?: string } | undefined;
+          lines = decodeLines(m?.l ?? '');
+        }
+        return `<div class="cookietile ${id === this.v.me ? 'me' : ''}">${cookieSvg(shape, lines)}<b>${id === this.v.me ? 'Du' : esc(p.name)}</b><small>${Math.round(ph.scores[id] ?? 0)} %</small></div>`;
+      })
+      .join('');
+    return `<div class="cookiegal">${tiles}</div>`;
   }
 
   /** Zwischenstand nach dem Minispiel: erst der alte Stand, dann zählt das Konfetti hoch und die Plätze rutschen */
@@ -1005,9 +1034,18 @@ export class GameView {
     const rng = makeRng((Math.random() * 2 ** 31) >>> 0);
     const seed = rng.int(1, 2 ** 30);
     // Alle anderen sind in der Übung Bots
-    const players = Object.fromEntries(Object.entries(this.s.players).map(([id, p]) => [id, id === me ? p : { ...p, bot: true }]));
+    const players = Object.fromEntries(Object.entries(this.s.players).map(([id, p]) => [id, id === me ? p : { ...p, bot: true, diff: 'medium' as const }]));
     const others = ids.filter((id) => id !== me);
-    const bots = def.live || def.rt ? undefined : Object.fromEntries(others.map((id) => [id, def.bot('medium', rng)]));
+    // Übung: alle anderen spielen als mittlere Bots (wirklich, wo das Spiel es kann)
+    const bots =
+      def.live || def.rt
+        ? undefined
+        : Object.fromEntries(
+            others.map((id) => [
+              id,
+              def.botTrace ? botTraceOf(def.id, def.botTrace, 'medium', seed, id).score : def.botRun ? def.botRun('medium', seed, id, ph.teams, players) : def.bot('medium', rng),
+            ]),
+          );
     const liveVals: Record<string, number> = {};
     const strip = !def.rt;
     const wrap = el(
@@ -1186,10 +1224,12 @@ export class GameView {
     };
     let lastMir = 0;
     const self = this;
+    const doneAt = this.doneAtFn();
     const ctx = {
       root: stage,
       seed: ph.seed,
       me,
+      doneAt,
       teams: ph.teams,
       players: s.players,
       finish,
@@ -1281,6 +1321,7 @@ export class GameView {
       $('.watch', this.full)!.innerHTML = `<div class="banner"><h2>Die Bots spielen…</h2><p class="muted">Ergebnis kommt gleich</p></div>`;
     }
     const self = this;
+    const doneAt = this.doneAtFn();
     [...this.full.querySelectorAll<HTMLElement>('.wcell .mgstage')].forEach((stage, i) => {
       const pid = cells[i];
       games.push(
@@ -1292,6 +1333,7 @@ export class GameView {
           teams: ph.teams,
           players: s.players,
           finish: () => undefined,
+          doneAt,
           get bots() {
             return self.s.phase.k === 'mgPlay' ? self.s.phase.bots : undefined;
           },
@@ -1326,6 +1368,16 @@ export class GameView {
    * Quelle: fertige Ergebnisse, Live-Werte, was das Spiel selbst weiß, die Spiegel der anderen
    * Handys, und bei Bots das feststehende Endergebnis, anteilig über die Spielzeit.
    */
+  /** Für Wettlauf-Spiele: wann (performance.now) hier zum ersten Mal das Ergebnis eines Mitspielers ankam */
+  private doneAtFn() {
+    const seen: Record<string, number> = {};
+    return () => {
+      const cur = this.s.phase;
+      if (cur.k === 'mgPlay') for (const id of Object.keys(cur.scores)) seen[id] ??= performance.now();
+      return seen;
+    };
+  }
+
   private liveChips(games: MgRun[]) {
     const s = this.s;
     const ph = s.phase;
@@ -1342,6 +1394,11 @@ export class GameView {
       const m = (this.mirrors.get(id)?.d as { sc?: number } | undefined)?.sc;
       if (typeof m === 'number') return { v: m, done: false };
       const b = ph.bots?.[id];
+      if (b !== undefined && this.playStart && def.botTrace) {
+        const tr = botTraceOf(def.id, def.botTrace, botDiff(s.players[id]), ph.seed, id);
+        const el = Math.max(0, now - this.playStart);
+        return { v: traceAt(tr, el), done: el >= tr.fin };
+      }
       if (b !== undefined && this.playStart) {
         const el = Math.max(0, now - this.playStart);
         const f = Math.min(1, el / def.duration);

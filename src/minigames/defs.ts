@@ -1,7 +1,17 @@
 import type { Difficulty, MgCat, Player } from '../core/types';
 import type { Rng } from '../core/rng';
-import { COOKIE } from './cookieShapes';
+import { COOKIE, cookieBot } from './cookieShapes';
 import { CROSS, crossBotScore } from './crossCourse';
+import { catcherBot } from './catcherSim';
+import type { TraceFn } from './botTrace';
+import { reactionBot } from './sims/reaction';
+import { simonBot } from './sims/simon';
+import { towerBot } from './sims/tower';
+import { stopwatchBot } from './sims/stopwatch';
+import { scratchBot } from './sims/scratch';
+import { CLIMB, climbBot } from './sims/climb';
+import { golfBot } from './sims/golf';
+export { CLIMB };
 import { GOLF } from './golfCourse';
 import { RPS, rpsBotRun, rpsSettle } from './rpsPlan';
 import { BIKE, bikeSim } from './rt/bikeSim';
@@ -23,8 +33,6 @@ import type { RtFactory } from './rt/types';
  * Gerät, deshalb spielt die Netzwerk-Latenz für das Ergebnis keine Rolle.
  */
 
-/** Seil-Sprint: Seilhöhe (m) und Spielzeit */
-export const CLIMB = { height: 40, duration: 30000 };
 
 /** Rubbel-Rennen: Spielzeit und Anzahl der Lose */
 export const SCRATCH = { duration: 30000, cards: 3 };
@@ -60,11 +68,21 @@ export interface MinigameDef {
   shared?: boolean;
   /** Rundenbasiert: man schießt/spielt abwechselnd und schaut sonst zu */
   turnBased?: boolean;
+  /**
+   * Wettlauf: Ist der Erste fertig, haben die anderen noch so viele ms. Bots, die bis dahin
+   * nicht fertig sind, bekommen ihren Zwischenstand (botLive) zu diesem Zeitpunkt.
+   */
+  race?: number;
   /** Zwischenstand eines Bots nach ms Spielzeit (Standard: gleichmäßig bis zum Endergebnis) */
   botLive?: (final: number, ms: number) => number;
   bot: (diff: Difficulty, rng: Rng) => number;
   /** Bot-Ergebnis, das vom Seed abhängt (die Spiele rechnen genauso, damit Anzeige und Wertung gleich sind) */
   botRun?: (diff: Difficulty, seed: number, id: string, teams: string[][], players: Record<string, Pick<Player, 'bot'> | undefined>) => number;
+  /**
+   * Bot spielt das Spiel wirklich durch (gleicher Seed wie alle): Ergebnis, Verlauf und wann er fertig ist.
+   * Hat Vorrang vor botRun/bot/botLive. Die Spiele zeigen die Bots nach genau diesem Verlauf.
+   */
+  botTrace?: TraceFn<any>;
   /** Am Ende Ergebnisse angleichen (z. B. Bot gegen Mensch im Duell: Nullsumme) */
   settle?: (scores: Record<string, number>, teams: string[][], botLike: (id: string) => boolean) => Record<string, number>;
   /** Für Live-Spiele: Zuwachs pro Tick (dt in ms) */
@@ -88,7 +106,8 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: false,
     worst: 4500,
     unit: 'ms',
-    // Drei Durchgänge; auf dem Handy sind ~400 ms schon gut. Bots tippen manchmal zu früh (+1 s).
+    // Bots spielen die drei Durchgänge wirklich (Reaktionszeit, manchmal zu früh = +1 s)
+    botTrace: reactionBot,
     bot: (d, r) => {
       let sum = 0;
       for (let k = 0; k < 3; k++) {
@@ -108,6 +127,8 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
+    // Bots spielen wirklich mit: dieselben Teile, begrenztes Tempo, Reaktionszeit, übersehene Wolken
+    botTrace: catcherBot,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 16, 25, 31), 3), 0, 40)),
   },
   {
@@ -136,6 +157,7 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: true,
     worst: 0,
     unit: 'Kristalle',
+    botTrace: simonBot,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 4, 6.5, 8.5), 1.3), 1, 14)),
   },
   {
@@ -148,6 +170,7 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: true,
     worst: 0,
     unit: 'Blöcke',
+    botTrace: towerBot,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 7, 11, 15), 2), 1, 30)),
   },
   {
@@ -160,30 +183,25 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: false,
     worst: 9000,
     unit: 'ms daneben',
+    botTrace: stopwatchBot,
     bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
   },
   {
     id: 'cookie',
     name: 'Keks-Ausstecher',
     cat: 'ffa',
-    rules: 'Drei Kekse, drei Formen! Setz den Finger auf den gestrichelten Umriss und zieh deine eigene Linie einmal rundherum. Gemessen wird, wie genau deine Linie auf dem Umriss liegt: Jeder Keks gibt so viele Punkte, wie du in Prozent genau warst. Aber vorsichtig: Wer weit danebenfährt oder zu schnell ist, macht einen Riss. Nach drei Rissen bricht der Keks und gibt 0 Punkte.',
+    rules: `Ein Keks, eine Form. Zieh deine Linie einmal rundherum, möglichst genau auf dem gestrichelten Umriss: Nur wo sie ihn fast berührt, ist er ausgestochen. Es zählt allein die Genauigkeit. Sobald der Erste fertig ist, haben alle anderen noch ${COOKIE.race / 1000} Sekunden. Wer dann nicht fertig ist, bekommt nur den geschafften Teil angerechnet.`,
     controls: 'Finger auf den Umriss setzen und die Form freihand nachziehen',
     duration: COOKIE.duration,
+    race: COOKIE.race,
     higherBetter: true,
     worst: 0,
-    unit: '',
-    fmt: (v) => `${Math.round(v)} von 300 Punkten`,
-    liveFmt: (v) => `${Math.round(v)} P.`,
-    botLive: (v, ms) => (v * Math.min(ms, COOKIE.duration)) / COOKIE.duration,
-    bot: (d, r) => {
-      // je Keks die Genauigkeit in Prozent; manchmal bricht einer
-      let sum = 0;
-      for (let k = 0; k < COOKIE.cookies; k++) {
-        if (r.chance(pick(d, 0.2, 0.1, 0.04))) continue;
-        sum += clamp(r.gauss(pick(d, 58, 70, 79), pick(d, 9, 7, 5)), 20, 95);
-      }
-      return Math.round(sum * 10) / 10;
-    },
+    unit: '%',
+    fmt: (v) => `${Math.round(v)} % genau`,
+    liveFmt: (v) => `${Math.round(v)} %`,
+    // Bots stechen wirklich aus (wackelnde Hand, gleiche Wertung)
+    botTrace: cookieBot,
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 45, 58, 70), pick(d, 9, 7, 5)), 15, 95) * 10) / 10,
   },
   {
     id: 'scratch',
@@ -202,6 +220,7 @@ export const MINIGAMES: MinigameDef[] = [
       return ms >= t ? v : Math.min(299.9, (300 * ms) / t);
     },
     liveFmt: (v) => (v >= 300 ? 'alle frei!' : `Los ${Math.min(3, Math.floor(v / 100) + 1)} · ${Math.round(v % 100)} %`),
+    botTrace: scratchBot,
     bot: (d, r) => {
       // Zeit für alle drei Lose; leichte Bots schaffen es manchmal nicht
       const t = r.gauss(pick(d, 23000, 18000, 13500), pick(d, 3500, 2500, 1500));
@@ -248,8 +267,8 @@ export const MINIGAMES: MinigameDef[] = [
     unit: 'Schläge',
     fmt: (v) => `${v} ${v === 1 ? 'Schlag' : 'Schläge'}`,
     liveFmt: (v) => `${Math.round(v)} Schl.`,
-    // Bots schlagen in festem Takt; ihr Stand = Schläge bisher
-    botLive: (v, ms) => Math.min(v, Math.floor(ms / GOLF.step)),
+    // Bots planen jeden Schlag und spielen mit derselben Ball-Physik
+    botTrace: golfBot,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 12.5, 10.5, 9), pick(d, 1.8, 1.4, 1.1)), 5, GOLF.holes * GOLF.giveUp)),
   },
   {
@@ -319,6 +338,7 @@ export const MINIGAMES: MinigameDef[] = [
       const fin = CLIMB.duration - (v - 1000) * 100;
       return ms >= fin ? v : Math.min(CLIMB.height - 0.1, Math.round(((CLIMB.height * ms) / fin) * 10) / 10);
     },
+    botTrace: climbBot,
     bot: (d, r) => {
       const t = r.gauss(pick(d, 20000, 14500, 12000), pick(d, 3500, 2000, 1500));
       if (t >= CLIMB.duration) return Math.round(clamp(r.gauss(32, 4), 10, CLIMB.height - 1) * 10) / 10;

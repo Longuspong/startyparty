@@ -15,15 +15,16 @@ import {
   golfCourse,
   golfScore,
   holeWalls,
-  routeAt,
+  millAngle,
   spinnerEnds,
-  splitStrokes,
   stepBall,
   type Ball,
   type Hole,
 } from './golfCourse';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
+import { botDiff, botTraceOf, traceAt } from './botTrace';
+import { golfBot, golfBotAt } from './sims/golf';
 
 /** Abstand der Bahnen in der Welt (nebeneinander) */
 const GAP = 14;
@@ -60,6 +61,7 @@ export const golf: MgStart = (ctx) => {
   ground.receiveShadow = true;
   sc.add(ground);
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
+  const mills: { obj: THREE.Group; h: Hole }[] = [];
   const flags: THREE.Group[] = [];
   holes.forEach((h, k) => {
     const g = new THREE.Group();
@@ -96,10 +98,20 @@ export const golf: MgStart = (ctx) => {
         g.add(dot);
       }
     }
+    // Sand: hell und körnig, mit Rand – deutlich anders als der grüne Filz (und bremst viel stärker)
     for (const [x0, z0, x1, z1] of h.sand) {
-      const s = mesh(new THREE.BoxGeometry(x1 - x0, 0.02, z1 - z0), '#ecd38a', false);
-      s.position.set((x0 + x1) / 2, 0.005, (z0 + z1) / 2);
-      g.add(s);
+      const rim = mesh(new THREE.BoxGeometry(x1 - x0, 0.03, z1 - z0), '#c9a24e', false);
+      rim.position.set((x0 + x1) / 2, 0.012, (z0 + z1) / 2);
+      const s = mesh(new THREE.BoxGeometry(Math.max(0.05, x1 - x0 - 0.08), 0.03, Math.max(0.05, z1 - z0 - 0.08)), '#f9e09a', false);
+      s.position.set((x0 + x1) / 2, 0.02, (z0 + z1) / 2);
+      g.add(rim, s);
+      const rs = makeRng(Math.round((x0 + z0 * 7) * 100) + k);
+      const n = Math.round((x1 - x0) * (z1 - z0) * 26);
+      for (let i = 0; i < n; i++) {
+        const dot = mesh(new THREE.BoxGeometry(0.035, 0.01, 0.035), i % 3 ? '#e0bd62' : '#fff3c4', false);
+        dot.position.set(x0 + 0.06 + rs.next() * (x1 - x0 - 0.12), 0.037, z0 + 0.06 + rs.next() * (z1 - z0 - 0.12));
+        g.add(dot);
+      }
     }
     for (const [x0, z0, x1, z1] of h.water) {
       const wtr = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.03, z1 - z0), new THREE.MeshLambertMaterial({ color: '#3f8fd0', transparent: true, opacity: 0.92 }));
@@ -117,6 +129,53 @@ export const golf: MgStart = (ctx) => {
       duck.add(body, head, beak);
       duck.position.set((x0 + x1) / 2, 0.08, (z0 + z1) / 2);
       g.add(duck);
+    }
+    if (h.mill) {
+      const m = h.mill;
+      const house = new THREE.Group();
+      const hgt = 0.7;
+      const sideW = (m.w - m.gap) / 2;
+      for (const sgn of [-1, 1]) {
+        const blk = mesh(new THREE.BoxGeometry(sideW, hgt, m.d), '#f4ead8');
+        blk.position.set(m.x + sgn * (m.gap / 2 + sideW / 2), hgt / 2, m.z);
+        house.add(blk);
+      }
+      const lintel = mesh(new THREE.BoxGeometry(m.gap + 0.02, hgt - 0.34, m.d), '#f4ead8');
+      lintel.position.set(m.x, 0.34 + (hgt - 0.34) / 2, m.z);
+      const tunnel = mesh(new THREE.BoxGeometry(m.gap, 0.01, m.d), '#2f6b3f', false);
+      tunnel.position.set(m.x, 0.003, m.z);
+      // Satteldach: zwei schräge Platten
+      const slope = (m.d / 2 + 0.12) / Math.cos(0.6);
+      for (const sgn of [-1, 1]) {
+        const plate = mesh(new THREE.BoxGeometry(m.w + 0.12, 0.06, slope), '#c8553d');
+        plate.rotation.x = sgn * 0.6;
+        plate.position.set(m.x, hgt + Math.sin(0.6) * slope * 0.5, m.z + sgn * Math.cos(0.6) * slope * 0.5);
+        house.add(plate);
+      }
+      // Türbogen über dem Tunnel
+      const door = mesh(new THREE.BoxGeometry(m.gap + 0.12, 0.08, 0.06), '#8a5a33', false);
+      door.position.set(m.x, 0.36, m.z + m.d / 2 + 0.02);
+      house.add(lintel, tunnel, door);
+      // Flügel vor dem Tunnel, nach hinten gekippt, damit man sie von oben gut sieht
+      const tilt = new THREE.Group();
+      tilt.position.set(m.x, 0.62, m.z + m.d / 2 + 0.14);
+      tilt.rotation.x = -0.95;
+      const hub = new THREE.Group();
+      for (let b = 0; b < 4; b++) {
+        const arm = new THREE.Group();
+        const board = mesh(new THREE.BoxGeometry(0.34, 0.66, 0.03), b % 2 ? '#ffffff' : '#ffd166');
+        board.position.set(0.06, 0.4, 0);
+        const spar = mesh(new THREE.BoxGeometry(0.04, 0.78, 0.05), '#8a5a33', false);
+        spar.position.y = 0.39;
+        arm.add(board, spar);
+        arm.rotation.z = (b * Math.PI) / 2;
+        hub.add(arm);
+      }
+      const cap = mesh(new THREE.SphereGeometry(0.09, 8, 6), '#8a5a33');
+      hub.add(cap);
+      tilt.add(hub);
+      g.add(house, tilt);
+      mills.push({ obj: hub, h });
     }
     if (h.spinner) {
       const s = h.spinner;
@@ -377,27 +436,12 @@ export const golf: MgStart = (ctx) => {
 
   // Andere: Menschen über den Spiegel, Bots nach ihrem feststehenden Ergebnis
   const isBot = (id: string) => !!ctx.players[id]?.bot || (ctx.bots?.[id] !== undefined && !ctx.players[id]);
+  // Bots spielen wirklich: Ballweg und Schläge aus ihrem durchgerechneten Spiel
+  const botTr = (id: string) => botTraceOf('golf', golfBot, botDiff(ctx.players[id]), ctx.seed, id);
   const botState = (id: string, ms: number) => {
-    const total = ctx.bots?.[id] ?? 12;
-    const split = splitStrokes(total);
-    const n = Math.min(total, Math.floor(ms / GOLF.step));
-    const u = (ms % GOLF.step) / GOLF.step;
-    // in welchem Loch, wie viele Schläge darin
-    let rest = n;
-    let h = 0;
-    while (h < split.length - 1 && rest >= split[h]) {
-      rest -= split[h];
-      h++;
-    }
-    if (n >= total) return { h: split.length - 1, x: 0, z: 0, sc: total, vis: false };
-    const nh = split[h];
-    const real = nh >= GOLF.giveUp ? GOLF.maxStrokes : nh;
-    const frac = (j: number) => (j <= 0 ? 0 : j >= real ? (nh >= GOLF.giveUp ? 0.9 : 1) : (j / real) * 0.92);
-    const roll = Math.min(1, u / 0.45);
-    const e = 1 - Math.pow(1 - roll, 3);
-    const f = rest < real ? frac(rest) + (frac(rest + 1) - frac(rest)) * e : frac(real);
-    const [x, z] = routeAt(holes[h].route, f);
-    return { h, x, z, sc: n, vis: !(rest >= real && nh < GOLF.giveUp && roll >= 1) };
+    const tr = botTr(id);
+    const b = golfBotAt(tr.extra!, ms);
+    return { h: b.h, x: b.x, z: b.z, sc: traceAt(tr, ms), vis: b.vis && ms < tr.fin };
   };
   const otherState = (id: string, ms: number) => {
     if (isBot(id)) return botState(id, ms);
@@ -443,6 +487,8 @@ export const golf: MgStart = (ctx) => {
       const [ax, az, bx, bz] = spinnerEnds(s.h.spinner!, tw);
       s.obj.rotation.y = -Math.atan2(bz - az, bx - ax);
     }
+    // Windmühle: Flügel 0 zeigt bei Winkel 0 nach oben; der Tunnel ist zu, wenn einer nach unten zeigt
+    for (const m of mills) m.obj.rotation.z = millAngle(m.h.mill!, tw);
     // eigener Ball
     if (me) {
       const h = holes[S.h];
