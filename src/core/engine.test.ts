@@ -71,6 +71,24 @@ describe('Minispiel-Wertung', () => {
 });
 
 describe('Engine', () => {
+  it('Modus-Rad zu viert: Hälfte jeder gegen jeden, je ein Viertel 2 gegen 2 und 1 gegen 3', () => {
+    const { e } = setup(11, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'start' }, true);
+    const count: Record<string, number> = {};
+    const spins = 2000;
+    for (let i = 0; i < spins; i++) {
+      (e as unknown as { startMgIntro(): void }).startMgIntro();
+      const ph = e.s.phase;
+      if (ph.k !== 'mgIntro') throw new Error(ph.k);
+      expect([...ph.modes!].sort()).toEqual(['1 gegen 3', '2 gegen 2', 'Jeder gegen jeden', 'Jeder gegen jeden']);
+      const shape = ph.teams.map((t) => t.length).join();
+      count[shape] = (count[shape] ?? 0) + 1;
+    }
+    expect(count['1,1,1,1'] / spins).toBeCloseTo(0.5, 1);
+    expect(count['2,2'] / spins).toBeCloseTo(0.25, 1);
+    expect(count['1,3'] / spins).toBeCloseTo(0.25, 1);
+  });
+
   for (const [label, mode, humans, total] of [
     ['1 gegen 1 Bot', 'ffa', ['h1'], 2],
     ['3 Menschen + 1 Bot', 'ffa', ['h1', 'h2', 'h3'], 4],
