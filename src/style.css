@@ -1651,7 +1651,8 @@ body.fullon .mghead {
 .full.play {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
-.livestrip {
+.livestrip,
+.rtchips {
   gap: 5px;
   padding: 6px 8px;
   background: var(--ink);
@@ -1659,6 +1660,7 @@ body.fullon .mghead {
 /* Feste Plätze: alle in einer Zeile, jeder gleich breit, Name über dem Wert.
    So rutscht nichts in eine zweite Zeile, wenn die Zahlen breiter werden. */
 .livestrip,
+.rtchips,
 .watchbar {
   display: flex;
   flex-wrap: nowrap;
@@ -1666,6 +1668,7 @@ body.fullon .mghead {
   height: 52px;
 }
 .livestrip .wchip,
+.rtchips .wchip,
 .watchbar .wchip {
   flex: 1 1 0;
   max-width: 150px;
@@ -1679,6 +1682,7 @@ body.fullon .mghead {
   border-radius: 14px;
 }
 .livestrip .wchip svg,
+.rtchips .wchip svg,
 .watchbar .wchip svg {
   grid-row: span 2;
   align-self: center;
@@ -1686,14 +1690,17 @@ body.fullon .mghead {
   height: 24px;
 }
 .livestrip .wchip b,
+.rtchips .wchip b,
 .watchbar .wchip b,
 .livestrip .wchip small,
+.rtchips .wchip small,
 .watchbar .wchip small {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .livestrip .wchip small,
+.rtchips .wchip small,
 .watchbar .wchip small {
   font-variant-numeric: tabular-nums;
 }
@@ -1711,6 +1718,12 @@ body.fullon .mghead {
   align-self: center;
   color: #fff;
   font: 400 15px var(--head);
+}
+
+/* Punkteleiste innerhalb der Szene (Echtzeit-Spiele) */
+.rtchips {
+  border-radius: 16px;
+  margin-bottom: 8px;
 }
 
 /* ---------- Punkte-Animationen ---------- */

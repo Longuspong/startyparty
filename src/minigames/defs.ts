@@ -22,6 +22,8 @@ import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
 import { PILLOW, pillowSim } from './rt/pillowSim';
+import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
+import { CHEST, chestSim } from './rt/chestSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -374,6 +376,35 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'curling',
+    name: 'Eisstock',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Wer zu weit schießt, landet im Wasser, wer nicht über die rote Linie kommt, verliert den Stein. Danach geht es in umgekehrter Reihenfolge zurück. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
+    controls: 'Zurückziehen wie eine Schleuder, loslassen',
+    duration: CURL.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    rt: curlingSim,
+    fmt: curlFmt,
+    bot: () => 0,
+  },
+  {
+    id: 'chests',
+    name: 'Schatztruhen',
+    cat: 'ffa',
+    shared: true,
+    rules: `Vier Truhen, und alle sehen, was drin ist. Jeder tippt heimlich eine an. Bist du allein an deiner Truhe, gehört der Schatz dir. Wollten mehrere dieselbe, gehen alle dort leer aus! Bis zum Aufdecken darfst du umentscheiden. Drohen, versprechen und lügen ist erlaubt. ${CHEST.rounds} Runden, die meisten Punkte gewinnen.`,
+    controls: 'Truhe antippen',
+    duration: CHEST.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    rt: chestSim,
+    bot: () => 0,
+  },
+  {
     id: 'mole',
     name: 'Maulwurf-Jagd',
     cat: '1v3',
@@ -474,6 +505,8 @@ export const SLOTS: Record<string, Slot[]> = {
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
+  curling: ['ffa', 'duel'],
+  chests: ['ffa', 'duel'],
   rps: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],
