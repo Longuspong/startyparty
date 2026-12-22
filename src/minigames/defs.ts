@@ -22,7 +22,7 @@ import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
 import { PILLOW, pillowSim } from './rt/pillowSim';
-import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
+import { BOULE, bouleFmt, bouleSim } from './rt/bouleSim';
 import { CHEST, chestSim } from './rt/chestSim';
 import { PASS, passSim } from './rt/passSim';
 import type { RtFactory } from './rt/types';
@@ -377,18 +377,18 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
-    id: 'curling',
-    name: 'Eisstock',
+    id: 'boule',
+    name: 'Strand-Boule',
     cat: 'ffa',
     shared: true,
-    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Hinten und an den Seiten prallen die Steine ab. Nur wer nicht über die rote Linie kommt, verliert den Stein. In der nächsten Runde schießt zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Schuss. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
-    controls: 'Zurückziehen wie eine Schleuder, loslassen',
-    duration: CURL.duration,
+    rules: 'Ihr werft nacheinander schwere Kugeln in den Sand, möglichst nah an die Mitte. Wisch nach vorn: Die Richtung bestimmt, wohin die Kugel fliegt, das Tempo, wie weit. Die Kugeln der anderen darfst du wegkicken! Gezählt wird erst, wenn alle liegen: innen 5 Punkte, dann 3 und 2, überall sonst im Sand 1. In der nächsten Runde wirft zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Wurf. Bei Gleichstand zählt die Kugel, die am nächsten an der Mitte liegt.',
+    controls: 'Nach vorn wischen = werfen',
+    duration: BOULE.duration,
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
-    rt: curlingSim,
-    fmt: curlFmt,
+    rt: bouleSim,
+    fmt: bouleFmt,
     bot: () => 0,
   },
   {
@@ -410,14 +410,14 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Rüber damit!',
     cat: 'ffa',
     shared: true,
-    rules: `Jeder sammelt eine Form: Würfel, Pyramide, Kugel oder Zylinder. Deine Form ziehst du nach unten, das gibt einen Punkt. Alles andere schiebst du nach links oder rechts zum Nachbarn. Aber Vorsicht: Schiebst du jemandem seine eigene Form zu, schenkst du ihm einen Punkt! Ist ein Feld voll, prallt alles daran ab, und auf dein volles Feld kommt nichts Neues. Was zu lange liegt, zerbröselt. Wer zuerst ${PASS.goal} Teile hat, gewinnt.`,
+    rules: 'In deine Kiste fallen ständig Teile. Jeder sammelt eine Form: Würfel, Pyramide, Kugel oder Zylinder. Deine Form ziehst du nach unten heraus, das gibt einen Punkt. Alles andere schiebst du nach links oder rechts in die Kiste des Nachbarn. Aber Vorsicht: Schiebst du jemandem seine eigene Form zu, schenkst du ihm einen Punkt! Halte deine Kiste leer: An verschüttete Teile kommst du nicht heran, und was über den Rand rollt, ist verloren. Wer am Ende die meisten Punkte hat, gewinnt.',
     controls: 'Eigene Form nach unten, Rest nach links/rechts wischen',
     duration: PASS.duration,
     higherBetter: true,
     worst: 0,
-    unit: 'Teile',
+    unit: 'Punkte',
     rt: passSim,
-    fmt: (v) => `${v} ${v === 1 ? 'Teil' : 'Teile'} gesammelt`,
+    fmt: (v) => `${v} ${v === 1 ? 'Punkt' : 'Punkte'}`,
     bot: () => 0,
   },
   {
@@ -521,7 +521,7 @@ export const SLOTS: Record<string, Slot[]> = {
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
-  curling: ['ffa', 'duel'],
+  boule: ['ffa', 'duel'],
   chests: ['ffa', 'duel'],
   // braucht zwei verschiedene Nachbarn
   pass: ['ffa'],

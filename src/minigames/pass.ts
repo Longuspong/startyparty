@@ -4,44 +4,30 @@ import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { figure } from './kit3d';
-import { PASS, passCell, passInput, passNeighbor, type PassDir } from './rt/passSim';
+import { PASS, isCovered, passBoxes, passInput, passNeighbor, type PassDir } from './rt/passSim';
 import { rtChips } from './rtChips';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
-const CW = 1.35;
-const CD = 1.6;
-const ROWS = PASS.slots / PASS.cols;
-const slotX = (k: number) => ((k % PASS.cols) - (PASS.cols - 1) / 2) * CW;
-const slotZ = (k: number) => (Math.floor(k / PASS.cols) - (ROWS - 1) / 2) * CD;
-
-/** Die vier Formen, leicht gekippt, damit man sie von oben auseinanderhält */
-function shapeMesh(shape: number, color: string) {
-  const geo = [
-    () => new THREE.BoxGeometry(0.72, 0.72, 0.72),
-    () => new THREE.ConeGeometry(0.58, 0.95, 4),
-    () => new THREE.SphereGeometry(0.47, 18, 12),
-    () => new THREE.CylinderGeometry(0.33, 0.33, 0.95, 18),
-  ][shape % 4]();
-  const m = mesh(geo, color);
-  if (shape % 4 === 0) m.rotation.y = 0.5;
-  if (shape % 4 === 1) m.rotation.set(-0.55, 0, 0);
-  if (shape % 4 === 3) m.rotation.set(0, 0, 1.15);
-  const g = new THREE.Group();
-  m.position.y = 0.5;
-  g.add(m);
-  return g;
-}
+const { W, D, H, r: R } = PASS;
+/** Eigene Kiste vorne, die anderen dahinter */
+const OWN_Z = 1.5;
+const BACK_Z = -4.1;
+const CHUTE_Z = OWN_Z + D + 1.15;
 
 interface Item {
   g: THREE.Group;
+  spin: THREE.Group;
+  id: number;
   shape: number;
-  /** Abstand zum Platz (fliegt herein, folgt dem Finger, fliegt hinaus) */
+  /** Versatz durch den Finger bzw. beim Wegfliegen */
   ox: number;
+  oy: number;
   oz: number;
   /** schon losgeschickt, Host hat noch nicht geantwortet */
   sent: PassDir | null;
   drag: boolean;
+  covered: boolean;
 }
 
 /** Rüber damit!: Darstellung der Host-Simulation (siehe rt/passSim.ts) */
@@ -51,108 +37,130 @@ export const pass: MgStart = (ctx) => {
   const playing = !!ctx.me && ids.includes(ctx.me);
   const meI = playing ? ids.indexOf(ctx.me) : -1;
   const colOf = (i: number) => CHAR_BY_ID[ctx.players[ids[i]].char]?.color ?? '#ffffff';
-  const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fov: 36, shadow: 8 });
+  const st = new Stage3D(ctx.root, { bg: '#9fdcf7', fov: 42, fog: [30, 70], shadow: 9 });
   const sc = st.scene;
-  const ground = mesh(new THREE.PlaneGeometry(60, 60), '#7cc7ea', false);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -0.4;
-  sc.add(ground);
+  const lawn = mesh(new THREE.BoxGeometry(80, 1, 80), '#86cc6a', false);
+  lawn.position.y = -0.62;
+  sc.add(lawn);
+  const deck = mesh(new THREE.BoxGeometry(11, 0.12, 13), '#dfe7ee');
+  deck.position.set(0, -0.08, -1);
+  sc.add(deck);
+  for (let k = -5; k <= 5; k++) {
+    const gap = mesh(new THREE.BoxGeometry(0.04, 0.13, 13), '#c3d0db', false);
+    gap.position.set(k, -0.075, -1);
+    sc.add(gap);
+  }
   const fx = new Particles();
   sc.add(fx.group);
 
-  const buildBoard = (i: number, x: number, z: number, scale: number, own: boolean) => {
+  const geos = [
+    new THREE.BoxGeometry(0.7, 0.7, 0.7),
+    new THREE.ConeGeometry(0.56, 0.86, 4),
+    new THREE.SphereGeometry(0.45, 18, 12),
+    new THREE.CylinderGeometry(0.33, 0.33, 0.8, 16),
+  ];
+  const shapeMesh = (shape: number) => {
+    const spin = new THREE.Group();
+    spin.add(mesh(geos[shape % 4], colOf(shape)));
     const g = new THREE.Group();
-    const w = PASS.cols * CW + 0.1;
-    const d = ROWS * CD + 0.1;
-    const frame = mesh(new THREE.BoxGeometry(w + 0.24, 0.3, d + 0.24), colOf(i));
-    frame.position.y = -0.17;
-    const alarm = mesh(new THREE.BoxGeometry(w + 0.5, 0.28, d + 0.5), '#ff3b5c', false);
-    alarm.position.y = -0.2;
-    alarm.visible = false;
-    const top = mesh(new THREE.BoxGeometry(w, 0.1, d), '#fff8e6');
-    top.position.y = -0.03;
-    g.add(frame, alarm, top);
-    for (let k = 0; k < PASS.slots; k++) {
-      const c = mesh(new THREE.BoxGeometry(CW - 0.16, 0.04, CD - 0.16), '#f0e2bd', false);
-      c.position.set(slotX(k), 0.03, slotZ(k));
-      g.add(c);
+    g.add(spin);
+    return { g, spin };
+  };
+  /** Form als Zeichen: leicht gekippt, damit man sie gut erkennt */
+  const icon = (shape: number, scale: number) => {
+    const s = shapeMesh(shape);
+    s.spin.rotation.set(shape === 3 ? 0.4 : 0.35, 0.6, shape === 3 ? 1 : 0);
+    s.g.scale.setScalar(scale);
+    return s.g;
+  };
+
+  const glass = new THREE.MeshLambertMaterial({ color: '#dff4ff', transparent: true, opacity: 0.28, depthWrite: false });
+  const buildBox = (i: number, x: number, z: number, scale: number, own: boolean) => {
+    const g = new THREE.Group();
+    const T = 0.12;
+    const floor = mesh(new THREE.BoxGeometry(W * 2 + T * 2, 0.1, D * 2 + T * 2), '#e3cda0');
+    floor.position.y = -0.03;
+    g.add(floor);
+    for (const s of [-1, 1]) {
+      const side = mesh(new THREE.BoxGeometry(T, H, D * 2), '#f1dfb8');
+      side.position.set(s * (W + T / 2), H / 2, 0);
+      const rim = mesh(new THREE.BoxGeometry(T * 1.8, 0.12, D * 2 + T * 3), colOf(i), false);
+      rim.position.set(s * (W + T / 2), H, 0);
+      const rail = mesh(new THREE.BoxGeometry(W * 2 + T * 3, 0.12, T * 1.8), colOf(i), false);
+      rail.position.set(0, H, s * (D + T / 2));
+      g.add(side, rim, rail);
     }
+    const back = mesh(new THREE.BoxGeometry(W * 2 + T * 2, H, T), '#f1dfb8');
+    back.position.set(0, H / 2, -D - T / 2);
+    // Vorne Glas: Man sieht, was unten verschüttet liegt
+    const front = new THREE.Mesh(new THREE.BoxGeometry(W * 2 + T * 2, H, T), glass);
+    front.position.set(0, H / 2, D + T / 2);
+    front.renderOrder = 5;
+    g.add(back, front);
     if (!own) {
       // Wer spielt hier, und was sammelt er?
-      const f = figure(ctx.players[ids[i]].char, 1.1);
-      f.g.position.set(-0.75, 0, -d / 2 - 1.05);
-      const want = shapeMesh(i, colOf(i));
-      want.scale.setScalar(1.25);
-      want.position.set(0.95, 0, -d / 2 - 0.95);
+      const f = figure(ctx.players[ids[i]].char, 1.5);
+      f.g.position.set(-0.8, 0, -D - 1.3);
+      const want = icon(i, 1.35);
+      want.position.set(1, 1.9, -D - 1.2);
       g.add(f.g, want);
     }
     g.position.set(x, 0, z);
     g.scale.setScalar(scale);
     sc.add(g);
-    return { i, g, alarm, items: Array<Item | null>(PASS.slots).fill(null) };
+    return { i, g, items: new Map<number, Item>() };
   };
 
-  // Eigenes Feld groß, darüber klein die anderen (links und rechts die Nachbarn). Zuschauer sehen alle gleich groß.
-  const OWN_Z = 1.7;
-  const boards: ReturnType<typeof buildBoard>[] = [];
-  const sides: { to: number; g: THREE.Group; wall: THREE.Mesh; grey: THREE.Mesh }[] = [];
-  let chute: THREE.Group | null = null;
+  const boxes: ReturnType<typeof buildBox>[] = [];
   if (playing) {
-    boards.push(buildBoard(meI, 0, OWN_Z, 1, true));
+    boxes.push(buildBox(meI, 0, OWN_Z, 1, true));
     const L = passNeighbor(meI, 0, n);
-    const R = passNeighbor(meI, 1, n);
-    const rest = ids.map((_, k) => k).filter((k) => k !== meI && k !== L && k !== R);
-    boards.push(buildBoard(L, -1.95, -2.55, 0.4, false));
-    if (R !== L) boards.push(buildBoard(R, 1.95, -2.55, 0.4, false));
-    rest.forEach((k) => boards.push(buildBoard(k, 0, -2.55, 0.4, false)));
-    // Ausgänge links und rechts: Farbe und Form des Nachbarn, dem man etwas zuschiebt
-    for (const [sx, to] of [[-1, L], [1, R]] as const) {
+    const Rt = passNeighbor(meI, 1, n);
+    const rest = ids.map((_, k) => k).filter((k) => k !== meI && k !== L && k !== Rt);
+    boxes.push(buildBox(L, -2.35, BACK_Z + 0.5, 0.5, false));
+    if (Rt !== L) boxes.push(buildBox(Rt, 2.35, BACK_Z + 0.5, 0.5, false));
+    rest.forEach((k) => boxes.push(buildBox(k, 0, BACK_Z + 0.1, 0.5, false)));
+    // Ausgänge links und rechts: Farbe und Form des Nachbarn, bei dem es landet
+    for (const [sx, to] of [[-1, L], [1, Rt]] as const) {
       const g = new THREE.Group();
-      const wall = mesh(new THREE.BoxGeometry(0.72, 0.2, ROWS * CD), colOf(to));
-      wall.position.y = -0.1;
-      const grey = mesh(new THREE.BoxGeometry(0.72, 0.22, ROWS * CD), '#8d93a8', false);
-      grey.position.y = -0.09;
-      grey.visible = false;
-      const icon = shapeMesh(to, colOf(to));
-      icon.scale.setScalar(0.62);
-      const plate = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 20), '#ffffff', false);
-      plate.position.set(0, 0.03, -0.5);
-      icon.position.set(0, 0.02, -0.5);
-      const arrow = textSprite(sx < 0 ? '◀' : '▶', { size: 60, scale: 0.6, color: '#ffffff' });
-      arrow.position.set(0, 0.2, 0.55);
-      g.add(wall, grey, plate, icon, arrow);
-      g.position.set(sx * 2.68, 0, OWN_Z);
+      const board = mesh(new THREE.BoxGeometry(0.85, 0.14, D * 2), colOf(to));
+      board.rotation.z = sx * 0.35;
+      board.position.y = 0.75;
+      const post = mesh(new THREE.BoxGeometry(0.2, 0.8, 0.2), '#a8743f');
+      post.position.y = 0.35;
+      const ic = icon(to, 0.72);
+      ic.position.set(0, 1.35, -0.55);
+      const arrow = textSprite(sx < 0 ? '◀' : '▶', { size: 60, scale: 0.7, color: '#ffffff' });
+      arrow.position.set(0, 1.05, 0.55);
+      g.add(board, post, ic, arrow);
+      g.position.set(sx * (W + 0.68), 0, OWN_Z);
       sc.add(g);
-      sides.push({ to, g, wall, grey });
     }
-    // Trichter unten für die eigene Form
-    chute = new THREE.Group();
-    const tray = mesh(new THREE.BoxGeometry(PASS.cols * CW, 0.2, 0.95), colOf(meI));
-    tray.position.y = -0.1;
-    const plate = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.06, 24), '#ffffff', false);
-    plate.position.y = 0.03;
-    const icon = shapeMesh(meI, colOf(meI));
-    icon.scale.setScalar(0.75);
-    chute.add(tray, plate, icon);
-    for (const x of [-1.25, 1.25]) {
-      const a = textSprite('▼', { size: 60, scale: 0.55, color: '#ffffff' });
-      a.position.set(x, 0.2, 0);
-      chute.add(a);
+    // Vorne der Punktbereich für die eigene Form
+    const tray = mesh(new THREE.BoxGeometry(W * 2, 0.2, 1.3), colOf(meI));
+    tray.position.set(0, 0.06, CHUTE_Z);
+    const plate = mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.06, 28), '#ffffff', false);
+    plate.position.set(0, 0.19, CHUTE_Z);
+    const ic = icon(meI, 0.9);
+    ic.position.set(0, 0.6, CHUTE_Z);
+    sc.add(tray, plate, ic);
+    for (const x of [-1.15, 1.15]) {
+      const a = textSprite('▼', { size: 60, scale: 0.65, color: '#ffffff' });
+      a.position.set(x, 0.35, CHUTE_Z);
+      sc.add(a);
     }
-    chute.position.set(0, 0, OWN_Z + CD + 0.75);
-    sc.add(chute);
   } else {
+    // Zuschauer sehen alle Kisten gleich groß
     ids.forEach((_, k) => {
-      const row = Math.floor(k / 2);
       const last = n % 2 === 1 && k === n - 1;
-      boards.push(buildBoard(k, last ? 0 : k % 2 ? 1.75 : -1.75, row ? 2.9 : -1.3, 0.72, false));
+      boxes.push(buildBox(k, last ? 0 : k % 2 ? 2.3 : -2.3, k < 2 ? -2.6 : 2.2, 0.95, false));
     });
   }
 
-  st.fit(() => {
-    const d = st.fitDistance(playing ? 6.8 : 7.2, playing ? 10 : 9.6);
-    st.camera.position.set(0, d * 0.93, d * 0.36);
-    st.camera.lookAt(0, 0, playing ? 0.05 : 0);
+  st.fit((aspect) => {
+    const d = playing ? st.fitDistance(6.3, aspect < 0.8 ? 10 : 9.4) : st.fitDistance(9, 9.5);
+    st.camera.position.set(0, d * 0.82, -0.4 + d * 0.6);
+    st.camera.lookAt(0, 0, playing ? -0.55 : -0.9);
   });
 
   st.hud.innerHTML = `<div style="width:100%"><div class="rtchips"></div><div class="hudrow"><span></span><span class="hudpill" data-time></span></div></div>`;
@@ -160,38 +168,49 @@ export const pass: MgStart = (ctx) => {
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
 
   // ---------- Steuerung: Teil anfassen und wischen (auch mit mehreren Fingern) ----------
-  const own = playing ? boards[0] : null;
-  const drags = new Map<number, { slot: number; item: Item; sx: number; sy: number }>();
-  const queue: { seq: number; slot: number; dir: PassDir; item: Item }[] = [];
+  const own = playing ? boxes[0] : null;
+  const drags = new Map<number, { item: Item; sx: number; sy: number }>();
+  const queue: { seq: number; dir: PassDir; item: Item }[] = [];
   let seq = -1;
   let live = false;
   const send = () => {
-    const q = queue[0];
-    if (q) ctx.rt.input(passInput(q.slot, q.dir, q.seq));
+    const a = queue[0];
+    if (a) ctx.rt.input(passInput(a.item.id, a.dir, a.seq));
   };
   const v = new THREE.Vector3();
-  const screen = (x: number, z: number) => {
-    const r = st.canvas.getBoundingClientRect();
-    v.set(x, 0.4, z).project(st.camera);
-    return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+  const screen = (x: number, y: number, z: number) => {
+    const b = st.canvas.getBoundingClientRect();
+    v.set(x, y, z).project(st.camera);
+    return [b.left + ((v.x + 1) / 2) * b.width, b.top + ((1 - v.y) / 2) * b.height];
   };
-  /** Bildschirm-Pixel pro Welteinheit auf dem eigenen Feld */
-  const pxPerUnit = () => Math.max(1, screen(1, OWN_Z)[0] - screen(0, OWN_Z)[0]);
+  /** Bildschirm-Pixel pro Welteinheit auf Höhe der eigenen Kiste */
+  const pxPerUnit = () => Math.max(1, screen(1, 1, OWN_Z)[0] - screen(0, 1, OWN_Z)[0]);
   const onDown = (e: PointerEvent) => {
     if (!own || !live || (e.target as Element).closest?.('button')) return;
     e.preventDefault();
-    let best = -1;
-    let bd = pxPerUnit() * 0.95;
-    own.items.forEach((it, k) => {
-      if (!it || it.sent !== null || it.drag) return;
-      const [x, y] = screen(slotX(k), OWN_Z + slotZ(k));
+    const u = pxPerUnit();
+    let best: Item | null = null;
+    let bd = u * 0.75;
+    let under: Item | null = null;
+    for (const it of own.items.values()) {
+      if (it.sent !== null || it.drag) continue;
+      const p = it.g.position;
+      const [x, y] = screen(p.x, p.y, OWN_Z + p.z);
       const d = Math.hypot(x - e.clientX, y - e.clientY);
-      if (d < bd) [bd, best] = [d, k];
-    });
-    if (best < 0) return;
-    const item = own.items[best]!;
-    item.drag = true;
-    drags.set(e.pointerId, { slot: best, item, sx: e.clientX, sy: e.clientY });
+      if (it.covered) {
+        if (d < u * 0.45) under = it;
+      } else if (d < bd) [bd, best] = [d, it];
+    }
+    if (!best) {
+      // Verschüttet: erst freiräumen
+      if (under) {
+        sfx.bad();
+        under.oy = 0.12;
+      }
+      return;
+    }
+    best.drag = true;
+    drags.set(e.pointerId, { item: best, sx: e.clientX, sy: e.clientY });
   };
   const onMove = (e: PointerEvent) => {
     const d = drags.get(e.pointerId);
@@ -199,7 +218,7 @@ export const pass: MgStart = (ctx) => {
     e.preventDefault();
     const u = pxPerUnit();
     d.item.ox = (e.clientX - d.sx) / u;
-    d.item.oz = (e.clientY - d.sy) / u;
+    d.item.oz = ((e.clientY - d.sy) / u) * 1.15;
   };
   const onUp = (e: PointerEvent) => {
     const d = drags.get(e.pointerId);
@@ -208,20 +227,20 @@ export const pass: MgStart = (ctx) => {
     d.item.drag = false;
     const dx = e.clientX - d.sx;
     const dy = e.clientY - d.sy;
-    if (e.type === 'pointercancel' || !live || seq < 0 || Math.hypot(dx, dy) < 26 || own!.items[d.slot] !== d.item) return;
+    if (e.type === 'pointercancel' || !live || seq < 0 || Math.hypot(dx, dy) < 26 || own!.items.get(d.item.id) !== d.item) return;
     const side = Math.abs(dx) > Math.abs(dy);
-    // Nach oben geht nichts: das Teil rutscht zurück
+    // Nach oben geht nichts: das Teil fällt zurück
     if (!side && dy < 0) return;
     const dir: PassDir = side ? (dx < 0 ? 0 : 1) : 2;
     if (dir === 2 && d.item.shape !== meI) {
-      // passt nicht in den eigenen Trichter
+      // passt nicht in den eigenen Punktbereich
       sfx.bad();
       vibrate(40);
       return;
     }
     d.item.sent = dir;
     seq = (seq % 15) + 1;
-    queue.push({ seq, slot: d.slot, dir, item: d.item });
+    queue.push({ seq, dir, item: d.item });
     sfx.tap();
     vibrate(10);
     send();
@@ -238,79 +257,101 @@ export const pass: MgStart = (ctx) => {
   const iv = setInterval(send, 60);
 
   const counts = ids.map(() => 0);
+  let lastOver = 0;
   st.start((dt, t) => {
     fx.update(dt);
     const buf = ctx.rt.snaps();
     if (!buf.length) return;
     const snap = buf[buf.length - 1].s;
-    live = snap.t >= 0;
+    live = snap.t >= 0 && snap.t < PASS.duration;
+    const all = passBoxes(snap.w, n);
     if (playing) {
       const ack = snap.p[ctx.me]?.[1] ?? 0;
       if (seq < 0) seq = ack;
       if (queue.length && queue[0].seq === ack) {
-        const q = queue.shift()!;
-        // Teil liegt immer noch da: abgeprallt, weil das Feld des Nachbarn voll ist
-        if (snap.w[meI * PASS.slots + q.slot] && own!.items[q.slot] === q.item) {
-          q.item.sent = null;
+        const a = queue.shift()!;
+        // Teil liegt immer noch da: Es wurde inzwischen verschüttet
+        if (all[meI].some((c) => c.id === a.item.id) && own!.items.get(a.item.id) === a.item) {
+          a.item.sent = null;
           sfx.bad();
-          vibrate([30, 30, 30]);
         }
         send();
       }
     }
-    for (const b of boards) {
+    for (const b of boxes) {
       const mine = b === own;
-      for (let k = 0; k < PASS.slots; k++) {
-        const c = passCell(snap.w[b.i * PASS.slots + k]);
-        let it = b.items[k];
-        if (it && (!c || c.shape !== it.shape)) {
-          // eigenes Teil zerbröselt (nicht weggeschoben)
-          if (mine && it.sent === null) fx.burst(v.set(slotX(k), 0.4, OWN_Z + slotZ(k)), ['#c9b98c', '#e6dab4'], 8, 2, 6);
+      const list = all[b.i];
+      const seen = new Set<number>();
+      for (const c of list) {
+        seen.add(c.id);
+        let it = b.items.get(c.id);
+        if (it && it.shape !== c.shape) {
           b.g.remove(it.g);
-          it = b.items[k] = null;
+          it = undefined;
         }
-        if (!c) continue;
         if (!it) {
-          const g = shapeMesh(c.shape, colOf(c.shape));
+          const { g, spin } = shapeMesh(c.shape);
           b.g.add(g);
-          // Vom Nachbarn kommt es von der Seite herein, sonst ploppt es auf
-          it = b.items[k] = { g, shape: c.shape, ox: c.from === 1 ? -3 : c.from === 2 ? 3 : 0, oz: 0, sent: null, drag: false };
-          g.scale.setScalar(c.from ? 1 : 0.05);
+          spin.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+          // Vom Nachbarn kommt es im Bogen von der Seite
+          it = { g, spin, id: c.id, shape: c.shape, ox: c.from === 1 ? -2 : c.from === 2 ? 2 : 0, oy: 0, oz: 0, sent: null, drag: false, covered: false };
+          g.position.set(c.x, c.y, c.z);
+          b.items.set(c.id, it);
           if (mine && c.from && live) {
             sfx.step();
             vibrate(15);
           }
         }
+        it.covered = mine && isCovered(c, list);
         if (it.sent !== null) {
-          const [gx, gz] = it.sent === 2 ? [-slotX(k), 5] : [it.sent ? 5 : -5, 0];
+          const [gx, gz] = it.sent === 2 ? [-c.x, CHUTE_Z - OWN_Z - c.z] : [it.sent ? 5 : -5, -1.5];
           it.ox += (gx - it.ox) * Math.min(1, dt * 9);
           it.oz += (gz - it.oz) * Math.min(1, dt * 9);
-        } else if (!it.drag) {
-          it.ox -= it.ox * Math.min(1, dt * 11);
-          it.oz -= it.oz * Math.min(1, dt * 11);
+          it.oy += ((it.sent === 2 ? 0.3 : 1.2) - it.oy) * Math.min(1, dt * 9);
+        } else if (it.drag) it.oy += (Math.max(0, H + 0.6 - c.y) - it.oy) * Math.min(1, dt * 14);
+        else {
+          const k = Math.min(1, dt * 11);
+          it.ox -= it.ox * k;
+          it.oy -= it.oy * k;
+          it.oz -= it.oz * k;
         }
-        // Kurz vor dem Zerbröseln zittert und schrumpft es
-        const old = c.life < 3 ? 0.72 + Math.sin(t * 22) * 0.08 : 1;
-        const s = it.g.scale.x + ((it.drag ? 1.2 : old) - it.g.scale.x) * Math.min(1, dt * 14);
-        it.g.scale.setScalar(s);
-        // Eigene Form hüpft leicht: „nimm mich“
-        const hop = mine && c.shape === meI ? Math.abs(Math.sin(t * 5 + k)) * 0.16 : 0;
-        it.g.position.set(slotX(k) + it.ox, (it.drag ? 0.5 : 0) + hop, slotZ(k) + it.oz);
+        // Weich zum neuesten Stand; beim Rollen dreht sich das Teil mit
+        const p = it.g.position;
+        const k = 1 - Math.exp(-dt * 22);
+        const [px, pz] = [p.x, p.z];
+        p.set(p.x + (c.x + it.ox - p.x) * k, p.y + (c.y + it.oy - p.y) * k, p.z + (c.z + it.oz - p.z) * k);
+        if (!it.drag && it.sent === null) {
+          it.spin.rotation.x += ((p.z - pz) / R) * 0.7;
+          it.spin.rotation.z -= ((p.x - px) / R) * 0.7;
+        }
+        const big = it.drag ? 1.15 : 1;
+        it.g.scale.setScalar(it.g.scale.x + (big - it.g.scale.x) * Math.min(1, dt * 14));
+        if (mine && c.out && t - lastOver > 0.5) {
+          // Kiste läuft über
+          lastOver = t;
+          sfx.minus();
+          vibrate(30);
+        }
       }
+      for (const [id, it] of b.items)
+        if (!seen.has(id)) {
+          b.g.remove(it.g);
+          b.items.delete(id);
+        }
       const got = snap.p[ids[b.i]][0];
       if (got > counts[b.i]) {
         if (mine) {
-          fx.burst(v.set(0, 0.4, OWN_Z + CD + 0.75), ['#ffd166', '#ffffff', colOf(meI)], 14, 3.5, 7);
+          fx.burst(v.set(0, 0.6, CHUTE_Z), ['#ffd166', '#ffffff', colOf(meI)], 14, 3.5, 7);
           sfx.good();
         }
         counts[b.i] = got;
       }
-      b.alarm.visible = snap.p[ids[b.i]][2] === 1 && Math.sin(t * 9) > -0.4;
     }
-    // Nachbar voll: sein Ausgang ist grau, dort prallt alles ab
-    for (const s of sides) s.grey.visible = snap.p[ids[s.to]][2] === 1;
-    chips((id) => `${snap.p[id]?.[0] ?? 0} / ${PASS.goal}`);
-    timeEl.textContent = live ? String(Math.max(0, Math.ceil((PASS.duration - snap.t) / 1000))) : '';
+    chips((id) => {
+      const c = snap.p[id]?.[0] ?? 0;
+      return `${c} ${c === 1 ? 'Punkt' : 'Punkte'}`;
+    });
+    timeEl.textContent = snap.t >= 0 ? String(Math.max(0, Math.ceil((PASS.duration - snap.t) / 1000))) : '';
   });
 
   return {
