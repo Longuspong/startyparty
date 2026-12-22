@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Difficulty } from '../../core/types';
 import { makeRng } from '../../core/rng';
 import { CHEST, chestInput, chestSim, evenMix } from './chestSim';
-import { BOULE, BS, bouleFmt, bouleInput, boulePoints, bouleScore, bouleSim, stepBalls, throwBall, type Ball } from './bouleSim';
+import { CURL, ST, curlFmt, curlInput, curlPoints, curlScore, curlingSim, stepStones, type Stone } from './curlingSim';
 import { PASS, isCovered, passBoxes, passInput, passSim } from './passSim';
 import type { RtInput, RtSim } from './types';
 
@@ -19,90 +19,79 @@ const run = (sim: RtSim, bots: string[], max: number) => {
 };
 const all = (d: Difficulty, l = ids) => Object.fromEntries(l.map((i) => [i, d]));
 
-describe('Strand-Boule', () => {
-  const ball = (x = 0, z: number = BOULE.startZ, st: number = BS.wait): Ball => ({ owner: 0, x, y: BOULE.r, z, vx: 0, vy: 0, vz: 0, st });
-  const settle = (l: Ball[]) => {
-    for (let k = 0; k < 150; k++) stepBalls(l, DT);
-  };
-
+describe('Eisstock', () => {
   it('gleich starke Bots: kein Startplatz ist klar im Vorteil, schwer schlägt leicht', () => {
     const wins = [0, 0, 0, 0];
-    const G = 150;
+    const G = 80;
     for (let seed = 1; seed <= G; seed++) {
-      const sim = bouleSim(solo(ids), makeRng(seed), all('medium'), BOULE.duration);
-      const order = [0, 1, 2, 3].map((k) => sim.snap().w[4 + k * 5]);
-      expect(run(sim, ids, BOULE.duration)).toBeLessThan(60);
+      const sim = curlingSim(solo(ids), makeRng(seed), all('medium'), CURL.duration);
+      const w = sim.snap().w;
+      const order = [0, 1, 2, 3].map((k) => w[6 + k * 4]);
+      expect([4, 5, 6, 7].map((k) => w[6 + k * 4])).toEqual([-1, -1, -1, -1]);
+      expect(run(sim, ids, CURL.duration)).toBeLessThan(90);
       const sc = sim.scores();
-      // Zwei Kugeln im Sand: niemand geht leer aus
-      expect(Math.min(...Object.values(sc))).toBeGreaterThanOrEqual(2);
       const best = Math.max(...Object.values(sc));
+      expect(best).toBeGreaterThan(0);
       wins[order.findIndex((o) => sc[ids[o]] === best)]++;
     }
     for (const w of wins) {
-      expect(w).toBeGreaterThan(G * 0.13);
+      expect(w).toBeGreaterThan(G * 0.1);
       expect(w).toBeLessThan(G * 0.4);
     }
     let hard = 0;
-    for (let seed = 1; seed <= 30; seed++) {
-      const sim = bouleSim(solo(['a', 'b']), makeRng(seed), { a: 'hard', b: 'easy' }, BOULE.duration);
-      run(sim, ['a', 'b'], BOULE.duration);
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = curlingSim(solo(['a', 'b']), makeRng(seed), { a: 'hard', b: 'easy' }, CURL.duration);
+      run(sim, ['a', 'b'], CURL.duration);
       if (sim.scores().a > sim.scores().b) hard++;
     }
-    expect(hard).toBeGreaterThan(18);
+    expect(hard).toBeGreaterThan(12);
   }, 60000);
 
-  it('jeder Wurf landet im Sand und zählt; mittlere Stärke trifft die Mitte', () => {
-    for (const pow of [0, 0.25, 0.5, 0.75, 1])
-      for (const ang of [-1, 0, 1]) {
-        const b = ball();
-        throwBall(b, ang, pow);
-        settle([b]);
-        expect(b.st).toBe(BS.sand);
-        expect(b.vx || b.vz).toBeCloseTo(0);
-        expect(Math.abs(b.x)).toBeLessThan(BOULE.W);
-        expect(b.z).toBeLessThan(BOULE.front);
-        expect(b.z).toBeGreaterThan(BOULE.back);
-        expect(boulePoints(b.x, b.z)).toBeGreaterThanOrEqual(1);
-        if (pow === 0.5 && ang === 0) expect(boulePoints(b.x, b.z)).toBe(5);
-      }
-  });
-
-  it('Kicken schiebt eine Kugel weg, aber nur ein kurzes Stück', () => {
-    let moved = 0;
-    for (let pow = 0.3; pow < 0.7; pow += 0.02) {
-      const b = ball();
-      const rest = ball(0, BOULE.targetZ, BS.sand);
-      throwBall(b, 0, pow);
-      settle([b, rest]);
-      const d = Math.hypot(rest.x, rest.z - BOULE.targetZ);
-      moved = Math.max(moved, d);
-      expect(d).toBeLessThan(1.8);
-      expect(Math.hypot(b.x - rest.x, b.z - rest.z)).toBeGreaterThan(BOULE.r * 2 - 0.05);
+  it('Steine kicken sich weg, die Bande hinten hält sie auf dem Eis', () => {
+    const s = (z: number, vz = 0): Stone => ({ owner: 0, x: 0, z, vx: 0, vz, st: ST.ice });
+    const l = [s(0, -6), s(CURL.targetZ)];
+    expect(curlPoints(l[1].x, l[1].z)).toBe(5);
+    for (let k = 0; k < 150; k++) stepStones(l, DT);
+    expect(curlPoints(l[1].x, l[1].z)).toBeLessThan(5);
+    // Schwere Steine: Der getroffene rutscht nur ein Stück, der Schütze schiebt etwas nach
+    const pushed = CURL.targetZ - l[1].z;
+    expect(pushed).toBeGreaterThan(0.6);
+    expect(pushed).toBeLessThan(2.6);
+    const wild = [s(CURL.startZ, -CURL.vMax)];
+    for (let k = 0; k < 200; k++) stepStones(wild, DT);
+    for (const x of [...l, ...wild]) {
+      expect(x.st).toBe(ST.ice);
+      expect(Math.abs(x.z)).toBeLessThan(CURL.L);
     }
-    expect(moved).toBeGreaterThan(0.5);
   });
 
-  it('Mensch: ein Wurf pro Zug, ein alter Wurf zählt nicht nochmal, ohne Eingabe fliegt die Kugel von selbst', () => {
-    const sim = bouleSim(solo(['a', 'b']), makeRng(3), {}, BOULE.duration);
-    const me = ['a', 'b'][sim.snap().w[4]];
-    const step = (i: RtInput, sec: number) => {
-      for (let k = 0; k < sec * 30; k++) sim.step(DT, { [me]: i }, new Set());
+  it('Mensch: ein Schuss pro Zug, altes Loslassen zählt nicht nochmal, ohne Eingabe verfällt der Stein', () => {
+    const sim = curlingSim(solo(['a', 'b']), makeRng(3), {}, CURL.duration);
+    const me = ['a', 'b'][sim.snap().w[6]];
+    const step = (i: RtInput | undefined, sec: number) => {
+      for (let k = 0; k < sec * 30; k++) sim.step(DT, i ? { [me]: i } : {}, new Set());
     };
-    step(bouleInput(0, 0.5, true), 0.5);
+    // Loslassen ohne vorher zu zielen zählt nicht
+    step(curlInput(0, 0.8, true), 0.5);
     expect(sim.snap().w[0]).toBe(0);
-    step(bouleInput(0, 0, false), 0.2);
-    step(bouleInput(0, 0.5, true), 5);
+    step(curlInput(0, 0.8, false), 0.2);
+    expect(sim.snap().w[4]).toBeCloseTo(0.8);
+    step(curlInput(0, 0.8, true), 6);
     expect(sim.snap().w.slice(0, 2)).toEqual([0, 1]);
-    expect(sim.snap().p[me].slice(0, 2)).toEqual([5, 2]);
-    step(bouleInput(0, 0.5, true), 120);
+    expect(sim.snap().p[me][0]).toBeGreaterThan(0);
+    // b tut nichts und a hängt weiter auf „losgelassen“: beide verlieren nur ihre Steine, es geht zu Ende
+    const before = sim.snap().p[me][1];
+    step(curlInput(0, 0.8, true), 100);
+    expect(before).toBe(2);
     expect(sim.done()).toBe(true);
-    for (const v of Object.values(sim.scores())) expect(v).toBeGreaterThan(3);
+    expect(sim.scores()[me]).toBeGreaterThan(1);
   });
 
   it('Gleichstand entscheidet der Abstand zur Mitte', () => {
-    expect(bouleScore(5, 0.1)).toBeGreaterThan(bouleScore(5, 0.4));
-    expect(bouleScore(4, 0)).toBeLessThan(bouleScore(5, 5));
-    expect(bouleFmt(bouleScore(5, 0.23))).toBe('5 Punkte · beste Kugel 0,23 m neben der Mitte');
+    expect(curlScore(5, 0.1)).toBeGreaterThan(curlScore(5, 0.4));
+    expect(curlScore(4, 0)).toBeLessThan(curlScore(5, 5));
+    expect(curlFmt(curlScore(5, 0.23))).toBe('5 Punkte · bester Stein 0,23 m neben der Mitte');
+    expect(curlFmt(0)).toBe('0 Punkte');
   });
 });
 

@@ -22,7 +22,7 @@ import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
 import { PILLOW, pillowSim } from './rt/pillowSim';
-import { BOULE, bouleFmt, bouleSim } from './rt/bouleSim';
+import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
 import { CHEST, chestSim } from './rt/chestSim';
 import { PASS, passSim } from './rt/passSim';
 import type { RtFactory } from './rt/types';
@@ -377,18 +377,18 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
-    id: 'boule',
-    name: 'Strand-Boule',
+    id: 'curling',
+    name: 'Eisstock',
     cat: 'ffa',
     shared: true,
-    rules: 'Ihr werft nacheinander schwere Kugeln in den Sand, möglichst nah an die Mitte. Wisch nach vorn: Die Richtung bestimmt, wohin die Kugel fliegt, das Tempo, wie weit. Die Kugeln der anderen darfst du wegkicken! Gezählt wird erst, wenn alle liegen: innen 5 Punkte, dann 3 und 2, überall sonst im Sand 1. In der nächsten Runde wirft zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Wurf. Bei Gleichstand zählt die Kugel, die am nächsten an der Mitte liegt.',
-    controls: 'Nach vorn wischen = werfen',
-    duration: BOULE.duration,
+    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken, aber sie sind schwer! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Hinten und an den Seiten prallen die Steine ab. Nur wer nicht über die rote Linie kommt, verliert den Stein. In der nächsten Runde schießt zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Schuss. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
+    controls: 'Zurückziehen wie eine Schleuder, loslassen',
+    duration: CURL.duration,
     higherBetter: true,
     worst: 0,
     unit: 'Punkte',
-    rt: bouleSim,
-    fmt: bouleFmt,
+    rt: curlingSim,
+    fmt: curlFmt,
     bot: () => 0,
   },
   {
@@ -521,7 +521,7 @@ export const SLOTS: Record<string, Slot[]> = {
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
-  boule: ['ffa', 'duel'],
+  curling: ['ffa', 'duel'],
   chests: ['ffa', 'duel'],
   // braucht zwei verschiedene Nachbarn
   pass: ['ffa'],

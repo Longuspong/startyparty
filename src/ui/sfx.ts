@@ -59,6 +59,8 @@ export const sfx = {
   /** Schummelhummel: tiefes Summen */
   buzz: () => [0, 0.16, 0.32].forEach((d, i) => tone(150 + i * 25, 0.18, 'sawtooth', 0.035, d, 40)),
   good: () => tone(1046, 0.08, 'triangle', 0.05),
+  /** Dumpfer Schlag: etwas Schweres prallt auf */
+  thud: () => [170, 95].forEach((f) => tone(f, 0.16, 'triangle', 0.09, 0, -50)),
   bad: () => tone(180, 0.18, 'sawtooth', 0.05),
   win: () => [0, 0.1, 0.2, 0.3, 0.45].forEach((d, i) => tone([523, 659, 784, 1046, 1318][i], 0.25, 'triangle', 0.06, d)),
 };
