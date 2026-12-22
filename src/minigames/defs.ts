@@ -24,6 +24,7 @@ import { MOLE, moleSim } from './rt/moleSim';
 import { PILLOW, pillowSim } from './rt/pillowSim';
 import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
 import { CHEST, chestSim } from './rt/chestSim';
+import { PASS, passSim } from './rt/passSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -380,7 +381,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Eisstock',
     cat: 'ffa',
     shared: true,
-    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Wer zu weit schießt, landet im Wasser, wer nicht über die rote Linie kommt, verliert den Stein. Danach geht es in umgekehrter Reihenfolge zurück. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
+    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Hinten und an den Seiten prallen die Steine ab. Nur wer nicht über die rote Linie kommt, verliert den Stein. In der nächsten Runde schießt zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Schuss. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
     controls: 'Zurückziehen wie eine Schleuder, loslassen',
     duration: CURL.duration,
     higherBetter: true,
@@ -402,6 +403,21 @@ export const MINIGAMES: MinigameDef[] = [
     worst: 0,
     unit: 'Punkte',
     rt: chestSim,
+    bot: () => 0,
+  },
+  {
+    id: 'pass',
+    name: 'Rüber damit!',
+    cat: 'ffa',
+    shared: true,
+    rules: `Jeder sammelt eine Form: Würfel, Pyramide, Kugel oder Zylinder. Deine Form ziehst du nach unten, das gibt einen Punkt. Alles andere schiebst du nach links oder rechts zum Nachbarn. Aber Vorsicht: Schiebst du jemandem seine eigene Form zu, schenkst du ihm einen Punkt! Ist ein Feld voll, prallt alles daran ab, und auf dein volles Feld kommt nichts Neues. Was zu lange liegt, zerbröselt. Wer zuerst ${PASS.goal} Teile hat, gewinnt.`,
+    controls: 'Eigene Form nach unten, Rest nach links/rechts wischen',
+    duration: PASS.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Teile',
+    rt: passSim,
+    fmt: (v) => `${v} ${v === 1 ? 'Teil' : 'Teile'} gesammelt`,
     bot: () => 0,
   },
   {
@@ -507,6 +523,8 @@ export const SLOTS: Record<string, Slot[]> = {
   trail: ['ffa', 'duel'],
   curling: ['ffa', 'duel'],
   chests: ['ffa', 'duel'],
+  // braucht zwei verschiedene Nachbarn
+  pass: ['ffa'],
   rps: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],

@@ -5,20 +5,20 @@ import { r2, type RtInput, type RtSim, type RtSnap } from './types';
 /**
  * Eisstock: Alle schießen nacheinander vom selben Punkt auf eine Zielscheibe.
  * Fremde Steine darf man wegkicken, gezählt wird erst, wenn alle Steine liegen.
- * Reihenfolge hin und zurück (1-2-3-4, 4-3-2-1), damit niemand immer als Letzter schießt.
+ * Der letzte Schuss ist der stärkste: Ab der zweiten Runde schießt der Führende zuerst und der Letzte zuletzt.
  *
  * Koordinaten: x nach rechts, z nach unten (geschossen wird von unten nach oben, also Richtung -z).
  */
 export const CURL = {
-  /** halbe Breite und halbe Länge der Bahn; an den Seiten Bande, hinten fällt man ins Wasser */
+  /** halbe Breite und halbe Länge der Bahn; rundherum Bande, kein Stein fällt herunter */
   W: 2.4,
-  L: 5,
+  L: 7,
   r: 0.34,
-  startZ: 4.2,
+  startZ: 6.2,
   /** Wer diese Linie nicht überquert, dessen Stein kommt weg (sonst liegt er im Weg) */
-  hogZ: 2.2,
+  hogZ: 1.8,
   /** Mitte der Zielscheibe */
-  targetZ: -2.3,
+  targetZ: -3.9,
   /** Ringe von innen nach außen: Radius (zur Steinmitte) und Punkte */
   rings: [
     [0.5, 5],
@@ -28,7 +28,7 @@ export const CURL = {
   ] as const,
   /** Bremsen auf dem Eis */
   dec: 2.2,
-  vMax: 6.9,
+  vMax: 8.6,
   /** größte Abweichung von geradeaus */
   maxAng: 1.1,
   minPow: 0.12,
@@ -94,14 +94,11 @@ export function stepStones(stones: Stone[], dt: number, sub = 6): number {
         s.x = Math.sign(s.x) * lim;
         s.vx *= -0.75;
       }
-      // unten Bande, oben offen: Wer zu weit schießt, plumpst ins Wasser
-      if (s.z > CURL.L - CURL.r) {
-        s.z = CURL.L - CURL.r;
-        s.vz *= -0.5;
-      }
-      if (s.z < -CURL.L) {
-        s.st = ST.gone;
-        s.vx = s.vz = 0;
+      // Vorne und hinten schluckt die Bande viel Schwung, damit „voll drauf“ kein guter Schuss ist
+      const end = CURL.L - CURL.r;
+      if (Math.abs(s.z) > end) {
+        s.z = Math.sign(s.z) * end;
+        s.vz *= -0.35;
       }
     }
     for (let i = 0; i < stones.length; i++)
@@ -148,18 +145,18 @@ const launch = (s: Stone, ang: number, pow: number) => {
 
 /** Bots probieren im Kopf ein paar Schüsse durch und zittern dann je nach Stufe */
 const BOT: Record<Difficulty, { tries: number; ang: number; pow: number }> = {
-  easy: { tries: 5, ang: 0.085, pow: 0.075 },
-  medium: { tries: 14, ang: 0.045, pow: 0.042 },
-  hard: { tries: 30, ang: 0.02, pow: 0.02 },
+  easy: { tries: 5, ang: 0.06, pow: 0.06 },
+  medium: { tries: 14, ang: 0.032, pow: 0.034 },
+  hard: { tries: 30, ang: 0.014, pow: 0.016 },
 };
 
 export function curlingSim(teams: string[][], rng: Rng, diffs: Record<string, Difficulty>, duration: number): RtSim {
   const ids = teams.flat();
   const teamOf = ids.map((id) => teams.findIndex((t) => t.includes(id)));
   const first = rng.shuffle(ids.map((_, i) => i));
-  const order: number[] = [];
-  for (let k = 0; k < curlStones(ids.length); k++) order.push(...(k % 2 ? [...first].reverse() : first));
-  const stones: Stone[] = order.map((owner) => ({ owner, x: 0, z: CURL.startZ, vx: 0, vz: 0, st: ST.wait }));
+  const rounds = curlStones(ids.length);
+  // Wem die Steine späterer Runden gehören, steht erst zu Beginn der Runde fest (-1 = noch offen)
+  const stones: Stone[] = Array.from({ length: ids.length * rounds }, (_, k) => ({ owner: first[k] ?? -1, x: 0, z: CURL.startZ, vx: 0, vz: 0, st: ST.wait }));
 
   let t = 0;
   let turn = 0;
@@ -185,7 +182,7 @@ export function curlingSim(teams: string[][], rng: Rng, diffs: Record<string, Di
   const judge = (me: number, ang: number, pow: number) => {
     const c = stones.map((s) => ({ ...s }));
     launch(c[turn], ang, pow);
-    for (let k = 0; k < 150 && c.some(moving); k++) stepStones(c, 1 / 30, 3);
+    for (let k = 0; k < 200 && c.some(moving); k++) stepStones(c, 1 / 30, 3);
     clearShort(c);
     let mine = 0;
     let foe = 0;
@@ -235,8 +232,14 @@ export function curlingSim(teams: string[][], rng: Rng, diffs: Record<string, Di
     pt = 0;
     aim = [0, 0];
   };
+  /** Neue Runde: Wer vorne liegt, schießt zuerst, wer hinten liegt, hat den wertvollen letzten Schuss */
+  const reorder = () => {
+    const val = (o: number) => curlScore(points(o), nearest(o));
+    [...first].reverse().sort((a, b) => val(b) - val(a)).forEach((o, k) => (stones[turn + k].owner = o));
+  };
   const next = () => {
     turn++;
+    if (turn < stones.length && turn % ids.length === 0) reorder();
     pt = 0;
     armed = false;
     plan = null;
@@ -248,7 +251,7 @@ export function curlingSim(teams: string[][], rng: Rng, diffs: Record<string, Di
       t += dt * 1000;
       pt += dt;
       if (phase === 0) {
-        const o = order[turn];
+        const o = stones[turn].owner;
         const id = ids[o];
         if (bots.has(id)) botStep(o);
         else {
@@ -279,7 +282,7 @@ export function curlingSim(teams: string[][], rng: Rng, diffs: Record<string, Di
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
-      ids.forEach((id, o) => (p[id] = [points(o), order.filter((x, k) => x === o && stones[k].st === ST.wait).length, 0, 0, 0]));
+      ids.forEach((id, o) => (p[id] = [points(o), rounds - stones.filter((s, k) => s.owner === o && (k < turn || s.st !== ST.wait)).length, 0, 0, 0]));
       const cur = Math.min(turn, stones.length - 1);
       return {
         t: Math.round(t),

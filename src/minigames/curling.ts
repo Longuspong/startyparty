@@ -16,7 +16,7 @@ const RING_COLS = ['#ffd166', '#ffffff', '#ef476f', '#3a86ff'];
 export const curling: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const playing = !!ctx.me && ids.includes(ctx.me);
-  const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fov: 40, shadow: 8 });
+  const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fov: 40, shadow: 10 });
   const sc = st.scene;
   const water = new Water(50, 24, '#2a7fbf', -0.5);
   sc.add(water.mesh);
@@ -35,9 +35,11 @@ export const curling: MgStart = (ctx) => {
     rail.position.set(s * (CURL.W + 0.1), 0, 0);
     sc.add(rail);
   }
-  const back = mesh(new THREE.BoxGeometry(CURL.W * 2 + 0.4, 0.5, 0.2), '#a8743f');
-  back.position.set(0, 0, CURL.L + 0.1);
-  sc.add(back);
+  for (const s of [-1, 1]) {
+    const end = mesh(new THREE.BoxGeometry(CURL.W * 2 + 0.4, 0.5, 0.2), '#a8743f');
+    end.position.set(0, 0, s * (CURL.L + 0.1));
+    sc.add(end);
+  }
   // Zielscheibe, die Punkte stehen in den Ringen
   [...CURL.rings].reverse().forEach(([r, pts], i) => {
     flat(new THREE.CircleGeometry(r, 48), RING_COLS[CURL.rings.length - 1 - i], 0.006 + i * 0.004, CURL.targetZ);
@@ -57,7 +59,7 @@ export const curling: MgStart = (ctx) => {
   // Steine: Farbe und Figur des Besitzers
   const n = ids.length * curlStones(ids.length);
   type View = { g: THREE.Group; owner: number; st: number; sink: number; pts: number; tags: Map<number, THREE.Sprite> };
-  const stones: View[] = [];
+  const stones: (View | undefined)[] = [];
   const build = (owner: number): View => {
     const id = ids[owner];
     const char = ctx.players[id].char;
@@ -92,10 +94,37 @@ export const curling: MgStart = (ctx) => {
     return d;
   });
 
+  // Kamera: Hochkant schwenkt sie mit. Beim Zielen schräg hinter dem Stein (Ziel oben im Bild),
+  // danach fährt sie mit dem Stein bis über die Zielscheibe. Breite Bildschirme zeigen immer alles.
+  let tall = true;
+  let aimDist = 14;
+  let topDist = 14;
+  const camPos = new THREE.Vector3();
+  const camLook = new THREE.Vector3();
+  const wantPos = new THREE.Vector3();
+  const wantLook = new THREE.Vector3();
+  /** follow = null: Zielen, sonst Höhe (z), über der die Kamera steht */
+  const moveCam = (follow: number | null, k: number) => {
+    if (!tall) {
+      wantLook.set(0, 0, -0.3);
+      wantPos.set(0, topDist, topDist * 0.22);
+    } else if (follow === null) {
+      wantLook.set(0, 0, 1);
+      wantPos.set(0, aimDist * 0.8, 1 + aimDist * 0.6);
+    } else {
+      wantLook.set(0, 0, follow);
+      wantPos.set(0, topDist, follow + topDist * 0.22);
+    }
+    camPos.lerp(wantPos, k);
+    camLook.lerp(wantLook, k);
+    st.camera.position.copy(camPos);
+    st.camera.lookAt(camLook);
+  };
   st.fit((aspect) => {
-    const d = st.fitDistance(CURL.W * 2 + 0.7, CURL.L * 2 + (aspect < 0.8 ? 3 : 2));
-    st.camera.position.set(0, d, d * 0.22);
-    st.camera.lookAt(0, 0, -0.1);
+    tall = aspect < 0.8;
+    aimDist = st.fitDistance(CURL.W * 2 + 3, 8);
+    topDist = tall ? st.fitDistance(CURL.W * 2 + 0.9, 6) : st.fitDistance(CURL.W * 2 + 0.7, CURL.L * 2 + 3);
+    moveCam(null, 1);
   });
 
   st.hud.innerHTML = `<div style="width:100%"><div class="rtchips"></div><div class="hudrow"><span class="hudpill" data-turn></span><span class="hudpill" data-time></span></div></div><div></div><div class="hudbottom"><div class="archpow" data-pow style="visibility:hidden"><i></i></div></div>`;
@@ -168,13 +197,18 @@ export const curling: MgStart = (ctx) => {
   st.start((dt, t) => {
     water.update(t);
     fx.update(dt);
-    const snap = sampleSnap(ctx.rt.snaps(), ctx.rt.delay);
+    const buf = ctx.rt.snaps();
+    const snap = sampleSnap(buf, ctx.rt.delay);
     if (!snap) return;
     const [phase, cur, left, ax, ay, hits] = snap.w;
-    if (!stones.length) for (let k = 0; k < n; k++) stones.push(build(Math.round(snap.w[6 + k * 4])));
+    // Wem spätere Steine gehören, steht erst zu Beginn ihrer Runde fest (bis dahin -1)
+    const raw = buf[buf.length - 1].s.w;
+    for (let k = 0; k < n; k++) if (!stones[k] && raw[6 + k * 4] >= 0) stones[k] = build(raw[6 + k * 4]);
     const turn = Math.round(cur);
     const live = snap.t >= 0;
-    const id = ids[stones[turn].owner];
+    const cs = stones[turn];
+    if (!cs) return;
+    const id = ids[cs.owner];
     const mine = live && phase < 0.01 && Math.abs(cur - turn) < 0.01 && id === ctx.me;
     if (turn !== lastTurn && live && phase < 0.01) {
       lastTurn = turn;
@@ -196,20 +230,22 @@ export const curling: MgStart = (ctx) => {
       sfx.step();
     }
     stones.forEach((s, k) => {
+      if (!s) return;
       const [x, z] = [snap.w[7 + k * 4], snap.w[8 + k * 4]];
       const state = snap.w[9 + k * 4];
       // Der nächste Stein liegt schon bereit
       const ready = k === turn && phase < 0.01 && state < 0.01;
       const gone = state > 1.5;
       if (gone && s.st !== ST.gone && s.g.visible) {
-        fx.burst(v3.set(x, 0.1, z), ['#ffffff', '#bfe8ff', '#8fd3f4'], 18, 3.5, 9);
+        fx.burst(v3.set(x, 0.1, z), ['#ffffff', '#bfe8ff', '#8fd3f4'], 12, 2.5, 6);
         sfx.minus();
         if (id === ctx.me || ids[s.owner] === ctx.me) vibrate(60);
       }
       s.st = gone ? ST.gone : state > 0.01 ? ST.ice : ST.wait;
       s.sink = gone ? s.sink + dt : 0;
       s.g.visible = ready || s.st === ST.ice || (gone && s.sink < 0.5 && z !== CURL.startZ);
-      s.g.position.set(x, -s.sink * 2, z);
+      s.g.position.set(x, 0, z);
+      s.g.scale.setScalar(Math.max(0.01, 1 - s.sink * 2));
       const pts = s.st === ST.ice ? curlPoints(x, z) : 0;
       // Von einem fremden Schuss aus den Punkten gekickt: das soll man merken
       if (pts < s.pts && s.st === ST.ice && phase > 0.5 && k !== turn) {
@@ -220,6 +256,10 @@ export const curling: MgStart = (ctx) => {
       const resting = phase < 0.01 || phase > 1.5;
       s.tags.forEach((tag, p) => (tag.visible = resting && p === pts));
     });
+
+    // Kamera: beim Rutschen mit dem Stein mit, aber nicht über die Zielscheibe hinaus
+    const sz = snap.w[8 + turn * 4];
+    moveCam(!live || phase < 0.01 ? null : phase < 1.01 ? Math.max(CURL.targetZ + 0.4, sz) : CURL.targetZ + 0.4, 1 - Math.exp(-dt * 4));
 
     // Ziel-Vorschau: beim eigenen Schuss direkt vom Finger, sonst aus dem Schnappschuss
     const own = mine && drag.on;
