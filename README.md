@@ -14,6 +14,8 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 
 **Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen, und das Spiel wartet mit dem automatischen Start (höchstens 3 Minuten).
 
+Höchstens vier Leute spielen mit. Wer in einen vollen Raum oder in ein laufendes Spiel kommt, schaut zu und rückt in der Lobby automatisch nach, sobald ein Platz frei ist.
+
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
 **App aktualisieren:** Im Hauptmenü und im Pause-Bildschirm gibt es den Knopf „App aktualisieren“. Er lädt die neueste Version, ohne dass man die Browserdaten löschen muss (auch in der installierten App). Darunter steht die laufende Version. Liegt auf dem Server schon eine neuere, wird der Knopf blau. Mitten im Spiel fragt er vorher nach: Mitspieler kommen danach von selbst zurück in die Party, der Host macht mit „Letzte Party fortsetzen“ weiter.
