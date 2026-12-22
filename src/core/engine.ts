@@ -1261,34 +1261,15 @@ export class Engine {
       modes = ['Team gegen Team'];
       mode = modes[0];
     } else {
-      // Erstes Slot-Rad: der Modus. Mögliche Modi hängen von der Spielerzahl ab.
+      // Erstes Slot-Rad: der Modus. Was öfter auf dem Rad steht, kommt auch öfter:
+      // zu viert ist die Hälfte „Jeder gegen jeden“, zu dritt 60 %.
       const n = ids.length;
-      const cats: { cat: MgCat; w: number }[] =
-        n >= 4
-          ? [
-              { cat: 'ffa', w: 0.45 },
-              { cat: '2v2', w: 0.3 },
-              { cat: '1v3', w: 0.25 },
-            ]
-          : n === 3
-            ? [
-                { cat: 'ffa', w: 0.6 },
-                { cat: '1v3', w: 0.4 },
-              ]
-            : [{ cat: 'ffa', w: 1 }];
-      let r = this.rng.next() * cats.reduce((a, c) => a + c.w, 0);
-      let cat = cats[cats.length - 1].cat;
-      for (const c of cats) {
-        if (r < c.w) {
-          cat = c.cat;
-          break;
-        }
-        r -= c.w;
-      }
+      const cats: MgCat[] = n >= 4 ? ['ffa', 'ffa', '2v2', '1v3'] : n === 3 ? ['ffa', 'ffa', 'ffa', '1v3', '1v3'] : ['ffa'];
+      const cat = this.rng.pick(cats);
       teams = this.splitTeams(cat);
       def = chooseMinigame(cat, teams, s.lastGames, this.rng);
       pool = minigamePool(cat, teams);
-      modes = cats.map((c) => modeLabel(c.cat, n, false));
+      modes = cats.map((c) => modeLabel(c, n, false));
       mode = modeLabel(cat, n, false);
     }
     s.lastGames = [def.id, ...s.lastGames].slice(0, 3);

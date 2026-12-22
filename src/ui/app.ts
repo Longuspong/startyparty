@@ -334,6 +334,11 @@ async function startHost(tv: boolean, restore?: Save) {
   render(true);
 }
 
+/** Verbunden, aber ohne eigenen Platz (Raum voll oder Spiel läuft schon): Man schaut nur zu */
+function isGuest(s: GameState) {
+  return sess?.role === 'client' && !s.players[myId];
+}
+
 function startClient(code: string) {
   code = code.toUpperCase().replace(/[^A-Z]/g, '');
   if (code.length !== 4) return go('join', 'Der Code hat 4 Buchstaben.');
@@ -344,6 +349,8 @@ function startClient(code: string) {
     (s) => {
       state = s;
       flushPending();
+      // Zuschauer rücken nach, sobald in der Lobby ein Platz frei ist
+      if (s.phase.k === 'lobby' && isGuest(s) && Object.keys(s.players).length < 4) c.send({ t: 'join', name: profile.name, char: profile.char });
       if (screen === 'wait') screen = '';
       render();
     },
@@ -438,7 +445,9 @@ function render(force = false) {
       app.innerHTML = topbar(`${pauseBtn}<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button><button class="iconbtn" data-note aria-label="Notiz">${ICON.note}</button>`);
       const isTv = sess.role === 'host' && state.display === 'tv';
       view = new GameView(app, {
-        me: sess.me,
+        // Zuschauer haben keine eigene Figur und damit auch keine Knöpfe
+        me: isGuest(state) ? null : sess.me,
+        guest: isGuest(state),
         isHost: !!sess.engine,
         isTv,
         controller: sess.role === 'client' && state.display === 'tv',
@@ -492,7 +501,9 @@ function renderLobby(force: boolean) {
     ? `<div class="card"><h2>Raum-Code</h2>
         <div class="codebox"><div><div class="code">${esc(s.code)}</div><div class="muted">Mitspieler öffnen dieselbe Seite, tippen auf „Party beitreten“ und geben den Code ein. Oder QR-Code scannen.</div></div><div class="qr">${qrSvg(url)}</div></div>
         <p class="muted" style="word-break:break-all;margin:10px 0 0">${esc(url)}</p></div>`
-    : `<div class="card"><h2>Raum ${esc(s.code)}</h2><p class="muted" style="margin:0">Du bist drin! Der Host startet das Spiel.</p></div>`;
+    : isGuest(s)
+      ? `<div class="card"><h2>Raum ${esc(s.code)} ist voll</h2><p class="muted" style="margin:0">Es spielen schon vier mit, du schaust zu. Wird vor dem Start ein Platz frei, bist du automatisch dabei.</p></div>`
+      : `<div class="card"><h2>Raum ${esc(s.code)}</h2><p class="muted" style="margin:0">Du bist drin! Der Host startet das Spiel.</p></div>`;
   const plist = humans
     .map((p) => {
       const tag = [p.id === me ? 'Du' : '', p.id === s.hostPid ? 'Host' : '', !p.connected ? 'offline' : ''].filter(Boolean).join(' · ');

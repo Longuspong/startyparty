@@ -22,6 +22,8 @@ export interface ViewCtx {
   isTv: boolean;
   /** Handy als reiner Controller (TV-Modus beim Mitspieler) */
   controller: boolean;
+  /** Verbunden, aber ohne eigenen Platz: schaut nur zu */
+  guest: boolean;
   send: (a: Action) => void;
   /** Eigenen Minispiel-Stand an Zuschauer schicken */
   mirror: (d: unknown) => void;
@@ -227,7 +229,9 @@ export class GameView {
     this.keys.panel = key;
     const my = p
       ? `<div class="mycard">${charSvg(p.char)}<b>${esc(p.name)}</b><div class="nums"><span>${ICON.trophy}${p.trophies}</span><span>${ICON.confetti}${p.confetti}</span></div></div>`
-      : '';
+      : this.v.guest
+        ? '<div class="muted" style="text-align:center">Du schaust zu</div>'
+        : '';
     let html = '';
     const status = (t: string, sub = '') => `<div class="status">${t}${sub ? `<small>${sub}</small>` : ''}</div>`;
     switch (ph.k) {
@@ -353,6 +357,7 @@ export class GameView {
       else html += this.rushBar(ph.hurry === 'on') + (this.v.isHost && ph.hurry === 'can' && me ? HURRY_BTN : '');
     }
     // Controller-Handy: Karte zum Selbst-Umschauen ein- und ausblenden
+    if (this.v.guest && !this.v.controller) html = my + html;
     if (this.v.controller) html = my + html + `<button class="btn white mapToggle" data-act="map">${this.mapOn ? 'Karte zu' : 'Karte ansehen'}</button>`;
     // Die Knopfleiste (Verlassen, Notiz, Ton) wohnt am Controller-Handy im Steuerfeld: beim Neuzeichnen behalten
     const tb = $('.topbar', this.panel);
