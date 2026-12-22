@@ -95,8 +95,10 @@ export const rps: MgStart = (ctx) => {
 
   /** Zeichen in Runde k, oder undefined = (noch) unbekannt */
   const pickOf = (id: string, k: number): number | undefined => {
+    // Erst wenn beide zeigen: Die Zeichen kommen schon beim Festlegen an, sonst verrät der Punktestand den Sieger
+    if (gms() < roundTimes(k).close) return undefined;
     if (id === me) return myLocked > k ? myPicks[k] : undefined;
-    if (fixed[id]) return gms() >= roundTimes(k).close ? fixed[id][k] : undefined;
+    if (fixed[id]) return fixed[id][k];
     const m = ctx.mirror.get(id)?.d as { p?: number[]; n?: number } | undefined;
     if (m && (m.n ?? 0) > k) return m.p?.[k] ?? NONE;
     // wer nach langer Zeit nichts geschickt hat, hat nichts gewählt
