@@ -28,6 +28,10 @@ interface Item {
   sent: PassDir | null;
   drag: boolean;
   covered: boolean;
+  /** über den Rand gerollt */
+  out: boolean;
+  /** Restzeit (s) des Flugs von der Kiste des Nachbarn hierher */
+  fly: number;
 }
 
 /** Rüber damit!: Darstellung der Host-Simulation (siehe rt/passSim.ts) */
@@ -97,10 +101,12 @@ export const pass: MgStart = (ctx) => {
     front.position.set(0, H / 2, D + T / 2);
     front.renderOrder = 5;
     g.add(back, front);
+    let fig: THREE.Group | null = null;
     if (!own) {
       // Wer spielt hier, und was sammelt er?
       const f = figure(ctx.players[ids[i]].char, 1.5);
       f.g.position.set(-0.8, 0, -D - 1.3);
+      fig = f.body;
       const want = icon(i, 1.35);
       want.position.set(1, 1.9, -D - 1.2);
       g.add(f.g, want);
@@ -108,7 +114,7 @@ export const pass: MgStart = (ctx) => {
     g.position.set(x, 0, z);
     g.scale.setScalar(scale);
     sc.add(g);
-    return { i, g, items: new Map<number, Item>() };
+    return { i, g, fig, hop: 0, items: new Map<number, Item>() };
   };
 
   const boxes: ReturnType<typeof buildBox>[] = [];
@@ -258,6 +264,8 @@ export const pass: MgStart = (ctx) => {
 
   const counts = ids.map(() => 0);
   let lastOver = 0;
+  /** Eingesammelte Teile der anderen, die noch kurz nach vorn aus der Kiste fliegen */
+  const ghosts: { g: THREE.Group; box: (typeof boxes)[number]; t: number }[] = [];
   st.start((dt, t) => {
     fx.update(dt);
     const buf = ctx.rt.snaps();
@@ -293,15 +301,25 @@ export const pass: MgStart = (ctx) => {
           const { g, spin } = shapeMesh(c.shape);
           b.g.add(g);
           spin.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-          // Vom Nachbarn kommt es im Bogen von der Seite
-          it = { g, spin, id: c.id, shape: c.shape, ox: c.from === 1 ? -2 : c.from === 2 ? 2 : 0, oy: 0, oz: 0, sent: null, drag: false, covered: false };
-          g.position.set(c.x, c.y, c.z);
+          it = { g, spin, id: c.id, shape: c.shape, ox: 0, oy: 0, oz: 0, sent: null, drag: false, covered: false, out: false, fly: 0 };
+          const src = c.from ? boxes.find((o) => o.i === passNeighbor(b.i, c.from === 1 ? 0 : 1, n)) : undefined;
+          if (src) {
+            // Vom Nachbarn: fliegt sichtbar aus dessen Kiste herüber
+            const k = b.g.scale.x;
+            it.ox = (src.g.position.x - b.g.position.x) / k - c.x;
+            it.oz = (src.g.position.z - b.g.position.z) / k - c.z;
+            it.fly = 0.55;
+            src.hop = 0.35;
+          }
+          g.position.set(c.x + it.ox, c.y, c.z + it.oz);
           b.items.set(c.id, it);
           if (mine && c.from && live) {
             sfx.step();
             vibrate(15);
           }
         }
+        it.out = c.out;
+        it.fly = Math.max(0, it.fly - dt);
         it.covered = mine && isCovered(c, list);
         if (it.sent !== null) {
           const [gx, gz] = it.sent === 2 ? [-c.x, CHUTE_Z - OWN_Z - c.z] : [it.sent ? 5 : -5, -1.5];
@@ -310,7 +328,7 @@ export const pass: MgStart = (ctx) => {
           it.oy += ((it.sent === 2 ? 0.3 : 1.2) - it.oy) * Math.min(1, dt * 9);
         } else if (it.drag) it.oy += (Math.max(0, H + 0.6 - c.y) - it.oy) * Math.min(1, dt * 14);
         else {
-          const k = Math.min(1, dt * 11);
+          const k = Math.min(1, dt * (it.fly > 0 ? 6 : 11));
           it.ox -= it.ox * k;
           it.oy -= it.oy * k;
           it.oz -= it.oz * k;
@@ -333,12 +351,18 @@ export const pass: MgStart = (ctx) => {
           vibrate(30);
         }
       }
+      const got = snap.p[ids[b.i]][0];
       for (const [id, it] of b.items)
         if (!seen.has(id)) {
-          b.g.remove(it.g);
           b.items.delete(id);
+          // Ein anderer hat seine Form eingesammelt: nach vorn herausfliegen lassen
+          if (!mine && got > counts[b.i] && it.shape === b.i && !it.out) {
+            b.hop = 0.35;
+            ghosts.push({ g: it.g, box: b, t: 0 });
+          } else b.g.remove(it.g);
         }
-      const got = snap.p[ids[b.i]][0];
+      b.hop = Math.max(0, b.hop - dt);
+      if (b.fig) b.fig.position.y = Math.sin((b.hop / 0.35) * Math.PI) * 0.35;
       if (got > counts[b.i]) {
         if (mine) {
           fx.burst(v.set(0, 0.6, CHUTE_Z), ['#ffd166', '#ffffff', colOf(meI)], 14, 3.5, 7);
@@ -346,6 +370,17 @@ export const pass: MgStart = (ctx) => {
         }
         counts[b.i] = got;
       }
+    }
+    for (let k = ghosts.length - 1; k >= 0; k--) {
+      const o = ghosts[k];
+      o.t += dt / 0.4;
+      const e = 1 - Math.exp(-dt * 12);
+      const p = o.g.position;
+      p.set(p.x * (1 - e), p.y + (0.5 + Math.sin(Math.min(1, o.t) * Math.PI) * 1.4 - p.y) * e, p.z + (D + 1.1 - p.z) * e);
+      if (o.t < 1) continue;
+      fx.burst(o.g.getWorldPosition(v), ['#ffd166', '#ffffff', colOf(o.box.i)], 8, 2.5, 6);
+      o.box.g.remove(o.g);
+      ghosts.splice(k, 1);
     }
     chips((id) => {
       const c = snap.p[id]?.[0] ?? 0;
