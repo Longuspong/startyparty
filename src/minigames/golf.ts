@@ -16,6 +16,7 @@ import {
   golfScore,
   holeWalls,
   millAngle,
+  millBlocked,
   spinnerEnds,
   stepBall,
   type Ball,
@@ -61,7 +62,7 @@ export const golf: MgStart = (ctx) => {
   ground.receiveShadow = true;
   sc.add(ground);
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
-  const mills: { obj: THREE.Group; h: Hole }[] = [];
+  const mills: { obj: THREE.Group; h: Hole; lane: THREE.MeshBasicMaterial }[] = [];
   const flags: THREE.Group[] = [];
   holes.forEach((h, k) => {
     const g = new THREE.Group();
@@ -140,22 +141,40 @@ export const golf: MgStart = (ctx) => {
         blk.position.set(m.x + sgn * (m.gap / 2 + sideW / 2), hgt / 2, m.z);
         house.add(blk);
       }
-      const lintel = mesh(new THREE.BoxGeometry(m.gap + 0.02, hgt - 0.34, m.d), '#f4ead8');
-      lintel.position.set(m.x, 0.34 + (hgt - 0.34) / 2, m.z);
-      const tunnel = mesh(new THREE.BoxGeometry(m.gap, 0.01, m.d), '#2f6b3f', false);
-      tunnel.position.set(m.x, 0.003, m.z);
-      // Satteldach: zwei schräge Platten
-      const slope = (m.d / 2 + 0.12) / Math.cos(0.6);
-      for (const sgn of [-1, 1]) {
-        const plate = mesh(new THREE.BoxGeometry(m.w + 0.12, 0.06, slope), '#c8553d');
-        plate.rotation.x = sgn * 0.6;
-        plate.position.set(m.x, hgt + Math.sin(0.6) * slope * 0.5, m.z + sgn * Math.cos(0.6) * slope * 0.5);
-        house.add(plate);
+      // Durchfahrt: heller Streifen mit Pfeilen, damit man von oben sieht, wo es durchgeht
+      const lane = new THREE.MeshBasicMaterial({ color: '#8fe39a' });
+      const len = m.d + 2.1;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(m.gap - 0.06, 0.01, len), lane);
+      strip.position.set(m.x, 0.002, m.z + 0.4);
+      house.add(strip);
+      const arrows = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+      const tip = new THREE.Shape([
+        [0, 0.13],
+        [0.17, -0.05],
+        [0.17, -0.14],
+        [0, 0.04],
+        [-0.17, -0.14],
+        [-0.17, -0.05],
+      ].map(([x, y]) => new THREE.Vector2(x, y)));
+      for (let a = 0; a < 6; a++) {
+        const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tip), arrows);
+        arrow.rotation.x = -Math.PI / 2;
+        arrow.position.set(m.x, 0.012, m.z + 0.4 + (2.5 - a) * (len / 6));
+        house.add(arrow);
       }
-      // Türbogen über dem Tunnel
-      const door = mesh(new THREE.BoxGeometry(m.gap + 0.12, 0.08, 0.06), '#8a5a33', false);
-      door.position.set(m.x, 0.36, m.z + m.d / 2 + 0.02);
-      house.add(lintel, tunnel, door);
+      // Satteldach: links und rechts je zwei schräge Platten, über der Durchfahrt offen
+      const slope = (m.d / 2 + 0.12) / Math.cos(0.6);
+      for (const side of [-1, 1])
+        for (const sgn of [-1, 1]) {
+          const plate = mesh(new THREE.BoxGeometry(sideW + 0.06, 0.06, slope), '#c8553d');
+          plate.rotation.x = sgn * 0.6;
+          plate.position.set(m.x + side * (m.gap / 2 + sideW / 2 + 0.03), hgt + Math.sin(0.6) * slope * 0.5, m.z + sgn * Math.cos(0.6) * slope * 0.5);
+          house.add(plate);
+        }
+      // Balken über der Einfahrt, daran hängen die Flügel
+      const beam = mesh(new THREE.BoxGeometry(m.gap + 0.3, 0.08, 0.08), '#8a5a33');
+      beam.position.set(m.x, 0.62, m.z + m.d / 2 + 0.04);
+      house.add(beam);
       // Flügel vor dem Tunnel, nach hinten gekippt, damit man sie von oben gut sieht
       const tilt = new THREE.Group();
       tilt.position.set(m.x, 0.62, m.z + m.d / 2 + 0.14);
@@ -175,7 +194,7 @@ export const golf: MgStart = (ctx) => {
       hub.add(cap);
       tilt.add(hub);
       g.add(house, tilt);
-      mills.push({ obj: hub, h });
+      mills.push({ obj: hub, h, lane });
     }
     if (h.spinner) {
       const s = h.spinner;
@@ -488,7 +507,11 @@ export const golf: MgStart = (ctx) => {
       s.obj.rotation.y = -Math.atan2(bz - az, bx - ax);
     }
     // Windmühle: Flügel 0 zeigt bei Winkel 0 nach oben; der Tunnel ist zu, wenn einer nach unten zeigt
-    for (const m of mills) m.obj.rotation.z = millAngle(m.h.mill!, tw);
+    for (const m of mills) {
+      m.obj.rotation.z = millAngle(m.h.mill!, tw);
+      const shut = millBlocked(m.h.mill!, tw);
+      m.lane.color.set(shut ? '#e8596b' : '#8fe39a');
+    }
     // eigener Ball
     if (me) {
       const h = holes[S.h];
