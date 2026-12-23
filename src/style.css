@@ -1651,7 +1651,8 @@ body.fullon .mghead {
 .full.play {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
-.livestrip {
+.livestrip,
+.rtchips {
   gap: 5px;
   padding: 6px 8px;
   background: var(--ink);
@@ -1659,6 +1660,7 @@ body.fullon .mghead {
 /* Feste Plätze: alle in einer Zeile, jeder gleich breit, Name über dem Wert.
    So rutscht nichts in eine zweite Zeile, wenn die Zahlen breiter werden. */
 .livestrip,
+.rtchips,
 .watchbar {
   display: flex;
   flex-wrap: nowrap;
@@ -1666,6 +1668,7 @@ body.fullon .mghead {
   height: 52px;
 }
 .livestrip .wchip,
+.rtchips .wchip,
 .watchbar .wchip {
   flex: 1 1 0;
   max-width: 150px;
@@ -1679,6 +1682,7 @@ body.fullon .mghead {
   border-radius: 14px;
 }
 .livestrip .wchip svg,
+.rtchips .wchip svg,
 .watchbar .wchip svg {
   grid-row: span 2;
   align-self: center;
@@ -1686,14 +1690,17 @@ body.fullon .mghead {
   height: 24px;
 }
 .livestrip .wchip b,
+.rtchips .wchip b,
 .watchbar .wchip b,
 .livestrip .wchip small,
+.rtchips .wchip small,
 .watchbar .wchip small {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .livestrip .wchip small,
+.rtchips .wchip small,
 .watchbar .wchip small {
   font-variant-numeric: tabular-nums;
 }
@@ -1711,6 +1718,12 @@ body.fullon .mghead {
   align-self: center;
   color: #fff;
   font: 400 15px var(--head);
+}
+
+/* Punkteleiste innerhalb der Szene (Echtzeit-Spiele) */
+.rtchips {
+  border-radius: 16px;
+  margin-bottom: 8px;
 }
 
 /* ---------- Punkte-Animationen ---------- */
@@ -2414,4 +2427,44 @@ body.fullon .mghead {
 .cookietile small {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+/* QR-Code scannen */
+.scanov {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+.scanov video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scanframe {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(68vw, 52vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 5px solid #fff;
+  border-radius: 26px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.45);
+}
+.scanov p {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: center;
+  font-weight: 800;
+}
+.scanov .iconbtn {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
 }

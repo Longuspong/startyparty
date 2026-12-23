@@ -22,6 +22,9 @@ import { ROW, rowSim } from './rt/rowSim';
 import { TRAIL, trailSim } from './rt/trailSim';
 import { MOLE, moleSim } from './rt/moleSim';
 import { PILLOW, pillowSim } from './rt/pillowSim';
+import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
+import { CHEST, chestSim } from './rt/chestSim';
+import { PASS, passSim } from './rt/passSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -259,7 +262,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Minigolf',
     cat: 'ffa',
     shared: true,
-    rules: 'Alle spielen gleichzeitig drei Minigolf-Bahnen, von oben gesehen. Fass irgendwo auf den Bildschirm und zieh zurück wie bei einer Schleuder: Richtung und Stärke siehst du an den Punkten, loslassen = Schlag. Pilze federn, Sand bremst, Wasser kostet einen Strafschlag, und die Drehmühle steht oft im Weg. Höchstens 6 Schläge pro Loch, sonst zählt es 7. Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
+    rules: 'Alle spielen gleichzeitig drei Minigolf-Bahnen, schräg von oben gesehen. Fass irgendwo auf den Bildschirm und zieh zurück wie bei einer Schleuder: Richtung und Stärke siehst du an den Punkten, loslassen = Schlag. Pilze federn, Sand bremst, Wasser kostet einen Strafschlag, und die Drehmühle steht oft im Weg. Höchstens 6 Schläge pro Loch, sonst zählt es 7. Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
     controls: 'Zurückziehen wie eine Schleuder, loslassen',
     duration: GOLF.duration,
     higherBetter: false,
@@ -374,6 +377,50 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'curling',
+    name: 'Eisstock',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Ihr schießt nacheinander eure Steine auf die Zielscheibe, immer vom selben Punkt. Zieh zurück wie bei einer Schleuder und lass los. Steine der anderen darfst du wegkicken, aber sie sind schwer! Gezählt wird erst, wenn alle Steine liegen: innen 5 Punkte, nach außen 3, 2 und 1. Hinten und an den Seiten prallen die Steine ab. Nur wer nicht über die rote Linie kommt, verliert den Stein. In der nächsten Runde schießt zuerst, wer vorne liegt. Wer hinten liegt, hat den letzten Schuss. Bei Gleichstand zählt der Stein, der am nächsten an der Mitte liegt.',
+    controls: 'Zurückziehen wie eine Schleuder, loslassen',
+    duration: CURL.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    rt: curlingSim,
+    fmt: curlFmt,
+    bot: () => 0,
+  },
+  {
+    id: 'chests',
+    name: 'Schatztruhen',
+    cat: 'ffa',
+    shared: true,
+    rules: `Eine Truhe pro Spieler, alle offen: Du siehst, wie viele Münzen drin liegen, mal überall gleich viele, mal verschieden. Jeder tippt heimlich eine an. Bist du allein an deiner Truhe, gehören die Münzen dir. Wollten mehrere dieselbe, knallt sie zu und alle dort gehen leer aus! Bis zum Aufdecken darfst du umentscheiden. Drohen, versprechen und lügen ist erlaubt. ${CHEST.rounds} Runden, wer am Ende die meisten Münzen hat, gewinnt.`,
+    controls: 'Truhe antippen',
+    duration: CHEST.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Münzen',
+    rt: chestSim,
+    bot: () => 0,
+  },
+  {
+    id: 'pass',
+    name: 'Rüber damit!',
+    cat: 'ffa',
+    shared: true,
+    rules: 'In deine Kiste fallen ständig Teile. Jeder sammelt eine Form: Würfel, Pyramide, Kugel oder Zylinder. Deine Form ziehst du nach unten heraus, das gibt einen Punkt. Alles andere schiebst du nach links oder rechts in die Kiste des Nachbarn. Aber Vorsicht: Schiebst du jemandem seine eigene Form zu, schenkst du ihm einen Punkt! Halte deine Kiste leer: An verschüttete Teile kommst du nicht heran, und was über den Rand rollt, ist verloren. Wer am Ende die meisten Punkte hat, gewinnt.',
+    controls: 'Eigene Form nach unten, Rest nach links/rechts wischen',
+    duration: PASS.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    rt: passSim,
+    fmt: (v) => `${v} ${v === 1 ? 'Punkt' : 'Punkte'}`,
+    bot: () => 0,
+  },
+  {
     id: 'mole',
     name: 'Maulwurf-Jagd',
     cat: '1v3',
@@ -474,6 +521,10 @@ export const SLOTS: Record<string, Slot[]> = {
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
+  curling: ['ffa', 'duel'],
+  chests: ['ffa', 'duel'],
+  // braucht zwei verschiedene Nachbarn
+  pass: ['ffa'],
   rps: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],

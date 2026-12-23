@@ -341,7 +341,7 @@ const closest = (x: number, z: number, ax: number, az: number, bx: number, bz: n
 
 const DT = 1 / 240;
 /** So viel stärker bremst Sand als Filz */
-export const SAND_DRAG = 7;
+export const SAND_DRAG = 5.5;
 
 /**
  * Ball um dt weiterbewegen (intern in kleinen Schritten). t = Spielzeit in s (für die Mühle).

@@ -71,9 +71,12 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
+- Spielbewegungen laufen über einen zweiten, schnellen Kanal: Verlorene Pakete werden übersprungen statt nachgeliefert, und der Bildpuffer passt sich der Verbindung an. So stottert es auch bei wackligem Netz kaum.
+- Beitreten per Link, vierstelligem Code oder QR-Code: „Party beitreten“ hat einen eigenen Scanner (`src/ui/scan.ts`), damit man in der installierten App bleibt. Er braucht HTTPS und die Kamera-Erlaubnis.
+- Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 - Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
 
@@ -91,11 +94,14 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Tauziehen | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
 | Seil-Sprint | Jeder gegen jeden / Duell | Hand über Hand am Seil hoch: zwei Daumen abwechselnd nach unten ziehen, ohne Griff rutscht man ab; es zählt immer nur ein Finger. Im Duell sind beide im Bild, sonst zeigt der Countdown alle und die Kamera fährt dann zur eigenen Figur |
-| Minigolf | Jeder gegen jeden / Duell | Draufsicht, alle gleichzeitig drei von zehn Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand (bremst stark), Teich, Drehmühle, klassische Windmühle mit Tunnel (die Flügel versperren ihn immer wieder), Schlangenweg, Inselgrün, Trichter; wenigste Schläge gewinnt |
+| Minigolf | Jeder gegen jeden / Duell | Blick schräg von oben, alle gleichzeitig drei von zehn Bahnen: zurückziehen wie eine Schleuder, Pilze, Sand (bremst stark), Teich, Drehmühle, klassische Windmühle mit Tunnel (die Flügel versperren ihn immer wieder), Schlangenweg, Inselgrün, Trichter; wenigste Schläge gewinnt |
 | Schnick-Schnack | Duell (1 gegen 1) | Klassisches Schere-Stein-Papier, Best of 3: wer zuerst zwei Runden gewinnt; ein Balken zählt die Wahlzeit herunter, danach steht das Zeichen fest |
 | Luft-Hockey | Duell / 2 gegen 2 | Schläger folgt dem Finger, eigenes Tor unten; erster mit 5 Toren oder Führung nach einer Minute; im 2 gegen 2 Abwehr + Sturm. Liegt der Puck 5 s lang still (z. B. weil jemand mauert), wird er in der Mitte neu eingeworfen. Ein Tor zeigt der Spielstand oben, kein Schriftzug übers Feld |
 | Ruder-Rennen | Duell / 2 gegen 2 | Nach unten ziehen = Ruderschlag; links/rechts lenkt, beide zusammen geradeaus; im 2 gegen 2 rudert jeder eine Seite; Felsen, Ufer, Strömung, Boote stoßen zusammen |
 | Lichtspur | Alle gegen alle / Duell | fährt automatisch, zwei Knöpfe drehen stufenlos links/rechts; jeder zieht eine Leuchtwand hinter sich her, wer irgendwo anstößt, ist raus |
+| Eisstock | Jeder gegen jeden / Duell | Draufsicht, nacheinander vom selben Punkt auf eine Zielscheibe schießen (Schleuder wie beim Minigolf), fremde Steine wegkicken (sie sind schwer und rutschen nach einem Treffer nur ein Stück); lange Bahn, rundherum Bande, hochkant fährt die Kamera mit dem Stein mit; gezählt wird erst am Schluss (5/3/2/1), bei Gleichstand der Stein am nächsten an der Mitte. Zwei Steine pro Person, im Duell drei; ab der zweiten Runde schießt der Führende zuerst und der Letzte zuletzt (der letzte Schuss ist der stärkste). 15 Sekunden pro Schuss |
+| Rüber damit! | Jeder gegen jeden | 3D-Szene mit offenen Kisten, in die ständig Teile fallen und sich stapeln. Jeder sammelt eine Form (Würfel, Pyramide, Kugel, Zylinder): eigene Form nach unten herausziehen = Punkt, alles andere nach links/rechts in die Kiste des Nachbarn (nie zum Gegenüber). Wer dem Nachbarn dessen Form gibt, schenkt ihm einen Punkt. An verschüttete Teile kommt man nicht heran, was über den Rand rollt, ist verloren. Nach 60 Sekunden gewinnt, wer die meisten Punkte hat |
+| Schatztruhen | Jeder gegen jeden / Duell | Eine offene Truhe pro Spieler mit 1 bis 5 Münzen, mal überall gleich viele, mal verschieden (im Duell immer verschieden). Alle tippen heimlich eine an: Wer allein ist, bekommt die Münzen, sonst knallt die Truhe zu und alle dort gehen leer aus. Fünf Runden, die meisten Münzen gewinnen, im Duell bei Gleichstand bis zu drei Zusatzrunden. Bis zum Aufdecken ist nur zu sehen, wer schon gewählt hat |
 | Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
@@ -107,7 +113,7 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 ### Spiel-Logs
 
-Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät.
+Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
 
 - **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
 - Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
@@ -139,3 +145,13 @@ Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?p
 ## Hosting
 
 Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht.
+
+## Mobile Daten: Vermittlung (TURN) einrichten
+
+Ohne Vermittlung klappt die Verbindung zuverlässig nur im selben WLAN. Die früher mitgelieferten kostenlosen Server von PeerJS gibt es nicht mehr. Einmalig einrichten:
+
+1. Bei [Turnix](https://turnix.io) ein Projekt anlegen und darin ein API-Token erzeugen. Der kostenlose Tarif reicht. Ist sein Datenvolumen aufgebraucht, gibt es bis zum nächsten Zeitraum keine Vermittlung, es entstehen aber keine Kosten.
+2. In Vercel beim Projekt unter „Environment Variables“ eintragen: `TURNIX_API_TOKEN`. Für Production und Preview.
+3. Neu deployen.
+
+`api/turn.js` holt damit kurzlebige Zugangsdaten für die Handys. Dabei geht die IP-Adresse des Handys an Turnix, damit ein naher Standort gewählt wird. Das Token selbst bleibt auf dem Server und gehört nie ins Repository.
