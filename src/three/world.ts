@@ -124,7 +124,8 @@ export function heightAt(x: number, z: number): number {
   geo();
   if (d < 0.95) {
     for (const [hx, hz, r, hh] of BOARD.hills) {
-      const k = 1 - Math.hypot(x - hx, z - hz) / r;
+      // Oben flach, damit Wahrzeichen nicht auf einer Spitze balancieren
+      const k = Math.min(1, 1.4 * (1 - Math.hypot(x - hx, z - hz) / r));
       if (k > 0) h += hh * k * k * Math.min(1, Math.max(0, (pd - 0.9) / 1.2));
     }
   }
@@ -500,7 +501,25 @@ const DECOR: Record<AreaTheme, string[]> = {
   cake: ['lollipop', 'cupcake', 'flowers', 'bunting', 'lollipop', 'tree', 'crates', 'bush'],
 };
 
-export function buildDecor() {
+/** Platz auf dem Weg und auf den Feldern, der frei bleiben muss (halbe Breite samt etwas Luft) */
+const WAY = 0.55;
+const FIELD = 0.8;
+
+const inBox = (b: THREE.Box3, x: number, z: number, r: number) => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r;
+
+/** Steht o frei, ohne in einen Weg, ein Feld oder ein Wahrzeichen (keep) zu ragen? */
+function fits(o: THREE.Object3D, keep: THREE.Box3[]) {
+  const { x, z } = o.position;
+  const b = new THREE.Box3().setFromObject(o, true);
+  // Hohes braucht mehr Abstand, sonst verdeckt es schräg von oben die Feldkante
+  const r = Math.max(b.max.x - x, x - b.min.x, b.max.z - z, z - b.min.z) + (b.max.y - b.min.y) * 0.15;
+  if (distToPath(x, z) < WAY + r) return false;
+  if (BOARD.spaces.some((s) => Math.hypot(wx(s.x) - x, wz(s.y) - z) < FIELD + r)) return false;
+  return !keep.some((k) => b.min.x < k.max.x && b.max.x > k.min.x && b.min.z < k.max.z && b.max.z > k.min.z);
+}
+
+/** Bäume, Büsche und Kleinkram; keep = Plätze, die frei bleiben (Wahrzeichen, Anleger, Ladenbesitzer) */
+export function buildDecor(keep: THREE.Box3[] = []) {
   geo();
   const rng = makeRng(99);
   const g = new THREE.Group();
@@ -516,7 +535,7 @@ export function buildDecor() {
     if (pondK(x, z) < 1.45) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
     // Platz für die Wahrzeichen und die Torte
-    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.5)) continue;
+    if (keep.some((b) => inBox(b, x, z, 0.4))) continue;
     if (BOARD.cake && Math.hypot(x - BOARD.cake.x, z - BOARD.cake.z) < BOARD.cake.r + 1.0) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
@@ -532,7 +551,7 @@ export function buildDecor() {
           : meadow
             ? rng.pick(['flowers', 'flowers', 'sunflower', 'bush', 'tree'])
             : rng.pick(DECOR[theme]);
-    const o =
+    let o: THREE.Object3D =
       k === 'palm'
         ? buildPalm(s, (rng.next() - 0.5) * 0.8)
         : k === 'pine'
@@ -560,16 +579,24 @@ export function buildDecor() {
                               : k === 'cupcake'
                                 ? cupcake(s, rng)
                                 : bush(s);
-    o.position.set(x, heightAt(x, z) - 0.05, z);
-    o.rotation.y = rng.next() * Math.PI * 2;
+    const place = () => {
+      o.position.set(x, heightAt(x, z) - 0.05, z);
+      o.rotation.y = rng.next() * Math.PI * 2;
+      return fits(o, keep);
+    };
+    // Zu ausladend für diese Stelle? Dann etwas Kleines
+    if (!place()) {
+      o = theme === 'classic' || theme === 'bee' || theme === 'cake' ? flowers(0.75, rng) : fern(0.8);
+      if (!place()) continue;
+    }
     g.add(o);
   }
-  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng);
+  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng, keep);
   return g;
 }
 
 /** Seerosen und Schilf im See, große Felsen rund um die Küste */
-function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
+function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>, keep: THREE.Box3[]) {
   const ext = BOARD.extent ?? 10;
   const used: [number, number][] = [];
   const free = (x: number, z: number, r: number) => !used.some(([px, pz]) => Math.hypot(px - x, pz - z) < r);
@@ -578,7 +605,7 @@ function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
     const z = (rng.next() - 0.5) * ext * 2;
     const pk = pondK(x, z);
     if (pk > 1.15 || distToPath(x, z) < 0.9 || !free(x, z, 0.7)) continue;
-    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.4)) continue;
+    if (keep.some((b) => inBox(b, x, z, 0.35))) continue;
     used.push([x, z]);
     if (pk < 0.85) {
       const o = lily(0.8 + rng.next() * 0.5, rng);
@@ -608,11 +635,10 @@ function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
       const z = cz + Math.sin(a) * rr;
       if (landAt(x, z).area !== area && landAt(x, z).d < 1.1) continue;
       if (distToPath(x, z) < 1.2) continue;
-      if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.6)) continue;
       const o = rock(1.3 + rng.next() * 1.1, rng);
       o.position.set(x, Math.max(-0.45, heightAt(x, z) - 0.25), z);
       o.rotation.y = rng.next() * 6.3;
-      g.add(o);
+      if (fits(o, keep)) g.add(o);
     }
   }
 }

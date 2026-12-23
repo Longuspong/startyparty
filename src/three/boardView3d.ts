@@ -12,23 +12,13 @@ import {
   buildChar,
   buildDie,
   buildBridge,
-  buildBigTree,
-  buildCastle,
-  buildHut,
-  buildRuin,
-  buildFence,
   buildSlab,
-  buildWaterfall,
   animWaterfall,
   buildFerry,
   buildGift,
-  buildHive,
   buildJetty,
-  buildMarket,
   buildShopkeeper,
-  buildPier,
   buildPlatform,
-  buildTent,
   buildRainCloud,
   buildSpace,
   buildStone,
@@ -41,9 +31,10 @@ import {
   buildStairs,
   buildCakeBridge,
 } from './pieces';
+import { buildMarks, ferryDocks, keepFree, keeperSpot } from './marks';
 import { Ghosts } from './ghost';
 import { BoardLife } from './life';
-import { PLATEAU, Water, boardLook, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
+import { PLATEAU, Water, boardLook, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, wx, wz } from './world';
 import { makeRng } from '../core/rng';
 
 /** Dauer eines Zwischenhüpfers (s); passt zu T.hop im Spielablauf */
@@ -268,62 +259,25 @@ export class BoardView3D {
 
     this.water = new Water(90, 40, lk.water, 0, 0.68);
     sc.add(this.water.mesh, buildSeaFloor(), buildTerrain(), buildPond());
-    const decor = buildDecor();
+    const marks = buildMarks();
+    const decor = buildDecor(keepFree(marks));
     sc.add(decor, this.life.group);
     decor.children.forEach((c) => this.ghosts.add(c));
 
     // Wahrzeichen
-    const mrng = makeRng(5);
-    for (const m of BOARD.marks) {
-      const o =
-        m.kind === 'hive'
-          ? buildHive()
-          : m.kind === 'market'
-            ? buildMarket()
-            : m.kind === 'tent'
-              ? buildTent()
-              : m.kind === 'pier'
-                ? buildPier()
-                : m.kind === 'waterfall'
-                  ? buildWaterfall()
-                  : m.kind === 'bigtree'
-                    ? buildBigTree()
-                    : m.kind === 'fence'
-                      ? buildFence(m.len ?? 2)
-                      : m.kind === 'hut'
-                        ? buildHut()
-                        : m.kind === 'castle'
-                          ? buildCastle()
-                          : m.kind === 'ruin'
-                            ? buildRuin()
-                            : umbrella(0.85, mrng);
-      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : m.kind === 'waterfall' ? PLATEAU - 0.12 : heightAt(m.x, m.z) - 0.05, m.z);
-      if (m.kind === 'waterfall') o.scale.setScalar(1.45);
-      if (m.kind === 'pier') {
-        // Steg beginnt an der Küste und ragt in Blickrichtung aufs Meer
-        const dx = Math.sin(m.rot ?? 0);
-        const dz = Math.cos(m.rot ?? 0);
-        let k = 0;
-        while (k < 6 && landAt(m.x + dx * k, m.z + dz * k).d < 0.9) k += 0.1;
-        o.position.x = m.x + dx * (k - 0.5);
-        o.position.z = m.z + dz * (k - 0.5);
-      }
+    for (const { m, o } of marks) {
       if (m.kind === 'waterfall') this.falls.push(o as THREE.Group);
       if (m.kind === 'pier') this.boat = o.userData.boat;
-      // zur Inselmitte bzw. Kamera drehen
-      o.rotation.y = m.rot ?? 0;
       sc.add(o);
       if (m.kind !== 'pier') this.ghosts.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
-    // Geschenkeladen: Der Papagei sitzt vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
+    // Geschenkeladen: Der Papagei spricht Vorbeikommende an
     const shop = BOARD.shop;
     if (shop) {
       const k = buildShopkeeper();
       k.scale.setScalar(0.85);
-      const [lx, lz] = [0.8, 0.6];
-      const bx = shop.x + Math.cos(shop.rot) * lx + Math.sin(shop.rot) * lz;
-      const bz = shop.z - Math.sin(shop.rot) * lx + Math.cos(shop.rot) * lz;
+      const [bx, bz] = keeperSpot()!;
       k.position.set(bx, heightAt(bx, bz) - 0.05, bz);
       k.rotation.y = Math.atan2(wx(shop.at[0]) - bx, wz(shop.at[1]) - bz);
       sc.add(k);
@@ -365,31 +319,22 @@ export class BoardView3D {
 
     // Fähranleger: vom Steg-Feld nach innen ins Wasser, dort liegt die Fähre
     const ferryCols = ['#ef476f', '#3a86ff', '#9b5de5', '#ff9f1c'];
-    BOARD.spaces
-      .filter((sp) => sp.type === 'ferry')
-      .forEach((sp, i) => {
-        const p = spacePos(sp.id);
-        const inward = new THREE.Vector3(-p.x, 0, -p.z).normalize();
-        const start = p.clone().addScaledVector(inward, 0.55);
-        // so lang, bis tiefes Wasser kommt
-        let len = 1;
-        while (len < 4 && landAt(start.x + inward.x * len, start.z + inward.z * len).d < 1.08) len += 0.2;
-        len += 0.6;
-        const jetty = buildJetty(len);
-        jetty.position.set(start.x, PLATEAU - 0.02, start.z);
-        jetty.rotation.y = Math.atan2(inward.x, inward.z);
-        sc.add(jetty);
-        const side = new THREE.Vector3(inward.z, 0, -inward.x);
-        const end = start.clone().addScaledVector(inward, len - 0.5);
-        const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
-        const boat = buildFerry(ferryCols[i % 4]);
-        const homeRot = Math.atan2(inward.x, inward.z);
-        boat.position.copy(home);
-        boat.rotation.y = homeRot;
-        sc.add(boat);
-        const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
-        this.ferries.set(sp.id, { boat, home, dock, homeRot, ride: null });
-      });
+    ferryDocks().forEach(({ id, start, inward, len }, i) => {
+      const jetty = buildJetty(len);
+      jetty.position.set(start.x, PLATEAU - 0.02, start.z);
+      jetty.rotation.y = Math.atan2(inward.x, inward.z);
+      sc.add(jetty);
+      const side = new THREE.Vector3(inward.z, 0, -inward.x);
+      const end = start.clone().addScaledVector(inward, len - 0.5);
+      const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
+      const boat = buildFerry(ferryCols[i % 4]);
+      const homeRot = Math.atan2(inward.x, inward.z);
+      boat.position.copy(home);
+      boat.rotation.y = homeRot;
+      sc.add(boat);
+      const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
+      this.ferries.set(id, { boat, home, dock, homeRot, ride: null });
+    });
 
     // Wegsteine, Brücken und Felder
     const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9 || pondK(v.x, v.z) < 1.12;

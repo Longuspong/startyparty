@@ -149,7 +149,7 @@ Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modu
 ```bash
 npm install
 npm run dev      # Entwicklungsserver (im WLAN erreichbar)
-npm test         # Tests der Spiellogik (komplette Partien mit Bots)
+npm test         # Tests der Spiellogik (komplette Partien mit Bots) und der Bretter (nichts steht auf Feldern oder Wegen)
 npm run build    # fertige Dateien in dist/
 ```
 

@@ -162,7 +162,7 @@ function buildLake(): BoardDef {
     lands: [
       { x: 0, z: 0, rx: 9.0, rz: 8.7, area: 0 },
       { x: 6.2, z: 5.6, rx: 3.2, rz: 2.8, area: 0 },
-      { x: -8.2, z: 0.6, rx: 2.2, rz: 3.2, area: 0 },
+      { x: -8.4, z: 0.2, rx: 2.4, rz: 3.6, area: 0 },
       { x: 6.4, z: -6.0, rx: 3.3, rz: 3.0, area: 0 },
       { x: -5.6, z: -6.2, rx: 3.4, rz: 2.9, area: 0 },
       { x: -5.0, z: 6.6, rx: 3.6, rz: 2.8, area: 0 },
@@ -174,13 +174,12 @@ function buildLake(): BoardDef {
       // Hummelnest unter dem großen Baum oben rechts
       { kind: 'bigtree', x: 7.9, z: -6.4 },
       { kind: 'hive', x: 7.6, z: -4.9, rot: -0.9 },
-      // Wasserfall in das obere Becken
-      { kind: 'waterfall', x: -1.6, z: -5.6 },
+      // Wasserfall ins obere Becken: schmal genug für das Ufer zwischen See und Weg
+      { kind: 'waterfall', x: -0.9, z: -4.95, scale: 0.85 },
       // Steg mit Ruderboot unten rechts
       { kind: 'pier', x: 6.4, z: 6.9, rot: 0.75 },
-      // Holzzaun am Hang zum Hummelbaum
-      { kind: 'fence', x: 7.6, z: -2.6, rot: 0.25, len: 2.6 },
-      { kind: 'fence', x: 3.9, z: -8.7, rot: 1.45, len: 2.2 },
+      // Holzzaun am Hang zum Hummelbaum, außen am Weg entlang
+      { kind: 'fence', x: 7.65, z: -2.2, rot: 1.42, len: 2.0 },
     ],
     hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen steht der Geschenkeladen.',
     hills: [
@@ -256,12 +255,12 @@ const ARCH_ISLANDS: {
     c: [-8.6, 7.8],
     path: [[5.5, -0.4], [3.7, 1.2], [1.4, 2.1], [-0.9, 1.5], [-3.2, 2.3], [-5.3, 1.3], [-5.4, -1.0], [-3.6, -2.4], [-2.3, -4.0]],
     spur: [[1.0, -0.4], [3.0, -2.6], [-1.6, -0.6]],
-    land: [[0, 0.5, 6.6, 3.5], [-3.6, -1.6, 2.8, 2.6], [3.2, -1.6, 2.6, 2.0], [6.4, 0.9, 1.6, 1.1]],
+    land: [[0, 0.5, 6.6, 4.0], [-3.6, -1.6, 2.8, 2.6], [3.2, -1.6, 2.6, 2.0], [6.4, 0.9, 1.6, 1.1], [-7.0, 0.3, 2.1, 1.9]],
     marks: [
-      { kind: 'hut', x: -6.5, z: 0.4, rot: 1.4 },
+      { kind: 'hut', x: -7.2, z: 0.3, rot: 1.4 },
       { kind: 'umbrella', x: 3.0, z: 3.0 },
       { kind: 'umbrella', x: -1.8, z: 3.5 },
-      { kind: 'castle', x: 0.6, z: 3.6 },
+      { kind: 'castle', x: 0.6, z: 3.4 },
     ],
   },
   // Palmenhain: schmale, hohe Felseninsel; Serpentinen hinauf, oben ein Wasserfall in einen Teich
@@ -273,8 +272,8 @@ const ARCH_ISLANDS: {
     hills: [[-3.6, -4.2, 2.0, 1.8], [-4.0, -2.2, 1.2, 0.8]],
     pond: [-2.0, -2.9, 0.95, 0.75],
     marks: [
-      { kind: 'waterfall', x: -2.9, z: -3.8, rot: 0.6 },
-      { kind: 'ruin', x: -0.3, z: -5.6, rot: 0.2 },
+      { kind: 'waterfall', x: -2.9, z: -3.8, rot: 0.6, scale: 1.2 },
+      { kind: 'ruin', x: 0.5, z: -2.6, rot: 0.2, scale: 0.8 },
     ],
   },
   // Konfetti-Markt: große, eckige Insel; der Weg läuft einmal um den Marktplatz in der Mitte
@@ -282,11 +281,11 @@ const ARCH_ISLANDS: {
     c: [8.9, -7.6],
     path: [[-5.0, 0.4], [-3.6, -0.7], [-3.5, -3.0], [-1.2, -3.9], [1.3, -3.9], [3.6, -3.2], [3.9, -0.9], [3.7, 1.5], [2.3, 3.5], [0.3, 4.8]],
     spur: [[-0.6, -1.6], [-3.4, 3.2], [0.8, 1.0]],
-    land: [[-2.5, -1.9, 2.9, 2.9], [2.1, -1.9, 2.9, 2.9], [2.1, 1.9, 2.9, 2.7], [-2.1, 2.1, 2.7, 2.7], [0, 0, 3.2, 3.2]],
+    land: [[-2.5, -1.9, 2.9, 2.9], [2.1, -1.9, 2.9, 2.9], [2.1, 1.9, 2.9, 2.7], [-2.1, 2.1, 2.7, 2.7], [0, 0, 3.2, 3.2], [5.2, -2.0, 1.5, 1.6]],
     marks: [
       { kind: 'tent', x: 1.5, z: -2.0, rot: 0.2 },
-      { kind: 'tent', x: -1.2, z: 4.4, rot: -0.4 },
-      { kind: 'umbrella', x: 5.6, z: -2.0 },
+      { kind: 'tent', x: -1.3, z: 3.8, rot: -0.4 },
+      { kind: 'umbrella', x: 5.0, z: -2.0 },
     ],
   },
   // Hummelhügel: lange Insel schräg nach Südosten; außen der große Hügel mit dem Nest
@@ -295,8 +294,8 @@ const ARCH_ISLANDS: {
     path: [[0.6, -4.8], [2.3, -3.0], [3.4, -0.8], [2.8, 1.6], [0.8, 2.6], [-1.4, 2.6], [-3.4, 1.9], [-4.9, 0.4]],
     spur: [[1.0, -0.8], [-2.6, -2.8], [-0.9, 0.5]],
     land: [[0, 0, 4.6, 4.0], [3.2, 3.2, 3.2, 2.8], [5.0, 5.0, 2.2, 1.9], [-2.4, -2.2, 2.0, 1.9]],
-    hills: [[4.2, 4.0, 2.4, 1.6], [5.4, 5.4, 1.4, 0.8]],
-    marks: [{ kind: 'hive', x: 4.2, z: 3.9, rot: -0.8 }],
+    hills: [[4.5, 4.1, 2.9, 1.5], [5.4, 5.4, 1.4, 0.8]],
+    marks: [{ kind: 'hive', x: 4.5, z: 4.1, rot: -0.8 }],
   },
 ];
 
@@ -415,6 +414,8 @@ const CAKE_RING: SpaceType[] = [
   'start', 'plus', 'minus', 'event', 'plus', 'item', 'plus', 'duel', 'plus',
   'cream', 'minus', 'event', 'plus', 'item', 'plus', 'plus', 'cream', 'minus',
 ];
+/** Festzelte: neben welchem Feld des Rundwegs, Abstand zur Mitte */
+const CAKE_TENTS: P2[] = [[7, 8.8], [11, 8.8]];
 /** Erste Etage, einmal ganz rund herum (Winkel in Grad, 380 = 20 nach einer vollen Runde) */
 const CAKE_T1: [SpaceType, number][] = [['plus', 90], ['cream', 150], ['plus', 210], ['cream', 270], ['event', 340], ['cream', 380]];
 /** Zweite Etage, wieder ganz rund herum */
@@ -542,6 +543,11 @@ function buildCake(): BoardDef {
     const a = (k / 9) * Math.PI * 2 + 0.3;
     lands.push({ x: Math.cos(a) * 7.0, z: Math.sin(a) * 7.0, rx: 2.6 + (k % 3) * 0.4, rz: 2.4 + ((k + 1) % 3) * 0.4, area: 0 });
   }
+  // Unter den Zelten reicht die Wiese etwas weiter hinaus
+  for (const [i, r] of CAKE_TENTS) {
+    const [x, z] = ringAt(i * 20 * deg, r);
+    lands.push({ x, z, rx: 1.8, rz: 1.8, area: 0 });
+  }
   /** Wahrzeichen außen neben einem Feld des Rundwegs */
   const beside = (i: number, r: number) => ringAt(i * 20 * deg, r);
   const mk = (kind: BoardDef['marks'][number]['kind'], i: number, r: number, rot?: number) => {
@@ -565,8 +571,7 @@ function buildCake(): BoardDef {
     hint: 'Einmal ganz rund um jede Etage und die Wendelrampe hinauf geht es zum Pokal, dort lauern aber die meisten Schnapp-Kirschen. Ist der Pokal weg, kommt erst nach einer vollen Runde ein neuer.',
     hills: [],
     marks: [
-      mk('tent', 7, 8.3),
-      mk('tent', 11, 8.4),
+      ...CAKE_TENTS.map(([i, r]) => mk('tent', i, r)),
       mk('umbrella', 2.5, 8.0),
       mk('umbrella', 17, 8.1),
       mk('umbrella', 12.5, 8.2),
