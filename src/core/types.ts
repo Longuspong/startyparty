@@ -182,8 +182,9 @@ export type Phase =
   /** Eröffnung: Mister Konfetti begrüßt alle und zieht die Bonus-Kategorie (ok = wer fertig geschaut hat) */
   | { k: 'show'; ok?: string[] }
   | { k: 'roundIntro' }
-  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; hurry?: Hurry }
-  | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }
+  /** shake = der Würfel wird gerade geschüttelt; power = Schwung beim Loslassen (0 bis 1, nur fürs Auge) */
+  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; shake?: boolean; hurry?: Hurry }
+  | { k: 'roll'; pid: string; value: number | null; dice: number; max: number; power?: number }
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[]; hurry?: Hurry }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean; hurry?: Hurry }
@@ -325,7 +326,9 @@ export type Action =
   | { t: 'settings'; patch: Partial<Settings> }
   | { t: 'setTeam'; pid: string; team: 0 | 1 }
   | { t: 'start' }
-  | { t: 'roll' }
+  /** Würfel schütteln (Knopf gehalten) und werfen */
+  | { t: 'shake'; on: boolean }
+  | { t: 'roll'; power?: number }
   /** Item benutzen (pid = Ziel beim Juckpulver) */
   | { t: 'item'; item: ItemId; pid?: string }
   | { t: 'branch'; to: number }

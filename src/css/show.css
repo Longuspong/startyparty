@@ -643,6 +643,126 @@
   width: 128px;
   height: 128px;
 }
+/* Zu zweit oder zu dritt: große Figuren füllen die Mitte */
+.reswrap.few {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+}
+.few .restop,
+.stand.few .restop {
+  flex: none;
+  min-height: 0;
+  height: 112px;
+  align-items: center;
+  margin: 2px 0 0 -14px;
+}
+.few .restop .stfig,
+.stand.few .restop .stfig {
+  flex: none;
+  width: 112px;
+  height: 112px;
+}
+.cast {
+  position: relative;
+  flex: 1 1 200px;
+  min-height: 150px;
+  margin: 4px 0 -8px;
+}
+.cast > div {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.cast span {
+  position: relative;
+  flex: 0 0 64%;
+  min-width: 0;
+  height: 100%;
+  margin: 0 -9%;
+  transform-origin: 50% 90%;
+  transform: scale(0.74);
+  transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.cast span.front {
+  z-index: 1;
+  transform: scale(1.06);
+}
+.cast span:nth-child(n + 3),
+.cast span:nth-last-child(n + 3),
+.cast span:nth-child(2):nth-last-child(2) {
+  flex-basis: 48%;
+  margin: 0 -8%;
+}
+.cast .fig {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+.cast .yay {
+  opacity: 0;
+}
+.cast .front .yay {
+  opacity: 1;
+  animation: bounce 1s ease-in-out infinite;
+}
+.cast .front .calm {
+  opacity: 0;
+}
+.fewlist {
+  position: relative;
+  z-index: 1;
+}
+@media (min-aspect-ratio: 5/4) and (min-width: 760px) {
+  .reswrap.few {
+    max-width: 1080px;
+    display: grid;
+    grid-template: auto minmax(130px, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 40px;
+  }
+  .few .reshead {
+    grid-column: 1 / -1;
+  }
+  .few .cast {
+    grid-area: 2 / 1 / 4 / 2;
+    margin: 0;
+  }
+  .few .restop,
+  .stand.few .restop {
+    grid-area: 2 / 2;
+    align-self: end;
+    height: 170px;
+    margin: 0 0 6px -10px;
+  }
+  .few .restop .stfig,
+  .stand.few .restop .stfig {
+    width: 160px;
+    height: 160px;
+  }
+  .few .restop .bub {
+    font-size: 20px;
+  }
+  .few .fewlist {
+    grid-area: 3 / 2;
+    align-self: start;
+    padding-bottom: 60px;
+  }
+  .few .res {
+    min-height: 76px;
+    grid-template-columns: 22px 54px minmax(0, 1fr) auto;
+  }
+  .few .who2 {
+    font-size: 21px;
+  }
+  .few .res .gain {
+    font-size: 30px;
+  }
+}
 .resnote {
   margin: 6px 0;
   padding: 7px 14px;

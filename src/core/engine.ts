@@ -63,8 +63,10 @@ export const T = {
   /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
   orderReveal: 1400,
   orderShow: 4600,
-  rollSpin: 1500,
-  rollShow: 1700,
+  /** Schütteln eines Bots, Wurf bis zum letzten Hüpfer, danach Kippeln und Ablesen */
+  shake: 800,
+  rollSpin: 1350,
+  rollShow: 2000,
   step: 650,
   /** jeder weitere Hüpfer auf einem langen Weg zwischen zwei Feldern */
   hop: 470,
@@ -378,8 +380,14 @@ export class Engine {
         if (isHost && ph.k === 'lobby' && this.humans.length >= 1) this.startGame();
         return;
       case 'roll':
-        if (ph.k === 'turn' && ph.pid === from) this.doRoll();
+        if (ph.k === 'turn' && ph.pid === from) this.doRoll(a.power);
         else if (ph.k === 'order' && from) this.orderRoll(from);
+        return;
+      case 'shake':
+        if (ph.k === 'turn' && ph.pid === from && !!ph.shake !== !!a.on) {
+          ph.shake = !!a.on;
+          this.emit();
+        }
         return;
       case 'item':
         if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item, a.pid);
@@ -627,8 +635,8 @@ export class Engine {
             const it = botItem(this.s, ph.pid, this.rng);
             if (it && !ph.usedItem) {
               this.useItem(it.item, it.pid);
-              this.after(T.botThink, () => this.doRoll());
-            } else this.doRoll();
+              this.after(T.botThink, () => this.botRoll());
+            } else this.botRoll();
           });
         } else this.waitHuman(ph, () => this.doRoll());
         break;
@@ -757,7 +765,7 @@ export class Engine {
 
   private useItem(item: ItemId, target?: string) {
     const ph = this.s.phase;
-    if (ph.k !== 'turn' || ph.usedItem) return;
+    if (ph.k !== 'turn' || ph.usedItem || ph.shake) return;
     const p = this.s.players[ph.pid];
     const idx = p.items.indexOf(item);
     // Der Regenschirm geht von allein auf, Fallen brauchen einen freien Platz, Juckpulver ein Opfer
@@ -828,12 +836,21 @@ export class Engine {
     });
   }
 
-  private doRoll() {
+  /** Auch Bots schütteln erst: So sieht man allen an, dass gleich gewürfelt wird */
+  private botRoll() {
+    const ph = this.s.phase;
+    if (ph.k !== 'turn') return;
+    ph.shake = true;
+    this.emit();
+    this.after(T.shake, () => this.doRoll(0.3 + Math.random() * 0.7));
+  }
+
+  private doRoll(power = 0.4) {
     const ph = this.s.phase;
     if (ph.k !== 'turn') return;
     const { pid, dice, max } = ph;
     this.s.players[pid].itch = false;
-    this.setPhase({ k: 'roll', pid, value: null, dice, max });
+    this.setPhase({ k: 'roll', pid, value: null, dice, max, power: Math.max(0, Math.min(1, Number(power) || 0)) });
     this.after(T.rollSpin, () => {
       let v = 0;
       for (let i = 0; i < dice; i++) v += this.rng.int(1, max);

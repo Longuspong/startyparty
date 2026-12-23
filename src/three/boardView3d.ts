@@ -32,6 +32,8 @@ import {
   buildCakeBridge,
 } from './pieces';
 import { buildGum, buildLoot, buildPuff, buildTrapMark, buildWhoopee } from './gadgets';
+import { DiceShow } from './diceShow';
+import { Finale } from './finale';
 import { buildMarks, ferryDocks, keepFree, keeperSpot } from './marks';
 import { Ghosts } from './ghost';
 import { BoardLife } from './life';
@@ -75,7 +77,7 @@ interface Tok {
   queue: THREE.Vector3[];
   /** Auf welchem Feld die Figur zuletzt stand */
   space: number;
-  /** Steht am Geschenkeladen (zwischen zwei Feldern) */
+  /** Steht am Souvenirladen (zwischen zwei Feldern) */
   atShop: boolean;
   /** Blickrichtung im Stehen (z. B. zum Händler), sonst null */
   look: number | null;
@@ -143,14 +145,13 @@ export class BoardView3D {
   private evKey = '';
   private fx = new Particles();
   private ring: THREE.Mesh;
-  private dice: THREE.Group[] = [];
+  private rollDice: DiceShow;
+  private finale: Finale;
+  private tmp = new THREE.Vector3();
   /** Reihenfolge der Plätze, wenn mehrere auf einem Feld stehen (Wirbelwind tauscht auch hier) */
   private slotOrder: string[] = [];
   /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
   private orderDice = new Map<string, { die: THREE.Group; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
-  private diceMax = 6;
-  private dicePid = '';
-  private diceTarget: THREE.Quaternion[] | null = null;
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
   private choices = new THREE.Group();
@@ -248,12 +249,14 @@ export class BoardView3D {
     parent.append(this.mapBtn, this.followBtn);
 
     const sc = this.scene;
+    this.rollDice = new DiceShow(sc, this.fx);
     const lk = boardLook();
     const sky = lk.sky;
     sc.background = new THREE.Color(sky);
     this.fog = new THREE.Fog(sky, 30, 70);
     sc.fog = this.fog;
-    sc.add(new THREE.HemisphereLight(...lk.hemi));
+    const hemi = new THREE.HemisphereLight(...lk.hemi);
+    sc.add(hemi);
     const sun = new THREE.DirectionalLight(...lk.sun);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
@@ -269,6 +272,7 @@ export class BoardView3D {
     const decor = buildDecor(keepFree(marks));
     sc.add(decor, this.life.group);
     decor.children.forEach((c) => this.ghosts.add(c));
+    this.finale = new Finale(sc, { hemi, sun, fog: this.fog, water: this.water, fx: this.fx, spaceAt: spacePos, taken: () => [...decor.children, ...marks.map((k) => k.o)].map((o) => o.position) });
 
     // Wahrzeichen
     for (const { m, o } of marks) {
@@ -323,8 +327,8 @@ export class BoardView3D {
       this.beeLoot.position.set(0, -0.62, 0.25);
       this.beeLoot.visible = false;
       this.bee.add(this.beeLoot);
-      const pst = textSprite('Pssst …', { bg: '#ffc23d', size: 56, scale: 0.45 });
-      pst.position.copy(this.beeHome).add(new THREE.Vector3(0, 0.75, 0));
+      const pst = textSprite('Pssst …', { bg: '#ffc23d', size: 56, scale: 0.42 });
+      pst.position.copy(this.beeHome).add(new THREE.Vector3(0, 1.15, 0));
       pst.visible = false;
       sc.add(this.bee, pst);
       this.beeBubble = pst;
@@ -488,11 +492,12 @@ export class BoardView3D {
     this.syncButtons();
   }
 
-  /** Übersicht-Knopf nur auf dem Handy; „Kamera folgt“, solange man sich selbst umschaut */
+  /** Übersicht-Knopf für alle, die mitspielen; „Kamera folgt“, solange man sich selbst umschaut */
   private syncButtons() {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
-    this.mapBtn.hidden = w / h >= 1.15 || w >= 700;
+    // Am Fernseher drückt niemand Knöpfe
+    this.mapBtn.hidden = !this.meId && (w / h >= 1.15 || w >= 700);
     this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Karte';
     this.followBtn.hidden = !this.free;
   }
@@ -501,10 +506,15 @@ export class BoardView3D {
 
   update(s: GameState, me: string | null) {
     if (s.phase.k !== 'event') this.giftHold = null;
-    this.meId = me;
+    if (this.meId !== me) {
+      this.meId = me;
+      this.syncButtons();
+    }
     const ph = s.phase;
     const active = 'pid' in ph ? ph.pid : null;
     const now = performance.now();
+    // Letzte drei Runden: Finale (wer neu dazukommt, sieht es sofort)
+    this.finale.set(s.round > 0 && s.round > s.settings.rounds - 3, !this.tokens.size);
     // Wer sich gerade selbst umschaut, wird zum eigenen Zug zurückgeholt
     const turnK = ph.k === 'turn' ? `${s.round}:${s.turnIdx}:${ph.pid}` : '';
     if (turnK && turnK !== this.turnKey && ph.k === 'turn' && ph.pid === me && this.free) {
@@ -722,24 +732,12 @@ export class BoardView3D {
     this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'plant', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
-    // Würfel
-    if (ph.k === 'roll') {
-      if (!this.dice.length || this.dicePid !== ph.pid || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max, this.dieColor(s, (this.dicePid = ph.pid)));
-      if (ph.value != null && !this.diceTarget) {
-        const vals = ph.dice === 2 ? [Math.ceil(ph.value / 2), ph.value - Math.ceil(ph.value / 2)] : [ph.value];
-        this.diceTarget = this.dice.map((d, i) => {
-          const toCam = this.camera.position.clone().sub(d.position).normalize();
-          return new THREE.Quaternion().setFromUnitVectors(dieFaceNormal(vals[i], ph.max), toCam);
-        });
-      }
-    } else if (this.dice.length) {
-      this.dice.forEach((d) => this.scene.remove(d));
-      this.dice = [];
-      this.diceTarget = null;
-    }
+    // Würfel in der Farbe der Figur, die ihn wirft (im Team-Modus die Teamfarbe)
+    if (this.rollDice.active || ph.k === 'turn' || ph.k === 'roll') this.rollDice.update(s, 'pid' in ph ? this.dieColor(s, ph.pid) : '#ffffff', now);
+    this.plan(s, me);
 
     // Schrittzähler über der Figur
-    // Am Geschenkeladen spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
+    // Am Souvenirladen spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
     const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
@@ -850,18 +848,9 @@ export class BoardView3D {
     }
   }
 
-  /** Der Würfel hat die Farbe der Figur, die ihn wirft (im Team-Modus die Teamfarbe) */
   private dieColor(s: GameState, pid: string) {
     const p = s.players[pid];
     return s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : DIE_COLORS[p.char];
-  }
-
-  private makeDice(n: number, max: number, color: string) {
-    this.dice.forEach((d) => this.scene.remove(d));
-    this.dice = Array.from({ length: n }, () => buildDie(max, color));
-    this.diceMax = max;
-    this.diceTarget = null;
-    this.dice.forEach((d) => this.scene.add(d));
   }
 
   /** Eigene Pupskissen und Kaugummis, mit einem kleinen Pfeil darüber */
@@ -1173,6 +1162,7 @@ export class BoardView3D {
     this.water.update(t);
     this.fx.update(dt);
     this.life.update(t, dt);
+    this.finale.update(t, dt, this.camera);
     // Übersicht: Felder und Figuren wachsen, damit sie auch auf dem Handy erkennbar bleiben
     this.spaceK += ((this.overview ? 1.5 : 1) - this.spaceK) * Math.min(1, dt * 6);
     for (const sp of this.spaces) sp.scale.set(this.spaceK, 1, this.spaceK);
@@ -1254,17 +1244,15 @@ export class BoardView3D {
       this.ring.position.set(rp.x, act.hold ? rp.y - 0.05 : act.to.y + 0.02, rp.z);
       this.ring.scale.setScalar(1 + Math.sin(t * 5) * 0.06);
     }
-    // Würfel über dem Kopf
-    if (this.dice.length && act) {
-      this.dice.forEach((d, i) => {
-        const off = this.dice.length === 2 ? (i ? 0.5 : -0.5) : 0;
-        d.position.set(act.obj.position.x + off, act.to.y + 2.6, act.obj.position.z);
-        if (!this.diceTarget) {
-          d.rotation.x += dt * (9 + i);
-          d.rotation.y += dt * (7 - i);
-          d.position.y += Math.abs(Math.sin(t * 9 + i)) * 0.3;
-        } else d.quaternion.slerp(this.diceTarget[i], 1 - Math.exp(-dt * 14));
-      });
+    // Würfel: springt der Figur auf den Kopf, die geht dabei in die Knie
+    this.rollDice.frame(dt, now, act ? this.tmp.set(act.to.x, act.to.y, act.to.z) : null, this.camera, spacePos);
+    if (act && act.t >= 1 && !act.hold) {
+      if (this.rollDice.squash < 1) {
+        const q = this.rollDice.squash;
+        act.body.scale.set(act.body.scale.x * (1 + (1 - q) * 0.6), act.body.scale.y * q, act.body.scale.z * (1 + (1 - q) * 0.6));
+      }
+      if (this.rollDice.close) act.obj.position.y = act.to.y;
+      act.body.rotation.z = this.rollDice.wiggle ? Math.sin(now / 31) * 0.07 * this.rollDice.wiggle : 0;
     }
     // Startwürfeln: Würfel über jeder Figur, erst wirbelnd, dann mit der Zahl zur Kamera
     for (const [id, d] of this.orderDice) {
@@ -1287,7 +1275,7 @@ export class BoardView3D {
       k.position.y = 1.0 + Math.sin(t * 3) * 0.07;
       k.rotation.y = t * 1.5;
     }
-    if (this.beeBubble) this.beeBubble.position.y = this.beeHome.y + 0.75 + Math.sin(t * 3) * 0.05;
+    if (this.beeBubble) this.beeBubble.position.y = this.beeHome.y + 1.15 + Math.sin(t * 3) * 0.05;
     if (this.stepSprite && act) this.stepSprite.position.set(act.obj.position.x, act.obj.position.y + 2.0, act.obj.position.z);
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 
@@ -1567,32 +1555,98 @@ export class BoardView3D {
 
   // ---------- Kamera ----------
 
+  /** Einstellung der Kamera: was im Bild sein soll und wie nah sie herangeht */
+  private view: { k: 'follow' | 'plan' | 'spot' | 'board'; key: string; since: number; pts: THREE.Vector3[]; min: number; max: number; lift: number; side: number } = {
+    k: 'follow', key: '', since: 0, pts: [], min: 12, max: 20, lift: 0, side: 0,
+  };
+
+  /** Regie: Jede Phase bekommt ihre Einstellung. So sehen auch die, die gerade warten, worum es geht. */
+  private plan(s: GameState, me: string | null) {
+    const ph = s.phase;
+    const pid = 'pid' in ph ? ph.pid : null;
+    const at = pid ? this.tokens.get(pid) : undefined;
+    const set = (k: typeof this.view.k, key: string, pts: THREE.Vector3[], min: number, max: number, lift = 0, side = 0) => {
+      if (this.view.key === key) Object.assign(this.view, { pts });
+      else this.view = { k, key, since: performance.now(), pts, min, max, lift, side };
+    };
+    const up = (id: number) => spacePos(id);
+    const id = `${s.round}:${s.turnIdx}:${pid}`;
+    switch (ph.k) {
+      case 'order':
+        return set('plan', 'order', [...this.tokens.values()].map((t) => t.to.clone()), 10, 16, 0.8);
+      case 'show':
+      case 'lobby':
+        return set('board', ph.k, [], 0, 0);
+      case 'roundIntro':
+        // Rundenanfang: Da steht der Pokal!
+        return s.trophyBack || s.trophyAt < 0 ? set('board', `r${s.round}`, [], 0, 0) : set('spot', `r${s.round}`, [up(s.trophyAt)], 13, 13, -2.2);
+      case 'turn':
+        // Wer ist dran, wo geht es lang, was liegt in Reichweite?
+        return set('plan', `turn${id}`, [at!.to.clone(), ...this.rollDice.goals.map(up)], 11.5, 19);
+      case 'roll':
+        return set('plan', `roll${id}`, [at!.to.clone(), ...this.rollDice.goals.map(up)], 11.5, 19);
+      case 'branch':
+        return set('plan', `branch${id}${ph.options}`, [at!.to.clone(), ...ph.options.map(up)], 11.5, 18, 0.4);
+      case 'shop':
+      case 'bee': {
+        const st = ph.k === 'shop' ? BOARD.shop : BOARD.bee;
+        return set('plan', ph.k + id, [new THREE.Vector3(wx(st!.at[0]), PLATEAU, wz(st!.at[1])), new THREE.Vector3(st!.x, PLATEAU, st!.z)], 9.5, 12, 0.7, 0.8);
+      }
+      case 'trophy':
+      case 'plant':
+      case 'ferry':
+        return ph.k === 'ferry' && ph.ride ? set('follow', 'ride' + id, [], 14, 14) : set('spot', ph.k + id, [at!.to.clone()], 11.5, 11.5, 0.5);
+      case 'event':
+        // Ereignisse mit Weitblick (Kanone, Wirbelwind, Pokal-Wanderung) brauchen mehr Platz als Streiche
+        return set('follow', `ev${id}${ph.kind}`, [], ph.kind && ['cannon', 'swap', 'trophy'].includes(ph.kind) ? 15 : 11.5, 0, 0.6);
+      default:
+        void me;
+        return set('follow', ph.k + id, [], 12.5, 12.5, 0.2);
+    }
+  }
+
+  /** Abstand und Blickpunkt, damit alle Punkte ins Bild passen */
+  private frameOf(pts: THREE.Vector3[], az: number, el: number, tanH: number, aspect: number) {
+    const [rx, rz, ux, uz] = [Math.cos(az), -Math.sin(az), -Math.sin(az), -Math.cos(az)];
+    const xs = pts.map((p) => p.x * rx + p.z * rz);
+    const ys = pts.map((p) => p.x * ux + p.z * uz);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    return {
+      look: new THREE.Vector3(mx * rx + my * ux, PLATEAU, mx * rz + my * uz),
+      // vorn im Bild ist alles größer, dafür ein kleiner Zuschlag
+      dist: Math.max(((x1 - x0) / 2 + 1.3) / (tanH * aspect), (((y1 - y0) / 2) * Math.sin(el) + 1.6) / tanH) + ((y1 - y0) / 2) * Math.cos(el),
+    };
+  }
+
   /**
    * Kamera: folgt dem, der dran ist (bzw. dem Ereignis). Sie kreist dabei um die Brettmitte,
    * sodass sie immer von außen auf das Geschehen schaut und die Torte nichts verdeckt.
-   * Breite Bildschirme (TV) zeigen das ganze Brett schräg von oben und drehen es zum aktiven Spieler.
+   * Vor dem Wurf zeigt sie die Felder in Reichweite, beim Wurf geht sie nah heran, beim Laufen schaut sie voraus.
    * Übersicht: das ganze Brett von oben. Selbst umschauen: ziehen, zoomen, drehen (siehe bindPointer).
    */
   private updateCamera(dt: number, act?: Tok, look?: THREE.Vector3) {
     const aspect = this.camera.aspect;
     const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const wide = aspect >= 1.15 || this.wrap.clientWidth >= 700;
     const me = this.meId ? this.tokens.get(this.meId) : undefined;
     const focus = act ?? me;
     const pos = look ?? focus?.obj.position;
     const c = boardCenter();
-    const ext = BOARD.extent ?? 10;
-    const k10 = ext / 10;
+    const v = this.view;
+    const now = performance.now();
+    // Schmales Bild (Handy hochkant): etwas mehr Abstand; großer Bildschirm: man sitzt weiter weg, also ruhig nah
+    const narrow = 1 / Math.max(0.6, Math.min(1, aspect * 1.3));
     let target: THREE.Vector3;
     let dist: number;
     let el = CAM_EL;
     let az = this.cam.az;
     /** Blickrichtung von der Mitte zum Geschehen */
     const azTo = (p: THREE.Vector3) => (Math.hypot(p.x - c.x, p.z - c.z) < 1 ? this.cam.az : Math.atan2(p.x - c.x, p.z - c.z));
-    if (this.free && !this.pointers.size && performance.now() - this.freeAt > FREE_BACK) {
+    if (this.free && !this.pointers.size && now - this.freeAt > FREE_BACK) {
       this.free = null;
       this.syncButtons();
     }
+    let ease = 3;
     if (this.free) {
       target = this.free.look.clone();
       dist = this.free.dist;
@@ -1604,30 +1658,57 @@ export class BoardView3D {
       el = TOP_EL;
       dist = fit.dist;
       az = fit.az;
-    } else if (wide || !pos) {
+    } else if ((!look && v.k === 'board') || !pos) {
       target = new THREE.Vector3(c.x, 0, c.z);
-      if (pos) target.lerp(pos, 0.25);
-      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * (BOARD.lands.length > 1 && BOARD.areas.length > 1 ? 0.86 : 0.98);
-      az = pos ? azTo(pos) : this.cam.az;
+      dist = Math.min(this.topDist(), 44);
+    } else if (look) {
+      target = pos.clone();
+      dist = 13.5 * narrow;
+      az = azTo(pos);
+    } else if (this.rollDice.close) {
+      // Der Wurf: ganz nah ran
+      target = focus!.to.clone().setY(0);
+      target.y = 1.1;
+      dist = 9.2 * narrow;
+      el = 0.8;
+      az = azTo(pos);
+      ease = 4.5;
+    } else if (v.k !== 'follow' && v.pts.length) {
+      // An den Ständen von der Seite: So steht niemand vor dem anderen
+      az = azTo(v.k === 'spot' ? v.pts[0] : pos) + v.side;
+      const f = this.frameOf(v.pts, az, el, tanH, aspect);
+      target = f.look;
+      // Sehr weit weg wird alles winzig: lieber nah bei der Figur bleiben
+      const max = v.max * narrow;
+      if (v.k === 'plan' && f.dist > max) target.lerp(v.pts[0], Math.min(0.75, (f.dist / max - 1) * 1.6));
+      dist = Math.max(v.min * narrow, Math.min(max, f.dist));
+      // Zugwechsel: erst kurz von weiter oben, dann heran
+      if (v.key.startsWith('turn') && now - v.since < 700) dist = Math.max(dist, 20 * narrow);
     } else {
       target = pos.clone();
-      dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));
+      // Beim Laufen schaut die Kamera ein Stück voraus
+      if (focus && focus.hopping) target.add(new THREE.Vector3(Math.sin(focus.facing) * 1.4, 0, Math.cos(focus.facing) * 1.4));
+      dist = v.min * narrow;
       az = azTo(pos);
     }
-    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
-    const far = wide || this.overview || dist > 20;
-    this.fog.near = far ? 400 : 30;
-    this.fog.far = far ? 500 : 70;
-    target.y = this.free ? target.y : PLATEAU;
+    if (!this.free) {
+      if (!this.rollDice.close || this.overview) target.y = PLATEAU;
+      target.y += this.overview ? 0 : v.lift;
+    }
     const moving = !!look || (!!focus && focus.t < 1);
-    const k = 1 - Math.exp(-dt * (this.free ? 14 : moving ? 7 : 3));
+    const k = 1 - Math.exp(-dt * (this.free ? 14 : moving ? 6 : ease));
     // Drehen langsamer als Folgen, damit einem nicht schwindlig wird
     const kAz = 1 - Math.exp(-dt * (this.free ? 14 : 1.8));
+    const kD = 1 - Math.exp(-dt * (this.free ? 14 : ease * 0.85));
     this.camLook.lerp(target, k);
     this.cam.az += angDiff(az, this.cam.az) * kAz;
-    this.cam.el += (el - this.cam.el) * k;
-    this.cam.dist += (dist - this.cam.dist) * k;
+    this.cam.el += (el - this.cam.el) * kD;
+    this.cam.dist += (dist - this.cam.dist) * kD;
     const { az: a, el: e, dist: d } = this.cam;
+    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
+    const far = this.overview || d > 20;
+    this.fog.near = far ? 400 : 30;
+    this.fog.far = far ? 500 : 70;
     this.camera.position.set(this.camLook.x + Math.sin(a) * Math.cos(e) * d, this.camLook.y + Math.sin(e) * d, this.camLook.z + Math.cos(a) * Math.cos(e) * d);
     this.camera.lookAt(this.camLook);
   }

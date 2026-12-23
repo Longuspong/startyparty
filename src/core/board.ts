@@ -633,6 +633,17 @@ export function setBoard(id: string | undefined) {
   return true;
 }
 
+/** Felder, auf denen man nach n Schritten steht (bis max, an Abzweigungen alle Wege; das nächste n zählt) */
+export function reach(board: BoardDef, from: number, max: number): { id: number; n: number }[] {
+  const out = new Map<number, number>();
+  let ids = [from];
+  for (let n = 1; n <= max; n++) {
+    ids = [...new Set(ids.flatMap((id) => board.spaces[id].next))];
+    for (const id of ids) if (!out.has(id) && id !== from) out.set(id, n);
+  }
+  return [...out].map(([id, n]) => ({ id, n }));
+}
+
 /**
  * Kürzeste Schrittzahl von a nach b entlang der Pfeile (oder Infinity).
  * Mit ferry zählt die Fähre am Steg als kostenloser Sprung zum gegenüberliegenden Steg.

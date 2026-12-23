@@ -441,7 +441,7 @@ export function buildMarket(): THREE.Group {
   return g;
 }
 
-/** Händler am Geschenkeladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
+/** Händler am Souvenirladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
 export function buildShopkeeper(): THREE.Group {
   const g = new THREE.Group();
   const red = '#e63946';

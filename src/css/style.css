@@ -989,7 +989,7 @@ input.code {
   pointer-events: none;
   z-index: -1;
 }
-/* Geschenkeladen: Countdown, wenn der Host drängelt */
+/* Souvenirladen: Countdown, wenn der Host drängelt */
 .rush {
   display: grid;
   gap: 4px;

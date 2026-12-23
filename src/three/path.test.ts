@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BOARD, BOARDS, levelAt, setBoard, spaceLevel } from '../core/board';
+import { finaleProps } from './finale';
 import { buildMarks, ferryDocks, keepFree } from './marks';
 import { buildDecor, buildTerrain, edgePoints, heightAt, PLATEAU, wx, wz } from './world';
 
@@ -9,6 +10,7 @@ function props() {
   const marks = buildMarks();
   const list: { name: string; o: THREE.Object3D }[] = marks.map(({ m, o }) => ({ name: m.kind, o }));
   buildDecor(keepFree(marks)).children.forEach((o) => list.push({ name: 'deko', o }));
+  finaleProps().land.forEach((o) => list.push({ name: 'finale', o }));
   list.push({ name: 'gelände', o: buildTerrain() });
   return list;
 }
