@@ -63,16 +63,22 @@ export class Stage3D {
   private stopped = false;
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
+  /** Kleine Bewegungen der Kulisse (Ballon, Boote, Wolken), laufen in jedem Bild mit */
+  ticks: ((t: number) => void)[] = [];
   hud: HTMLElement;
   canvas: HTMLCanvasElement;
   private raf = 0;
+  private bar: HTMLElement | null = null;
   private ro: ResizeObserver;
   private onResize: ((aspect: number) => void) | null = null;
   private isShared: boolean;
 
   constructor(
     private root: HTMLElement,
-    o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number } = {},
+    /** low: rückt die Szene hochkant um diesen Anteil nach unten (mehr Himmel, weniger leerer Boden)
+     *  top: Platz für eine zweite Anzeigezeile, den die Szene unter den Köpfen freilässt (Pixel) */
+    private o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number; top?: number; low?: number } = {},
   ) {
     const got = takeRenderer();
     this.renderer = got.r;
@@ -90,7 +96,8 @@ export class Stage3D {
     const bg = o.bg ?? '#9fd8f5';
     this.scene.background = new THREE.Color(bg);
     if (o.fog) this.scene.fog = new THREE.Fog(bg, o.fog[0], o.fog[1]);
-    this.scene.add(new THREE.HemisphereLight('#e8f6ff', '#7a9a6a', 1.7));
+    this.hemi = new THREE.HemisphereLight('#e8f6ff', '#7a9a6a', 1.7);
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#fff3dc', 2.3);
     this.sun.position.set(-6, 14, 8);
     this.sun.castShadow = true;
@@ -104,6 +111,9 @@ export class Stage3D {
     root.append(this.canvas, this.hud);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(root);
+    // Leiste mit den Köpfen: Die Szene rückt darunter
+    this.bar = root.parentElement?.querySelector<HTMLElement>(':scope > .mgtop') ?? null;
+    if (this.bar) this.ro.observe(this.bar);
     this.resize();
   }
 
@@ -118,12 +128,20 @@ export class Stage3D {
     this.resize();
   }
 
+  /** Höhe, die oben von den Köpfen verdeckt ist (Pixel) */
+  get top() {
+    const tall = this.root.clientHeight > this.root.clientWidth;
+    return this.bar ? this.bar.offsetHeight + (tall ? (this.o.top ?? 0) : 0) : 0;
+  }
+
   private resize() {
     const w = this.root.clientWidth || 1;
     const h = this.root.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.onResize?.(w / h);
+    const free = Math.max(h * 0.5, h - this.top);
+    this.camera.aspect = w / free;
+    this.camera.setViewOffset(w, free, 0, free - h - (w < free * 0.9 ? (this.o.low ?? 0) * free : 0), w, h);
+    this.onResize?.(w / free);
     this.camera.updateProjectionMatrix();
   }
 
@@ -178,6 +196,7 @@ export class Stage3D {
         }
       }
       fn(dt, (now - t0) / 1000);
+      for (const f of this.ticks) f((now - t0) / 1000);
       this.renderer.render(this.scene, this.camera);
     };
     this.raf = requestAnimationFrame(f);

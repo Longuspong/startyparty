@@ -24,6 +24,8 @@ export interface MgCtx {
   watch?: string;
   /** Zeitpunkt (performance.now), an dem das Spiel für alle losgeht */
   start?: number;
+  /** Wann (performance.now) die anderen Menschen fertig waren (sobald ihr Ergebnis beim Host ist) */
+  doneAt?(): Record<string, number>;
   /** Feststehende Endergebnisse der Bots (damit man sie mitlaufen sehen kann) */
   bots?: Record<string, number>;
   /** Echtzeit-Spiele: Schnappschüsse vom Host und eigene Steuerung */

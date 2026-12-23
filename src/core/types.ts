@@ -2,8 +2,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
 export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'shop' | 'bee' | 'ferry';
-export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'bee' | 'ferry' | 'cream';
+export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee' | 'cherry';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
 
@@ -21,14 +21,19 @@ export interface Space {
   ferry?: number;
   /** Zu welcher Insel (Index in BoardDef.areas) das Feld gehört */
   area?: number;
-  /** Wegpunkte (Brettkoordinaten) bis zum jeweiligen Feld in next, gleiche Reihenfolge: Auf langen Wegen hüpft man öfter */
-  via?: [number, number][][];
+  /**
+   * Wegpunkte (Brettkoordinaten) bis zum jeweiligen Feld in next, gleiche Reihenfolge: Auf langen Wegen hüpft man öfter.
+   * Optional dritter Wert: Bodenhöhe dort (z. B. auf einer Rampe oder unter einer Brücke), sonst aus dem Gelände.
+   */
+  via?: [number, number, number?][][];
   /** Weg ab diesem Feld als Trampelpfad statt Steinplatten */
   dirt?: boolean;
+  /** Weg ab diesem Feld läuft auf eigener Bahn (Rutsche, Wendelrampe): keine Wegplatten */
+  track?: boolean;
 }
 
 /** Aussehen einer Insel: Bodenfarben und Deko */
-export type AreaTheme = 'classic' | 'beach' | 'jungle' | 'market' | 'bee';
+export type AreaTheme = 'classic' | 'beach' | 'jungle' | 'market' | 'bee' | 'cake';
 
 export interface Decor {
   kind: 'tree' | 'pine' | 'rock' | 'bush';
@@ -40,6 +45,8 @@ export interface Decor {
 export interface BoardDef {
   id: string;
   name: string;
+  /** Empfohlene Rundenzahl: So lange dauert es, bis im Schnitt jeder einen Pokal hat und drei von vier mindestens einen */
+  rounds: number;
   w: number;
   h: number;
   start: number;
@@ -57,18 +64,51 @@ export interface BoardDef {
   /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
   hills: [number, number, number, number][];
   /** Wahrzeichen in Weltkoordinaten */
-  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number }[];
+  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number; scale?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
+  /**
+   * Geschenkeladen: kein eigenes Feld, sondern ein Halt auf dem Weg von Feld from nach to.
+   * Die Figur bleibt am Haltepunkt (Brettkoordinaten, hop = Index im Wegpunkt-Array von from nach to oder -1 für
+   * die Wegmitte) stehen und dreht sich zum Stand (Weltkoordinaten, rot = Blickrichtung des Händlers).
+   */
+  shop?: { from: number; to: number; at: [number, number]; hop: number; x: number; z: number; rot: number };
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
   extent?: number;
+  /**
+   * Begehbare Torte (Weltkoordinaten): Etagen von unten nach oben (Radius, Höhe der Oberseite); r = unterster Radius,
+   * h = ganz oben. ramps: Treppen [von x, z, bis x, z, Höhe unten, Höhe oben]. bridge: die Brücke nach unten als
+   * Linienzug [x, z, Höhe] vom Gipfel bis auf die Wiese (die Etagenwege laufen darunter durch).
+   * helix: Wendelrampe um den Gipfel (Radius, Breite, Winkel in rad von/bis wie ringAt, Höhe von/bis).
+   */
+  cake?: {
+    x: number;
+    z: number;
+    r: number;
+    h: number;
+    tiers: { r: number; h: number }[];
+    ramps: [number, number, number, number, number, number][];
+    bridge: [number, number, number][];
+    helix: { r: number; w: number; a0: number; a1: number; h0: number; h1: number };
+  };
+  /** Der Pokal steht fest auf diesem Feld und wandert nie */
+  fixedTrophy?: number;
 }
 
 export interface PlayerStats {
   mgWins: number;
   confettiEarned: number;
+  /** Gelandet auf grünen Ereignisfeldern */
   events: number;
+  /** Gelandet auf roten Feldern */
+  reds: number;
+  duelWins: number;
+  /** Gelaufene Felder (ohne Fähre, Kanone und Co.) */
+  steps: number;
 }
+
+/** Kategorien für den Bonus-Pokal (Texte und Wertung in bonus.ts) */
+export type BonusId = 'mgWins' | 'confetti' | 'reds' | 'events' | 'duels' | 'steps';
 
 export interface Player {
   id: string;
@@ -102,6 +142,12 @@ export interface Settings {
   board: string;
 }
 
+/**
+ * Entscheidungen von Menschen haben kein Zeitlimit: Erst nach einer Weile darf der Host drängeln ('can'),
+ * dann läuft beim Spieler ein Countdown ('on'), danach entscheidet das Spiel (wie früher nach dem Zeitlimit).
+ */
+export type Hurry = 'can' | 'on';
+
 export type Phase =
   | { k: 'lobby' }
   | {
@@ -113,19 +159,24 @@ export type Phase =
       tie?: boolean;
       /** Fertige Reihenfolge */
       ranking?: string[];
+      hurry?: Hurry;
     }
+  /** Eröffnung: Mister Konfetti begrüßt alle und zieht die Bonus-Kategorie (ok = wer fertig geschaut hat) */
+  | { k: 'show'; ok?: string[] }
   | { k: 'roundIntro' }
-  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number }
+  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; hurry?: Hurry }
   | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }
   | { k: 'move'; pid: string; left: number }
-  | { k: 'branch'; pid: string; left: number; options: number[] }
-  | { k: 'trophy'; pid: string; left: number; canBuy: boolean }
-  /** Würfelshop: beim Vorbeilaufen oder Landen ein Würfel-Item kaufen */
-  | { k: 'shop'; pid: string; left: number }
+  | { k: 'branch'; pid: string; left: number; options: number[]; hurry?: Hurry }
+  | { k: 'trophy'; pid: string; left: number; canBuy: boolean; hurry?: Hurry }
+  /** Sahnetupfer: hier eine Schnapp-Kirsche pflanzen? (Feld = aktuelles Feld des Spielers) */
+  | { k: 'plant'; pid: string; left: number; hurry?: Hurry }
+  /** Geschenkeladen: beim Vorbeilaufen ein Würfel-Item kaufen (to = nächstes Feld, der Schritt dorthin zählt erst danach) */
+  | { k: 'shop'; pid: string; left: number; to: number; hurry?: Hurry }
   /** Fähre am Steg: gegen Konfetti zur gegenüberliegenden Insel (ride = gerade unterwegs) */
-  | { k: 'ferry'; pid: string; left: number; from: number; to: number; ride?: boolean }
+  | { k: 'ferry'; pid: string; left: number; from: number; to: number; ride?: boolean; hurry?: Hurry }
   /** Schummelhummel: „Pssst … brauchst du einen Pokal?“ (options = gültige Opfer) */
-  | { k: 'bee'; pid: string; options: string[] }
+  | { k: 'bee'; pid: string; options: string[]; hurry?: Hurry }
   | {
       k: 'event';
       pid: string;
@@ -139,6 +190,8 @@ export type Phase =
       other?: string;
       /** Einfache Meldung (z. B. „+3 Konfetti“): geht auch mit Menschen von selbst weiter */
       quick?: boolean;
+      /** Schnapp-Kirsche: Es wandert ein Pokal (sonst Konfetti) */
+      loot?: 'trophy';
     }
   | {
       k: 'duel';
@@ -152,6 +205,7 @@ export type Phase =
       stakes: string[];
       /** Rad ist fertig gedreht, jetzt wird der Gegner gewählt */
       spun?: boolean;
+      hurry?: Hurry;
     }
   | {
       k: 'mgIntro';
@@ -185,6 +239,8 @@ export type Phase =
   | {
       k: 'mgResult';
       game: string;
+      /** Seed des Minispiels (z. B. um die Kekse der Bots nachzuzeichnen) */
+      seed?: number;
       teams: string[][];
       scores: Record<string, number>;
       winners: string[];
@@ -221,11 +277,21 @@ export interface GameState {
   turnIdx: number;
   players: Record<string, Player>;
   trophyAt: number;
+  /** Fester Pokal (Riesentorte) gerade weg: in dieser Runde steht ein neuer da */
+  trophyBack?: number;
+  /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
+  cherries?: Record<number, string>;
+  /** Wofür es am Ende den einen Bonus-Pokal gibt (zu Beginn ausgelost) */
+  bonus?: BonusId;
   phase: Phase;
   fx: Fx[];
   lastGames: string[];
   /** steigt bei jeder Änderung */
   rev: number;
+  /** Der Host hat angehalten: keine Züge, keine Timer, bis er weitermacht */
+  paused?: boolean;
+  /** Pause gewünscht, greift nach dem laufenden Minispiel */
+  pauseNext?: boolean;
 }
 
 export type Action =
@@ -239,10 +305,14 @@ export type Action =
   | { t: 'item'; item: ItemId }
   | { t: 'branch'; to: number }
   | { t: 'buy'; yes: boolean }
-  /** Würfelshop: Item kaufen oder (null) weitergehen */
+  /** Geschenkeladen: Item kaufen oder (null) weitergehen */
   | { t: 'shop'; item: ItemId | null }
+  /** Nur der Host: Wer bei einer Entscheidung trödelt, bekommt einen Countdown */
+  | { t: 'hurry' }
   /** Fähre nehmen oder weiterlaufen */
   | { t: 'ferry'; yes: boolean }
+  /** Schnapp-Kirsche pflanzen oder weitergehen */
+  | { t: 'plant'; yes: boolean }
   /** Schummelhummel: Opfer wählen oder (null) ablehnen */
   | { t: 'bee'; pid: string | null }
   | { t: 'ready' }
@@ -256,19 +326,30 @@ export type Action =
   | { t: 'skip' }
   /** Gelesen, weiter (Textboxen, Auswertung) */
   | { t: 'ok' }
-  | { t: 'lobby' };
+  | { t: 'lobby' }
+  /** Nur der Host: anhalten bzw. weitermachen */
+  | { t: 'pause'; on: boolean };
 
 export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;
 export const MAX_ITEMS = 3;
 export const DUEL_STAKE = 10;
-/** Würfelshop auf dem Konfetti-Markt */
+/** Angebot im Geschenkeladen (bisher Würfel; später können weitere Dinge dazukommen) */
 export const SHOP: { item: ItemId; price: number }[] = [
   { item: 'mini', price: 10 },
   { item: 'double', price: 15 },
 ];
+/** Entscheidungen ohne Zeitlimit: Nach so vielen ms darf der Host drängeln, dann bleibt noch der Countdown */
+export const HURRY_MS = 15000;
+export const RUSH_MS = 10000;
+/** Der Händler am Geschenkeladen */
+export const SHOPKEEPER = 'Papagei Pepe';
 /** Die Schummelhummel klaut für diesen Preis einen Pokal */
 export const BEE_PRICE = 20;
+/** Schnapp-Kirsche: Preis, höchstens so viele je Spieler, Ersatz in Konfetti, wenn das Opfer keinen Pokal hat */
+export const CHERRY_PRICE = 10;
+export const CHERRY_MAX = 2;
+export const CHERRY_FINE = 10;
 /** Überfahrt mit der Fähre zur gegenüberliegenden Insel */
 export const FERRY_PRICE = 10;
 /** Einsatz-Rad beim Duell: 10 oder 20 Konfetti oder ein Pokal (Gewichte für die Ziehung) */

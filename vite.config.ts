@@ -7,4 +7,13 @@ export default defineConfig({
   base: './',
   build: { target: 'es2020', chunkSizeWarningLimit: 800 },
   define: { __BUILD__: JSON.stringify(build) },
+  plugins: [
+    {
+      // Zum Vergleichen in der App (Knopf „App aktualisieren“): welche Version liegt gerade auf dem Server?
+      name: 'version-json',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) });
+      },
+    },
+  ],
 });

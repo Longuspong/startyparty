@@ -5,6 +5,7 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { sampleSnap } from './rt/interp';
 import { TRAIL } from './rt/trailSim';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -13,10 +14,11 @@ const MAX_SEG = 2600;
 
 /** Lichtspur: Darstellung der Host-Simulation (siehe rt/trailSim.ts) */
 export const trail: MgStart = (ctx) => {
-  const st = new Stage3D(ctx.root, { bg: '#141a3a', shadow: 13 });
+  const st = new Stage3D(ctx.root, { top: 42, bg: '#141a3a', shadow: 13 });
   const sc = st.scene;
   const { W, D } = TRAIL;
 
+  around(st, 'neon', W + 0.4, D + 0.4, { y: -0.2, seed: 9, s: 1.6, gap: 0.6, reach: 22 });
   // Spielfeld: dunkler Boden mit Raster und leuchtendem Rand
   const floor = mesh(new THREE.BoxGeometry(W * 2, 0.2, D * 2), '#232b5c');
   floor.position.y = -0.1;
@@ -98,8 +100,9 @@ export const trail: MgStart = (ctx) => {
     land = aspect > 1.05;
     const w = ctx.root.clientWidth || 1;
     const h = ctx.root.clientHeight || 1;
-    st.camera.setViewOffset(w, h, 0, h * (1 - FREE_H) * 0.5, w, h);
-    const fd = (a: number, b: number) => Math.max(st.fitDistance(a, b), st.fitDistance(a, b / FREE_H));
+    const free = Math.max(0.4, FREE_H - st.top / h);
+    st.camera.setViewOffset(w, h, 0, (h * (1 - FREE_H) - st.top) * 0.5, w, h);
+    const fd = (a: number, b: number) => Math.max(st.fitDistance(a, b), st.fitDistance(a, b / free));
     const d = land ? fd(D * 2 + 1.4, W * 2 + 1.4) : fd(W * 2 + 1.2, D * 2 + 1.6);
     if (land) {
       st.camera.up.set(1, 0, 0);

@@ -28,6 +28,13 @@ function fakeClock() {
   return { sched, run, now: () => now };
 }
 
+/** Startwürfeln hat kein Zeitlimit mehr: h1 würfelt selbst mit */
+function rollIn(e: Engine) {
+  const ph = e.s.phase;
+  if (ph.k === 'order' && ph.need.includes('h1')) e.dispatch('h1', { t: 'roll' });
+  return false;
+}
+
 function play(seed: number) {
   const clock = fakeClock();
   const e = new Engine({ code: 'TEST', display: 'tv', seed, scheduler: clock.sched });
@@ -41,7 +48,7 @@ function play(seed: number) {
   });
   e.dispatch(null, { t: 'start' }, true);
   // Mensch geht, ein Bot übernimmt: so läuft die Partie allein durch
-  clock.run(() => e.s.phase.k === 'turn');
+  clock.run(() => rollIn(e) || e.s.phase.k === 'turn');
   log!.remote('h1', { e: 'note', tags: ['Lustig'], text: 'Würfel!' }, e.s);
   e.setConnected('h1', false);
   clock.run(() => e.s.phase.k === 'over');
@@ -92,7 +99,7 @@ describe('Spiel-Log', () => {
     e.dispatch('h1', { t: 'join', name: 'Ana', char: 'fox' });
     e.dispatch(null, { t: 'settings', patch: { total: 2, rounds: 5 } }, true);
     e.dispatch(null, { t: 'start' }, true);
-    clock.run(() => e.s.phase.k === 'roundIntro');
+    clock.run(() => rollIn(e) || e.s.phase.k === 'roundIntro');
     const a = new GameLogger(e.s, { role: 'host', device: 'test', build: 'test' }, () => 1000 + clock.now());
     a.observe(e.s);
     const saved = JSON.parse(JSON.stringify(a.rec));

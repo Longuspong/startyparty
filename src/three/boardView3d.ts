@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BOARD } from '../core/board';
+import { BOARD, levelAt, spaceLevel } from '../core/board';
 import { CHAR_BY_ID } from '../core/chars';
-import type { EventKind, GameState } from '../core/types';
+import type { CharId, EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
 import { sfx } from '../ui/sfx';
 import {
@@ -12,30 +12,29 @@ import {
   buildChar,
   buildDie,
   buildBridge,
-  buildBigTree,
-  buildCastle,
-  buildHut,
-  buildRuin,
-  buildFence,
   buildSlab,
-  buildWaterfall,
   animWaterfall,
   buildFerry,
   buildGift,
-  buildHive,
   buildJetty,
-  buildMarket,
-  buildPier,
+  buildShopkeeper,
   buildPlatform,
-  buildTent,
   buildRainCloud,
   buildSpace,
   buildStone,
   buildTornado,
   buildTrophy,
   dieFaceNormal,
+  animCake,
+  buildCakeModel,
+  buildCherry,
+  buildStairs,
+  buildCakeBridge,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
+import { buildMarks, ferryDocks, keepFree, keeperSpot } from './marks';
+import { Ghosts } from './ghost';
+import { BoardLife } from './life';
+import { PLATEAU, Water, boardLook, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, wx, wz } from './world';
 import { makeRng } from '../core/rng';
 
 /** Dauer eines Zwischenhüpfers (s); passt zu T.hop im Spielablauf */
@@ -75,6 +74,10 @@ interface Tok {
   queue: THREE.Vector3[];
   /** Auf welchem Feld die Figur zuletzt stand */
   space: number;
+  /** Steht am Geschenkeladen (zwischen zwei Feldern) */
+  atShop: boolean;
+  /** Blickrichtung im Stehen (z. B. zum Händler), sonst null */
+  look: number | null;
 }
 
 /** Laufende Ereignis-Animation auf dem Brett */
@@ -98,32 +101,52 @@ interface BoardEvent {
 const easeOutBack = (x: number) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-const spacePos = (id: number) => new THREE.Vector3(wx(BOARD.spaces[id].x), PLATEAU + 0.3, wz(BOARD.spaces[id].y));
-const CAM_DIR = new THREE.Vector3(0, 1.3, 1).normalize();
+const spacePos = (id: number) => new THREE.Vector3(wx(BOARD.spaces[id].x), PLATEAU + 0.3 + spaceLevel(BOARD, id), wz(BOARD.spaces[id].y));
+/** Standhöhe einer Figur an einer beliebigen Stelle (oben auf der Torte höher) */
+const groundY = (x: number, z: number) => PLATEAU + 0.3 + levelAt(BOARD, x, z);
+/** Neigung der Kamera (wie bisher: etwa 52°), in der Übersicht fast senkrecht von oben */
+const CAM_EL = Math.atan2(1.3, 1);
+const TOP_EL = 1.5;
+/** Nach so vielen ms ohne Berührung kehrt die freie Kamera zum Spielgeschehen zurück */
+const FREE_BACK = 4000;
+/** Etwas kräftiger als das Fell, damit die Augen gut zu lesen sind */
+const DIE_COLORS: Record<CharId, string> = { fox: '#f0702a', frog: '#2f9e3c', penguin: '#3d5a9e', bunny: '#ee6fab', bear: '#9b6239', chick: '#ffcf33' };
+const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+/** Mittelpunkt, um den die Kamera kreist */
+const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
 
 export class BoardView3D {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   private water: Water;
-  private clouds: THREE.Object3D[] = [];
+  /** Wolken, Boote, Möwen, Enten, Ballons */
+  private life = new BoardLife();
+  /** Bäume und Berge, die gerade im Weg stehen, werden durchsichtig */
+  private ghosts = new Ghosts();
+  /** Felder (in der Übersicht größer, damit man sie erkennt) */
+  private spaces: THREE.Group[] = [];
+  private spaceK = 1;
   private tokens = new Map<string, Tok>();
   private trophy: THREE.Group;
   private trophyTo = new THREE.Vector3();
   private trophyAt = -1;
   /** Pokal fliegt (Pokal-Wanderung) oder wird eingesammelt und taucht neu auf */
-  private trophyAnim: { mode: 'fly' | 'collect'; from: THREE.Vector3; via?: THREE.Vector3; start: number; dur: number } | null = null;
+  private trophyAnim: { mode: 'fly' | 'collect' | 'grow'; from: THREE.Vector3; via?: THREE.Vector3; start: number; dur: number } | null = null;
+  /** Fester Pokal gerade weg (kommt erst in einer späteren Runde wieder) */
+  private trophyGone = false;
   private trophyShake = false;
   private ev: BoardEvent | null = null;
   private evKey = '';
   private fx = new Particles();
   private ring: THREE.Mesh;
-  private dice: THREE.Mesh[] = [];
+  private dice: THREE.Group[] = [];
   /** Reihenfolge der Plätze, wenn mehrere auf einem Feld stehen (Wirbelwind tauscht auch hier) */
   private slotOrder: string[] = [];
   /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
-  private orderDice = new Map<string, { die: THREE.Mesh; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
+  private orderDice = new Map<string, { die: THREE.Group; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
   private diceMax = 6;
+  private dicePid = '';
   private diceTarget: THREE.Quaternion[] | null = null;
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
@@ -136,6 +159,10 @@ export class BoardView3D {
   /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
   private beeGone = false;
   private beeBack = 1;
+  /** Händler am Geschenkeladen mit Sprechblase */
+  private keeper: THREE.Group | null = null;
+  private keeperBubble: THREE.Sprite | null = null;
+  private shopOn = false;
   /** Fähren je Steg: liegen am Anleger, fahren beim Übersetzen hinüber und danach zurück */
   private ferries = new Map<
     number,
@@ -153,6 +180,26 @@ export class BoardView3D {
   private glStopped = false;
   private overview = false;
   private camLook = new THREE.Vector3(0, 0, 0);
+  /** Kamera gerade (geglättet): Richtung um die Mitte, Neigung, Abstand */
+  private cam = { az: 0, el: CAM_EL, dist: 30 };
+  /** Selbst umschauen (ziehen, zoomen, drehen); null = Kamera folgt dem Spiel */
+  private free: { look: THREE.Vector3; az: number; el: number; dist: number } | null = null;
+  /** Letzte Berührung beim Umschauen (ms); ein paar Sekunden ohne Eingabe, und die Kamera folgt wieder */
+  private freeAt = 0;
+  private pointers = new Map<number, { x: number; y: number; button: number }>();
+  private drag: { moved: boolean; x: number; y: number; pinch?: { d: number; a: number; mx: number; my: number } } | null = null;
+  private followBtn: HTMLButtonElement;
+  private turnKey = '';
+  /** Zeichen auf den Feldern, die sich mit der Kamera drehen */
+  private icons: THREE.Object3D[] = [];
+  /** Riesentorte: Modell (Kerzen flackern) und Schnapp-Kirschen je Feld */
+  private cake: THREE.Group | null = null;
+  private cherries = new Map<number, { g: THREE.Group; owner: string; born: number; snap: number; gone: number; at: THREE.Vector3 }>();
+  /** Pokal, der von der Kirsche zum Besitzer fliegt */
+  private loot: { g: THREE.Group; from: string; to: string; start: number } | null = null;
+  private lootDone = '';
+  /** Fester Pokal: Wer stand zuletzt am Pokal (mit wie vielen Pokalen)? Für die Kauf-Animation */
+  private atTrophy: { pid: string; n: number } | null = null;
   /** Nach dem Spendieren: Kamera bleibt beim Beschenkten, bis die Textbox weg ist */
   private giftHold: THREE.Vector3 | null = null;
   private last = performance.now();
@@ -177,20 +224,31 @@ export class BoardView3D {
 
     this.mapBtn = document.createElement('button');
     this.mapBtn.className = 'mapbtn';
-    this.mapBtn.textContent = 'Übersicht';
+    this.mapBtn.textContent = 'Karte';
     this.mapBtn.addEventListener('click', () => {
       this.overview = !this.overview;
-      this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Übersicht';
+      this.free = null;
+      this.syncButtons();
     });
-    parent.append(this.mapBtn);
+    this.followBtn = document.createElement('button');
+    this.followBtn.className = 'mapbtn followbtn';
+    this.followBtn.textContent = 'Kamera folgt';
+    this.followBtn.hidden = true;
+    this.followBtn.addEventListener('click', () => {
+      this.free = null;
+      this.overview = false;
+      this.syncButtons();
+    });
+    parent.append(this.mapBtn, this.followBtn);
 
     const sc = this.scene;
-    const sky = '#9fd8f5';
+    const lk = boardLook();
+    const sky = lk.sky;
     sc.background = new THREE.Color(sky);
     this.fog = new THREE.Fog(sky, 30, 70);
     sc.fog = this.fog;
-    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
+    sc.add(new THREE.HemisphereLight(...lk.hemi));
+    const sun = new THREE.DirectionalLight(...lk.sun);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -199,54 +257,53 @@ export class BoardView3D {
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water(90, 40);
+    this.water = new Water(90, 40, lk.water, 0, 0.68);
     sc.add(this.water.mesh, buildSeaFloor(), buildTerrain(), buildPond());
-    const decor = buildDecor();
-    decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));
-    sc.add(decor);
+    const marks = buildMarks();
+    const decor = buildDecor(keepFree(marks));
+    sc.add(decor, this.life.group);
+    decor.children.forEach((c) => this.ghosts.add(c));
 
     // Wahrzeichen
-    const mrng = makeRng(5);
-    for (const m of BOARD.marks) {
-      const o =
-        m.kind === 'hive'
-          ? buildHive()
-          : m.kind === 'market'
-            ? buildMarket()
-            : m.kind === 'tent'
-              ? buildTent()
-              : m.kind === 'pier'
-                ? buildPier()
-                : m.kind === 'waterfall'
-                  ? buildWaterfall()
-                  : m.kind === 'bigtree'
-                    ? buildBigTree()
-                    : m.kind === 'fence'
-                      ? buildFence(m.len ?? 2)
-                      : m.kind === 'hut'
-                        ? buildHut()
-                        : m.kind === 'castle'
-                          ? buildCastle()
-                          : m.kind === 'ruin'
-                            ? buildRuin()
-                            : umbrella(0.85, mrng);
-      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : m.kind === 'waterfall' ? PLATEAU - 0.12 : heightAt(m.x, m.z) - 0.05, m.z);
-      if (m.kind === 'waterfall') o.scale.setScalar(1.45);
-      if (m.kind === 'pier') {
-        // Steg beginnt an der Küste und ragt in Blickrichtung aufs Meer
-        const dx = Math.sin(m.rot ?? 0);
-        const dz = Math.cos(m.rot ?? 0);
-        let k = 0;
-        while (k < 6 && landAt(m.x + dx * k, m.z + dz * k).d < 0.9) k += 0.1;
-        o.position.x = m.x + dx * (k - 0.5);
-        o.position.z = m.z + dz * (k - 0.5);
-      }
+    for (const { m, o } of marks) {
       if (m.kind === 'waterfall') this.falls.push(o as THREE.Group);
       if (m.kind === 'pier') this.boat = o.userData.boat;
-      // zur Inselmitte bzw. Kamera drehen
-      o.rotation.y = m.rot ?? 0;
       sc.add(o);
+      if (m.kind !== 'pier') this.ghosts.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
+    }
+    // Geschenkeladen: Der Papagei spricht Vorbeikommende an
+    const shop = BOARD.shop;
+    if (shop) {
+      const k = buildShopkeeper();
+      k.scale.setScalar(0.85);
+      const [bx, bz] = keeperSpot()!;
+      k.position.set(bx, heightAt(bx, bz) - 0.05, bz);
+      k.rotation.y = Math.atan2(wx(shop.at[0]) - bx, wz(shop.at[1]) - bz);
+      sc.add(k);
+      this.keeper = k;
+      const bubble = textSprite('Möchtest du was kaufen?', { bg: '#ffffff', size: 56, scale: 0.45 });
+      bubble.position.set(bx, k.position.y + 1.6, bz);
+      bubble.visible = false;
+      sc.add(bubble);
+      this.keeperBubble = bubble;
+    }
+    // Riesentorte mit Sahnetreppen, Wendelrampe und der Brücke nach unten
+    const cake = BOARD.cake;
+    if (cake) {
+      const ang = (x: number, z: number) => Math.atan2(x - cake.x, z - cake.z);
+      const skip = [...cake.ramps.map(([, , bx, bz]) => ang(bx, bz)), ang(cake.bridge[1][0], cake.bridge[1][1])];
+      this.cake = buildCakeModel(cake.tiers, skip, cake.helix);
+      this.cake.position.set(cake.x, PLATEAU - 0.05, cake.z);
+      sc.add(this.cake);
+      for (const [ax, az, bx, bz, h0, h1] of cake.ramps) {
+        const st = buildStairs(ax, az, bx, bz, h1, 0.55, h0);
+        st.position.y = PLATEAU - 0.05;
+        sc.add(st);
+      }
+      const br = buildCakeBridge(cake.bridge, (x, z) => levelAt(BOARD, x, z));
+      br.position.y = PLATEAU - 0.05;
+      sc.add(br);
     }
     // Schummelhummel nur auf Brettern mit Hummel-Feld
     if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
@@ -262,31 +319,22 @@ export class BoardView3D {
 
     // Fähranleger: vom Steg-Feld nach innen ins Wasser, dort liegt die Fähre
     const ferryCols = ['#ef476f', '#3a86ff', '#9b5de5', '#ff9f1c'];
-    BOARD.spaces
-      .filter((sp) => sp.type === 'ferry')
-      .forEach((sp, i) => {
-        const p = spacePos(sp.id);
-        const inward = new THREE.Vector3(-p.x, 0, -p.z).normalize();
-        const start = p.clone().addScaledVector(inward, 0.55);
-        // so lang, bis tiefes Wasser kommt
-        let len = 1;
-        while (len < 4 && landAt(start.x + inward.x * len, start.z + inward.z * len).d < 1.08) len += 0.2;
-        len += 0.6;
-        const jetty = buildJetty(len);
-        jetty.position.set(start.x, PLATEAU - 0.02, start.z);
-        jetty.rotation.y = Math.atan2(inward.x, inward.z);
-        sc.add(jetty);
-        const side = new THREE.Vector3(inward.z, 0, -inward.x);
-        const end = start.clone().addScaledVector(inward, len - 0.5);
-        const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
-        const boat = buildFerry(ferryCols[i % 4]);
-        const homeRot = Math.atan2(inward.x, inward.z);
-        boat.position.copy(home);
-        boat.rotation.y = homeRot;
-        sc.add(boat);
-        const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
-        this.ferries.set(sp.id, { boat, home, dock, homeRot, ride: null });
-      });
+    ferryDocks().forEach(({ id, start, inward, len }, i) => {
+      const jetty = buildJetty(len);
+      jetty.position.set(start.x, PLATEAU - 0.02, start.z);
+      jetty.rotation.y = Math.atan2(inward.x, inward.z);
+      sc.add(jetty);
+      const side = new THREE.Vector3(inward.z, 0, -inward.x);
+      const end = start.clone().addScaledVector(inward, len - 0.5);
+      const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
+      const boat = buildFerry(ferryCols[i % 4]);
+      const homeRot = Math.atan2(inward.x, inward.z);
+      boat.position.copy(home);
+      boat.rotation.y = homeRot;
+      sc.add(boat);
+      const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
+      this.ferries.set(id, { boat, home, dock, homeRot, ride: null });
+    });
 
     // Wegsteine, Brücken und Felder
     const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9 || pondK(v.x, v.z) < 1.12;
@@ -300,6 +348,8 @@ export class BoardView3D {
         sc.add(pl);
       }
       s.next.forEach((_, k) => {
+        // Rutsche, Brücke und Wendelrampe sind selbst der Weg
+        if (s.track) return;
         const pts = edgePoints(s.id, k).map(([x, z]) => new THREE.Vector3(x, PLATEAU, z));
         // Weg als Folge von Stücken; Anfang und Ende bleiben fürs Feld frei
         const lens = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
@@ -333,6 +383,8 @@ export class BoardView3D {
           const d = (slabs ? 0.5 : 0.6) + inner * (i / (steps + 1));
           if (onBridge(d)) continue;
           const { p, dir } = at(d);
+          // Auf der Torte und den Treppen liegen die Platten höher
+          p.y = PLATEAU + levelAt(BOARD, p.x, p.z);
           const st = slabs ? buildSlab(!!s.dirt, () => prng.next(), BOARD.paving === 'pastel' ? PASTEL[Math.floor(prng.next() * PASTEL.length)] : undefined) : buildStone();
           st.position.copy(p);
           st.rotation.y = slabs ? Math.atan2(dir.x, dir.z) + (prng.next() - 0.5) * 0.12 : i;
@@ -340,7 +392,9 @@ export class BoardView3D {
         }
       });
       const sp = buildSpace(s.type);
-      sp.position.set(wx(s.x), PLATEAU - 0.05, wz(s.y));
+      sp.position.set(wx(s.x), PLATEAU - 0.05 + spaceLevel(BOARD, s.id), wz(s.y));
+      this.icons.push(sp.userData.icon);
+      this.spaces.push(sp);
       sc.add(sp);
     }
 
@@ -350,7 +404,7 @@ export class BoardView3D {
     this.ring.rotation.x = -Math.PI / 2;
     sc.add(this.ring, this.choices, this.fx.group);
 
-    this.renderer.domElement.addEventListener('pointerdown', (e) => this.pick(e));
+    this.bindPointer(this.renderer.domElement);
     // Für automatische Tests: ?debug macht die Figurenhöhen auslesbar
     if (location.search.includes('debug')) (window as unknown as { __tok: () => unknown[] }).__tok = () => [...this.tokens.entries()].map(([id, t]) => ({ id, y: t.obj.position.y, ground: t.to.y, x: t.obj.position.x, z: t.obj.position.z, t: t.t, h: t.h, dur: t.dur }));
     this.ro = new ResizeObserver(() => this.resize());
@@ -371,19 +425,63 @@ export class BoardView3D {
     this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
     this.mapBtn.remove();
+    this.followBtn.remove();
   }
 
   setPaused(p: boolean) {
     this.paused = p;
   }
 
+  /** Von Anzeigen verdeckte Ränder (Pixel): Die Kamera richtet sich nach dem freien Teil dazwischen */
+  private inset = { top: 0, bottom: 0, toTop: 0, toBottom: 0, left: 0, right: 0 };
+  setInsets(top: number, bottom: number, left = 0, right = 0) {
+    const i = this.inset;
+    [i.left, i.right] = [left, right];
+    const first = !i.toTop && !i.toBottom;
+    [i.toTop, i.toBottom] = [top, bottom];
+    if (first) [i.top, i.bottom] = [top, bottom];
+    this.frustum();
+  }
+
+  /** Freie Bildhöhe zwischen den Anzeigen */
+  private get freeH() {
+    const h = this.wrap.clientHeight || 1;
+    return Math.max(h * 0.35, h - this.inset.top - this.inset.bottom);
+  }
+
+  private frustum() {
+    const w = this.wrap.clientWidth || 1;
+    const h = this.wrap.clientHeight || 1;
+    const { top, left, right } = this.inset;
+    const free = Math.max(w * 0.4, w - left - right);
+    this.camera.aspect = free / this.freeH;
+    this.camera.setViewOffset(free, this.freeH, -left, -top, w, h);
+  }
+
+  private easeInsets(dt: number) {
+    const i = this.inset;
+    if (Math.abs(i.toTop - i.top) + Math.abs(i.toBottom - i.bottom) < 0.5) return;
+    const k = 1 - Math.exp(-dt * 6);
+    i.top += (i.toTop - i.top) * k;
+    i.bottom += (i.toBottom - i.bottom) * k;
+    this.frustum();
+  }
+
   private resize() {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.frustum();
+    this.syncButtons();
+  }
+
+  /** Übersicht-Knopf nur auf dem Handy; „Kamera folgt“, solange man sich selbst umschaut */
+  private syncButtons() {
+    const w = this.wrap.clientWidth || 1;
+    const h = this.wrap.clientHeight || 1;
     this.mapBtn.hidden = w / h >= 1.15 || w >= 700;
+    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Karte';
+    this.followBtn.hidden = !this.free;
   }
 
   // ---------- Zustand übernehmen ----------
@@ -394,6 +492,30 @@ export class BoardView3D {
     const ph = s.phase;
     const active = 'pid' in ph ? ph.pid : null;
     const now = performance.now();
+    // Wer sich gerade selbst umschaut, wird zum eigenen Zug zurückgeholt
+    const turnK = ph.k === 'turn' ? `${s.round}:${s.turnIdx}:${ph.pid}` : '';
+    if (turnK && turnK !== this.turnKey && ph.k === 'turn' && ph.pid === me && this.free) {
+      this.free = null;
+      this.syncButtons();
+    }
+    this.turnKey = turnK || this.turnKey;
+    this.updateCherries(s, now);
+    // Fester Pokal: nach dem Kauf wird er eingesammelt, und ein neuer wächst an derselben Stelle
+    if (BOARD.fixedTrophy !== undefined) {
+      if (ph.k === 'trophy') this.atTrophy = { pid: ph.pid, n: s.players[ph.pid]?.trophies ?? 0 };
+      else if (this.atTrophy) {
+        const buyer = this.atTrophy;
+        this.atTrophy = null;
+        const tok = this.tokens.get(buyer.pid);
+        if ((s.players[buyer.pid]?.trophies ?? 0) > buyer.n && tok)
+          this.trophyAnim = { mode: 'collect', from: this.trophy.position.clone(), via: tok.obj.position.clone(), start: now, dur: 2.4 };
+      }
+    }
+
+    // Fester Pokal kommt nach einer vollen Runde zurück: wächst wieder aus der Torte
+    const gone = !!s.trophyBack;
+    if (this.trophyGone && !gone) this.trophyAnim = { mode: 'grow', from: this.trophyTo.clone(), start: now, dur: 1.6 };
+    this.trophyGone = gone;
 
     // Ereignis-Animationen zuerst: sie bestimmen, wie die Figuren gleich losfliegen
     this.updateEvent(s, now);
@@ -478,15 +600,25 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
-    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry';
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'plant';
+    // Geschenkeladen: Wer einkauft, steht auf dem Weg vor dem Stand und schaut zum Händler
+    const shop = BOARD.shop;
+    const shopper = shop && ph.k === 'shop' ? ph.pid : null;
+    const shopStop = shop ? new THREE.Vector3(wx(shop.at[0]), groundY(wx(shop.at[0]), wz(shop.at[1])), wz(shop.at[1])) : null;
+    this.shopOn = !!shopper;
+    if (this.keeperBubble) this.keeperBubble.visible = this.shopOn;
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
       ids.forEach((id, i) => {
         // Wer auf der Fähre steht, bleibt auf dem Boot, bis sie angelegt hat
         if (id === this.rider) return;
         const [ox, oz] = ids.length > 1 ? OFFS[Math.min(3, ids.length - 1)][i] : [0, 0];
-        const target = lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz));
+        const atShop = id === shopper && !!shopStop;
+        const target = atShop ? shopStop.clone() : (lineup.get(id) ?? base.clone().add(new THREE.Vector3(ox, 0, oz)));
         const tok = this.token(id, s);
+        const wasAtShop = tok.atShop;
+        tok.atShop = atShop;
+        tok.look = atShop ? Math.atan2(shop!.x - shopStop.x, shop!.z - shopStop.z) : null;
         tok.hopping = walkPhase && ph.pid === id;
         const prev = tok.space;
         tok.space = pos;
@@ -495,7 +627,7 @@ export class BoardView3D {
           tok.queue = [];
           const dist = Math.hypot(tok.obj.position.x - target.x, tok.obj.position.z - target.z);
           // Start immer am Boden, nie mitten in der Luft (sonst schrauben sich Sprünge hoch)
-          tok.from.set(tok.obj.position.x, target.y, tok.obj.position.z);
+          tok.from.set(tok.obj.position.x, groundY(tok.obj.position.x, tok.obj.position.z), tok.obj.position.z);
           tok.to.copy(target);
           tok.t = 0;
           tok.start = now;
@@ -522,9 +654,15 @@ export class BoardView3D {
             tok.dur = 0.56;
             tok.h = 0.55;
             const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
-            const via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
+            let via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
+            if (shop && prev === shop.from && (atShop || wasAtShop)) {
+              // Zum Shop nur die Zwischenhüpfer davor, danach nur die dahinter
+              const all = BOARD.spaces[shop.from].via?.[0] ?? [];
+              const cut = shop.hop >= 0 ? shop.hop : all.length / 2;
+              via = atShop ? all.slice(0, cut) : all.slice(shop.hop >= 0 ? shop.hop + 1 : cut);
+            }
             if (via?.length) {
-              tok.queue = [...via.map(([x, y]) => new THREE.Vector3(wx(x), target.y, wz(y))), target.clone()];
+              tok.queue = [...via.map(([x, y, h]) => new THREE.Vector3(wx(x), h === undefined ? groundY(wx(x), wz(y)) : PLATEAU + 0.3 + h, wz(y))), target.clone()];
               tok.to.copy(tok.queue.shift()!);
               tok.dur = HOP_S;
               tok.h = 0.45;
@@ -565,12 +703,12 @@ export class BoardView3D {
         this.scene.remove(t.obj);
         this.tokens.delete(id);
       }
-    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'event', 'duel'].includes(ph.k);
+    this.ring.visible = !!active && ['turn', 'roll', 'move', 'branch', 'trophy', 'shop', 'ferry', 'bee', 'plant', 'event', 'duel'].includes(ph.k);
     this.ring.userData.pid = active;
 
     // Würfel
     if (ph.k === 'roll') {
-      if (!this.dice.length || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max);
+      if (!this.dice.length || this.dicePid !== ph.pid || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max, this.dieColor(s, (this.dicePid = ph.pid)));
       if (ph.value != null && !this.diceTarget) {
         const vals = ph.dice === 2 ? [Math.ceil(ph.value / 2), ph.value - Math.ceil(ph.value / 2)] : [ph.value];
         this.diceTarget = this.dice.map((d, i) => {
@@ -585,7 +723,8 @@ export class BoardView3D {
     }
 
     // Schrittzähler über der Figur
-    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
+    // Am Geschenkeladen spricht der Händler: dort keine Schrittzahl (sie käme seiner Sprechblase in die Quere)
+    const left = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'plant' || (ph.k === 'ferry' && !ph.ride) ? ph.left : -1;
     if (left !== this.stepVal) {
       this.stepVal = left;
       if (this.stepSprite) this.scene.remove(this.stepSprite);
@@ -652,6 +791,8 @@ export class BoardView3D {
       launch: null,
       queue: [],
       space: s.players[id]?.pos ?? BOARD.start,
+      atShop: false,
+      look: null,
     };
     this.tokens.set(id, t);
     return t;
@@ -670,7 +811,7 @@ export class BoardView3D {
     for (const id of Object.keys(ph.rolls)) {
       let d = this.orderDice.get(id);
       if (!d) {
-        d = { die: buildDie(6), val: null, n: -1, since: 0, rank: null };
+        d = { die: buildDie(6, this.dieColor(s, id)), val: null, n: -1, since: 0, rank: null };
         this.scene.add(d.die);
         this.orderDice.set(id, d);
       }
@@ -693,9 +834,15 @@ export class BoardView3D {
     }
   }
 
-  private makeDice(n: number, max: number) {
+  /** Der Würfel hat die Farbe der Figur, die ihn wirft (im Team-Modus die Teamfarbe) */
+  private dieColor(s: GameState, pid: string) {
+    const p = s.players[pid];
+    return s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : DIE_COLORS[p.char];
+  }
+
+  private makeDice(n: number, max: number, color: string) {
     this.dice.forEach((d) => this.scene.remove(d));
-    this.dice = Array.from({ length: n }, () => buildDie(max));
+    this.dice = Array.from({ length: n }, () => buildDie(max, color));
     this.diceMax = max;
     this.diceTarget = null;
     this.dice.forEach((d) => this.scene.add(d));
@@ -916,21 +1063,22 @@ export class BoardView3D {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.time += dt;
-    if (this.paused) return;
+    // Unsichtbar (Controller-Handy ohne Karte, Minispiel): nichts rechnen
+    if (this.paused || !this.wrap.clientWidth) return;
     const t = this.time;
     this.water.update(t);
     this.fx.update(dt);
-    for (const c of this.clouds) {
-      c.position.x += dt * c.userData.cloud;
-      if (c.position.x > 24) c.position.x = -24;
-    }
+    this.life.update(t, dt);
+    // Übersicht: Felder und Figuren wachsen, damit sie auch auf dem Handy erkennbar bleiben
+    this.spaceK += ((this.overview ? 1.5 : 1) - this.spaceK) * Math.min(1, dt * 6);
+    for (const sp of this.spaces) sp.scale.set(this.spaceK, 1, this.spaceK);
     this.animTrophy(now, dt, t);
     this.animEvent(now, dt, t);
 
     const activeId = this.ring.userData.pid as string | null;
     for (const [id, tk] of this.tokens) {
       const held = tk.hold?.(now);
-      const sc = 0.85;
+      const sc = 0.85 * this.spaceK;
       if (!held && tk.t >= 1 && tk.queue.length) {
         // nächster Hüpfer auf dem langen Weg
         tk.from.copy(tk.to);
@@ -956,7 +1104,8 @@ export class BoardView3D {
           const u = clamp01((e - A) / (L - A));
           const ease = u * u * (3 - 2 * u);
           tk.obj.position.lerpVectors(tk.from, tk.to, ease);
-          tk.obj.position.y = tk.to.y + Math.sin(Math.PI * u) * tk.h;
+          // Treppe hinauf oder hinunter: Höhe mitnehmen
+          tk.obj.position.y = tk.from.y + (tk.to.y - tk.from.y) * ease + Math.sin(Math.PI * u) * tk.h;
           let sy = 1;
           if (e < A) sy = 1 - Math.sin((e / A) * Math.PI * 0.5) * 0.24;
           else if (e < L) sy = 1 + Math.sin(u * Math.PI) * 0.16;
@@ -982,7 +1131,13 @@ export class BoardView3D {
         // Zwischen zwei Hüpfern weiter in Laufrichtung schauen, erst nach einer Pause zur Kamera drehen
         tk.still = tk.t < 1 || tk.hopping ? 0 : tk.still + dt;
         const toCam = tk.still > 1.2;
-        const want = toCam ? Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z) : tk.facing;
+        const arrived = tk.t >= 1 && !tk.queue.length;
+        const want =
+          tk.look !== null && arrived
+            ? tk.look
+            : toCam
+              ? Math.atan2(this.camera.position.x - tk.obj.position.x, this.camera.position.z - tk.obj.position.z)
+              : tk.facing;
         let d = want - tk.obj.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         tk.obj.rotation.y += d * Math.min(1, dt * (toCam ? 4 : 10));
@@ -1027,16 +1182,40 @@ export class BoardView3D {
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 
     // Kamera: beim Pokal-Ereignis auf den Pokal schauen
-    const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly';
+    const watchTrophy = this.trophyShake || this.trophyAnim?.mode === 'fly' || this.trophyAnim?.mode === 'grow';
     // Beim Spendieren fliegt die Kamera mit dem Geschenk zum Beschenkten
     const gift = this.ev?.gift && this.ev.giftTo && this.ev.gift.visible ? this.ev.gift.position : (this.giftHold ?? undefined);
     // Die Hummel auf dem Weg zum Opfer und zurück: Kamera fliegt mit
     const beeFly = this.animBee(dt, t, activeId);
     this.animFerries(now, t);
+    this.animKeeper(t);
     for (const f of this.falls) animWaterfall(f, t);
-    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly);
+    if (this.cake) animCake(this.cake, t);
+    const lootAt = this.animCherries(now, dt, t);
+    const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly ?? lootAt);
+    this.easeInsets(dt);
     this.updateCamera(dt, act, look);
+    for (const ic of this.icons) ic.rotation.y = this.cam.az;
+    this.ghosts.update(dt, this.camera.position, () => this.mustSee(act));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Was frei sichtbar sein muss: Figuren, der Pokal und die nächsten Felder; in der Übersicht alle Felder */
+  private mustSee(act?: Tok) {
+    const up = (v: THREE.Vector3, h: number) => v.clone().setY(v.y + h);
+    const out = [...this.tokens.values()].map((tk) => up(tk.obj.position, 0.6));
+    out.push(up(this.trophy.position, 0.5));
+    if (this.overview) return out.concat(BOARD.spaces.map((sp) => spacePos(sp.id)));
+    const me = act ?? (this.meId ? this.tokens.get(this.meId) : undefined);
+    if (!me) return out;
+    // Kopf, Füße und die nächsten vier Schritte (an Abzweigungen beide Wege)
+    out.push(up(me.obj.position, 1.1), up(me.obj.position, 0.1));
+    let ids = [me.space];
+    for (let k = 0; k < 4; k++) {
+      ids = ids.flatMap((id) => BOARD.spaces[id]?.next ?? []);
+      out.push(...ids.map(spacePos));
+    }
+    return out;
   }
 
   /** Fähren schaukeln am Anleger, fahren beim Übersetzen hinüber und kehren danach leer zurück */
@@ -1075,6 +1254,22 @@ export class BoardView3D {
   }
 
   /** Bewegt die Hummel; gibt ihre Position zurück, wenn die Kamera ihr folgen soll */
+  /** Papagei: wippt leicht, winkt mit dem Flügel und spricht, solange jemand am Laden steht */
+  private animKeeper(t: number) {
+    const k = this.keeper;
+    if (!k) return;
+    const wing = k.getObjectByName('wave');
+    if (wing) wing.rotation.z = this.shopOn ? 2.2 + Math.sin(t * 10) * 0.45 : 0;
+    const base = k.userData.y ?? (k.userData.y = k.position.y);
+    k.position.y = base + (this.shopOn ? Math.abs(Math.sin(t * 5)) * 0.08 : Math.abs(Math.sin(t * 1.6)) * 0.02);
+    if (this.keeperBubble) {
+      this.keeperBubble.position.y = base + 1.6 + Math.sin(t * 3) * 0.05;
+      const sc = 0.45 * (1 + Math.sin(t * 4) * 0.03);
+      const sp = this.keeperBubble;
+      sp.scale.set((sp.scale.x / sp.scale.y) * sc, sc, 1);
+    }
+  }
+
   private animBee(dt: number, t: number, activeId: string | null): THREE.Vector3 | undefined {
     const b = this.bee;
     if (!b) return undefined;
@@ -1116,6 +1311,7 @@ export class BoardView3D {
     const hover = (p: THREE.Vector3) => p.y + 0.35 + Math.sin(t * 2) * 0.12;
     const a = this.trophyAnim;
     tr.rotation.z = this.trophyShake ? Math.sin(t * 30) * 0.12 : 0;
+    tr.visible = !this.trophyGone || !!a;
     if (!a) {
       tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
       tr.rotation.y += dt * 1.2;
@@ -1123,7 +1319,17 @@ export class BoardView3D {
       return;
     }
     const e = (now - a.start) / 1000 / a.dur;
-    if (a.mode === 'fly') {
+    if (a.mode === 'grow') {
+      const u = clamp01(e);
+      if (!a.via) {
+        // erstes Bild: Funkenregen, dann wächst der Pokal
+        this.fx.burst(this.trophyTo.clone().setY(this.trophyTo.y + 0.6), ['#ffd166', '#fff3b0', '#ffffff'], 36, 3.5, 5);
+        a.via = this.trophyTo;
+      }
+      tr.position.set(this.trophyTo.x, hover(this.trophyTo), this.trophyTo.z);
+      tr.scale.setScalar(Math.max(0.011, easeOutBack(u)));
+      tr.rotation.y += dt * 6;
+    } else if (a.mode === 'fly') {
       // Pokal-Wanderung: hoher Bogen zum neuen Platz
       const u = clamp01(e);
       const ease = u * u * (3 - 2 * u);
@@ -1136,7 +1342,8 @@ export class BoardView3D {
       if (e < 0.3) {
         tr.position.lerpVectors(a.from, a.via!.clone().setY(a.via!.y + 0.8), u1);
         tr.scale.setScalar(1 - u1 * 0.9);
-      } else if (e < 0.55) {
+      } else if (e < 0.55 || this.trophyGone) {
+        // Ist der Pokal erst mal weg (Torte), wächst hier noch kein neuer
         tr.scale.setScalar(0.001);
       } else {
         if (tr.scale.x < 0.01) this.fx.burst(this.trophyTo.clone().setY(this.trophyTo.y + 0.6), ['#ffd166', '#fff3b0', '#ffffff'], 30, 3.5, 5);
@@ -1147,43 +1354,303 @@ export class BoardView3D {
       tr.rotation.y += dt * 6;
     }
     if (e >= 1) {
+      if (a.mode === 'grow') sfx.trophy();
       this.trophyAnim = null;
       tr.scale.setScalar(1);
+      tr.visible = !this.trophyGone;
     }
   }
 
+  // ---------- Schnapp-Kirschen ----------
+
+  /** Kirschen aus dem Spielstand übernehmen: neue wachsen, verschwundene schnappen zu bzw. welken */
+  private updateCherries(s: GameState, now: number) {
+    const want = s.cherries ?? {};
+    const ph = s.phase;
+    const snapping = ph.k === 'event' && ph.kind === 'cherry';
+    for (const [k, owner] of Object.entries(want)) {
+      const id = Number(k);
+      const have = this.cherries.get(id);
+      if (have && have.owner === owner && !have.gone) continue;
+      if (have) this.scene.remove(have.g);
+      const p = s.players[owner];
+      const col = !p ? '#d81e5b' : s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : (CHAR_BY_ID[p.char]?.color ?? '#d81e5b');
+      const g = buildCherry(col);
+      // Am Feldrand, nach außen (zur Kamera hin), damit Figuren auf dem Feld Platz haben
+      const at = spacePos(id);
+      const c = boardCenter();
+      const out = new THREE.Vector3(at.x - c.x, 0, at.z - c.z);
+      if (out.lengthSq() < 0.01) out.set(0, 0, 1);
+      out.normalize().multiplyScalar(0.55);
+      at.add(out).setY(at.y - 0.28);
+      g.position.copy(at);
+      g.scale.setScalar(0.01);
+      this.scene.add(g);
+      this.cherries.set(id, { g, owner, born: now, snap: 0, gone: 0, at });
+      this.fx.burst(at.clone().setY(at.y + 0.5), ['#ff5d8f', '#ffffff', col, '#3aa35b'], 26, 3, 4);
+      sfx.item();
+    }
+    for (const [id, c] of this.cherries) {
+      if (want[id] === c.owner || c.gone) continue;
+      // Weg: beim Zuschnappen erst noch schnappen, sonst gleich welken
+      if (snapping && ph.stage === 'announce') c.snap = now;
+      c.gone = now + (c.snap ? 1700 : 0);
+    }
+    // Pokal fliegt von der Kirsche zum Besitzer
+    if (snapping && ph.stage === 'result' && ph.loot === 'trophy' && ph.other && !this.loot && this.lootDone !== ph.pid + ph.other + s.round) {
+      this.lootDone = ph.pid + ph.other + s.round;
+      const g = buildTrophy();
+      g.scale.setScalar(0.5);
+      this.scene.add(g);
+      this.loot = { g, from: ph.pid, to: ph.other, start: now };
+    }
+  }
+
+  /** Kirschen wippen, schauen zur Kamera, schnappen zu; gibt die Position des fliegenden Pokals zurück */
+  private animCherries(now: number, dt: number, t: number): THREE.Vector3 | undefined {
+    for (const [id, c] of this.cherries) {
+      const body = c.g.userData.body as THREE.Group;
+      const mouth = c.g.userData.mouth as THREE.Group;
+      const age = (now - c.born) / 1000;
+      let sc = Math.max(0.01, easeOutBack(clamp01(age / 0.6)));
+      body.position.y = Math.abs(Math.sin(t * 3 + id)) * 0.08;
+      mouth.scale.y = 1;
+      if (c.snap) {
+        // Zuschnappen: hochspringen, Mund auf und zu
+        const e = (now - c.snap) / 1000;
+        body.position.y = Math.sin(Math.min(1, e / 0.5) * Math.PI) * 0.7;
+        mouth.scale.y = 1 + Math.abs(Math.sin(e * 14)) * 3.5;
+        sc *= 1 + Math.sin(Math.min(1, e / 0.5) * Math.PI) * 0.35;
+      }
+      if (c.gone && now >= c.gone) {
+        // Welken: schrumpfen und in einer Wolke verschwinden
+        const e = (now - c.gone) / 1000;
+        sc *= Math.max(0, 1 - e / 0.45);
+        if (e >= 0.45) {
+          this.fx.burst(c.at.clone().setY(c.at.y + 0.5), ['#ff5d8f', '#ffffff', '#3aa35b'], 20, 2.5, 3);
+          this.scene.remove(c.g);
+          this.cherries.delete(id);
+          continue;
+        }
+      }
+      c.g.scale.setScalar(sc);
+      const want = Math.atan2(this.camera.position.x - c.g.position.x, this.camera.position.z - c.g.position.z);
+      c.g.rotation.y += angDiff(want, c.g.rotation.y) * Math.min(1, dt * 5);
+    }
+    const l = this.loot;
+    if (!l) return undefined;
+    const a = this.tokens.get(l.from);
+    const b = this.tokens.get(l.to);
+    const e = (now - l.start) / 1000 / 1.5;
+    if (!a || !b || e >= 1) {
+      if (b) this.fx.burst(b.obj.position.clone().setY(b.obj.position.y + 1.2), ['#ffd166', '#fff3b0', '#ffffff'], 30, 3.5, 5);
+      this.scene.remove(l.g);
+      this.loot = null;
+      return undefined;
+    }
+    const u = e * e * (3 - 2 * e);
+    l.g.position.lerpVectors(a.obj.position, b.obj.position, u);
+    l.g.position.y += 1.2 + Math.sin(Math.PI * e) * 2.5;
+    l.g.rotation.y += dt * 8;
+    return l.g.position;
+  }
+
+  // ---------- Kamera ----------
+
+  /**
+   * Kamera: folgt dem, der dran ist (bzw. dem Ereignis). Sie kreist dabei um die Brettmitte,
+   * sodass sie immer von außen auf das Geschehen schaut und die Torte nichts verdeckt.
+   * Breite Bildschirme (TV) zeigen das ganze Brett schräg von oben und drehen es zum aktiven Spieler.
+   * Übersicht: das ganze Brett von oben. Selbst umschauen: ziehen, zoomen, drehen (siehe bindPointer).
+   */
   private updateCamera(dt: number, act?: Tok, look?: THREE.Vector3) {
     const aspect = this.camera.aspect;
     const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const wide = aspect >= 1.15 || this.wrap.clientWidth >= 700;
-    let target: THREE.Vector3;
-    let dist: number;
     const me = this.meId ? this.tokens.get(this.meId) : undefined;
     const focus = act ?? me;
     const pos = look ?? focus?.obj.position;
-    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
-    const far = wide || this.overview;
-    this.fog.near = far ? 400 : 30;
-    this.fog.far = far ? 500 : 70;
-    if (wide || this.overview || !pos) {
-      target = new THREE.Vector3(0, 0, 0.8);
+    const c = boardCenter();
+    const ext = BOARD.extent ?? 10;
+    const k10 = ext / 10;
+    let target: THREE.Vector3;
+    let dist: number;
+    let el = CAM_EL;
+    let az = this.cam.az;
+    /** Blickrichtung von der Mitte zum Geschehen */
+    const azTo = (p: THREE.Vector3) => (Math.hypot(p.x - c.x, p.z - c.z) < 1 ? this.cam.az : Math.atan2(p.x - c.x, p.z - c.z));
+    if (this.free && !this.pointers.size && performance.now() - this.freeAt > FREE_BACK) {
+      this.free = null;
+      this.syncButtons();
+    }
+    if (this.free) {
+      target = this.free.look.clone();
+      dist = this.free.dist;
+      az = this.free.az;
+      el = this.free.el;
+    } else if (this.overview) {
+      const fit = this.topFit();
+      target = fit.look.clone();
+      el = TOP_EL;
+      dist = fit.dist;
+      az = fit.az;
+    } else if (wide || !pos) {
+      target = new THREE.Vector3(c.x, 0, c.z);
       if (pos) target.lerp(pos, 0.25);
-      const k = (BOARD.extent ?? 10) / 10;
-      dist = Math.max((10.8 * k) / (tanH * Math.min(aspect, 1.6)), (9.8 * k) / tanH) * 0.98;
+      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * (BOARD.lands.length > 1 && BOARD.areas.length > 1 ? 0.86 : 0.98);
+      az = pos ? azTo(pos) : this.cam.az;
     } else {
       target = pos.clone();
       dist = 12.5 / Math.max(0.6, Math.min(1, aspect * 1.3));
+      az = azTo(pos);
     }
-    target.y = PLATEAU;
+    // In der Übersicht kein Nebel (die Kamera ist weit weg); nah dran blendet er den Horizont weich aus
+    const far = wide || this.overview || dist > 20;
+    this.fog.near = far ? 400 : 30;
+    this.fog.far = far ? 500 : 70;
+    target.y = this.free ? target.y : PLATEAU;
     const moving = !!look || (!!focus && focus.t < 1);
-    const k = 1 - Math.exp(-dt * (moving ? 7 : 3));
+    const k = 1 - Math.exp(-dt * (this.free ? 14 : moving ? 7 : 3));
+    // Drehen langsamer als Folgen, damit einem nicht schwindlig wird
+    const kAz = 1 - Math.exp(-dt * (this.free ? 14 : 1.8));
     this.camLook.lerp(target, k);
-    const want = this.camLook.clone().addScaledVector(CAM_DIR, dist);
-    this.camera.position.lerp(want, k);
+    this.cam.az += angDiff(az, this.cam.az) * kAz;
+    this.cam.el += (el - this.cam.el) * k;
+    this.cam.dist += (dist - this.cam.dist) * k;
+    const { az: a, el: e, dist: d } = this.cam;
+    this.camera.position.set(this.camLook.x + Math.sin(a) * Math.cos(e) * d, this.camLook.y + Math.sin(e) * d, this.camLook.z + Math.cos(a) * Math.cos(e) * d);
     this.camera.lookAt(this.camLook);
   }
 
+  private fit: { key: string; look: THREE.Vector3; az: number; dist: number } | null = null;
+  /** Übersicht: das Brett so drehen, dass es den Bildschirm am besten ausfüllt */
+  private topFit() {
+    const { aspect } = this.camera;
+    const key = `${BOARD.id}:${aspect.toFixed(2)}`;
+    if (this.fit?.key === key) return this.fit;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const ps = BOARD.spaces.map((sp) => spacePos(sp.id));
+    let best = { key, look: boardCenter(), az: 0, dist: Infinity };
+    for (let i = 0; i < 36; i++) {
+      const az = (i / 36) * Math.PI * 2;
+      // Achsen des Bildschirms auf dem Boden: rechts (rx, rz) und nach oben (ux, uz)
+      const [rx, rz, ux, uz] = [Math.cos(az), -Math.sin(az), -Math.sin(az), -Math.cos(az)];
+      const xs = ps.map((p) => p.x * rx + p.z * rz);
+      const ys = ps.map((p) => p.x * ux + p.z * uz);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const dist = Math.max(((x1 - x0) / 2 + 2.2) / (tanH * aspect), ((y1 - y0) / 2 + 2.6) / tanH);
+      // ein kleiner Vorteil für die gewohnte Richtung, damit sich das Bild nicht ohne Grund dreht
+      if (dist * (i ? 1.03 : 1) >= best.dist) continue;
+      const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      best = { key, look: new THREE.Vector3(mx * rx + my * ux, PLATEAU, mx * rz + my * uz), az, dist };
+    }
+    return (this.fit = best);
+  }
+
+  /** Abstand, aus dem das ganze Brett von oben ins Bild passt */
+  private topDist() {
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return ((BOARD.extent ?? 10) * 1.05) / (tanH * Math.min(1, this.camera.aspect));
+  }
+
   // ---------- Eingabe ----------
+
+  /**
+   * Selbst umschauen: Ein Finger (oder die Maus) verschiebt die Karte, zwei Finger zoomen und drehen,
+   * das Mausrad zoomt, rechte Maustaste dreht und neigt. Ein kurzes Antippen wählt an Abzweigungen den Weg.
+   */
+  private bindPointer(cv: HTMLCanvasElement) {
+    const startFree = () => {
+      this.freeAt = performance.now();
+      if (this.free) return this.free;
+      this.free = { look: this.camLook.clone(), az: this.cam.az, el: this.cam.el, dist: this.cam.dist };
+      this.overview = false;
+      this.syncButtons();
+      return this.free;
+    };
+    const clampLook = (f: NonNullable<BoardView3D['free']>) => {
+      const c = boardCenter();
+      const r = (BOARD.extent ?? 10) * 1.05;
+      const dx = f.look.x - c.x;
+      const dz = f.look.z - c.z;
+      const l = Math.hypot(dx, dz);
+      if (l > r) {
+        f.look.x = c.x + (dx / l) * r;
+        f.look.z = c.z + (dz / l) * r;
+      }
+      f.dist = Math.max(4.5, Math.min(this.topDist() * 1.15, f.dist));
+      f.el = Math.max(0.55, Math.min(TOP_EL, f.el));
+    };
+    const pan = (dx: number, dy: number) => {
+      const f = startFree();
+      const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const per = (2 * f.dist * tanH) / this.freeH;
+      const right = new THREE.Vector3(Math.cos(f.az), 0, -Math.sin(f.az));
+      const fwd = new THREE.Vector3(-Math.sin(f.az), 0, -Math.cos(f.az));
+      f.look.addScaledVector(right, -dx * per).addScaledVector(fwd, (dy * per) / Math.max(0.5, Math.sin(f.el)));
+      clampLook(f);
+    };
+    const pinchOf = () => {
+      const [p, q] = [...this.pointers.values()];
+      return { d: Math.hypot(q.x - p.x, q.y - p.y), a: Math.atan2(q.y - p.y, q.x - p.x), mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2 };
+    };
+    cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    cv.addEventListener('pointerdown', (e) => {
+      cv.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+      if (this.pointers.size === 1) this.drag = { moved: false, x: e.clientX, y: e.clientY };
+      else if (this.pointers.size === 2 && this.drag) {
+        this.drag.moved = true;
+        this.drag.pinch = pinchOf();
+      }
+    });
+    cv.addEventListener('pointermove', (e) => {
+      const p = this.pointers.get(e.pointerId);
+      const d = this.drag;
+      if (!p || !d) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+      d.moved = true;
+      if (this.pointers.size >= 2 && d.pinch) {
+        const now = pinchOf();
+        const f = startFree();
+        f.dist *= d.pinch.d / Math.max(10, now.d);
+        f.az += angDiff(now.a, d.pinch.a);
+        clampLook(f);
+        pan(now.mx - d.pinch.mx, now.my - d.pinch.my);
+        d.pinch = now;
+      } else if (p.button === 2 || e.shiftKey) {
+        // Maus: rechts ziehen dreht (waagrecht) und neigt (senkrecht)
+        const f = startFree();
+        f.az -= dx * 0.008;
+        f.el += dy * 0.005;
+        clampLook(f);
+      } else pan(dx, dy);
+    });
+    const up = (e: PointerEvent) => {
+      const d = this.drag;
+      const tap = !!d && !d.moved && this.pointers.size === 1;
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2 && d) d.pinch = undefined;
+      if (!this.pointers.size) this.drag = null;
+      if (tap && e.type === 'pointerup') this.pick(e);
+    };
+    cv.addEventListener('pointerup', up);
+    cv.addEventListener('pointercancel', up);
+    cv.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const f = startFree();
+        f.dist *= Math.exp(e.deltaY * 0.0015);
+        clampLook(f);
+      },
+      { passive: false },
+    );
+  }
 
   private pick(e: PointerEvent) {
     if (!this.choices.children.length || !this.onChoose) return;

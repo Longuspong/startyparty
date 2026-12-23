@@ -5,10 +5,10 @@ import type { BoardDef, Space, SpaceType } from './types';
  * Marktstand im Westen, Strand im Südwesten, Steg im Südosten und Hummelbaum im Nordosten.
  * Ein Rundkurs (0–19, im Uhrzeigersinn) windet sich um den See. Der Hummelgang (20–24) zweigt bei Feld 5
  * am Markt ab, führt über eine Holzbrücke und einen Trampelpfad den Hügel hinauf und mündet bei Feld 15
- * am Hummelbaum wieder ein. Auf dem Außenweg liegt der Würfelshop (Feld 6), im Hummelgang die Schummelhummel (Feld 23).
+ * am Hummelbaum wieder ein. Am Außenweg steht der Geschenkeladen (zwischen Feld 6 und 7), im Hummelgang die Schummelhummel (Feld 23).
  */
 const MAIN: SpaceType[] = [
-  'start', 'plus', 'plus', 'event', 'plus', 'minus', 'shop', 'item', 'plus', 'minus',
+  'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'plus', 'item', 'minus',
   'plus', 'duel', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'plus',
 ];
 const SHORTCUT: SpaceType[] = ['minus', 'item', 'plus', 'bee', 'minus'];
@@ -52,6 +52,41 @@ function arcLen(poly: P2[]) {
   return l;
 }
 const toBoard = ([x, z]: P2): P2 => [Math.round(x * 50 + 500), Math.round(z * 50 + 500)];
+const toWorld = ([x, y]: readonly number[]): P2 => [(x - 500) / 50, (y - 500) / 50];
+
+/**
+ * Geschenkeladen als Halt auf dem Weg von Feld from zum nächsten: Haltepunkt in der Wegmitte, der Stand daneben
+ * auf der Seite, die näher an toward liegt (Weltkoordinaten). Setzt b.shop und stellt den Marktstand auf.
+ */
+function placeShop(b: BoardDef, from: number, toward: P2, dist = 1.75) {
+  const a = b.spaces[from];
+  const to = a.next[0];
+  const via = (a.via?.[0] ?? []).map((v) => toWorld([v[0], v[1]]));
+  const pts: P2[] = [toWorld([a.x, a.y]), ...via, toWorld([b.spaces[to].x, b.spaces[to].y])];
+  // Ungerade Zahl an Zwischenhüpfern: auf dem mittleren halten, sonst zwischen den beiden mittleren Punkten
+  let at: P2;
+  let hop: number;
+  if (via.length % 2) {
+    hop = (via.length - 1) / 2;
+    at = via[hop];
+  } else {
+    const k = via.length / 2;
+    at = [(pts[k][0] + pts[k + 1][0]) / 2, (pts[k][1] + pts[k + 1][1]) / 2];
+    hop = -1;
+  }
+  // Wegrichtung am Haltepunkt
+  const p0 = hop >= 0 ? pts[hop] : pts[via.length / 2];
+  const p1 = hop >= 0 ? pts[hop + 2] : pts[via.length / 2 + 1];
+  const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+  let n: P2 = [-(p1[1] - p0[1]) / len, (p1[0] - p0[0]) / len];
+  const side = (q: P2) => Math.hypot(at[0] + q[0] - toward[0], at[1] + q[1] - toward[1]);
+  if (side([-n[0], -n[1]]) < side(n)) n = [-n[0], -n[1]];
+  const x = at[0] + n[0] * dist;
+  const z = at[1] + n[1] * dist;
+  const rot = Math.atan2(-n[0], -n[1]);
+  b.shop = { from, to, at: toBoard(at), hop, x, z, rot };
+  b.marks.push({ kind: 'market', x, z, rot });
+}
 
 /**
  * Verteilt n Felder gleichmäßig auf eine Kurve (das erste liegt am Anfang, das Ende gehört schon zum nächsten Feld)
@@ -102,9 +137,10 @@ function buildLake(): BoardDef {
   spaces[6].label = 'Außenweg';
   spaces[20].label = 'Hummelgang';
   for (const s of spaces) if (TROPHY_SPOTS.has(s.id)) s.trophy = true;
-  return {
+  const lake: BoardDef = {
     id: 'insel',
     name: 'Small Lake Island',
+    rounds: 10,
     w: 1000,
     h: 1000,
     start: 0,
@@ -126,7 +162,7 @@ function buildLake(): BoardDef {
     lands: [
       { x: 0, z: 0, rx: 9.0, rz: 8.7, area: 0 },
       { x: 6.2, z: 5.6, rx: 3.2, rz: 2.8, area: 0 },
-      { x: -8.2, z: 0.6, rx: 2.2, rz: 3.2, area: 0 },
+      { x: -8.4, z: 0.2, rx: 2.4, rz: 3.6, area: 0 },
       { x: 6.4, z: -6.0, rx: 3.3, rz: 3.0, area: 0 },
       { x: -5.6, z: -6.2, rx: 3.4, rz: 2.9, area: 0 },
       { x: -5.0, z: 6.6, rx: 3.6, rz: 2.8, area: 0 },
@@ -138,17 +174,14 @@ function buildLake(): BoardDef {
       // Hummelnest unter dem großen Baum oben rechts
       { kind: 'bigtree', x: 7.9, z: -6.4 },
       { kind: 'hive', x: 7.6, z: -4.9, rot: -0.9 },
-      // Marktstand links am Abzweig
-      { kind: 'market', x: -8.6, z: 0.7, rot: Math.PI / 2 },
-      // Wasserfall in das obere Becken
-      { kind: 'waterfall', x: -1.6, z: -5.6 },
+      // Wasserfall ins obere Becken: schmal genug für das Ufer zwischen See und Weg
+      { kind: 'waterfall', x: -0.9, z: -4.95, scale: 0.85 },
       // Steg mit Ruderboot unten rechts
       { kind: 'pier', x: 6.4, z: 6.9, rot: 0.75 },
-      // Holzzaun am Hang zum Hummelbaum
-      { kind: 'fence', x: 7.6, z: -2.6, rot: 0.25, len: 2.6 },
-      { kind: 'fence', x: 3.9, z: -8.7, rot: 1.45, len: 2.2 },
+      // Holzzaun am Hang zum Hummelbaum, außen am Weg entlang
+      { kind: 'fence', x: 7.65, z: -2.2, rot: 1.42, len: 2.0 },
     ],
-    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen liegt der Würfelshop.',
+    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen steht der Geschenkeladen.',
     hills: [
       // x, z (Welt), Radius, Höhe
       [-7.4, -6.6, 2.4, 1.4],
@@ -159,11 +192,14 @@ function buildLake(): BoardDef {
       [1.4, -3.9, 1.6, 0.9],
     ],
   };
+  // Geschenkeladen außen am Weg, kurz hinter dem Abzweig
+  placeShop(lake, 6, [-14, -2]);
+  return lake;
 }
 
 /**
  * Brett "Konfetti-Inseln": vier Inseln in den Ecken, im Uhrzeigersinn durch lange Brücken verbunden.
- * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Würfelshop),
+ * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Geschenkeladen zwischen Feld 13 und 14),
  * unten rechts: Hummelhügel (Schummelhummel).
  * Jede Insel hat einen Abzweig nach innen zum Steg: Dort fährt für Konfetti eine Fähre zur gegenüberliegenden Insel.
  *
@@ -182,7 +218,7 @@ const ARCH_RING: SpaceType[] = [
   // Palmenhain (−3 … +3), Brücke
   'plus', 'item', 'plus', 'event', 'minus', 'plus', 'duel', 'plus',
   // Konfetti-Markt
-  'minus', 'plus', 'item', 'event', 'shop', 'plus', 'minus', 'event',
+  'plus', 'plus', 'item', 'event', 'minus', 'plus', 'minus', 'event',
   // Hummelhügel
   'plus', 'minus', 'item', 'plus', 'bee', 'plus', 'duel', 'minus',
   // Startbucht (−3 … −1)
@@ -219,12 +255,12 @@ const ARCH_ISLANDS: {
     c: [-8.6, 7.8],
     path: [[5.5, -0.4], [3.7, 1.2], [1.4, 2.1], [-0.9, 1.5], [-3.2, 2.3], [-5.3, 1.3], [-5.4, -1.0], [-3.6, -2.4], [-2.3, -4.0]],
     spur: [[1.0, -0.4], [3.0, -2.6], [-1.6, -0.6]],
-    land: [[0, 0.5, 6.6, 3.5], [-3.6, -1.6, 2.8, 2.6], [3.2, -1.6, 2.6, 2.0], [6.4, 0.9, 1.6, 1.1]],
+    land: [[0, 0.5, 6.6, 4.0], [-3.6, -1.6, 2.8, 2.6], [3.2, -1.6, 2.6, 2.0], [6.4, 0.9, 1.6, 1.1], [-7.0, 0.3, 2.1, 1.9]],
     marks: [
-      { kind: 'hut', x: -6.5, z: 0.4, rot: 1.4 },
+      { kind: 'hut', x: -7.2, z: 0.3, rot: 1.4 },
       { kind: 'umbrella', x: 3.0, z: 3.0 },
       { kind: 'umbrella', x: -1.8, z: 3.5 },
-      { kind: 'castle', x: 0.6, z: 3.6 },
+      { kind: 'castle', x: 0.6, z: 3.4 },
     ],
   },
   // Palmenhain: schmale, hohe Felseninsel; Serpentinen hinauf, oben ein Wasserfall in einen Teich
@@ -236,8 +272,8 @@ const ARCH_ISLANDS: {
     hills: [[-3.6, -4.2, 2.0, 1.8], [-4.0, -2.2, 1.2, 0.8]],
     pond: [-2.0, -2.9, 0.95, 0.75],
     marks: [
-      { kind: 'waterfall', x: -2.9, z: -3.8, rot: 0.6 },
-      { kind: 'ruin', x: -0.3, z: -5.6, rot: 0.2 },
+      { kind: 'waterfall', x: -2.9, z: -3.8, rot: 0.6, scale: 1.2 },
+      { kind: 'ruin', x: 0.5, z: -2.6, rot: 0.2, scale: 0.8 },
     ],
   },
   // Konfetti-Markt: große, eckige Insel; der Weg läuft einmal um den Marktplatz in der Mitte
@@ -245,12 +281,11 @@ const ARCH_ISLANDS: {
     c: [8.9, -7.6],
     path: [[-5.0, 0.4], [-3.6, -0.7], [-3.5, -3.0], [-1.2, -3.9], [1.3, -3.9], [3.6, -3.2], [3.9, -0.9], [3.7, 1.5], [2.3, 3.5], [0.3, 4.8]],
     spur: [[-0.6, -1.6], [-3.4, 3.2], [0.8, 1.0]],
-    land: [[-2.5, -1.9, 2.9, 2.9], [2.1, -1.9, 2.9, 2.9], [2.1, 1.9, 2.9, 2.7], [-2.1, 2.1, 2.7, 2.7], [0, 0, 3.2, 3.2]],
+    land: [[-2.5, -1.9, 2.9, 2.9], [2.1, -1.9, 2.9, 2.9], [2.1, 1.9, 2.9, 2.7], [-2.1, 2.1, 2.7, 2.7], [0, 0, 3.2, 3.2], [5.2, -2.0, 1.5, 1.6]],
     marks: [
       { kind: 'tent', x: 1.5, z: -2.0, rot: 0.2 },
-      { kind: 'market', x: -1.8, z: -2.7, rot: 0.1 },
-      { kind: 'tent', x: -1.2, z: 4.4, rot: -0.4 },
-      { kind: 'umbrella', x: 5.6, z: -2.0 },
+      { kind: 'tent', x: -1.3, z: 3.8, rot: -0.4 },
+      { kind: 'umbrella', x: 5.0, z: -2.0 },
     ],
   },
   // Hummelhügel: lange Insel schräg nach Südosten; außen der große Hügel mit dem Nest
@@ -259,8 +294,8 @@ const ARCH_ISLANDS: {
     path: [[0.6, -4.8], [2.3, -3.0], [3.4, -0.8], [2.8, 1.6], [0.8, 2.6], [-1.4, 2.6], [-3.4, 1.9], [-4.9, 0.4]],
     spur: [[1.0, -0.8], [-2.6, -2.8], [-0.9, 0.5]],
     land: [[0, 0, 4.6, 4.0], [3.2, 3.2, 3.2, 2.8], [5.0, 5.0, 2.2, 1.9], [-2.4, -2.2, 2.0, 1.9]],
-    hills: [[4.2, 4.0, 2.4, 1.6], [5.4, 5.4, 1.4, 0.8]],
-    marks: [{ kind: 'hive', x: 4.2, z: 3.9, rot: -0.8 }],
+    hills: [[4.5, 4.1, 2.9, 1.5], [5.4, 5.4, 1.4, 0.8]],
+    marks: [{ kind: 'hive', x: 4.5, z: 4.1, rot: -0.8 }],
   },
 ];
 
@@ -344,9 +379,10 @@ function buildArchipel(): BoardDef {
   for (let i = 0; i < 4; i++) spaces[piers[i]].ferry = piers[(i + 2) % 4];
   for (const s of spaces) if (ARCH_TROPHY.has(s.id)) s.trophy = true;
   const extent = Math.max(...lands.map((l) => Math.hypot(l.x, l.z) + Math.max(l.rx, l.rz))) + 0.3;
-  return {
+  const arch: BoardDef = {
     id: 'konfetti',
     name: 'Konfetti-Inseln',
+    rounds: 15,
     w: 1000,
     h: 1000,
     start: 0,
@@ -360,9 +396,221 @@ function buildArchipel(): BoardDef {
     hills,
     marks,
   };
+  // Geschenkeladen zwischen den beiden blauen Feldern am Marktplatz, der Stand zur Inselmitte hin
+  placeShop(arch, 13, ARCH_ISLANDS[2].c, 1.5);
+  return arch;
 }
 
-export const BOARDS: Record<string, BoardDef> = { konfetti: buildArchipel(), insel: buildLake() };
+/**
+ * Brett "Riesentorte": eine Festwiese mit einer dreistöckigen Torte in der Mitte.
+ * Außen läuft ein Rundweg (0–17, im Uhrzeigersinn, Start unten). Bei Feld 4 geht es über die
+ * Sahnetreppe auf die Torte: einmal ganz rund um die erste Etage (18–23), über eine Treppe auf die zweite
+ * und dort wieder ganz rund herum (24–27), dann über die Wendelrampe hinauf zum Pokal (28, fest).
+ * Vom Gipfel führt die Brücke nach unten (am Ende eine Rutsche) zurück zum Start; beide Etagenwege
+ * laufen unter ihr durch. Auf den Sahnetupfern kann man Schnapp-Kirschen pflanzen: Wer genau auf der
+ * Kirsche eines anderen landet, gibt dem Besitzer einen Pokal.
+ */
+const CAKE_RING: SpaceType[] = [
+  'start', 'plus', 'minus', 'event', 'plus', 'item', 'plus', 'duel', 'plus',
+  'cream', 'minus', 'event', 'plus', 'item', 'plus', 'plus', 'cream', 'minus',
+];
+/** Festzelte: neben welchem Feld des Rundwegs, Abstand zur Mitte */
+const CAKE_TENTS: P2[] = [[7, 8.8], [11, 8.8]];
+/** Erste Etage, einmal ganz rund herum (Winkel in Grad, 380 = 20 nach einer vollen Runde) */
+const CAKE_T1: [SpaceType, number][] = [['plus', 90], ['cream', 150], ['plus', 210], ['cream', 270], ['event', 340], ['cream', 380]];
+/** Zweite Etage, wieder ganz rund herum */
+const CAKE_T2: [SpaceType, number][] = [['cream', 45], ['minus', 135], ['cream', 225], ['plus', 315]];
+const CAKE_FORK = 4;
+const CAKE_JOIN = 0;
+/** Etagen von unten nach oben: Radius und Höhe der Oberseite (die oberste ist der Gipfel mit dem Pokal) */
+const CAKE_TIERS = [
+  { r: 4.45, h: 0.9 },
+  { r: 2.7, h: 1.8 },
+  { r: 0.8, h: 3.5 },
+];
+
+function buildCake(): BoardDef {
+  const [t1, t2, t3] = CAKE_TIERS;
+  const deg = Math.PI / 180;
+  /** Punkt auf einem Kreis um die Torte: Winkel 0 = unten (Start), dann im Uhrzeigersinn über links nach oben */
+  const ringAt = (a: number, r: number): P2 => [-Math.sin(a) * r, Math.cos(a) * r];
+  const ring: P2[] = CAKE_RING.map((_, i) => {
+    const a = i * 20 * deg;
+    return ringAt(a, 6.35 + Math.sin(a * 3 + 0.6) * 0.3);
+  });
+  const R1 = 3.55;
+  const R2 = 1.95;
+  const helix = { r: 0.98, w: 0.5, a0: 30 * deg, a1: 300 * deg, h0: 1.95, h1: 3.25 };
+  const mix = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const at = (p: P2, h?: number): [number, number, number?] => {
+    const [x, y] = toBoard(p);
+    return h === undefined ? [x, y] : [x, y, h];
+  };
+  /** Gerade Hüpfer von a nach b (Höhe aus dem Gelände) */
+  const line = (a: P2, b: P2): [number, number, number?][] => {
+    const hops = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HOP - 0.08);
+    return Array.from({ length: hops - 1 }, (_, j) => at(mix(a, b, (j + 1) / hops)));
+  };
+  /** Hüpfer auf einem Kreisbogen (Grad) in fester Höhe */
+  const arc = (d0: number, d1: number, r: number, h: number): [number, number, number?][] => {
+    const hops = Math.ceil((Math.abs(d1 - d0) * deg * r) / HOP - 0.08);
+    return Array.from({ length: hops - 1 }, (_, j) => at(ringAt((d0 + ((d1 - d0) * (j + 1)) / hops) * deg, r), h));
+  };
+  /** Wo kreuzt die Strecke a → b den Rand einer Etage (Radius r)? */
+  const rim = (a: P2, b: P2, r: number): P2 => {
+    let lo = 0;
+    let hi = 1;
+    const out = Math.hypot(a[0], a[1]) > r;
+    for (let k = 0; k < 30; k++) {
+      const m = (lo + hi) / 2;
+      if (Math.hypot(...mix(a, b, m)) > r === out) lo = m;
+      else hi = m;
+    }
+    return mix(a, b, hi);
+  };
+  const spaces: Space[] = ring.map((p, i) => {
+    const [x, y] = toBoard(p);
+    const n = (i + 1) % ring.length;
+    return { id: i, x, y, type: CAKE_RING[i], next: [n], via: [line(p, ring[n])] };
+  });
+  const lv1 = CAKE_T1.map(([, d]) => ringAt(d * deg, R1));
+  const lv2 = CAKE_T2.map(([, d]) => ringAt(d * deg, R2));
+  const peak: P2 = [0, 0];
+  const down = ring[CAKE_JOIN];
+  const first = ring.length;
+  const add = (p: P2, type: SpaceType, via: [number, number, number?][]) => {
+    const id = spaces.length;
+    const [x, y] = toBoard(p);
+    spaces.push({ id, x, y, type, next: [id + 1], via: [via] });
+    return spaces[id];
+  };
+  // Etage 1: Bögen, der letzte führt unter der Brücke durch; dann die Treppe hinauf
+  CAKE_T1.forEach(([type, d], k) => {
+    const last = k === CAKE_T1.length - 1;
+    add(lv1[k], type, last ? line(lv1[k], lv2[0]) : arc(d, CAKE_T1[k + 1][1], R1, t1.h));
+  });
+  // Etage 2: Bögen; vom letzten Feld unter der Brücke durch und die Wendelrampe hinauf zum Gipfel
+  const steps = 4;
+  const spiral: [number, number, number?][] = [
+    ...arc(CAKE_T2[3][1], 360, R2, t2.h),
+    at(ringAt(360 * deg, R2), t2.h),
+    ...Array.from({ length: steps }, (_, j) => {
+      const u = j / (steps - 1);
+      return at(ringAt(helix.a0 + (helix.a1 - helix.a0) * u, helix.r), helix.h0 + (helix.h1 - helix.h0) * u);
+    }),
+  ];
+  CAKE_T2.forEach(([type, d], k) => {
+    const last = k === CAKE_T2.length - 1;
+    const sp = add(lv2[k], type, last ? spiral : arc(d, CAKE_T2[k + 1][1], R2, t2.h));
+    if (last) sp.track = true;
+  });
+  // Gipfel mit dem Pokal; die Brücke nach unten: erst sanft über beide Etagenwege, dann als Rutsche
+  const bridge: [number, number, number][] = [
+    [...ringAt(0, t3.r - 0.08), t3.h],
+    [...ringAt(0, 4.0), 2.2],
+    [...down, 0],
+  ];
+  const bridgeH = (r: number) => {
+    const pts = bridge.map(([x, z, h]) => [Math.hypot(x, z), h]);
+    for (let i = 1; i < pts.length; i++)
+      if (r <= pts[i][0]) return pts[i - 1][1] + ((pts[i][1] - pts[i - 1][1]) * (r - pts[i - 1][0])) / (pts[i][0] - pts[i - 1][0]);
+    return 0;
+  };
+  const len = Math.hypot(...down);
+  const hops = Math.ceil(len / HOP - 0.08);
+  const slideVia = Array.from({ length: hops - 1 }, (_, j) => {
+    const r = (len * (j + 1)) / hops;
+    return at(ringAt(0, r), bridgeH(r));
+  });
+  const top = add(peak, 'plus', slideVia);
+  top.next = [CAKE_JOIN];
+  top.track = true;
+  top.trophy = true;
+  const trophyId = top.id;
+  spaces[CAKE_FORK].next = [CAKE_FORK + 1, first];
+  spaces[CAKE_FORK].via = [spaces[CAKE_FORK].via![0], line(ring[CAKE_FORK], lv1[0])];
+  spaces[CAKE_FORK + 1].label = 'Außen herum';
+  spaces[first].label = 'Auf die Torte';
+  const up = ring[CAKE_FORK];
+  const l1end = lv1[lv1.length - 1];
+  const ramps: [number, number, number, number, number, number][] = [
+    [...up, ...rim(up, lv1[0], t1.r), 0, t1.h],
+    [...l1end, ...rim(l1end, lv2[0], t2.r), t1.h, t2.h],
+  ];
+  // Festwiese: große, leicht wellige Insel
+  const lands: BoardDef['lands'] = [{ x: 0, z: 0, rx: 8.4, rz: 8.4, area: 0 }];
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI * 2 + 0.3;
+    lands.push({ x: Math.cos(a) * 7.0, z: Math.sin(a) * 7.0, rx: 2.6 + (k % 3) * 0.4, rz: 2.4 + ((k + 1) % 3) * 0.4, area: 0 });
+  }
+  // Unter den Zelten reicht die Wiese etwas weiter hinaus
+  for (const [i, r] of CAKE_TENTS) {
+    const [x, z] = ringAt(i * 20 * deg, r);
+    lands.push({ x, z, rx: 1.8, rz: 1.8, area: 0 });
+  }
+  /** Wahrzeichen außen neben einem Feld des Rundwegs */
+  const beside = (i: number, r: number) => ringAt(i * 20 * deg, r);
+  const mk = (kind: BoardDef['marks'][number]['kind'], i: number, r: number, rot?: number) => {
+    const [x, z] = beside(i, r);
+    return { kind, x, z, rot: rot ?? Math.atan2(-x, -z) };
+  };
+  const cakeBoard: BoardDef = {
+    id: 'torte',
+    name: 'Riesentorte',
+    rounds: 20,
+    w: 1000,
+    h: 1000,
+    start: 0,
+    spaces,
+    lands,
+    areas: [{ name: 'Riesentorte', theme: 'cake' }],
+    extent: 9.6,
+    paving: 'pastel',
+    cake: { x: 0, z: 0, r: t1.r, h: t3.h, tiers: CAKE_TIERS, ramps, bridge, helix },
+    fixedTrophy: trophyId,
+    hint: 'Einmal ganz rund um jede Etage und die Wendelrampe hinauf geht es zum Pokal, dort lauern aber die meisten Schnapp-Kirschen. Ist der Pokal weg, kommt erst nach einer vollen Runde ein neuer.',
+    hills: [],
+    marks: [
+      ...CAKE_TENTS.map(([i, r]) => mk('tent', i, r)),
+      mk('umbrella', 2.5, 8.0),
+      mk('umbrella', 17, 8.1),
+      mk('umbrella', 12.5, 8.2),
+    ],
+  };
+  // Geschenkeladen außen am Rundweg zwischen zwei blauen Feldern
+  placeShop(cakeBoard, 14, beside(14.5, 14));
+  return cakeBoard;
+}
+
+/**
+ * Höhe des Bodens (über der Ebene) an einer Stelle in Weltkoordinaten: auf einer Tortenetage deren Höhe,
+ * auf einer Treppe anteilig, sonst 0. (Brücke und Wendelrampe tragen ihre Höhe in den Wegpunkten.)
+ */
+export function levelAt(b: BoardDef, x: number, z: number): number {
+  const c = b.cake;
+  if (!c) return 0;
+  const d = Math.hypot(x - c.x, z - c.z);
+  let best = 0;
+  for (const t of c.tiers) if (d <= t.r + 0.02) best = Math.max(best, t.h);
+  for (const [ax, az, bx, bz, h0, h1] of c.ramps) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    const t = ((x - ax) * dx + (z - az) * dz) / len2;
+    if (t < -0.05 || t > 1.02) continue;
+    const side = Math.abs((x - ax) * dz - (z - az) * dx) / Math.sqrt(len2);
+    if (side < 0.85) best = Math.max(best, h0 + (h1 - h0) * Math.max(0, Math.min(1, t)));
+  }
+  return best;
+}
+
+/** Bodenhöhe eines Feldes (Brettkoordinaten) */
+export function spaceLevel(b: BoardDef, id: number) {
+  const sp = b.spaces[id];
+  return levelAt(b, (sp.x - 500) / 50, (sp.y - 500) / 50);
+}
+
+export const BOARDS: Record<string, BoardDef> = { konfetti: buildArchipel(), insel: buildLake(), torte: buildCake() };
 export const DEFAULT_BOARD = 'konfetti';
 export const BOARD_LIST: [string, string][] = Object.values(BOARDS).map((b) => [b.id, b.name]);
 

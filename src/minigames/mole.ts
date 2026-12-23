@@ -4,6 +4,7 @@ import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { MOLE, hammerInput, holePos, moleInput } from './rt/moleSim';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -15,9 +16,7 @@ export const mole: MgStart = (ctx) => {
   const lawn = mesh(new THREE.BoxGeometry(G * 3 + 1.6, 0.6, G * 3 + 1.6), '#7cc464');
   lawn.position.y = -0.3;
   sc.add(lawn);
-  const outer = mesh(new THREE.CylinderGeometry(30, 30, 0.4, 20), '#9bd47e', false);
-  outer.position.y = -0.8;
-  sc.add(outer);
+  around(st, 'wiese', G * 1.5 + 0.8, G * 1.5 + 0.8, { y: -0.3, seed: 11, gap: 0.3 });
   // Zaun
   for (let i = 0; i < 4; i++)
     for (let k = -4; k <= 4; k++) {
@@ -117,13 +116,7 @@ export const mole: MgStart = (ctx) => {
 
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>35</span><span class="hudpill" data-goal></span></div>
     <div class="molebar"><i></i></div>
-    <div class="hudmsg">${
-      !playing
-        ? 'Hammer gegen Maulwürfe'
-        : amHammer
-          ? 'Tipp auf ein Loch, um draufzuhauen! Triff die Maulwürfe, bevor sie genug Konfetti sammeln.'
-          : 'Tipp auf ein Loch: Dein Maulwurf taucht dort auf und sammelt Konfetti. Siehst du den Schatten vom Hammer? Schnell auf ein anderes Loch tippen!'
-    }</div>`;
+    <div class="hudmsg" ${playing ? '' : 'hidden'}>${!playing ? '' : amHammer ? 'Du bist der Hammer!' : 'Du bist ein Maulwurf!'}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const goalEl = st.hud.querySelector<HTMLElement>('[data-goal]')!;
   const barEl = st.hud.querySelector<HTMLElement>('.molebar i')!;

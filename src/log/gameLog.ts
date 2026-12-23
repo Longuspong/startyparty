@@ -37,7 +37,7 @@ export interface GameLogRec {
 /** Was ein Mitspieler-Gerät an den Host melden darf */
 export type RemoteLog =
   | { e: 'note'; tags: string[]; text: string }
-  | { e: 'perf'; game: string; frames: number; ms: number; worst: number; hitches: number; device: string }
+  | { e: 'perf'; game: string; frames: number; ms: number; worst: number; hitches: number; device: string; net?: { via: string; rtt: number; gap: number } }
   | { e: 'err'; msg: string };
 
 const MAX_EVENTS = 6000;
@@ -53,7 +53,11 @@ export function cleanRemote(d: unknown): RemoteLog | null {
     const text = str(o.text, 300);
     return tags.length || text ? { e: 'note', tags, text } : null;
   }
-  if (o.e === 'perf') return { e: 'perf', game: str(o.game, 24), frames: num(o.frames), ms: num(o.ms), worst: num(o.worst), hitches: num(o.hitches), device: str(o.device, 200) };
+  if (o.e === 'perf') {
+    const n = o.net as Record<string, unknown> | undefined;
+    const net = n && typeof n === 'object' ? { net: { via: str(n.via, 12), rtt: num(n.rtt), gap: num(n.gap) } } : {};
+    return { e: 'perf', game: str(o.game, 24), frames: num(o.frames), ms: num(o.ms), worst: num(o.worst), hitches: num(o.hitches), device: str(o.device, 200), ...net };
+  }
   if (o.e === 'err') return { e: 'err', msg: str(o.msg, 300) };
   return null;
 }
@@ -68,6 +72,8 @@ function phaseKey(ph: Phase) {
     case 'bee':
     case 'duel':
       return `${ph.k}:${ph.pid}`;
+    case 'plant':
+      return `plant:${ph.pid}:${ph.left}`;
     case 'ferry':
       return `ferry:${ph.pid}:${ph.ride ? 1 : 0}`;
     case 'roll':
@@ -176,7 +182,7 @@ export class GameLogger {
     }
     const ph = s.phase;
     if (ph.k === 'mgIntro' && ph.practicing) for (const id of ph.practicing) this.practiced.add(id);
-    // Pokalkäufe (Bonus-Pokale stehen im Finale-Eintrag)
+    // Pokalkäufe (der Bonus-Pokal steht im Finale-Eintrag)
     if (ph.k !== 'final' && ph.k !== 'over')
       for (const p of Object.values(s.players)) {
         if (this.trophies[p.id] !== undefined && p.trophies > this.trophies[p.id]) this.add('buy', { pid: p.id, round: s.round });
@@ -223,6 +229,9 @@ export class GameLogger {
       case 'bee':
         this.add('bee', { pid: ph.pid, options: ph.options });
         break;
+      case 'plant':
+        this.add('plant', { pid: ph.pid, at: s.players[ph.pid]?.pos, cherries: { ...(s.cherries ?? {}) } });
+        break;
       case 'duel':
         this.add('duel', { pid: ph.pid, stake: ph.trophy ? 'trophy' : ph.stake });
         break;
@@ -256,7 +265,7 @@ export class GameLogger {
         }
         break;
       case 'final': {
-        // Bonus-Pokale sind schon verteilt: Stand davor zurückrechnen
+        // Der Bonus-Pokal ist schon verteilt: Stand davor zurückrechnen
         const bonus: Record<string, number> = {};
         for (const a of ph.awards) for (const id of a.pids) bonus[id] = (bonus[id] ?? 0) + 1;
         const pre: GameState = {

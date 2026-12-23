@@ -9,9 +9,9 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   event: ['#2bb673', '#1d8a55'],
   item: ['#9b5de5', '#7139b8'],
   duel: ['#ff9f1c', '#d07a0a'],
-  shop: ['#14b8a6', '#0e8a7d'],
   bee: ['#ffc23d', '#3a2f1e'],
   ferry: ['#c8955a', '#94643a'],
+  cream: ['#ff8fb8', '#d9628e'],
 };
 
 const R = 30;
@@ -36,28 +36,15 @@ function icon(type: SpaceType, x: number, y: number) {
       return `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="${w}" font-family="inherit">?</text>`;
     case 'item':
       return `<rect x="${x - 10}" y="${y - 4}" width="20" height="14" fill="${w}"/><rect x="${x - 12}" y="${y - 9}" width="24" height="6" fill="#f3ecff"/><rect x="${x - 2.5}" y="${y - 9}" width="5" height="19" fill="#ff5d8f"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x - 10},${y - 16} ${x - 8},${y - 8}"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x + 10},${y - 16} ${x + 8},${y - 8}"/>`;
-    case 'shop':
-      return `<rect x="${x - 10}" y="${y - 10}" width="20" height="20" rx="4" fill="${w}"/><circle cx="${x - 4}" cy="${y - 4}" r="2.5" fill="#0e8a7d"/><circle cx="${x + 4}" cy="${y + 4}" r="2.5" fill="#0e8a7d"/>`;
     case 'bee':
       return `<rect x="${x - 12}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x - 2.5}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x + 7}" y="${y - 8}" width="5" height="16" fill="#2b2340"/>`;
     case 'ferry':
       return `<path d="M${x - 12} ${y + 3}h24l-5 7h-14z" fill="${w}"/><path d="M${x} ${y - 13}v14h9z" fill="${w}"/>`;
+    case 'cream':
+      return `<ellipse cx="${x}" cy="${y + 6}" rx="12" ry="5" fill="${w}"/><ellipse cx="${x}" cy="${y}" rx="8.5" ry="4.5" fill="${w}"/><path d="M${x - 5} ${y - 3}Q${x} ${y - 16} ${x + 3} ${y - 9}Z" fill="${w}"/><circle cx="${x + 6}" cy="${y - 10}" r="4" fill="#d81e5b"/>`;
     case 'start':
       return `<path d="M${x - 8} ${y + 11}V${y - 12}l16 6-12 5" fill="none" stroke="#5a3d00" stroke-width="3" stroke-linejoin="round"/>`;
   }
-}
-
-/** Low-Poly-Pokal (Mittelpunkt unten bei 0,0) */
-export function trophySvg(scale = 1) {
-  return `<g transform="scale(${scale})">
-    <polygon fill="#b9861a" points="-14,0 14,0 10,-7 -10,-7"/>
-    <polygon fill="#e0a92a" points="-4,-7 4,-7 3,-18 -3,-18"/>
-    <polygon fill="#ffd34d" points="-20,-44 0,-44 0,-18 -12,-24"/>
-    <polygon fill="#f0b72f" points="20,-44 0,-44 0,-18 12,-24"/>
-    <polygon fill="#ffe58a" points="-20,-44 -8,-44 -12,-30"/>
-    <polygon fill="none" stroke="#e0a92a" stroke-width="4" points="-19,-40 -28,-38 -22,-26 -14,-24"/>
-    <polygon fill="none" stroke="#c89220" stroke-width="4" points="19,-40 28,-38 22,-26 14,-24"/>
-  </g>`;
 }
 
 function terrain(): string {

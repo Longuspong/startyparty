@@ -7,6 +7,7 @@ import { vibrate } from '../ui/dom';
 import { joystick } from './joystick';
 import { sampleSnap } from './rt/interp';
 import { FROST, frostTrees } from './rt/frostSim';
+import { around, pine } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -18,9 +19,7 @@ export const frost: MgStart = (ctx) => {
   const ground = mesh(new THREE.CylinderGeometry(FROST.arena + 0.4, FROST.arena + 0.8, 0.6, 28), '#f4fbff');
   ground.position.y = -0.3;
   sc.add(ground);
-  const outer = mesh(new THREE.CylinderGeometry(30, 30, 0.4, 20), '#dcecf6', false);
-  outer.position.y = -0.8;
-  sc.add(outer);
+  around(st, 'winter', FROST.arena + 0.9, FROST.arena + 0.9, { y: -0.5, water: false, round: true, seed: 6, gap: 0.3, reach: 11 });
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2;
     const m = mesh(new THREE.IcosahedronGeometry(0.55 + (i % 3) * 0.12, 0), i % 2 ? '#ffffff' : '#e3f1fa');
@@ -30,17 +29,8 @@ export const frost: MgStart = (ctx) => {
   }
   // Bäume: gleiche Lage wie in der Simulation (gleicher Seed)
   for (const tr of frostTrees(makeRng(ctx.seed))) {
-    const g = new THREE.Group();
-    const trunk = mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.5, 5), '#7a5234');
-    trunk.position.y = 0.25;
-    g.add(trunk);
-    for (let k = 0; k < 3; k++) {
-      const c = mesh(new THREE.ConeGeometry(0.75 - k * 0.18, 0.8, 7), k % 2 ? '#2f7d5a' : '#3a9468');
-      c.position.y = 0.75 + k * 0.45;
-      const snow = mesh(new THREE.ConeGeometry(0.42 - k * 0.1, 0.3, 7), '#ffffff', false);
-      snow.position.y = 1.0 + k * 0.45;
-      g.add(c, snow);
-    }
+    const g = pine(true, '#2f7f83');
+    g.scale.setScalar(1.25);
     g.position.set(tr.x, 0, tr.z);
     sc.add(g);
   }
@@ -104,7 +94,7 @@ export const frost: MgStart = (ctx) => {
   const dir = new THREE.Vector3();
   st.fit((aspect) => {
     dir.set(0, aspect < 0.8 ? 2.4 : 1.35, 1).normalize();
-    const d = st.fitDistance(FROST.arena * 2 + 1, FROST.arena * 2 * 0.72 + 1.5);
+    const d = st.fitDistance(FROST.arena * 2 + 1, FROST.arena * 2 * (aspect < 0.8 ? 0.72 : 0.9) + 1.5);
     st.camera.position.copy(dir).multiplyScalar(d);
     st.camera.lookAt(0, -0.8, 0.5);
   });
@@ -112,7 +102,7 @@ export const frost: MgStart = (ctx) => {
   const amHunter = hunters.has(ctx.me);
   const playing = !!ctx.me && ids.includes(ctx.me);
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>35</span><span class="hudpill" data-frozen></span></div>
-    <div class="hudmsg">${playing ? (amHunter ? 'Du bist der Fänger! Friere alle gleichzeitig ein.' : 'Lauf vor dem Fänger weg! Stell dich zu eingefrorenen Freunden, um sie aufzutauen.') : 'Fänger gegen den Rest'}</div>`;
+    <div class="hudmsg" ${playing ? '' : 'hidden'}>${playing ? (amHunter ? 'Du bist der Fänger!' : 'Lauf vor dem Fänger weg!') : ''}</div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const frozenEl = st.hud.querySelector<HTMLElement>('[data-frozen]')!;
   const msgEl = st.hud.querySelector<HTMLElement>('.hudmsg')!;

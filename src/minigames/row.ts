@@ -8,6 +8,8 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { sampleSnap } from './rt/interp';
 import { ROW, nearest, rowCourse, tangent } from './rt/rowSim';
+import { bake, BLUE, PINK } from '../three/kit';
+import { barrel, buoy, light, palm, tent, tree } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -28,11 +30,12 @@ export const row: MgStart = (ctx) => {
 
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [22, 55], shadow: 10 });
   const sc = st.scene;
+  light(st, 'hafen');
   const fx = new Particles();
   sc.add(fx.group);
 
   // ---------- Landschaft ----------
-  const grass = mesh(new THREE.PlaneGeometry(200, ROW.len + 80), '#7cc464', false);
+  const grass = mesh(new THREE.PlaneGeometry(200, ROW.len + 80), '#8fd472', false);
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(0, -0.02, -ROW.len / 2);
   grass.receiveShadow = true;
@@ -57,8 +60,8 @@ export const row: MgStart = (ctx) => {
     sc.add(m);
     return m;
   };
-  ribbon(ROW.width / 2 + 0.7, 0.0, '#e3c48f');
-  ribbon(ROW.width / 2, 0.02, '#3f8fd0');
+  ribbon(ROW.width / 2 + 0.7, 0.0, '#f3dca2');
+  ribbon(ROW.width / 2, 0.02, '#2f9ec4');
   // Wellen-Striche, die mit der Strömung treiben
   const streaks: { m: THREE.Mesh; s: number; off: number }[] = [];
   const streakMat = new THREE.MeshBasicMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.55 });
@@ -69,30 +72,24 @@ export const row: MgStart = (ctx) => {
     sc.add(m);
     streaks.push({ m, s: rr.next() * ROW.len, off: (rr.next() - 0.5) * (ROW.width - 0.6) });
   }
-  // Bäume und Büsche am Ufer
-  for (let s = 0; s < ROW.len + 10; s += 2.2) {
+  // Palmen, Bäume und Hafenkram am Ufer
+  const shore = new THREE.Group();
+  for (let s = 0; s < ROW.len + 10; s += 1.8) {
     const i = Math.min(pts.length - 1, Math.round(s / ROW.step));
     const [x, z] = pts[i];
     const [tx, tz] = tangent(pts, i);
     for (const side of [-1, 1]) {
-      if (rr.chance(0.35)) continue;
-      const d = ROW.width / 2 + 1.4 + rr.next() * 4;
-      const tree = new THREE.Group();
-      if (rr.chance(0.7)) {
-        const trunk = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.5, 5), '#7a5234');
-        trunk.position.y = 0.25;
-        const top = mesh(new THREE.ConeGeometry(0.6 + rr.next() * 0.3, 1.5, 7), rr.chance(0.5) ? '#2f7d5a' : '#3a9468');
-        top.position.y = 1.1;
-        tree.add(trunk, top);
-      } else {
-        const bush = mesh(new THREE.DodecahedronGeometry(0.45, 0), '#4caf50');
-        bush.position.y = 0.25;
-        tree.add(bush);
-      }
-      tree.position.set(x + tz * side * d, 0, z - tx * side * d);
-      sc.add(tree);
+      const k = rr.next();
+      const near = k > 0.72;
+      const o = k < 0.4 ? palm() : k < 0.6 ? tree(k < 0.5 ? '#3f9d56' : '#5bb75b') : k < 0.72 ? tent(k < 0.66 ? PINK : BLUE) : k < 0.86 ? barrel() : buoy();
+      const d = ROW.width / 2 + (near ? 0.42 : 1.9 + rr.next() * 3.6);
+      o.position.set(x + tz * side * d, 0, z - tx * side * d);
+      o.rotation.y = rr.next() * 6;
+      o.scale.setScalar(near ? 0.6 : 1.1);
+      shore.add(o);
     }
   }
+  sc.add(bake(shore));
   for (const r of rocks) {
     const m = mesh(new THREE.DodecahedronGeometry(r.r, 0), '#9a97a8');
     m.position.set(r.x, 0.1, r.z);
@@ -206,7 +203,7 @@ export const row: MgStart = (ctx) => {
     const label = (s: number) => (s === 0 ? 'Links' : 'Rechts');
     ui.innerHTML =
       mySide < 0
-        ? `<div class="rowzone" data-side="0"><b>${label(0)}</b><span>⇣ ziehen</span><i></i></div><div class="rowzone" data-side="1"><b>${label(1)}</b><span>⇣ ziehen</span><i></i></div>`
+        ? `<div class="rowzone" data-side="0"><b>${label(0)}</b><span>nach unten ziehen</span><i></i></div><div class="rowzone" data-side="1"><b>${label(1)}</b><span>nach unten ziehen</span><i></i></div>`
         : // nur auf der eigenen Seite, die andere Hälfte bleibt frei
           `${mySide === 1 ? '<div class="rowgap"></div>' : ''}<div class="rowzone" data-side="${mySide}"><b>Dein Ruder: ${label(mySide)}</b><span>⇣ ziehen – im Takt mit deinem Partner!</span><i></i></div>${mySide === 0 ? '<div class="rowgap"></div>' : ''}`;
     ctx.root.append(ui);
@@ -252,13 +249,10 @@ export const row: MgStart = (ctx) => {
   }
 
   // ---------- HUD ----------
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div><div class="hudmsg" data-intro>${
-    !playing ? 'Wer ist zuerst im Ziel?' : mySide < 0 ? 'Links und rechts nach unten ziehen! Beide zusammen = geradeaus, nur eine Seite = lenken.' : 'Zieh nach unten, um zu rudern. Rudert nur einer, dreht das Boot – sprecht euch ab!'
-  }</div>`;
+  // Keine Erklärtexte im Spiel: dafür gibt es den Übungsmodus
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>60</span><span class="hudpill" data-prog></span></div>`;
   const timeEl = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const progEl = st.hud.querySelector<HTMLElement>('[data-prog]')!;
-  const introEl = st.hud.querySelector<HTMLElement>('[data-intro]')!;
-  setTimeout(() => (introEl.hidden = true), 6500);
 
   // ---------- Kamera ----------
   let camIdx = 0;
@@ -270,7 +264,7 @@ export const row: MgStart = (ctx) => {
     if (playing) {
       const w = ctx.root.clientWidth || 1;
       const h = ctx.root.clientHeight || 1;
-      st.camera.setViewOffset(w, h, 0, h * 0.2, w, h);
+      st.camera.setViewOffset(w, h, 0, h * 0.2 - st.top / 2, w, h);
     }
   });
   const lastFin = [0, 0];
@@ -357,7 +351,7 @@ export const row: MgStart = (ctx) => {
       lastFin[b.team] = fin;
     }
     // HUD
-    timeEl.textContent = String(Math.max(0, Math.ceil(60 - snap.t / 1000)));
+    timeEl.textContent = String(Math.max(0, Math.min(60, Math.ceil(60 - snap.t / 1000))));
     progEl.textContent = boats
       .map((b) => {
         const base = b.team * 4;
@@ -368,8 +362,9 @@ export const row: MgStart = (ctx) => {
     const [fxp, fzp] = myPos ?? leadPos;
     camIdx = nearest(pts, fxp, fzp, camIdx);
     const [tx, tz] = tangent(pts, Math.min(pts.length - 1, camIdx + 4));
-    const back = playing ? (aspect < 0.8 ? 7 : 5.8) : 9;
-    const up = playing ? (aspect < 0.8 ? 7.2 : 5) : 8;
+    // etwas weiter weg: man sieht mehr vom Fluss und das andere Boot
+    const back = playing ? (aspect < 0.8 ? 9.5 : 7.5) : 11;
+    const up = playing ? (aspect < 0.8 ? 9.5 : 6.5) : 10;
     cam.lerp(new THREE.Vector3(fxp - tx * back, up, fzp - tz * back), 1 - Math.exp(-dt * 3));
     look.lerp(new THREE.Vector3(fxp + tx * 4, 0, fzp + tz * 4), 1 - Math.exp(-dt * 4));
     st.camera.position.copy(cam);

@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { figure, screenToPlaneX, skyClouds } from './kit3d';
+import { side } from './backdrop';
+import { figure, screenToPlaneX } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
+import { CATCH, catcherBot, catcherDrops } from './catcherSim';
+import { botDiff, botTraceOf, traceAt } from './botTrace';
 
-const DURATION = 20000;
+const DURATION = CATCH.duration;
 /** Wer einen Blitz fängt, kann sich so lange nicht bewegen (ms) */
-const STUN = 1500;
-const COLORS = ['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f', '#9b5de5', '#ff8a1f'];
+const STUN = CATCH.stun;
+const COLORS = CATCH.colors;
 /** Spiel-Koordinaten wie früher (400 × 600) → Welt */
 const X = (x: number) => (x - 200) / 36;
 const Y = (y: number) => 1.6 + (560 - y) * (8 / 560);
@@ -29,33 +31,17 @@ interface Drop {
 
 /** Konfetti-Kescher: Konfetti fangen, Gewitterwolken meiden (ein Blitz lähmt kurz) */
 export const catcher: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const drops: Drop[] = [];
-  const N = 58;
-  for (let i = 0; i < N; i++) {
-    const at = (i / N) * (DURATION - 2200) + rng.next() * 250;
-    drops.push({
-      at,
-      x: 30 + rng.next() * 340,
-      v: 210 + (at / DURATION) * 190 + rng.next() * 60,
-      bad: rng.next() < 0.2,
-      color: rng.pick(COLORS),
-      spin: rng.next() * 360,
-      y: -30,
-      done: false,
-    });
-  }
-  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 7 });
+  // Dieselben Teile für alle (Seed); Bots spielen mit genau diesen Teilen wirklich mit
+  const drops: Drop[] = catcherDrops(ctx.seed).map((d) => ({ ...d, y: -30, done: false }));
+  const botRuns = new Map(
+    ctx.teams
+      .flat()
+      .filter((id) => ctx.players[id]?.bot)
+      .map((id) => [id, botTraceOf('catcher', catcherBot, botDiff(ctx.players[id]), ctx.seed, id)]),
+  );
+  const st = new Stage3D(ctx.root, { low: 0.15, bg: '#a6dcf7', shadow: 7 });
   const sc = st.scene;
-  sc.add(skyClouds(5, 16, 9.5, -6));
-  const ground = mesh(new THREE.BoxGeometry(18, 1, 6), '#7cc464');
-  ground.position.y = -0.5;
-  sc.add(ground);
-  for (let i = 0; i < 6; i++) {
-    const b = mesh(new THREE.IcosahedronGeometry(0.4 + (i % 2) * 0.2, 0), '#4f9a3f');
-    b.position.set(-7 + i * 2.8, 0.2, -2.2);
-    sc.add(b);
-  }
+  side(st, 'wiese', { back: 1 });
   const fx = new Particles();
   sc.add(fx.group);
   // Figur mit Kescher über dem Kopf
@@ -166,7 +152,8 @@ export const catcher: MgStart = (ctx) => {
     timeT.textContent = String(Math.max(0, Math.ceil((DURATION - shownT) / 1000)));
   };
 
-  const t0 = performance.now();
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
   st.start((dts, tt) => {
     fx.update(dts);
     if (pup) {
@@ -176,6 +163,10 @@ export const catcher: MgStart = (ctx) => {
     if (ended) return;
     const dt = dts * 1000;
     const t = performance.now() - t0;
+    if (t < 0) {
+      fig.g.position.set(X(bx), 0, 0.3);
+      return;
+    }
     if (keys.l && t >= stunUntil) target = Math.max(40, target - dt * 0.6);
     if (keys.r && t >= stunUntil) target = Math.min(360, target + dt * 0.6);
     const prev = bx;
@@ -242,5 +233,10 @@ export const catcher: MgStart = (ctx) => {
       st.stop();
     },
     score: () => score,
+    // Bots: Stand aus ihrer echten Runde zur aktuellen Spielzeit (für die Punkteleiste)
+    live: () => {
+      const ms = Math.max(0, performance.now() - t0);
+      return Object.fromEntries([...botRuns].map(([id, tr]) => [id, traceAt(tr, ms)]));
+    },
   };
 };

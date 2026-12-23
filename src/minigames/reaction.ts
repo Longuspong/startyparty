@@ -1,42 +1,27 @@
 import * as THREE from "three";
-import { makeRng } from "../core/rng";
+import { botDiff, botTraceOf } from "./botTrace";
+import { EARLY_MARK, REACT, reactCost, reactSchedule, reactionBot } from "./sims/reaction";
 import { sfx } from "../ui/sfx";
 import { vibrate } from "../ui/dom";
 import { textSprite } from "../three/world";
-import { Crystal, figure, islandStage, pedestal, skyClouds } from "./kit3d";
+import { cyl, m } from "../three/kit";
+import { side } from "./backdrop";
+import { Crystal, figure, pedestal } from "./kit3d";
 import { Particles, Stage3D } from "./stage3d";
 import type { MgStart } from "./types";
 
-const ROUNDS = 3;
-const MISS = 1500;
-const EARLY = 1000;
-/** Pause nach jedem Durchgang und Vorlauf am Anfang */
-const PAUSE = 1400;
-const LEAD = 700;
+const ROUNDS = REACT.rounds;
+const MISS = REACT.miss;
+const PAUSE = REACT.pause;
 const COL = { idle: "#9aa0b5", wait: "#ef476f", go: "#2bd46f" };
-/** Zu früh getippt (wird als Strafe gezählt) */
-const EARLY_MARK = -1;
-
-const cost = (v: number) => (v === EARLY_MARK ? EARLY : v);
-
-/** Kleine Prüfsumme, damit jeder Bot seine eigenen (aber auf allen Geräten gleichen) Zeiten bekommt */
-const hash = (s: string) =>
-  [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const cost = reactCost;
 
 /**
  * Blitzklatscher: Alle stehen um denselben Kristall. Er wird für alle gleichzeitig grün,
  * und man sieht, wer wann draufhaut. Die Zeit misst jedes Handy selbst (fair bei Funklöchern).
  */
 export const reaction: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const delays = Array.from({ length: ROUNDS }, () => 1500 + rng.next() * 2600);
-  // Fester Ablauf für alle: wann es rot wird, wann grün, wann der Durchgang endet
-  const sched: { w: number; g: number; end: number }[] = [];
-  let at = LEAD;
-  for (const d of delays) {
-    sched.push({ w: at, g: at + d, end: at + d + MISS });
-    at += d + MISS + PAUSE;
-  }
+  const sched = reactSchedule(ctx.seed);
   const pup = ctx.watch;
   const me = pup ? "" : ctx.me;
   const ids = ctx.teams.flat();
@@ -46,24 +31,15 @@ export const reaction: MgStart = (ctx) => {
   const res: Record<string, (number | undefined)[]> = Object.fromEntries(
     ids.map((id) => [id, []]),
   );
-  // Bots: Endergebnis steht vorab fest, wird gleichmäßig-zufällig auf die Durchgänge verteilt
-  const botPlan: Record<string, number[]> = {};
-  const planBots = () => {
-    for (const id of ids) {
-      const total = ctx.bots?.[id];
-      if (total === undefined || id === me || botPlan[id]) continue;
-      const r = makeRng((ctx.seed ^ hash(id)) >>> 0);
-      const w = Array.from({ length: ROUNDS }, () => 0.75 + r.next() * 0.5);
-      const sum = w.reduce((a, b) => a + b, 0);
-      const parts = w.map((x) => Math.round((total * x) / sum));
-      parts[ROUNDS - 1] += total - parts.reduce((a, b) => a + b, 0);
-      botPlan[id] = parts.map((p) => Math.min(MISS, Math.max(150, p)));
-    }
-  };
+  // Bots spielen die Durchgänge wirklich (gleicher Ablauf wie alle)
+  const botPlan: Record<string, { r: number[]; e: number[] }> = {};
+  for (const id of ids)
+    if (id !== me && ctx.players[id]?.bot) botPlan[id] = botTraceOf("reaction", reactionBot, botDiff(ctx.players[id]), ctx.seed, id).extra!;
 
   const st = new Stage3D(ctx.root, { bg: "#9fd8f5", shadow: 6 });
   const sc = st.scene;
-  sc.add(islandStage(4.4), skyClouds(4, 16, 6, -9));
+  side(st, 'wiese', { back: 1 });
+  sc.add(m(cyl(3.4, 3.6, 0.16, 28), '#e9c58c', 0, -0.05, 0), m(cyl(3.1999999999999997, 3.25, 0.04, 28), '#fff3dc', 0, 0.02, 0));
   const ped = pedestal(0.9, 0.7);
   const crystal = new Crystal(0.85, COL.idle);
   crystal.group.position.set(0, 2.2, 0);
@@ -246,11 +222,10 @@ export const reaction: MgStart = (ctx) => {
       mir();
     }
     // Die anderen: Bots nach Plan, Menschen sobald ihr Ergebnis da ist
-    planBots();
     for (const id of ids) {
       if (id === me) continue;
       const known =
-        botPlan[id] ??
+        botPlan[id]?.r ??
         (ctx.mirror.get(id)?.d?.rt as (number | null)[] | undefined);
       if (!known) continue;
       for (let k = 0; k < ROUNDS; k++) {
@@ -263,7 +238,7 @@ export const reaction: MgStart = (ctx) => {
           continue;
         const x = sched[k];
         // erst dann zeigen, wenn es im gemeinsamen Ablauf so weit ist
-        const when = v === EARLY_MARK ? x.w + 300 : v >= MISS ? x.end : x.g + v;
+        const when = v === EARLY_MARK ? x.w + (botPlan[id]?.e[k] || 300) : v >= MISS ? x.end : x.g + v;
         if (t < when) continue;
         res[id][k] = v;
         showResult(id, k, v);

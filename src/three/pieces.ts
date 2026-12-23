@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { SPACE_COLORS } from '../art/boardArt';
-import type { CharId, SpaceType } from '../core/types';
+import type { SpaceType } from '../core/types';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { VIOLET, bake, cyl, lit, m, starGeo } from './kit';
 import { mesh } from './world';
+
+export { buildChar } from './chars';
 
 // ---------- Felder ----------
 
@@ -40,21 +44,22 @@ export function buildSpace(type: SpaceType) {
   const cap = mesh(new THREE.CylinderGeometry(0.6, 0.64, 0.08, 6), top, false);
   cap.position.y = 0.25;
   g.add(base, cap);
+  const ic = new THREE.Group();
   const W = '#ffffff';
   const y = 0.31;
   if (type === 'plus') {
     const a = mesh(new THREE.BoxGeometry(0.46, 0.06, 0.14), W, false);
     const b = mesh(new THREE.BoxGeometry(0.14, 0.06, 0.46), W, false);
     a.position.y = b.position.y = y;
-    g.add(a, b);
+    ic.add(a, b);
   } else if (type === 'minus') {
     const a = mesh(new THREE.BoxGeometry(0.46, 0.06, 0.14), W, false);
     a.position.y = y;
-    g.add(a);
+    ic.add(a);
   } else if (type === 'event') {
-    g.add(decal('?', y));
+    ic.add(decal('?', y));
   } else if (type === 'duel') {
-    g.add(decal('VS', y, 0.8));
+    ic.add(decal('VS', y, 0.8));
   } else if (type === 'item') {
     const box = mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3), W, false);
     box.position.y = 0.38;
@@ -64,25 +69,24 @@ export function buildSpace(type: SpaceType) {
     const bow = mesh(new THREE.OctahedronGeometry(0.1), '#ff5d8f', false);
     bow.position.y = 0.52;
     bow.scale.set(1.6, 0.7, 0.8);
-    g.add(box, r1, r2, bow);
-  } else if (type === 'shop') {
-    // Würfelshop: ein kleiner Würfel mit Augen
-    const die = mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), W, false);
-    die.position.y = 0.45;
-    die.rotation.set(0.3, 0.6, 0);
-    for (const [x, z] of [[-0.07, -0.07], [0.07, 0.07], [0, 0]]) {
-      const pip = mesh(new THREE.BoxGeometry(0.06, 0.02, 0.06), '#0e8a7d', false);
-      pip.position.set(x, 0.16, z);
-      die.add(pip);
-    }
-    g.add(die);
+    ic.add(box, r1, r2, bow);
   } else if (type === 'bee') {
     // Schummelhummel-Feld: schwarze Streifen
     for (const x of [-0.24, 0, 0.24]) {
       const st = mesh(new THREE.BoxGeometry(0.1, 0.05, 0.6 - Math.abs(x) * 0.9), '#2b2340', false);
       st.position.set(x, y, 0);
-      g.add(st);
+      ic.add(st);
     }
+  } else if (type === 'cream') {
+    // Sahnetupfer: ein weißer Tupfer mit Spitze
+    const t1 = mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.1, 10), W, false);
+    t1.position.y = 0.34;
+    const t2 = mesh(new THREE.CylinderGeometry(0.2, 0.28, 0.1, 10), W, false);
+    t2.position.y = 0.43;
+    const tip = mesh(new THREE.ConeGeometry(0.17, 0.2, 10), W, false);
+    tip.position.y = 0.57;
+    tip.rotation.z = 0.25;
+    ic.add(t1, t2, tip);
   } else if (type === 'ferry') {
     // Steg: kleines Boot mit Segel
     const hull = mesh(new THREE.BoxGeometry(0.42, 0.1, 0.2), W, false);
@@ -92,14 +96,17 @@ export function buildSpace(type: SpaceType) {
     const sail = mesh(new THREE.ConeGeometry(0.14, 0.3, 3), W, false);
     sail.scale.set(1, 1, 0.2);
     sail.position.set(0.08, 0.56, 0);
-    g.add(hull, mast, sail);
+    ic.add(hull, mast, sail);
   } else if (type === 'start') {
     const pole = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), '#5a3d00');
     pole.position.set(-0.2, 0.7, 0);
     const flag = mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), '#ef476f');
     flag.position.set(0.0, 1.0, 0);
-    g.add(pole, flag);
+    ic.add(pole, flag);
   }
+  // Zeichen in eigener Gruppe: auf Brettern mit kreisender Kamera dreht es sich mit, damit es lesbar bleibt
+  g.add(ic);
+  g.userData.icon = ic;
   return g;
 }
 
@@ -111,32 +118,20 @@ export function buildStone() {
 
 // ---------- Pokal ----------
 
-export function buildTrophy() {
+/** Bauchiger Pokal mit runden Henkeln und Stern; der Bonus-Pokal hat einen violetten Sockel */
+export function buildTrophy(bonus = false) {
   const g = new THREE.Group();
-  const gold = { emissive: '#5a3c00' };
-  const cupPts = [
-    [0.0, 0.0],
-    [0.3, 0.0],
-    [0.24, 0.08],
-    [0.08, 0.12],
-    [0.07, 0.34],
-    [0.18, 0.42],
-    [0.34, 0.62],
-    [0.38, 0.9],
-    [0.0, 0.9],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const cup = mesh(new THREE.LatheGeometry(cupPts, 7), '#ffcf3d', true, gold);
-  g.add(cup);
-  for (const s of [-1, 1]) {
-    const h = mesh(new THREE.TorusGeometry(0.16, 0.04, 4, 6, Math.PI), '#f0b72f', true, gold);
-    h.position.set(s * 0.38, 0.68, 0);
-    h.rotation.z = (s * Math.PI) / 2;
-    g.add(h);
-  }
-  const star = mesh(new THREE.OctahedronGeometry(0.12), '#fff3b0', false, { emissive: '#806000' });
-  star.position.y = 1.12;
-  g.add(star);
-  return g;
+  const gold = '#ffc933';
+  const L = lit('#ffb300', 0.22);
+  const pts = (
+    [[0, 0], [0.32, 0], [0.3, 0.09], [0.12, 0.15], [0.08, 0.3], [0.17, 0.4], [0.35, 0.6], [0.4, 0.95], [0.44, 1.0], [0.36, 1.0], [0.3, 0.7], [0, 0.6]] as [number, number][]
+  ).map(([x, y]) => new THREE.Vector2(x, y));
+  g.add(m(new THREE.LatheGeometry(pts, 14), gold, 0, 0.16, 0, L));
+  for (const s of [-1, 1]) g.add(m(new THREE.TorusGeometry(0.17, 0.045, 7, 14, Math.PI * 1.15), gold, s * 0.4, 0.9, 0, { rz: s === 1 ? -Math.PI / 2 - 0.15 : Math.PI / 2 - 0.1, ...L }));
+  // Stern vorn und hinten: Er dreht sich, man sieht ihn von jeder Seite
+  for (const s of [0, 1]) g.add(m(starGeo(0.155, 0.45, 0.04), bonus ? '#ffffff' : '#fff6cf', 0, 0.92, s ? -0.35 : 0.35, { ry: s * Math.PI, shadow: false, ...lit('#ffffff', 0.35) }));
+  g.add(bonus ? m(cyl(0.34, 0.37, 0.16, 12), VIOLET, 0, 0.08, 0, lit(VIOLET, 0.12)) : m(cyl(0.34, 0.37, 0.16, 12), '#7a4a2a', 0, 0.08, 0));
+  return bake(g);
 }
 
 // ---------- Figuren ----------
@@ -151,153 +146,6 @@ function eyePair(g: THREE.Group, y: number, z: number, dx: number, size = 0.07) 
     shine.position.set(s * dx + size * 0.18, y + size * 0.3, z + 0.025);
     g.add(e, shine);
   }
-}
-
-/** Low-Poly-Figur, ca. 1.2 Einheiten hoch, schaut Richtung +z */
-export function buildChar(id: CharId): THREE.Group {
-  const g = new THREE.Group();
-  const body = (color: string, belly?: string, sx = 1, sy = 1.05, feet = color) => {
-    const b = mesh(new THREE.IcosahedronGeometry(0.36, 1), color);
-    b.scale.set(sx, sy, 0.95);
-    b.position.y = 0.42;
-    g.add(b);
-    if (belly) {
-      const bl = mesh(new THREE.IcosahedronGeometry(0.26, 1), belly);
-      bl.scale.set(sx * 0.95, sy, 0.6);
-      bl.position.set(0, 0.4, 0.17);
-      g.add(bl);
-    }
-    for (const s of [-1, 1]) {
-      const foot = mesh(new THREE.BoxGeometry(0.16, 0.08, 0.22), feet);
-      foot.position.set(s * 0.15, 0.04, 0.06);
-      g.add(foot);
-    }
-  };
-  const head = (color: string, y = 0.98, r = 0.34, sx = 1, sy = 1) => {
-    const h = mesh(new THREE.IcosahedronGeometry(r, 1), color);
-    h.scale.set(sx, sy, 0.95);
-    h.position.y = y;
-    g.add(h);
-    return h;
-  };
-  switch (id) {
-    case 'fox': {
-      body('#f2762e', '#fff3e6');
-      head('#f2762e', 0.98, 0.33, 1.1, 0.95);
-      for (const s of [-1, 1]) {
-        const ear = mesh(new THREE.ConeGeometry(0.12, 0.3, 4), '#d9611f');
-        ear.position.set(s * 0.2, 1.3, -0.02);
-        ear.rotation.z = -s * 0.25;
-        g.add(ear);
-      }
-      const snout = mesh(new THREE.ConeGeometry(0.15, 0.32, 5), '#fff3e6');
-      snout.rotation.x = Math.PI / 2;
-      snout.position.set(0, 0.9, 0.36);
-      const nose = mesh(new THREE.BoxGeometry(0.07, 0.06, 0.06), EYE, false);
-      nose.position.set(0, 0.92, 0.52);
-      const tail = mesh(new THREE.ConeGeometry(0.14, 0.55, 5), '#f2762e');
-      tail.position.set(0, 0.42, -0.42);
-      tail.rotation.x = -1.1;
-      const tip = mesh(new THREE.ConeGeometry(0.08, 0.18, 5), '#fff3e6');
-      tip.position.set(0, 0.6, -0.64);
-      tip.rotation.x = -1.1 + Math.PI;
-      g.add(snout, nose, tail, tip);
-      eyePair(g, 1.04, 0.3, 0.13);
-      break;
-    }
-    case 'frog': {
-      body('#43b649', '#c9f0a4', 1.15, 0.9);
-      head('#43b649', 0.86, 0.36, 1.3, 0.75);
-      for (const s of [-1, 1]) {
-        const eb = mesh(new THREE.IcosahedronGeometry(0.13, 0), '#ffffff');
-        eb.position.set(s * 0.2, 1.12, 0.12);
-        const pupil = mesh(new THREE.BoxGeometry(0.07, 0.09, 0.04), EYE, false);
-        pupil.position.set(s * 0.2, 1.13, 0.25);
-        g.add(eb, pupil);
-      }
-      const mouth = mesh(new THREE.BoxGeometry(0.34, 0.03, 0.04), '#2c7d33', false);
-      mouth.position.set(0, 0.8, 0.34);
-      g.add(mouth);
-      break;
-    }
-    case 'penguin': {
-      body('#2f3e66', '#fffaf0', 1, 1.2, '#ffa51f');
-      head('#2f3e66', 1.02, 0.31);
-      const face = mesh(new THREE.IcosahedronGeometry(0.22, 1), '#fffaf0');
-      face.scale.set(1.1, 0.9, 0.5);
-      face.position.set(0, 1.0, 0.18);
-      const beak = mesh(new THREE.ConeGeometry(0.09, 0.22, 4), '#ffa51f');
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.95, 0.38);
-      g.add(face, beak);
-      for (const s of [-1, 1]) {
-        const fl = mesh(new THREE.BoxGeometry(0.08, 0.36, 0.2), '#24304f');
-        fl.position.set(s * 0.38, 0.48, 0);
-        fl.rotation.z = s * 0.3;
-        g.add(fl);
-      }
-      eyePair(g, 1.07, 0.29, 0.1, 0.06);
-      break;
-    }
-    case 'bunny': {
-      body('#f394c1', '#fffaf0');
-      head('#f394c1', 0.98, 0.32);
-      for (const s of [-1, 1]) {
-        const ear = mesh(new THREE.BoxGeometry(0.12, 0.5, 0.08), '#ef7fb3');
-        ear.position.set(s * 0.13, 1.48, -0.04);
-        ear.rotation.z = -s * 0.12;
-        const inner = mesh(new THREE.BoxGeometry(0.06, 0.38, 0.02), '#ffd1e4', false);
-        inner.position.set(s * 0.13, 1.48, 0.0);
-        inner.rotation.z = -s * 0.12;
-        g.add(ear, inner);
-      }
-      const muzzle = mesh(new THREE.IcosahedronGeometry(0.12, 0), '#fffaf0');
-      muzzle.position.set(0, 0.9, 0.28);
-      const nose = mesh(new THREE.BoxGeometry(0.06, 0.05, 0.04), '#d94d86', false);
-      nose.position.set(0, 0.95, 0.39);
-      const tail = mesh(new THREE.IcosahedronGeometry(0.12, 0), '#fffaf0');
-      tail.position.set(0, 0.3, -0.36);
-      g.add(muzzle, nose, tail);
-      eyePair(g, 1.04, 0.3, 0.13);
-      break;
-    }
-    case 'bear': {
-      body('#9b6a42', '#d7a77c', 1.1, 1.05);
-      head('#a8774c', 0.98, 0.35);
-      for (const s of [-1, 1]) {
-        const ear = mesh(new THREE.IcosahedronGeometry(0.11, 0), '#82552f');
-        ear.position.set(s * 0.25, 1.26, 0);
-        g.add(ear);
-      }
-      const muzzle = mesh(new THREE.IcosahedronGeometry(0.14, 0), '#e2bf98');
-      muzzle.scale.set(1.2, 0.85, 1);
-      muzzle.position.set(0, 0.9, 0.3);
-      const nose = mesh(new THREE.BoxGeometry(0.1, 0.07, 0.05), EYE, false);
-      nose.position.set(0, 0.95, 0.43);
-      g.add(muzzle, nose);
-      eyePair(g, 1.06, 0.31, 0.14);
-      break;
-    }
-    case 'chick': {
-      body('#f7cf34', undefined, 1.1, 1.0, '#ff8a1f');
-      head('#f7cf34', 0.92, 0.33);
-      const beak = mesh(new THREE.ConeGeometry(0.09, 0.2, 4), '#ff8a1f');
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.88, 0.4);
-      const tuft = mesh(new THREE.ConeGeometry(0.06, 0.2, 4), '#e9b81c');
-      tuft.position.set(0, 1.3, 0);
-      g.add(beak, tuft);
-      for (const s of [-1, 1]) {
-        const w = mesh(new THREE.BoxGeometry(0.08, 0.28, 0.22), '#e9b81c');
-        w.position.set(s * 0.4, 0.45, 0);
-        w.rotation.z = s * 0.35;
-        g.add(w);
-      }
-      eyePair(g, 1.0, 0.3, 0.12);
-      break;
-    }
-  }
-  return g;
 }
 
 // ---------- Requisiten für Ereignisse ----------
@@ -368,12 +216,12 @@ export function animTornado(g: THREE.Group, t: number) {
 }
 
 /** Kleines Geschenk (Spendierlaune) */
-export function buildGift() {
+export function buildGift(color = '#3a86ff', ribbon = '#ffd166') {
   const g = new THREE.Group();
-  const box = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), '#3a86ff');
-  const r1 = mesh(new THREE.BoxGeometry(0.42, 0.31, 0.1), '#ffd166');
-  const r2 = mesh(new THREE.BoxGeometry(0.1, 0.31, 0.42), '#ffd166');
-  const bow = mesh(new THREE.OctahedronGeometry(0.12), '#ffd166');
+  const box = mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), color);
+  const r1 = mesh(new THREE.BoxGeometry(0.42, 0.31, 0.1), ribbon);
+  const r2 = mesh(new THREE.BoxGeometry(0.1, 0.31, 0.42), ribbon);
+  const bow = mesh(new THREE.OctahedronGeometry(0.12), ribbon);
   bow.position.y = 0.2;
   bow.scale.set(1.6, 0.7, 0.8);
   g.add(box, r1, r2, bow);
@@ -400,56 +248,50 @@ export function buildRainCloud() {
 
 // ---------- Würfel ----------
 
-function faceTexture(n: number) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#fffaf0';
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = '#d8d2c4';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, 118, 118);
-  const P: Record<number, [number, number][]> = {
-    1: [[64, 64]],
-    2: [[36, 36], [92, 92]],
-    3: [[34, 34], [64, 64], [94, 94]],
-    4: [[38, 38], [90, 38], [38, 90], [90, 90]],
-    5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]],
-    6: [[38, 32], [90, 32], [38, 64], [90, 64], [38, 96], [90, 96]],
-  };
-  ctx.fillStyle = n === 1 ? '#ef476f' : '#1d1b26';
-  for (const [x, y] of P[n]) {
-    ctx.beginPath();
-    ctx.arc(x, y, n === 1 ? 16 : 11, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-/** Reihenfolge der BoxGeometry-Seiten: +x, -x, +y, -y, +z, -z */
-const FACE_NORMALS = [
-  new THREE.Vector3(1, 0, 0),
-  new THREE.Vector3(-1, 0, 0),
-  new THREE.Vector3(0, 1, 0),
-  new THREE.Vector3(0, -1, 0),
-  new THREE.Vector3(0, 0, 1),
-  new THREE.Vector3(0, 0, -1),
+/** Augen je Zahl, als Raster −1…1 */
+const PIPS: Record<number, [number, number][]> = {
+  1: [[0, 0]],
+  2: [[-1, 1], [1, -1]],
+  3: [[-1, 1], [0, 0], [1, -1]],
+  4: [[-1, 1], [1, 1], [-1, -1], [1, -1]],
+  5: [[-1, 1], [1, 1], [0, 0], [-1, -1], [1, -1]],
+  6: [[-1, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [1, -1]],
+};
+/** Welche Zahl auf welcher Seite liegt (gegenüber zusammen 7) */
+const FACES: [number, THREE.Vector3][] = [
+  [3, new THREE.Vector3(1, 0, 0)],
+  [4, new THREE.Vector3(-1, 0, 0)],
+  [1, new THREE.Vector3(0, 1, 0)],
+  [6, new THREE.Vector3(0, -1, 0)],
+  [2, new THREE.Vector3(0, 0, 1)],
+  [5, new THREE.Vector3(0, 0, -1)],
 ];
-const FACE_VALUES = [3, 4, 1, 6, 2, 5];
+const faceValue = (v: number, maxFace: number) => (maxFace === 3 ? ((v - 1) % 3) + 1 : v);
 
-export function buildDie(maxFace = 6) {
-  const mats = FACE_VALUES.map((v) => new THREE.MeshLambertMaterial({ map: faceTexture(maxFace === 3 ? ((v - 1) % 3) + 1 : v) }));
-  const m = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), mats);
-  m.castShadow = true;
-  return m;
+/** Runder Würfel in der Farbe des Spielers, mit erhabenen Augen */
+export function buildDie(maxFace = 6, color = '#fffaf0') {
+  const g = new THREE.Group();
+  // Auf hellen Farben (Küken) wären weiße Augen nicht zu lesen
+  const c = new THREE.Color(color);
+  const pip = 0.3 * c.r + 0.59 * c.g + 0.11 * c.b > 0.42 ? '#1d1b26' : '#ffffff';
+  const S = 0.72;
+  const body = new THREE.Mesh(new RoundedBoxGeometry(S, S, S, 3, 0.12), new THREE.MeshPhongMaterial({ color, shininess: 60, specular: '#555555', emissive: c.clone().multiplyScalar(0.16) }));
+  body.castShadow = true;
+  g.add(body);
+  for (const [v0, n] of FACES) {
+    const v = faceValue(v0, maxFace);
+    const f = new THREE.Group();
+    f.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    const r = v === 1 ? 0.105 : 0.072;
+    for (const [x, y] of PIPS[v]) f.add(m(cyl(r, r * 0.88, 0.03, 14), pip, x * 0.17, y * (v === 6 ? 0.185 : 0.17), S / 2, { rx: Math.PI / 2, shadow: false, ...lit(pip, 0.2) }));
+    g.add(f);
+  }
+  return g;
 }
 
 /** Lokale Normale der Seite, auf der die Zahl v steht */
 export function dieFaceNormal(v: number, maxFace = 6) {
-  const idx = FACE_VALUES.findIndex((f) => (maxFace === 3 ? ((f - 1) % 3) + 1 : f) === v);
-  return FACE_NORMALS[Math.max(0, idx)];
+  return (FACES.find(([f]) => faceValue(f, maxFace) === v) ?? FACES[0])[1];
 }
 
 // ---------- Schummelhummel und Wahrzeichen ----------
@@ -540,7 +382,7 @@ export function buildHive(): THREE.Group {
   return g;
 }
 
-/** Marktstand mit übergroßen Würfeln als Ladenschild (Konfetti-Markt) */
+/** Geschenkeladen: Marktstand mit Geschenken als Ladenschild, auf der Theke Geschenke und Würfel */
 export function buildMarket(): THREE.Group {
   const g = new THREE.Group();
   const counter = mesh(new THREE.BoxGeometry(1.3, 0.45, 0.55), '#b9773f');
@@ -560,23 +402,95 @@ export function buildMarket(): THREE.Group {
     st.rotation.x = 0.25;
     g.add(st);
   }
-  // Ladenschild: zwei große Würfel
-  const big = (x: number, s: number, rx: number) => {
-    const d = buildDie(6);
-    d.scale.setScalar(s);
-    d.position.set(x, 1.72, -0.1);
-    d.rotation.set(rx, 0.5, 0.2);
-    d.castShadow = true;
-    g.add(d);
-  };
-  big(-0.22, 0.55, 0.4);
-  big(0.3, 0.45, -0.3);
-  // kleine Würfel auf der Theke
-  for (const [x, c] of [[-0.35, '#ffd166'], [0, '#3a86ff'], [0.35, '#ff5d8f']] as [number, string][]) {
-    const d = mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), c);
-    d.position.set(x, 0.54, 0.1);
-    d.rotation.y = x * 2;
-    g.add(d);
+  // Ladenschild: ein großes Geschenk, daneben ein kleineres
+  const sign = buildGift('#ef476f', '#ffd166');
+  sign.scale.setScalar(1.5);
+  sign.position.set(-0.15, 1.62, -0.1);
+  sign.rotation.set(0.15, 0.4, 0.1);
+  const sign2 = buildGift('#9b5de5', '#ffffff');
+  sign2.scale.setScalar(1.05);
+  sign2.position.set(0.38, 1.55, -0.05);
+  sign2.rotation.set(-0.1, -0.3, -0.15);
+  g.add(sign, sign2);
+  // Auf der Theke: zwei kleine Geschenke und ein Würfel (was es gerade gibt)
+  for (const [x, c] of [[-0.38, '#3a86ff'], [0.36, '#2bb673']] as [number, string][]) {
+    const gift = buildGift(c, '#ffd166');
+    gift.scale.setScalar(0.42);
+    gift.position.set(x, 0.53, 0.1);
+    gift.rotation.y = x * 2;
+    g.add(gift);
+  }
+  const d = buildDie(6);
+  d.scale.setScalar(0.18);
+  d.position.set(0, 0.56, 0.12);
+  d.rotation.set(0.3, 0.6, 0);
+  g.add(d);
+  return g;
+}
+
+/** Händler am Geschenkeladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
+export function buildShopkeeper(): THREE.Group {
+  const g = new THREE.Group();
+  const red = '#e63946';
+  const yellow = '#ffd166';
+  const blue = '#3a86ff';
+  // Füße auf einer kleinen Kiste, damit er über die Theke schaut
+  const crate = mesh(new THREE.BoxGeometry(0.5, 0.3, 0.5), '#b9773f');
+  crate.position.y = 0.15;
+  g.add(crate);
+  for (const sd of [-1, 1]) {
+    const foot = mesh(new THREE.BoxGeometry(0.1, 0.06, 0.16), '#7a7f8c');
+    foot.position.set(sd * 0.1, 0.33, 0.05);
+    g.add(foot);
+  }
+  const body = mesh(new THREE.IcosahedronGeometry(0.3, 1), red);
+  body.scale.set(0.95, 1.25, 0.9);
+  body.position.y = 0.68;
+  const belly = mesh(new THREE.IcosahedronGeometry(0.2, 1), yellow);
+  belly.scale.set(1, 1.3, 0.6);
+  belly.position.set(0, 0.62, 0.16);
+  const head = mesh(new THREE.IcosahedronGeometry(0.25, 1), red);
+  head.position.y = 1.1;
+  // Weißes Gesicht und großer, gebogener Schnabel
+  const face = mesh(new THREE.IcosahedronGeometry(0.13, 0), '#fffaf0');
+  face.scale.set(1.6, 0.9, 0.6);
+  face.position.set(0, 1.12, 0.17);
+  const beakTop = mesh(new THREE.ConeGeometry(0.09, 0.24, 5), '#f4f1e8');
+  beakTop.rotation.x = Math.PI / 2 + 0.6;
+  beakTop.position.set(0, 1.04, 0.29);
+  const beakLow = mesh(new THREE.ConeGeometry(0.06, 0.12, 5), '#3a3640');
+  beakLow.rotation.x = Math.PI / 2 - 0.4;
+  beakLow.position.set(0, 0.98, 0.24);
+  g.add(body, belly, head, face, beakTop, beakLow);
+  eyePair(g, 1.16, 0.24, 0.11, 0.06);
+  // Federschopf
+  for (const [x, rz] of [[-0.05, 0.3], [0.05, -0.3], [0, 0]] as [number, number][]) {
+    const f = mesh(new THREE.ConeGeometry(0.05, 0.22, 4), yellow);
+    f.position.set(x, 1.38, -0.04);
+    f.rotation.set(-0.4, 0, rz);
+    g.add(f);
+  }
+  // Langer Schwanz: rot, blau, gelb
+  [red, blue, yellow].forEach((c, i) => {
+    const t = mesh(new THREE.BoxGeometry(0.1, 0.55 - i * 0.08, 0.04), c);
+    t.position.set((i - 1) * 0.07, 0.38, -0.3);
+    t.rotation.set(-0.5, 0, (i - 1) * 0.15);
+    g.add(t);
+  });
+  // Flügel: links ruhig, rechts zum Winken (Drehpunkt an der Schulter)
+  for (const sd of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sd * 0.27, 0.86, 0);
+    const wing = new THREE.Group();
+    const upper = mesh(new THREE.BoxGeometry(0.08, 0.32, 0.3), blue);
+    upper.position.y = -0.16;
+    const tip = mesh(new THREE.BoxGeometry(0.07, 0.14, 0.22), yellow);
+    tip.position.y = -0.36;
+    wing.add(upper, tip);
+    wing.rotation.z = sd * 0.12;
+    pivot.add(wing);
+    if (sd > 0) pivot.name = 'wave';
+    g.add(pivot);
   }
   return g;
 }
@@ -912,4 +826,267 @@ export function buildRuin(): THREE.Group {
     g.add(moss);
   }
   return g;
+}
+
+// ---------- Riesentorte ----------
+
+/**
+ * Die begehbare Torte: zwei Etagen (Biskuit, Creme, Zuckerguss mit Tropfen, Sahnetupfer am Rand) und ein
+ * Schoko-Gipfel, um den sich eine Wendelrampe hinaufschraubt; unten ein Teller. Steht mit der Unterkante auf y = 0.
+ * tiers: von unten nach oben, je Radius und Höhe der Oberseite (die letzte ist der Gipfel).
+ * skip: Winkel (rad, atan2(x, z)), an denen Treppen oder die Brücke ankommen (dort keine Tupfer).
+ * helix: Wendelrampe (Winkel wie ringAt auf dem Brett: x = −sin a · r, z = cos a · r)
+ */
+export function buildCakeModel(
+  tiers: { r: number; h: number }[],
+  skip: number[],
+  helix: { r: number; w: number; a0: number; a1: number; h0: number; h1: number },
+): THREE.Group {
+  const g = new THREE.Group();
+  const R = tiers[0].r;
+  const plate = mesh(new THREE.CylinderGeometry(R + 0.75, R + 0.6, 0.12, 32), '#f7f3ee');
+  plate.position.y = 0.06;
+  const rimRing = mesh(new THREE.TorusGeometry(R + 0.72, 0.06, 4, 32), '#e8e0d6', false);
+  rimRing.rotation.x = -Math.PI / 2;
+  rimRing.position.y = 0.12;
+  g.add(plate, rimRing);
+  const skipped = (a: number, w: number) => skip.some((s) => Math.abs(Math.atan2(Math.sin(a - s), Math.cos(a - s))) < w);
+  // Jede Etage mit eigener Füllung: Erdbeer, Pistazie, Schoko
+  const fill = ['#f78fb3', '#9ad7a8', '#8a5a3a'];
+  const sponge = ['#f6d29a', '#f6d29a', '#c98c5a'];
+  const rng = mulberry(7);
+  const cols = ['#ff5d8f', '#3a86ff', '#ffd166', '#2bb673', '#9b5de5'];
+  tiers.forEach((t, i) => {
+    const peak = i === tiers.length - 1;
+    const y0 = i === 0 ? 0.1 : tiers[i - 1].h;
+    const r = t.r;
+    const seg = Math.max(16, Math.round(r * 7));
+    const span = t.h - y0;
+    const layers: [number, number, string, number][] = [
+      [y0, y0 + span * 0.25, sponge[i], 0],
+      [y0 + span * 0.25, y0 + span * 0.33, '#fffaf0', 0.02],
+      [y0 + span * 0.33, t.h - 0.15, fill[i], 0],
+      [t.h - 0.15, t.h - 0.02, '#fff4f8', 0.07],
+    ];
+    for (const [a, b, c, dr] of layers) {
+      const m = mesh(new THREE.CylinderGeometry(r + dr, r + dr, b - a, seg), c);
+      m.position.y = (a + b) / 2;
+      g.add(m);
+    }
+    // Zuckerguss läuft in Tropfen über den Rand
+    const drips = Math.round(r * 8);
+    for (let k = 0; k < drips; k++) {
+      const a = (k / drips) * Math.PI * 2 + rng() * 0.05;
+      const len = 0.14 + rng() * 0.24;
+      const d = mesh(new THREE.CylinderGeometry(0.1, 0.06, len, 5), '#fff4f8', false);
+      d.position.set(Math.sin(a) * (r + 0.06), t.h - 0.15 - len / 2 + 0.02, Math.cos(a) * (r + 0.06));
+      g.add(d);
+    }
+    if (peak) return;
+    // Sahnetupfer am Rand, außer dort, wo eine Treppe oder die Brücke ankommt
+    const dollops = Math.round(r * 5);
+    for (let k = 0; k < dollops; k++) {
+      const a = (k / dollops) * Math.PI * 2;
+      if (skipped(a, 0.55 / r + 0.12)) continue;
+      const dol = mesh(new THREE.ConeGeometry(0.16, 0.26, 7), '#ffffff', false);
+      dol.position.set(Math.sin(a) * (r - 0.12), t.h + 0.11, Math.cos(a) * (r - 0.12));
+      g.add(dol);
+      if (k % 3 === 0) {
+        const ch = mesh(new THREE.IcosahedronGeometry(0.09, 0), '#d81e5b', false);
+        ch.position.set(dol.position.x, t.h + 0.28, dol.position.z);
+        g.add(ch);
+      }
+    }
+    // Streusel auf dem freien Rand zwischen Wegfeldern und Kante
+    for (let k = 0; k < Math.round(r * 9); k++) {
+      const a = rng() * Math.PI * 2;
+      const rr = r - 0.22 - rng() * 0.12;
+      const sp = mesh(new THREE.BoxGeometry(0.14, 0.03, 0.05), cols[k % cols.length], false);
+      sp.position.set(Math.sin(a) * rr, t.h + 0.0, Math.cos(a) * rr);
+      sp.rotation.y = rng() * 3;
+      g.add(sp);
+    }
+  });
+  // Wendelrampe: Stufe für Stufe um den Gipfel herum nach oben, außen ein Zuckerstangen-Geländer
+  const base = tiers[tiers.length - 2].h;
+  const n = Math.ceil((helix.a1 - helix.a0) / (Math.PI / 18));
+  for (let i = 0; i < n; i++) {
+    const u = (i + 0.5) / n;
+    const a = helix.a0 + (helix.a1 - helix.a0) * u;
+    const top = helix.h0 + (helix.h1 - helix.h0) * ((i + 1) / n) - 0.02;
+    const len = ((helix.a1 - helix.a0) / n) * helix.r + 0.03;
+    const step = mesh(new THREE.BoxGeometry(helix.w, top - base, len), i % 2 ? '#ffd1e0' : '#fff4f8');
+    step.position.set(-Math.sin(a) * helix.r, (top + base) / 2, Math.cos(a) * helix.r);
+    step.rotation.y = -(a + Math.PI / 2);
+    g.add(step);
+    if (i % 3 === 1) {
+      const ro = helix.r + helix.w / 2 - 0.04;
+      const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 5), i % 2 ? '#ef476f' : '#ffffff');
+      post.position.set(-Math.sin(a) * ro, top + 0.21, Math.cos(a) * ro);
+      g.add(post);
+    }
+  }
+  g.userData.flames = [];
+  return g;
+}
+
+/** Flackernde Kerzenflammen auf der Torte */
+export function animCake(g: THREE.Object3D, t: number) {
+  (g.userData.flames as THREE.Mesh[] | undefined)?.forEach((f, i) => {
+    const k = 1 + Math.sin(t * 13 + i * 2.1) * 0.12 + Math.sin(t * 7.3 + i) * 0.08;
+    f.scale.set(1 / k, k, 1 / k);
+  });
+}
+
+/**
+ * Sahnetreppe von a (Höhe h0) bis b (Etagenrand, Höhe h1); Weltkoordinaten in der Ebene.
+ * from: so weit hinter a fangen die Stufen an (Platz für das Feld).
+ */
+export function buildStairs(ax: number, az: number, bx: number, bz: number, h1: number, from = 0.5, h0 = 0): THREE.Group {
+  const g = new THREE.Group();
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dz);
+  const rot = Math.atan2(dx, dz);
+  const t0 = Math.min(0.6, from / len);
+  // Ein Stück in die Etage hinein, damit die oberste Stufe bündig ansetzt
+  const t1 = 1 + 0.25 / len;
+  const n = Math.max(3, Math.min(9, Math.round((h1 - h0) * 8)));
+  for (let i = 0; i < n; i++) {
+    const ta = t0 + ((t1 - t0) * i) / n;
+    const tb = t0 + ((t1 - t0) * (i + 1)) / n;
+    const top = h0 + (h1 - h0) * Math.min(1, (i + 1) / n);
+    const base = h0 > 0 ? h0 - 0.05 : 0;
+    const step = mesh(new THREE.BoxGeometry(1.2, top - base, (tb - ta) * len + 0.02), i % 2 ? '#ffd1e0' : '#fff4f8');
+    step.position.set(ax + dx * ((ta + tb) / 2), (top + base) / 2, az + dz * ((ta + tb) / 2));
+    step.rotation.y = rot;
+    g.add(step);
+  }
+  // Geländer aus Zuckerstangen
+  for (const side of [-1, 1]) {
+    for (let i = 1; i <= 2; i++) {
+      const t = t0 + ((1 - t0) * i) / 2.6;
+      const post = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.55, 5), i % 2 ? '#ef476f' : '#ffffff');
+      const ox = Math.cos(rot) * 0.62 * side;
+      const oz = -Math.sin(rot) * 0.62 * side;
+      post.position.set(ax + dx * t + ox, h0 + (h1 - h0) * t + 0.28, az + dz * t + oz);
+      g.add(post);
+    }
+  }
+  return g;
+}
+
+/**
+ * Brücke nach unten vom Tortengipfel: Linienzug [x, z, Höhe]. Das erste Stück ist eine sanft abfallende
+ * Zuckerbrücke mit Geländer (die Etagenwege laufen darunter durch), das letzte eine gelbe Rutsche auf die Wiese.
+ * base(x, z): Bodenhöhe darunter, für die Stützen.
+ */
+export function buildCakeBridge(pts: [number, number, number][], base: (x: number, z: number) => number): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az, ha] = pts[i - 1];
+    const [bx, bz, hb] = pts[i];
+    const slide = i === pts.length - 1;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    const long = Math.hypot(len, ha - hb);
+    const rot = Math.atan2(dx, dz);
+    const seg = new THREE.Group();
+    seg.position.set((ax + bx) / 2, (ha + hb) / 2 - 0.02, (az + bz) / 2);
+    seg.rotation.order = 'YXZ';
+    seg.rotation.y = rot;
+    seg.rotation.x = Math.atan2(ha - hb, len);
+    const bed = mesh(new THREE.BoxGeometry(1.15, 0.12, long + 0.1), slide ? '#ffd166' : '#ffb3cf');
+    seg.add(bed);
+    const parts = Math.round(long / 0.45);
+    for (const side of [-1, 1])
+      for (let k = 0; k < parts; k++) {
+        const w = mesh(new THREE.BoxGeometry(0.1, slide ? 0.32 : 0.22, long / parts + 0.01), k % 2 ? '#ef476f' : '#ffffff', false);
+        w.position.set(side * 0.6, slide ? 0.14 : 0.1, -long / 2 + (k + 0.5) * (long / parts));
+        seg.add(w);
+        if (!slide && k % 2 === 0) {
+          const post = mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 5), '#ffffff', false);
+          post.position.set(side * 0.6, 0.32, -long / 2 + (k + 0.5) * (long / parts));
+          seg.add(post);
+        }
+      }
+    g.add(seg);
+  }
+  // Stützen dort, wo kein Weg unter der Brücke durchläuft (zwischen den Etagenwegen und auf der Wiese)
+  const along = (r: number) => {
+    const rs = pts.map(([x, z]) => Math.hypot(x, z));
+    for (let i = 1; i < pts.length; i++)
+      if (r <= rs[i]) {
+        const t = (r - rs[i - 1]) / (rs[i] - rs[i - 1]);
+        const [ax, az, ha] = pts[i - 1];
+        const [bx, bz, hb] = pts[i];
+        return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, h: ha + (hb - ha) * t, rot: Math.atan2(bx - ax, bz - az) };
+      }
+    return null;
+  };
+  for (const r of [2.77, 4.6]) {
+    const p = along(r);
+    if (!p) continue;
+    const y0 = base(p.x, p.z);
+    for (const side of [-1, 1]) {
+      const ox = Math.cos(p.rot) * 0.45 * side;
+      const oz = -Math.sin(p.rot) * 0.45 * side;
+      const post = mesh(new THREE.CylinderGeometry(0.07, 0.07, p.h - y0, 6), '#fff4f8');
+      post.position.set(p.x + ox, (p.h + y0) / 2, p.z + oz);
+      g.add(post);
+    }
+  }
+  return g;
+}
+
+/** Schnapp-Kirsche in der Farbe ihres Besitzers, mit Ring am Boden und frechem Mund */
+export function buildCherry(color: string): THREE.Group {
+  const g = new THREE.Group();
+  const ring = mesh(new THREE.TorusGeometry(0.34, 0.06, 4, 14), color, false, { emissive: color, emissiveIntensity: 0.25 });
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.04;
+  const body = new THREE.Group();
+  const ball = mesh(new THREE.IcosahedronGeometry(0.3, 1), color);
+  ball.position.y = 0.36;
+  const shine = mesh(new THREE.IcosahedronGeometry(0.07, 0), '#ffffff', false);
+  shine.position.set(-0.12, 0.5, 0.2);
+  const stem = mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.38, 4), '#5a3d1e', false);
+  stem.position.set(0.05, 0.78, 0);
+  stem.rotation.z = -0.35;
+  const leaf = mesh(new THREE.BoxGeometry(0.24, 0.03, 0.12), '#3aa35b', false);
+  leaf.position.set(0.2, 0.9, 0);
+  leaf.rotation.z = 0.3;
+  // Mund: dunkle Lücke mit zwei Zähnen; beim Zuschnappen geht er auf
+  const mouth = new THREE.Group();
+  mouth.position.set(0, 0.3, 0.27);
+  const gap = mesh(new THREE.BoxGeometry(0.26, 0.07, 0.04), '#2b1020', false);
+  mouth.add(gap);
+  for (const x of [-0.06, 0.06]) {
+    const tooth = mesh(new THREE.ConeGeometry(0.035, 0.07, 3), '#ffffff', false);
+    tooth.rotation.x = Math.PI;
+    tooth.position.set(x, 0.02, 0.02);
+    mouth.add(tooth);
+  }
+  for (const x of [-0.09, 0.09]) {
+    const eye = mesh(new THREE.BoxGeometry(0.05, 0.07, 0.03), '#1d1b26', false);
+    eye.position.set(x, 0.46, 0.27);
+    body.add(eye);
+  }
+  body.add(ball, shine, stem, leaf, mouth);
+  g.add(ring, body);
+  g.userData.body = body;
+  g.userData.mouth = mouth;
+  return g;
+}
+
+function mulberry(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }

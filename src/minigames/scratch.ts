@@ -3,7 +3,7 @@ import { makeRng } from '../core/rng';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { islandStage, skyClouds } from './kit3d';
+import { side } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import { SCRATCH } from './defs';
 import type { MgStart } from './types';
@@ -35,7 +35,7 @@ export const scratch: MgStart = (ctx) => {
   const prizes = Array.from({ length: SCRATCH.cards }, () => Array.from({ length: 3 }, () => rng.pick(PRIZES)));
   const st = new Stage3D(ctx.root, { bg: '#ffd9a8', shadow: 5 });
   const sc = st.scene;
-  sc.add(islandStage(4.2, '#8fd06d'), skyClouds(4, 16, 6, -9));
+  side(st, 'zelt', { back: -0.5, tall: 11, front: 2.6 });
   const fx = new Particles();
   sc.add(fx.group);
 
@@ -77,9 +77,9 @@ export const scratch: MgStart = (ctx) => {
   sc.add(card);
 
   st.fit((aspect) => {
-    const d = st.fitDistance(CARD_W + 0.9, 2.5) * (aspect < 0.8 ? 1 : 1.15);
+    const d = st.fitDistance(CARD_W + 0.9, 2.5) * (aspect < 0.8 ? 1 : 1.55);
     st.camera.position.set(0, 2.9, d);
-    st.camera.lookAt(0, 2.2, 0);
+    st.camera.lookAt(0, aspect < 0.8 ? 2.2 : 2.45, 0);
   });
 
   const cells = new Uint8Array(GX * GY);
@@ -90,7 +90,8 @@ export const scratch: MgStart = (ctx) => {
   let finishedAt = 0;
   let swap = 0;
   const pup = ctx.watch;
-  const t0 = performance.now();
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
 
   const drawPrizes = (ug: CanvasRenderingContext2D, n: number) => {
     ug.fillStyle = '#fffaf0';
@@ -210,7 +211,7 @@ export const scratch: MgStart = (ctx) => {
     const pc = done ? 100 : Math.round(Math.min(1, cleared / (GX * GY) / NEED) * 100);
     barEl.textContent = `${pc} %`;
   };
-  subEl.textContent = pup ? '' : 'Rubbel das Los mit dem Finger frei!';
+  subEl.textContent = '';
 
   const cellsHex = () => {
     let s = '';
@@ -292,10 +293,10 @@ export const scratch: MgStart = (ctx) => {
   const down = (e: PointerEvent) => {
     e.preventDefault();
     last = null;
-    rub(e);
+    if (performance.now() >= t0) rub(e);
   };
   const move = (e: PointerEvent) => {
-    if (e.buttons || e.pointerType === 'touch') rub(e);
+    if ((e.buttons || e.pointerType === 'touch') && performance.now() >= t0) rub(e);
   };
   const up = () => (last = null);
 

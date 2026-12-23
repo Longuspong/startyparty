@@ -22,6 +22,11 @@ export type Hole = {
   sand: Rect[];
   water: Rect[];
   spinner?: { x: number; z: number; len: number; speed: number };
+  /**
+   * Klassische Windmühle: Häuschen quer über der Bahn (Mitte x/z, Breite w, Tiefe d) mit Tunnel (Breite gap).
+   * Vier Flügel drehen sich vor dem Tunnel (speed rad/s) und versperren ihn immer wieder.
+   */
+  mill?: { x: number; z: number; w: number; d: number; gap: number; speed: number };
   tee: P;
   cup: P;
   /** Weg für Bots (vom Abschlag zum Loch) */
@@ -38,15 +43,20 @@ const rect = (x0: number, z0: number, x1: number, z1: number): P[] => [
 export const HOLES: Hole[] = [
   {
     name: 'Pilzwald',
-    par: 2,
+    par: 3,
     poly: rect(-1.6, -5, 1.6, 5),
     walls: [],
     bumpers: [
+      [-0.95, 2.1, 0.3],
+      [0.95, 2.1, 0.3],
       [-0.75, 0.2, 0.33],
       [0.75, 0.2, 0.33],
       [0, -1.9, 0.3],
     ],
-    sand: [],
+    sand: [
+      [-1.6, -3.15, -0.38, -2.6],
+      [0.38, -3.15, 1.6, -2.6],
+    ],
     water: [],
     tee: [0, 4],
     cup: [0, -4],
@@ -69,9 +79,12 @@ export const HOLES: Hole[] = [
       [-1.5, -1],
     ],
     walls: [],
-    bumpers: [[0.4, -3.0, 0.35]],
-    sand: [],
-    water: [],
+    bumpers: [
+      [0.4, -3.0, 0.35],
+      [-2.6, -1.9, 0.26],
+    ],
+    sand: [[-1.5, -4, 0.2, -3.25]],
+    water: [[-4.6, -1.45, -4.0, -1]],
     tee: [0, 4],
     cup: [-3.7, -2.5],
     route: [
@@ -85,13 +98,13 @@ export const HOLES: Hole[] = [
     par: 2,
     poly: rect(-1.6, -5, 1.6, 5),
     walls: [
-      [-1.6, 0, -0.72, 0],
-      [0.72, 0, 1.6, 0],
+      [-1.6, 0, -0.62, 0],
+      [0.62, 0, 1.6, 0],
     ],
     bumpers: [],
-    sand: [],
+    sand: [[-1.6, -2.7, -0.25, -2.0]],
     water: [],
-    spinner: { x: 0, z: 0, len: 0.62, speed: 1.7 },
+    spinner: { x: 0, z: 0, len: 0.54, speed: 2.3 },
     tee: [0, 4],
     cup: [0, -3.8],
     route: [
@@ -105,7 +118,10 @@ export const HOLES: Hole[] = [
     poly: rect(-2, -5, 2, 5),
     walls: [[-2, 0.6, 0.4, -0.5]],
     bumpers: [[1.2, -1.9, 0.33]],
-    sand: [[-0.9, -3.3, 0.9, -2.4]],
+    sand: [
+      [-1.2, -3.4, 1.2, -2.2],
+      [0.6, 1.4, 2, 2.6],
+    ],
     water: [],
     tee: [0, 4],
     cup: [0, -4],
@@ -124,8 +140,9 @@ export const HOLES: Hole[] = [
     bumpers: [],
     sand: [],
     water: [
-      [-2, -1.2, -0.55, 0.6],
-      [0.55, -1.2, 2, 0.6],
+      [-2, -1.2, -0.45, 0.6],
+      [0.45, -1.2, 2, 0.6],
+      [0.6, -3.1, 2, -2.6],
     ],
     tee: [-1.2, 4],
     cup: [1.2, -3.8],
@@ -141,8 +158,11 @@ export const HOLES: Hole[] = [
     par: 3,
     poly: rect(-2, -5, 2, 5),
     walls: [[-2, -1.5, 0.9, -1.5]],
-    bumpers: [[-0.3, 1.6, 0.35]],
-    sand: [],
+    bumpers: [
+      [-0.3, 1.6, 0.35],
+      [0.3, -2.7, 0.26],
+    ],
+    sand: [[0.9, 0.9, 2, 2.0]],
     water: [],
     tee: [-1.2, 4],
     cup: [-1.2, -3.6],
@@ -151,6 +171,97 @@ export const HOLES: Hole[] = [
       [1.45, 0],
       [1.45, -2.6],
       [-1.2, -3.6],
+    ],
+  },
+  {
+    name: 'Windmühle',
+    par: 3,
+    poly: rect(-1.6, -5, 1.6, 5),
+    walls: [],
+    bumpers: [],
+    sand: [[-1.6, -3.0, -0.5, -2.2]],
+    water: [],
+    mill: { x: 0, z: 0, w: 3.2, d: 0.9, gap: 0.56, speed: 1.15 },
+    tee: [0, 4],
+    cup: [0.4, -3.9],
+    route: [
+      [0, 4],
+      [0, 0.8],
+      [0, -0.8],
+      [0.4, -3.9],
+    ],
+  },
+  {
+    name: 'Schlangenweg',
+    par: 4,
+    poly: rect(-1.8, -5, 1.8, 5),
+    walls: [
+      [-1.8, 2.2, 0.75, 2.2],
+      [-0.75, -0.3, 1.8, -0.3],
+      [-1.8, -2.8, 0.75, -2.8],
+    ],
+    bumpers: [],
+    sand: [[-1.8, -1.6, -0.6, -0.3]],
+    water: [],
+    tee: [-1, 4],
+    cup: [-1, -4.2],
+    route: [
+      [-1, 4],
+      [1.3, 2.2],
+      [1.0, 1.0],
+      [-1.3, -0.3],
+      [-1.0, -1.6],
+      [1.3, -2.8],
+      [-1, -4.2],
+    ],
+  },
+  {
+    name: 'Inselgrün',
+    par: 3,
+    poly: rect(-2, -5, 2, 5),
+    walls: [],
+    bumpers: [[0, 0.9, 0.28]],
+    sand: [[-0.9, -4.4, 0.9, -3.7]],
+    water: [
+      [-2, -1.6, -0.36, -1.0],
+      [0.36, -1.6, 2, -1.0],
+      [-2, -4.4, -1.2, -1.6],
+      [1.2, -4.4, 2, -1.6],
+    ],
+    tee: [0, 4],
+    cup: [0, -3.1],
+    route: [
+      [0, 4],
+      [-0.7, 1.6],
+      [0, -0.4],
+      [0, -3.1],
+    ],
+  },
+  {
+    name: 'Trichter',
+    par: 3,
+    poly: rect(-2, -5, 2, 5),
+    walls: [
+      [-2, -0.8, -0.42, -2.1],
+      [2, -0.8, 0.42, -2.1],
+    ],
+    bumpers: [
+      [-0.95, 1.2, 0.3],
+      [0.95, 1.2, 0.3],
+      [0, 2.5, 0.3],
+    ],
+    sand: [
+      [-2, -5, -0.7, -3.2],
+      [0.7, -5, 2, -3.2],
+    ],
+    water: [],
+    tee: [0, 4.2],
+    cup: [0, -3.9],
+    route: [
+      [0, 4.2],
+      [-0.6, 2.4],
+      [0, 0],
+      [0, -3.9],
     ],
   },
 ];
@@ -173,7 +284,7 @@ export const holeWalls = (h: Hole) => {
     const b = h.poly[(i + 1) % h.poly.length];
     out.push([a[0], a[1], b[0], b[1]]);
   }
-  return out.concat(h.walls);
+  return out.concat(h.walls, h.mill ? millWalls(h.mill) : []);
 };
 
 export const inPoly = (poly: P[], x: number, z: number) => {
@@ -194,6 +305,28 @@ export const spinnerEnds = (s: NonNullable<Hole['spinner']>, t: number) => {
   return [s.x - c, s.z - d, s.x + c, s.z + d] as const;
 };
 
+/** Windmühle: Winkel der Flügel; der Tunnel ist zu, wenn ein Flügel (fast) senkrecht nach unten zeigt */
+export const MILL_BLOCK = 0.36;
+export const millAngle = (m: NonNullable<Hole['mill']>, t: number) => t * m.speed;
+export const millBlocked = (m: NonNullable<Hole['mill']>, t: number) => {
+  const q = Math.PI / 2;
+  const a = ((millAngle(m, t) % q) + q) % q;
+  return Math.min(a, q - a) < MILL_BLOCK;
+};
+/** Wände des Mühlenhäuschens (links und rechts vom Tunnel) */
+export const millWalls = (m: NonNullable<Hole['mill']>): [number, number, number, number][] => {
+  const [x0, x1, g0, g1] = [m.x - m.w / 2, m.x + m.w / 2, m.x - m.gap / 2, m.x + m.gap / 2];
+  const [zf, zb] = [m.z + m.d / 2, m.z - m.d / 2];
+  return [
+    [x0, zf, g0, zf],
+    [g0, zf, g0, zb],
+    [g0, zb, x0, zb],
+    [g1, zf, x1, zf],
+    [g1, zf, g1, zb],
+    [x1, zb, g1, zb],
+  ];
+};
+
 export type Ball = { x: number; z: number; vx: number; vz: number };
 export type BallEvent = 'sink' | 'water' | 'wall' | 'bump' | null;
 
@@ -207,16 +340,18 @@ const closest = (x: number, z: number, ax: number, az: number, bx: number, bz: n
 };
 
 const DT = 1 / 240;
+/** So viel stärker bremst Sand als Filz */
+export const SAND_DRAG = 5.5;
 
 /**
  * Ball um dt weiterbewegen (intern in kleinen Schritten). t = Spielzeit in s (für die Mühle).
  * Gibt das wichtigste Ereignis zurück.
  */
-export const stepBall = (h: Hole, walls: [number, number, number, number][], b: Ball, dt: number, t: number): BallEvent => {
+export const stepBall = (h: Hole, walls: [number, number, number, number][], b: Ball, dt: number, t: number, sub = DT): BallEvent => {
   let ev: BallEvent = null;
   let tt = t;
-  for (let left = dt; left > 1e-9; left -= DT) {
-    const d = Math.min(DT, left);
+  for (let left = dt; left > 1e-9; left -= sub) {
+    const d = Math.min(sub, left);
     tt += d;
     const sp = Math.hypot(b.vx, b.vz);
     if (sp < 1e-6) continue;
@@ -226,7 +361,7 @@ export const stepBall = (h: Hole, walls: [number, number, number, number][], b: 
     b.z += b.vz * d;
     // Reibung: fester Teil + mit Tempo wachsend, im Sand viel stärker
     const sand = h.sand.some((r) => inRect(r, b.x, b.z));
-    const dec = (0.75 + 0.5 * sp) * (sand ? 4.5 : 1) * d;
+    const dec = (0.75 + 0.5 * sp) * (sand ? SAND_DRAG : 1) * d;
     const ns = Math.max(0, sp - dec);
     b.vx *= ns / sp;
     b.vz *= ns / sp;
@@ -293,6 +428,18 @@ export const stepBall = (h: Hole, walls: [number, number, number, number][], b: 
         b.z = cz + nz * (BALL_R + 0.07);
       }
     }
+    // Windmühle: ein Flügel vor dem Tunnel wirkt wie eine Bande (nur von vorn)
+    if (h.mill && millBlocked(h.mill, tt)) {
+      const m = h.mill;
+      const gz = m.z + m.d / 2 + 0.04;
+      if (Math.abs(b.x - m.x) < m.gap / 2 + BALL_R && b.z > gz - 0.02 && b.z < gz + BALL_R) {
+        if (b.vz < 0) {
+          b.vz = -b.vz * 0.75;
+          ev ??= 'wall';
+        }
+        b.z = gz + BALL_R;
+      }
+    }
     // Sicherheitsnetz: nie aus der Bahn fallen
     if (!inPoly(h.poly, b.x, b.z)) {
       b.x = lx;
@@ -329,13 +476,16 @@ export const stepBall = (h: Hole, walls: [number, number, number, number][], b: 
   return ev;
 };
 
-/** Schlag vom Punkt aus simulieren, bis der Ball liegt (für Tests und Hilfen) */
-export const simShot = (h: Hole, x: number, z: number, ang: number, pw: number, t0 = 0) => {
-  const walls = holeWalls(h);
+/**
+ * Schlag vom Punkt aus simulieren, bis der Ball liegt (für Tests und die Bots).
+ * rough: gröber und kürzer rechnen (Bots überlegen „im Kopf“, das muss schnell gehen)
+ */
+export const simShot = (h: Hole, x: number, z: number, ang: number, pw: number, t0 = 0, rough?: { walls: [number, number, number, number][] }) => {
+  const walls = rough?.walls ?? holeWalls(h);
   const b: Ball = { x, z, vx: Math.cos(ang) * pw * V_MAX, vz: Math.sin(ang) * pw * V_MAX };
   let t = t0;
-  for (let k = 0; k < 60 * 20; k++) {
-    const ev = stepBall(h, walls, b, 1 / 60, t);
+  for (let k = 0; k < 60 * (rough ? 9 : 20); k++) {
+    const ev = stepBall(h, walls, b, 1 / 60, t, rough ? 1 / 120 : DT);
     t += 1 / 60;
     if (ev === 'sink' || ev === 'water') return { b, ev, t: t - t0 };
     if (b.vx === 0 && b.vz === 0) break;

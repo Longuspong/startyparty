@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
+import { towerSetup } from './sims/tower';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { figure, skyClouds } from './kit3d';
+import { cyl, m } from '../three/kit';
+import { side } from './backdrop';
+import { figure } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -16,15 +18,11 @@ const DEPTH = 2.2;
 
 /** Wackelturm: pseudo-2D in der 3D-Szene. Der Block pendelt, Tippen lässt ihn fallen. */
 export const tower: MgStart = (ctx) => {
-  const rng = makeRng(ctx.seed);
-  const startDir = rng.chance(0.5) ? 1 : -1;
-  const speedJitter = Array.from({ length: 60 }, () => 0.9 + rng.next() * 0.25);
-  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 9 });
+  const { startDir, speedJitter } = towerSetup(ctx.seed);
+  const st = new Stage3D(ctx.root, { low: 0.15, bg: '#a6dcf7', shadow: 9 });
   const sc = st.scene;
-  sc.add(skyClouds(6, 20, 9, -10));
-  const ground = mesh(new THREE.BoxGeometry(16, 1, 6), '#6cb355');
-  ground.position.y = -0.5;
-  sc.add(ground);
+  side(st, 'wiese', { back: 1 });
+  sc.add(m(cyl(3.1, 3.3, 0.3, 28), '#e9c58c', 0, -0.17, 0));
   const fx = new Particles();
   sc.add(fx.group);
   // Zuschauer zeichnen den beobachteten Spieler nach
@@ -43,6 +41,8 @@ export const tower: MgStart = (ctx) => {
   let level = 0;
   let cur = { x: startDir > 0 ? 0 : 400 - 200, w: 200, dir: startDir };
   let ended = false;
+  // Startzeitpunkt (der Countdown läuft schon mit stehender Szene)
+  const t0 = ctx.start ?? performance.now();
   sc.add(blockMesh(below.x, below.w, 0, 0));
   let moving = blockMesh(cur.x, cur.w, 1, 1);
   sc.add(moving);
@@ -50,7 +50,7 @@ export const tower: MgStart = (ctx) => {
   let figHop = 1;
 
   st.fit(() => undefined);
-  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg>Tippen zum Fallenlassen</div></div>`;
+  st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-score>0</span><span class="hudpill" data-time>30</span></div><div class="hudbottom"><div class="hudsub" data-msg></div></div>`;
   const scoreT = st.hud.querySelector<HTMLElement>('[data-score]')!;
   const timeT = st.hud.querySelector<HTMLElement>('[data-time]')!;
   const msgT = st.hud.querySelector<HTMLElement>('[data-msg]')!;
@@ -101,7 +101,7 @@ export const tower: MgStart = (ctx) => {
   };
 
   const drop = () => {
-    if (ended) return;
+    if (ended || performance.now() < t0) return;
     const l = Math.max(cur.x, below.x);
     const r = Math.min(cur.x + cur.w, below.x + below.w);
     if (r - l <= 2) {
@@ -156,12 +156,13 @@ export const tower: MgStart = (ctx) => {
     addEventListener('keydown', onKey);
   } else msgT.textContent = '';
 
-  const t0 = performance.now();
   st.start((dt, t) => {
     fx.update(dt);
     const el = performance.now() - t0;
     if (pup) {
       follow();
+    } else if (el < 0) {
+      timeT.textContent = String(Math.ceil(DURATION / 1000));
     } else if (!ended) {
       const speed = (0.17 + level * 0.012) * speedJitter[level % speedJitter.length];
       cur.x += cur.dir * speed * dt * 1000;

@@ -29,6 +29,10 @@ export const HOCKEY = {
   duration: 60000,
   /** Pause nach einem Tor (ms) */
   pause: 1300,
+  /** Liegt der Puck so lange (ms) praktisch still, wird er in der Mitte neu eingeworfen */
+  idle: 5000,
+  /** „Still“ heißt: er bleibt in diesem Umkreis um die Stelle, an der er zuletzt war */
+  idleR: 0.35,
   /** Eingabe-Skalierung: x/y liegen in -IN..IN (damit die Länge ≤ 1 bleibt) */
   IN: 0.7,
 };
@@ -120,6 +124,11 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
   let walls = 0;
   let lastGoal = -1;
   let ended = false;
+  /** Gegen das Mauern: wo der Puck zuletzt lag und seit wann (ms) er dort bleibt */
+  let restX = 0;
+  let restZ = 0;
+  let restSince = 0;
+  let rethrows = 0;
 
   const serve = (toTeam: number) => {
     // Puck liegt ruhig in der Hälfte des Teams, das den Gegentreffer kassiert hat
@@ -128,9 +137,14 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
     pvx = 0;
     pvz = 0;
   };
-  // Anstoß: Puck in der Mitte, rollt langsam zu einer Seite
-  pvz = rng.chance(0.5) ? 0.7 : -0.7;
-  pvx = (rng.next() - 0.5) * 0.6;
+  /** Anstoß: Puck in der Mitte, rollt langsam zu einer Seite */
+  const kickoff = () => {
+    px = 0;
+    pz = 0;
+    pvz = rng.chance(0.5) ? 0.7 : -0.7;
+    pvx = (rng.next() - 0.5) * 0.6;
+  };
+  kickoff();
 
   function botThink(m: Mallet, dt: number) {
     const sk = SKILL[diffs[m.id] ?? 'medium'];
@@ -328,12 +342,28 @@ export function hockeySim(teams: string[][], rng: Rng, diffs: Record<string, Dif
         // Eingeklemmt an der Bande: Puck bleibt auf dem Tisch
         px = Math.max(-xs, Math.min(xs, px));
       }
+      // Bewegt sich der Puck 5 s lang nicht vom Fleck (z. B. weil jemand mauert), wird er neu eingeworfen
+      if (!ended && t >= pauseUntil) {
+        if (Math.hypot(px - restX, pz - restZ) > H.idleR) {
+          restX = px;
+          restZ = pz;
+          restSince = t;
+        } else if (t - restSince >= H.idle) {
+          kickoff();
+          rethrows++;
+          // kurz blinken lassen (wie nach einem Tor), dann rollt er los
+          pauseUntil = t + 700;
+          restX = px;
+          restZ = pz;
+          restSince = pauseUntil;
+        }
+      } else restSince = t;
     },
     snap(): RtSnap {
       const p: RtSnap['p'] = {};
       for (const m of mallets) p[m.id] = [r2(m.x), r2(m.z), 0, m.team, 0];
       const pause = t < pauseUntil ? 1 : 0;
-      return { t: Math.round(t), p, w: [r2(px), r2(pz), goals[0], goals[1], pause, hits, walls, lastGoal] };
+      return { t: Math.round(t), p, w: [r2(px), r2(pz), goals[0], goals[1], pause, hits, walls, lastGoal, rethrows] };
     },
     done() {
       return ended || t >= duration;
