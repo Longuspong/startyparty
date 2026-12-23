@@ -149,8 +149,8 @@ Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automa
 
 Ohne Vermittlung klappt die Verbindung zuverlässig nur im selben WLAN. Die früher mitgelieferten kostenlosen Server von PeerJS gibt es nicht mehr. Einmalig einrichten:
 
-1. Bei [Cloudflare](https://dash.cloudflare.com) unter „Realtime“ einen TURN-Schlüssel anlegen.
-2. In Vercel beim Projekt unter „Environment Variables“ eintragen: `TURN_KEY_ID` (Turn Token ID) und `TURN_KEY_TOKEN` (API Token). Für Production und Preview.
+1. Bei [Turnix](https://turnix.io) ein Projekt anlegen und darin ein API-Token erzeugen. Der kostenlose Tarif reicht. Ist sein Datenvolumen aufgebraucht, gibt es bis zum nächsten Zeitraum keine Vermittlung, es entstehen aber keine Kosten.
+2. In Vercel beim Projekt unter „Environment Variables“ eintragen: `TURNIX_API_TOKEN`. Für Production und Preview.
 3. Neu deployen.
 
-`api/turn.js` holt damit kurzlebige Zugangsdaten für die Handys. Der Schlüssel selbst bleibt auf dem Server und gehört nie ins Repository.
+`api/turn.js` holt damit kurzlebige Zugangsdaten für die Handys. Dabei geht die IP-Adresse des Handys an Turnix, damit ein naher Standort gewählt wird. Das Token selbst bleibt auf dem Server und gehört nie ins Repository.

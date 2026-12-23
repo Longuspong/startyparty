@@ -31,32 +31,33 @@ describe('Vermittlung (TURN)', () => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
-  const req = (site?: string) => new Request('https://x.test/api/turn', site ? { headers: { 'sec-fetch-site': site } } : {});
+  const req = (site?: string) => new Request('https://x.test/api/turn', { headers: { 'x-real-ip': '203.0.113.7', ...(site ? { 'sec-fetch-site': site } : {}) } });
 
   it('ohne Schlüssel leere Liste, fremde Seiten abgewiesen', async () => {
-    vi.stubEnv('TURN_KEY_ID', '');
+    vi.stubEnv('TURNIX_API_TOKEN', '');
     expect(await (await GET(req('same-origin'))).json()).toEqual({ iceServers: [] });
     expect((await GET(req('cross-site'))).status).toBe(403);
   });
   it('mit Schlüssel kommen nur die Zugangsdaten zurück, nie der Schlüssel', async () => {
-    vi.stubEnv('TURN_KEY_ID', 'kid');
-    vi.stubEnv('TURN_KEY_TOKEN', 'geheim');
+    vi.stubEnv('TURNIX_API_TOKEN', 'geheim');
     const ice = [{ urls: ['stun:s:3478'] }, { urls: ['turn:t:3478?transport=udp', 'turn:t:53?transport=udp', 'turns:t:443?transport=tcp'], username: 'u', credential: 'c' }];
     const f = vi.fn(async (_u: string, _o: { headers: Record<string, string> }) => Response.json({ iceServers: ice }));
     vi.stubGlobal('fetch', f);
     const text = await (await GET(req('same-origin'))).text();
     expect(text).not.toContain('geheim');
-    expect(f.mock.calls[0][0]).toContain('/kid/');
+    expect(f.mock.calls[0][1].headers['x-turn-client-ip']).toBe('203.0.113.7');
     expect(f.mock.calls[0][1].headers.authorization).toBe('Bearer geheim');
     // Port 53 sperren Browser
     expect(cleanIce(JSON.parse(text))[1]).toEqual({ urls: ['turn:t:3478?transport=udp', 'turns:t:443?transport=tcp'], username: 'u', credential: 'c' });
   });
   it('Fehler beim Dienst oder Unsinn als Antwort: leere Liste statt Absturz', async () => {
-    vi.stubEnv('TURN_KEY_ID', 'kid');
-    vi.stubEnv('TURN_KEY_TOKEN', 'geheim');
+    vi.stubEnv('TURNIX_API_TOKEN', 'geheim');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.stubGlobal('fetch', async () => new Response('nein', { status: 401 }));
-    expect((await (await GET(req())).json()).iceServers).toEqual([]);
+    // 401: falsches Token, 429: freies Datenvolumen aufgebraucht
+    for (const status of [401, 429]) {
+      vi.stubGlobal('fetch', async () => new Response('nein', { status }));
+      expect((await (await GET(req())).json()).iceServers).toEqual([]);
+    }
     for (const d of [null, {}, { iceServers: 'x' }, { iceServers: [null, {}, { urls: 'http://x' }] }]) expect(cleanIce(d)).toEqual([]);
   });
 });

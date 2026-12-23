@@ -3,8 +3,8 @@
  * wo sich zwei Handys oft nicht direkt erreichen. Der geheime Schlüssel bleibt auf dem Server,
  * die Handys bekommen nur kurzlebige Zugangsdaten.
  *
- * Auf Vercel als Umgebungsvariablen eintragen: TURN_KEY_ID und TURN_KEY_TOKEN (Cloudflare Realtime TURN).
- * Fehlen sie, kommt eine leere Liste, und das Spiel versucht es wie bisher nur direkt.
+ * Auf Vercel als Umgebungsvariable eintragen: TURNIX_API_TOKEN (Projekt-Token von turnix.io).
+ * Fehlt sie oder ist das freie Datenvolumen aufgebraucht, kommt eine leere Liste, und das Spiel versucht es wie bisher nur direkt.
  */
 const TTL = 24 * 3600;
 
@@ -13,12 +13,14 @@ export async function GET(req) {
   // Kein echter Schutz, hält aber fremde Webseiten davon ab, die Vermittlung mitzubenutzen
   const site = req.headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') return json({ iceServers: [] }, 403);
-  const { TURN_KEY_ID: id, TURN_KEY_TOKEN: token } = process.env;
-  if (!id || !token) return json({ iceServers: [] });
+  const token = process.env.TURNIX_API_TOKEN?.trim();
+  if (!token) return json({ iceServers: [] });
   try {
-    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
+    // Adresse des Handys mitgeben: Sonst nimmt Turnix den Standort, der dem Vercel-Server am nächsten ist
+    const ip = req.headers.get('x-real-ip');
+    const r = await fetch('https://turnix.io/api/v1/credentials/ice', {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(ip ? { 'x-turn-client-ip': ip } : {}) },
       body: JSON.stringify({ ttl: TTL }),
       signal: AbortSignal.timeout(4000),
     });
