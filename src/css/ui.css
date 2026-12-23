@@ -108,6 +108,34 @@
   display: block;
 }
 
+/* Musik: Die Note wackelt, solange der Browser noch aufs erste Antippen wartet; durchgestrichen heißt aus */
+.musicbtn .no {
+  display: none;
+}
+.musicbtn[data-music='off'] .no {
+  display: inline;
+}
+.musicbtn[data-music='off'] .n {
+  opacity: 0.4;
+}
+.musicbtn[data-music='wait'] svg {
+  animation: wiggle 1.6s ease-in-out infinite;
+}
+@keyframes wiggle {
+  0%,
+  40%,
+  100% {
+    transform: none;
+  }
+  10%,
+  30% {
+    transform: rotate(-16deg) scale(1.15);
+  }
+  20% {
+    transform: rotate(16deg) scale(1.15);
+  }
+}
+
 /* Kopf im runden Rahmen, Farbe je Figur */
 .head {
   display: block;

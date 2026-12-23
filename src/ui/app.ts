@@ -16,8 +16,9 @@ import { GameView } from './gameView';
 import { ICON } from './icons';
 import { TALK_NAMES, getTalk, setTalk, type Talk } from './lines';
 import { mister } from './mister';
+import { musicState, onMusic, playMusic, setSoundLevel, soundLevel, trackFor } from './music';
 import { canScan, scanRoom } from './scan';
-import { isMuted, sfx, toggleMute, unlockAudio } from './sfx';
+import { sfx, unlockAudio } from './sfx';
 import { cleanReloadParam, hardReload, markUpdates, updateButton } from './update';
 
 type Role = 'solo' | 'host' | 'client';
@@ -74,6 +75,8 @@ function confirmBox(text: string): Promise<boolean> {
     d.className = 'overlay';
     d.style.zIndex = '90';
     d.style.background = 'rgba(0,0,0,.45)';
+    // .overlay lässt Tipps sonst durch
+    d.style.pointerEvents = 'auto';
     d.innerHTML = `<div class="banner"><h2 style="font-size:26px">${esc(text)}</h2><div class="duo" style="margin-top:14px"><button class="btn white" data-n>Nein</button><button class="btn pink" data-y>Ja</button></div></div>`;
     d.addEventListener('click', (e) => {
       const t = e.target as Element;
@@ -152,7 +155,7 @@ function sheet(html: string) {
 const seg = (key: string, items: [string, string][], cur: string) =>
   `<div class="opts" role="group">${items.map(([v, l]) => `<button class="opt" data-${key}="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
 const talkSeg = () => seg('talk', Object.entries(TALK_NAMES), getTalk());
-const soundSeg = () => seg('sound', [['1', 'An'], ['0', 'Aus']], isMuted() ? '0' : '1');
+const soundSeg = () => seg('sound', [['2', 'An'], ['1', 'Ohne Musik'], ['0', 'Aus']], String(soundLevel()));
 
 /** Zahnrad in den Menüs, Menü-Knopf im Spiel: überall derselbe Platz oben rechts */
 function openMenu() {
@@ -178,7 +181,12 @@ document.addEventListener('click', (e) => {
     openMenu();
   }
   const snd = t.closest<HTMLElement>('[data-sound]');
-  if (snd && (snd.dataset.sound === '1') === isMuted()) toggleMute();
+  if (snd) setSoundLevel(Number(snd.dataset.sound));
+  if (t.closest('[data-music]')) {
+    sfx.tap();
+    // Der Tipp, der den Ton erst freigibt, soll die Musik nicht gleich wieder ausschalten
+    setSoundLevel(musicBefore === 'on' ? 1 : 2);
+  }
   const tk = t.closest<HTMLElement>('[data-talk]');
   if (tk) setTalk(tk.dataset.talk as Talk);
   // Umschalter sofort umfärben
@@ -203,7 +211,24 @@ async function askUpdate() {
   // Mitspieler kehren nach dem Neuladen von selbst in den Raum zurück
   void hardReload(sess?.client && state ? state.code : undefined);
 }
-document.addEventListener('pointerdown', unlockAudio, { capture: true });
+
+// ---------- Musik ----------
+
+/** Stand beim Aufsetzen des Fingers */
+let musicBefore = musicState();
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => (musicBefore = musicState()), { capture: true });
+// Beim Tippen zählt für den Browser erst das Loslassen als Erlaubnis, Ton abzuspielen
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(ev, unlockAudio, { capture: true });
+
+const musicBtn = () => `<button class="iconbtn musicbtn" data-music="${musicState()}" aria-label="Musik" aria-pressed="${musicState() !== 'off'}">${ICON.music}</button>`;
+onMusic(() => {
+  const b = $('.musicbtn');
+  if (!b) return;
+  b.dataset.music = musicState();
+  b.setAttribute('aria-pressed', String(musicState() !== 'off'));
+});
+const syncMusic = () => playMusic(trackFor(screen, !!sess?.engine));
+
 addEventListener('sp-menu', () => void leave(false));
 
 // ---------- Spiel-Log ----------
@@ -512,6 +537,7 @@ function render(force = false) {
   }
   renderPause();
   renderWarn();
+  syncMusic();
 }
 
 function charPicker(selected: CharId, taken: CharId[] = []) {
@@ -712,13 +738,14 @@ const PICK_PHONE = '<svg viewBox="0 0 92 92" aria-hidden="true"><g stroke="#1d1b
 function go(to: string, msg = '') {
   const again = screen === to;
   screen = to;
+  syncMusic();
   lastLobbyKey = '';
   const err = msg ? `<p class="${to === 'wait' ? 'waitmsg' : 'err'}">${msg}</p>` : '';
   if (to === 'menu') {
     const save = store.get<Save | null>('save', null);
     const canResume = save && Date.now() - save.ts < 6 * 3600e3 && save.s.phase.k !== 'over' && save.s.phase.k !== 'lobby';
     app.innerHTML = `<div class="home">
-      <div class="topbar"><button class="iconbtn" data-gear aria-label="Einstellungen: Ton, Mister Konfetti, Spiel-Logs">${ICON.gear}</button></div>
+      <div class="topbar">${musicBtn()}<button class="iconbtn" data-gear aria-label="Einstellungen: Ton, Mister Konfetti, Spiel-Logs">${ICON.gear}</button></div>
       <i class="cloud" style="left:58%;top:17%"></i><i class="cloud" style="left:-8%;top:30%;scale:.8;animation-duration:80s"></i>
       <svg class="flags" style="top:36%" viewBox="0 0 420 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4q210 44 420 0" fill="none" stroke="#fffaf0" stroke-width="3"/>${['#ef476f', '#ffd166', '#43d08a', '#8b46e0', '#ff9a3c', '#3a86ff', '#ef476f', '#ffd166', '#43d08a']
         .map((c, i) => `<path d="M${14 + i * 44} ${[9, 17, 22, 25, 26, 25, 22, 17, 9][i]}h26l-13 26z" fill="${c}"/>`)

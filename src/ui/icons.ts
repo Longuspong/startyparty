@@ -14,6 +14,7 @@ export const ICON = {
   sound: `<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d1b26"/><path d="M16 8a5 5 0 0 1 0 8M18.5 5.5a8.5 8.5 0 0 1 0 13" stroke="#1d1b26" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>`,
   mute: `<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="#1d1b26"/><path d="M16 9l6 6M22 9l-6 6" stroke="#1d1b26" stroke-width="2.4" stroke-linecap="round"/></svg>`,
   exit: `<svg viewBox="0 0 24 24"><path d="M14 4h6v16h-6M10 8l-4 4 4 4M6 12h10" stroke="#1d1b26" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  music: `<svg viewBox="0 0 24 24" aria-hidden="true"><g class="n">${st('M9 17.5V6l11-2.4v11.4', 2.8)}<ellipse cx="6.3" cy="17.7" rx="3.7" ry="3" fill="#1d1b26"/><ellipse cx="17.3" cy="15.3" rx="3.7" ry="3" fill="#1d1b26"/></g><g class="no">${st('M3.5 3.5l17 17', 5.4, '#fff')}${st('M3.5 3.5l17 17', 2.8, '#ef476f')}</g></svg>`,
   note: `<svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z" fill="#ffd166" stroke="#1d1b26" stroke-width="2.2" stroke-linejoin="round"/><path d="M14 7l3 3" stroke="#1d1b26" stroke-width="2.2"/></svg>`,
   pause: `<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="#1d1b26"/><rect x="14" y="5" width="4" height="14" rx="1" fill="#1d1b26"/></svg>`,
   play: `<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="#1d1b26" stroke="#1d1b26" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
