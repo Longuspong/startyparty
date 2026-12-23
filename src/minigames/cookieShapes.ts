@@ -9,11 +9,12 @@ import { bySkill, simRng, type BotTrace } from './botTrace';
 /**
  * Ein Keks pro Runde, gewertet wird nur die Genauigkeit.
  * need: so viel vom Umriss muss die eigene Linie abdecken (nur Stellen, an denen die Linie
- * höchstens tol entfernt ist, zählen als ausgestochen); acc: ab dieser Abweichung zählt ein
+ * höchstens tol entfernt ist, zählen als ausgestochen), dann ist der Keks auf jeden Fall fertig;
+ * near/join: fertig ist er auch, sobald die eigene Linie einmal herum ist (siehe LoopCheck); acc: ab dieser Abweichung zählt ein
  * Messpunkt 0 % (0 Abweichung = 100 %); race: ist der Erste fertig, haben alle anderen noch
  * so lange (ms); duration: Notbremse, falls niemand fertig wird.
  */
-export const COOKIE = { duration: 40000, points: 140, need: 0.99, scale: 1.55, tol: 0.13, acc: 0.18, race: 5000 };
+export const COOKIE = { duration: 40000, points: 140, need: 0.99, scale: 1.55, tol: 0.13, near: 0.32, join: 0.18, acc: 0.18, race: 5000 };
 
 export type Pt = [number, number];
 export interface Shape {
@@ -141,13 +142,39 @@ export function precisionOf(devSum: number, devN: number) {
   return Math.max(0, Math.min(100, 100 * (1 - devSum / devN / COOKIE.acc)));
 }
 
+/**
+ * Erkennt, ob die eigene Linie einmal um die Form herum ist und sich selbst wieder trifft.
+ * Herum heißt: Sie kam an (fast) jeder Stelle des Umrisses in der Nähe vorbei (near), auch wenn sie nicht
+ * überall genau genug war. Treffen heißt: Der neue Punkt liegt höchstens join neben einem älteren Stück Linie.
+ */
+export class LoopCheck {
+  private passed: Uint8Array;
+  private passedN = 0;
+  constructor(private pts: Pt[]) {
+    this.passed = new Uint8Array(pts.length);
+  }
+
+  /** Neuer Punkt der Linie; lines sind alle bisherigen Linien, die letzte wird gerade gezogen */
+  add(x: number, z: number, lines: Pt[][]): boolean {
+    this.pts.forEach(([px, pz], i) => {
+      if (!this.passed[i] && Math.hypot(px - x, pz - z) < COOKIE.near) {
+        this.passed[i] = 1;
+        this.passedN++;
+      }
+    });
+    if (this.passedN < this.pts.length) return false;
+    // Das gerade erst gezogene Stück (etwa 1 Einheit) zählt nicht als Treffer
+    return lines.some((l, k) => (k === lines.length - 1 ? l.slice(0, -22) : l).some(([lx, lz]) => Math.hypot(lx - x, lz - z) < COOKIE.join));
+  }
+}
+
 /** Gezogene Linien eines Bots: Punkte [x, z] und wann (ms Spielzeit) er dort war; abgesetzt = neue Linie */
 export type CookieLine = { lines: Pt[][]; t: number[][] };
 
 /**
  * Ein Bot sticht seinen Keks wirklich aus: Er fährt den Umriss mit der Hand nach, die etwas
  * seitlich wackelt (je nach Stufe mehr oder weniger), und wird genauso gewertet wie Menschen.
- * Was beim ersten Umlauf nicht nah genug war, fährt er in einer zweiten Runde nach.
+ * Trifft sich seine Linie nach dem ersten Umlauf noch nicht, fährt er offene Stellen in einer zweiten Runde nach.
  */
 export function cookieBot(diff: Difficulty, seed: number, id: string): BotTrace<CookieLine> {
   const shape = cookieShape(makeRng(seed));
@@ -156,7 +183,7 @@ export function cookieBot(diff: Difficulty, seed: number, id: string): BotTrace<
   const rng = simRng(seed, `cookie:${id}`);
   const sd = bySkill(diff, 0.12, 0.085, 0.06);
   const tau = bySkill(diff, 0.7, 0.85, 1); // wie lang (Einheiten Weg) ein Wackler dauert
-  const speed = bySkill(diff, 0.0013, 0.00115, 0.001) * (0.9 + rng.next() * 0.2); // Einheiten pro ms
+  const speed = bySkill(diff, 0.00053, 0.00067, 0.00081) * (0.9 + rng.next() * 0.2); // Einheiten pro ms
   const bias = rng.gauss(0, sd * 0.35);
   const segLen = s.map((a, i) => Math.hypot(s[(i + 1) % N][0] - a[0], s[(i + 1) % N][1] - a[1]));
   const cut = new Uint8Array(N);
@@ -165,6 +192,7 @@ export function cookieBot(diff: Difficulty, seed: number, id: string): BotTrace<
   let devN = 0;
   const steps: [number, number][] = [];
   const line: CookieLine = { lines: [], t: [] };
+  const loop = new LoopCheck(s);
   let lift = true;
   const prec = () => precisionOf(devSum, devN);
   const prog = () => Math.min(1, cutN / N / COOKIE.need);
@@ -226,7 +254,7 @@ export function cookieBot(diff: Difficulty, seed: number, id: string): BotTrace<
         steps.push([Math.round(t), r1(prec() * prog())]);
       }
       if (t >= COOKIE.duration) return { score: r1(prec() * prog()), fin: COOKIE.duration, steps, extra: line };
-      if (prog() >= 1) {
+      if (loop.add(x, z, line.lines) || prog() >= 1) {
         const fin = Math.round(t);
         steps.push([fin, r1(prec())]);
         return { score: r1(prec()), fin, steps, extra: line };

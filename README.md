@@ -89,7 +89,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Wackelturm | Jeder gegen jeden | Blöcke stapeln (pseudo-2D) |
 | Punktlandung | Jeder gegen jeden | Stoppuhr blind anhalten |
 | Rubbel-Rennen | Jeder gegen jeden | Drei Rubbellose freirubbeln, wer zuerst fertig ist, gewinnt |
-| Keks-Ausstecher | Alle gegen alle / Duell | Einen Keks freihand ausstechen: Die Linie muss den gestrichelten Umriss fast berühren, nur dann zählt die Stelle als ausgestochen. Gewertet wird allein die Genauigkeit in Prozent. Ist der Erste fertig, haben alle anderen noch 5 Sekunden (Countdown oben); wer dann nicht fertig ist, bekommt nur den geschafften Anteil. Danach zeigt das Ergebnis alle Kekse nebeneinander mit der gezogenen Linie |
+| Keks-Ausstecher | Alle gegen alle / Duell | Einen Keks freihand ausstechen: Die Linie muss den gestrichelten Umriss fast berühren, nur dann zählt die Stelle als ausgestochen. Gewertet wird allein die Genauigkeit in Prozent. Fertig ist man, sobald die eigene Linie einmal herum ist und sich wieder trifft. Ist der Erste fertig, haben alle anderen noch 5 Sekunden (Countdown oben); wer dann nicht fertig ist, bekommt nur den geschafften Anteil. Danach zeigt das Ergebnis alle Kekse nebeneinander mit der gezogenen Linie |
 | Eisscholle | Jeder gegen jeden / 2 gegen 2 | Andere mit einem kurzen Stoß-Impuls rundum von der schrumpfenden Scholle schleudern; mit Anlauf ist der Stoß viel stärker |
 | Tauziehen | Duell / 2 gegen 2 | Tauziehen über den Bach |
 | Hüpf-Parcours | Jeder gegen jeden / Duell | Jeder auf seinem eigenen Spielfeld über Straßen und Flüsse, die anderen als Punkte auf einer Leiste am Rand; tippen/hoch wischen = vor, runter = zurück, links/rechts wischen = zur Seite |
