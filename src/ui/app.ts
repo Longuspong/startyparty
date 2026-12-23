@@ -1,8 +1,9 @@
 import qrcode from 'qrcode-generator';
 import { charSvg } from '../art/chars';
 import { CHARS, DIFF_NAMES } from '../core/chars';
-import { BOARD_LIST, DEFAULT_BOARD, setBoard } from '../core/board';
+import { BOARDS, BOARD_LIST, DEFAULT_BOARD, setBoard } from '../core/board';
 import { Engine } from '../core/engine';
+import { ROUNDS, fitRounds, minRounds, recRounds, roundsAfter } from '../core/rounds';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
 import { MINIGAMES, MG_BY_ID, SLOT_LABEL, slotsOf, type Slot } from '../minigames/defs';
@@ -489,6 +490,16 @@ function opts<T extends string | number>(name: string, items: [T, string][], cur
     .join('')}</div>`;
 }
 
+/** Rundenzahl mit − und + in 5er-Schritten, darunter die Empfehlung fürs gewählte Brett (antippen = übernehmen) */
+function roundsPicker(rounds: number, board: string, mgOnly: boolean) {
+  const step = (v: number, sign: string, label: string) =>
+    `<button class="opt" data-opt="rounds" data-v="${v}" aria-label="${label}" ${v < minRounds(mgOnly) || v > ROUNDS.max ? 'disabled' : ''}>${sign}</button>`;
+  const rec = recRounds(board);
+  return `<h3>${mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>
+    <div class="stepper">${step(rounds - ROUNDS.step, '−', `${ROUNDS.step} weniger`)}<output>${rounds}</output>${step(rounds + ROUNDS.step, '+', `${ROUNDS.step} mehr`)}</div>
+    ${mgOnly ? '' : `<div class="opts recrow"><button class="opt" data-opt="rounds" data-v="${rec}" aria-pressed="${rounds === rec}">Empfohlen für ${esc(BOARDS[board]?.name)}: ${rec}</button></div>`}`;
+}
+
 /** Baut einen Menü-Bildschirm neu auf. War er schon offen (z. B. Option angetippt), bleibt die Scrollposition erhalten. */
 function setScreenHtml(html: string, keepScroll: boolean) {
   const top = keepScroll ? ($('.screen', app)?.scrollTop ?? 0) : 0;
@@ -540,8 +551,8 @@ function renderLobby(force: boolean) {
         <h3>Modus</h3>${opts('mode', [['ffa', 'Jeder gegen jeden'], ['teams', 'Team 2 gegen 2']], s.settings.mode)}
         ${teams ? '<p class="muted">Tippe bei einem Spieler auf Blau/Rot, um das Team zu wechseln. Bots füllen auf 2 gegen 2 auf.</p>' : `<h3>Spieler insgesamt (Rest sind Bots)</h3>${opts('total', [[2, '2'], [3, '3'], [4, '4']], s.settings.total, (v) => v < humans.length)}`}
         <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
-        <h3>${s.settings.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
         ${s.settings.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
+        ${roundsPicker(s.settings.rounds, s.settings.board, s.settings.mgOnly)}
         ${testSettings(s.settings.mgOnly, s.settings.mgPick, s.settings.mgCat ?? '', s.settings.total)}
       </div>`
     : `<div class="status" style="color:#fff">Warte auf den Host…</div>`;
@@ -567,7 +578,8 @@ function renderLobby(force: boolean) {
     b.addEventListener('click', () => {
       const k = b.dataset.opt as keyof Settings;
       const v = k === 'total' || k === 'rounds' ? Number(b.dataset.v) : k === 'mgOnly' ? b.dataset.v === '1' : b.dataset.v;
-      send({ t: 'settings', patch: { [k]: v } as Partial<Settings> });
+      const patch = { [k]: v } as Partial<Settings>;
+      send({ t: 'settings', patch: { ...patch, rounds: roundsAfter(s.settings, patch) } });
     }),
   );
   root.querySelectorAll<HTMLElement>('[data-team]').forEach((b) =>
@@ -584,7 +596,9 @@ function renderLobby(force: boolean) {
 
 // ---------- Menüs ----------
 
-const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; mgCat?: Settings['mgCat']; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: 10 });
+const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; mgCat?: Settings['mgCat']; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: recRounds(DEFAULT_BOARD) });
+// Früher gab es auch 5 Runden: gespeicherte Werte auf einen erlaubten Schritt bringen
+soloCfg.rounds = fitRounds(soloCfg.rounds, !!soloCfg.mgOnly);
 
 /** Testmodus: nur Minispiele, optional eine Kategorie und ein bestimmtes Spiel daraus */
 function testSettings(on: boolean, pick: string, cat: string, players: number) {
@@ -662,8 +676,8 @@ function go(to: string, msg = '') {
         <h3>Modus</h3>${opts('mode', modes, soloCfg.mode)}
         <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
         <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
-        <h3>${soloCfg.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], soloCfg.rounds)}
         ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? DEFAULT_BOARD)}`}
+        ${roundsPicker(soloCfg.rounds, soloCfg.board ?? DEFAULT_BOARD, !!soloCfg.mgOnly)}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '', soloCfg.mgCat ?? '', soloCfg.mode === 'teams' ? 4 : Number(soloCfg.mode))}
       </div>
       <button class="btn ghost" data-back>Zurück</button>
@@ -671,7 +685,9 @@ function go(to: string, msg = '') {
     app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'mgCat' | 'board';
-        (soloCfg as Record<string, unknown>)[k] = k === 'rounds' ? Number(b.dataset.v) : k === 'mgOnly' ? b.dataset.v === '1' : b.dataset.v;
+        const v = k === 'rounds' ? Number(b.dataset.v) : k === 'mgOnly' ? b.dataset.v === '1' : b.dataset.v;
+        const rounds = roundsAfter({ rounds: soloCfg.rounds, board: soloCfg.board ?? DEFAULT_BOARD, mgOnly: !!soloCfg.mgOnly }, { [k]: v });
+        Object.assign(soloCfg, { [k]: v, rounds });
         // Neue Kategorie: ein Spiel, das nicht dazu gehört, ist nicht mehr gewählt
         if (k === 'mgCat' && soloCfg.mgCat && soloCfg.mgPick && !slotsOf(MG_BY_ID[soloCfg.mgPick]).includes(soloCfg.mgCat)) soloCfg.mgPick = '';
         store.set('solo', soloCfg);
