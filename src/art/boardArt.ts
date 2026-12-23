@@ -47,19 +47,6 @@ function icon(type: SpaceType, x: number, y: number) {
   }
 }
 
-/** Low-Poly-Pokal (Mittelpunkt unten bei 0,0) */
-export function trophySvg(scale = 1) {
-  return `<g transform="scale(${scale})">
-    <polygon fill="#b9861a" points="-14,0 14,0 10,-7 -10,-7"/>
-    <polygon fill="#e0a92a" points="-4,-7 4,-7 3,-18 -3,-18"/>
-    <polygon fill="#ffd34d" points="-20,-44 0,-44 0,-18 -12,-24"/>
-    <polygon fill="#f0b72f" points="20,-44 0,-44 0,-18 12,-24"/>
-    <polygon fill="#ffe58a" points="-20,-44 -8,-44 -12,-30"/>
-    <polygon fill="none" stroke="#e0a92a" stroke-width="4" points="-19,-40 -28,-38 -22,-26 -14,-24"/>
-    <polygon fill="none" stroke="#c89220" stroke-width="4" points="19,-40 28,-38 22,-26 14,-24"/>
-  </g>`;
-}
-
 function terrain(): string {
   const rng = makeRng(42);
   const N = 12;

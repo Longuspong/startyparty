@@ -1,5 +1,5 @@
 import qrcode from 'qrcode-generator';
-import { charSvg } from '../art/chars';
+import { artUrl, charFig, charHead } from '../art/img';
 import { CHARS, DIFF_NAMES } from '../core/chars';
 import { BOARDS, BOARD_LIST, DEFAULT_BOARD, setBoard } from '../core/board';
 import { Engine } from '../core/engine';
@@ -14,6 +14,8 @@ import { noteSheet } from './notes';
 import { $, esc, store } from './dom';
 import { GameView } from './gameView';
 import { ICON } from './icons';
+import { TALK_NAMES, getTalk, setTalk, type Talk } from './lines';
+import { mister } from './mister';
 import { canScan, scanRoom } from './scan';
 import { isMuted, sfx, toggleMute, unlockAudio } from './sfx';
 import { cleanReloadParam, hardReload, markUpdates, updateButton } from './update';
@@ -72,7 +74,7 @@ function confirmBox(text: string): Promise<boolean> {
     d.className = 'overlay';
     d.style.zIndex = '90';
     d.style.background = 'rgba(0,0,0,.45)';
-    d.innerHTML = `<div class="banner"><h2 style="font-size:28px">${esc(text)}</h2><div class="row" style="margin-top:14px"><button class="btn pink" data-y>Ja</button><button class="btn white" data-n>Nein</button></div></div>`;
+    d.innerHTML = `<div class="banner"><h2 style="font-size:26px">${esc(text)}</h2><div class="duo" style="margin-top:14px"><button class="btn white" data-n>Nein</button><button class="btn pink" data-y>Ja</button></div></div>`;
     d.addEventListener('click', (e) => {
       const t = e.target as Element;
       if (t.closest('[data-y]')) (d.remove(), res(true));
@@ -124,17 +126,65 @@ function qrSvg(text: string) {
   return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
 }
 
-function topbar(extra = '') {
-  return `<div class="topbar">${extra}<button class="iconbtn" data-mute aria-label="Ton an/aus">${isMuted() ? ICON.mute : ICON.sound}</button></div>`;
+/** Zurück links, Überschrift, Zahnrad rechts */
+const head = (title: string, back = 'data-back', label = 'Zurück') =>
+  `<header class="mhead"><button class="iconbtn" ${back} aria-label="${label}">${ICON.back}</button><h1>${title}</h1><button class="iconbtn" data-gear aria-label="Einstellungen">${ICON.gear}</button></header>`;
+
+// ---------- Blatt von unten: Einstellungen und Menü im Spiel ----------
+
+function closeSheet() {
+  $('.sheetov')?.remove();
+}
+
+function sheet(html: string) {
+  closeSheet();
+  const d = document.createElement('div');
+  d.className = 'sheetov';
+  d.innerHTML = `<div class="sheetbox" role="dialog">${html}</div>`;
+  d.addEventListener('click', (e) => {
+    const t = e.target as Element;
+    if (t === d || t.closest('[data-close]')) closeSheet();
+  });
+  document.body.append(d);
+  return d;
+}
+
+const seg = (key: string, items: [string, string][], cur: string) =>
+  `<div class="opts" role="group">${items.map(([v, l]) => `<button class="opt" data-${key}="${v}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
+const talkSeg = () => seg('talk', Object.entries(TALK_NAMES), getTalk());
+const soundSeg = () => seg('sound', [['1', 'An'], ['0', 'Aus']], isMuted() ? '0' : '1');
+
+/** Zahnrad in den Menüs, Menü-Knopf im Spiel: überall derselbe Platz oben rechts */
+function openMenu() {
+  const inGame = screen === 'game' && !!state;
+  const paused = !!(state?.paused || state?.pauseNext);
+  const logs = loadLogs().length;
+  const d = sheet(`<div class="shh"><h2>${inGame ? 'Menü' : 'Einstellungen'}</h2><button class="btn small white" data-close>${inGame ? 'Weiterspielen' : 'Fertig'}</button></div>
+    ${inGame && sess?.engine ? `<button class="btn ${paused ? 'green' : 'sun'}" data-pause data-close>${paused ? 'Pause beenden' : 'Pause für alle'}</button>` : ''}
+    <h3>Ton</h3>${soundSeg()}
+    <h3>Mister Konfetti</h3>${talkSeg()}
+    <div class="duo">
+      ${inGame ? '<button class="btn small white" data-note data-close>Notiz</button>' : `<button class="btn small white" data-logs data-close>Spiel-Logs${logs ? ` (${logs})` : ''}</button>`}
+      ${updateButton('btn small white')}
+    </div>
+    ${inGame ? '<button class="btn white" data-exit data-close>Spiel verlassen</button>' : ''}`);
+  void markUpdates(d);
 }
 
 document.addEventListener('click', (e) => {
   const t = e.target as Element;
-  const m = t.closest('[data-mute]');
-  if (m) {
-    toggleMute();
-    m.innerHTML = isMuted() ? ICON.mute : ICON.sound;
+  if (t.closest('[data-gear]')) {
+    sfx.tap();
+    openMenu();
   }
+  const snd = t.closest<HTMLElement>('[data-sound]');
+  if (snd && (snd.dataset.sound === '1') === isMuted()) toggleMute();
+  const tk = t.closest<HTMLElement>('[data-talk]');
+  if (tk) setTalk(tk.dataset.talk as Talk);
+  // Umschalter sofort umfärben
+  for (const b of [snd, tk]) b?.parentElement?.querySelectorAll('.opt').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  if (snd || tk) sfx.tap();
+  if (t.closest('[data-logs]')) go('logs');
   if (t.closest('[data-exit]')) void leave(true);
   if (t.closest('[data-note]')) openNote();
   if (t.closest('[data-pause]') && state) send({ t: 'pause', on: !(state.paused || state.pauseNext) });
@@ -384,11 +434,6 @@ function startClient(code: string) {
 function renderPause() {
   const s = state;
   const on = !!s && screen === 'game' && s.phase.k !== 'lobby';
-  const btn = $('[data-pause]', app);
-  if (btn) {
-    btn.innerHTML = s?.paused || s?.pauseNext ? ICON.play : ICON.pause;
-    btn.setAttribute('aria-label', s?.paused || s?.pauseNext ? 'Weiter' : 'Pause');
-  }
   let ov = $('.pauseov');
   if (!on || !(s!.paused || s!.pauseNext)) {
     ov?.remove();
@@ -445,9 +490,8 @@ function render(force = false) {
   } else {
     if (!view) {
       screen = 'game';
-      // Pausieren darf nur der Host (bzw. allein: man selbst); die Pause gilt für alle
-      const pauseBtn = sess.engine ? `<button class="iconbtn" data-pause aria-label="Pause">${ICON.pause}</button>` : '';
-      app.innerHTML = topbar(`${pauseBtn}<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button><button class="iconbtn" data-note aria-label="Notiz">${ICON.note}</button>`);
+      closeSheet();
+      app.innerHTML = `<div class="topbar"><button class="iconbtn" data-gear aria-label="Menü: Pause, Ton, Notiz, Verlassen">${ICON.menu}</button></div>`;
       const isTv = sess.role === 'host' && state.display === 'tv';
       view = new GameView(app, {
         // Zuschauer haben keine eigene Figur und damit auch keine Knöpfe
@@ -465,29 +509,38 @@ function render(force = false) {
       });
     }
     view.update(state);
-    // Ton- und Verlassen-Knöpfe ins Brett (bzw. in die Steuerung) verschieben
-    const tb = $('.topbar', app);
-    const host = $('.game.controller:not(.mapon) .panel', app) ?? $('.boardwrap', app);
-    if (tb && host && tb.parentElement !== host) host.append(tb);
-    // Die Kopfleiste der Minispiele lässt genau so viel Platz frei, wie die Knöpfe oben rechts brauchen
-    const tbw = tb?.getBoundingClientRect().width ?? 0;
-    if (tbw > 0) document.body.style.setProperty('--tbw', `${Math.ceil(tbw)}px`);
   }
   renderPause();
   renderWarn();
 }
 
 function charPicker(selected: CharId, taken: CharId[] = []) {
+  const c = CHARS.find((x) => x.id === selected);
   return `<div class="chars">${CHARS.map(
-    (c) =>
-      `<button class="charbtn" data-char="${c.id}" aria-pressed="${c.id === selected}" aria-label="${c.name}" ${taken.includes(c.id) && c.id !== selected ? 'disabled' : ''}>${charSvg(c.id)}</button>`,
-  ).join('')}</div><div class="charname">${esc(CHARS.find((c) => c.id === selected)?.name)} der ${esc(CHARS.find((c) => c.id === selected)?.animal)}</div>`;
+    (x) =>
+      `<button class="charbtn" data-char="${x.id}" aria-pressed="${x.id === selected}" aria-label="${x.name}" ${taken.includes(x.id) && x.id !== selected ? 'disabled' : ''}>${charHead(x.id)}</button>`,
+  ).join('')}</div><div class="charname">${esc(c?.name)}, ${c?.animal === 'Küken' ? 'das' : 'der'} ${esc(c?.animal)}</div>`;
 }
 
 function opts<T extends string | number>(name: string, items: [T, string][], cur: T, disabled: (v: T) => boolean = () => false) {
-  return `<div class="opts">${items
+  return `<div class="opts" role="group">${items
     .map(([v, l]) => `<button class="opt" data-opt="${name}" data-v="${v}" aria-pressed="${v === cur}" ${disabled(v) ? 'disabled' : ''}>${l}</button>`)
     .join('')}</div>`;
+}
+
+const BOARD_SUB: Record<string, string> = { konfetti: 'Vier Inseln, eine Fähre', insel: 'Klein und schnell', torte: 'Rundherum und hinauf' };
+/** Bretter als Bilder zum Durchwischen */
+function boardPicker(cur: string) {
+  return `<div class="boards" role="group" aria-label="Spielbrett">${BOARD_LIST.map(
+    ([id, name]) =>
+      `<button class="boardcard" data-opt="board" data-v="${id}" aria-pressed="${id === cur}"><img src="${artUrl('board_' + id)}" alt=""><span><b>${esc(name)}</b>${BOARD_SUB[id] ?? ''}</span></button>`,
+  ).join('')}</div>`;
+}
+/** Gewähltes Brett in die Mitte rücken */
+function centerBoard(root: ParentNode, smooth = false) {
+  const box = $<HTMLElement>('.boards', root);
+  const c = box && $<HTMLElement>('[aria-pressed="true"]', box);
+  if (box && c) box.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - box.clientWidth / 2, behavior: smooth ? 'smooth' : 'instant' });
 }
 
 /** Rundenzahl mit − und + in 5er-Schritten, darunter die Empfehlung fürs gewählte Brett (antippen = übernehmen) */
@@ -495,17 +548,21 @@ function roundsPicker(rounds: number, board: string, mgOnly: boolean) {
   const step = (v: number, sign: string, label: string) =>
     `<button class="opt" data-opt="rounds" data-v="${v}" aria-label="${label}" ${v < minRounds(mgOnly) || v > ROUNDS.max ? 'disabled' : ''}>${sign}</button>`;
   const rec = recRounds(board);
+  const tag = mgOnly ? '' : rounds === rec ? '<span class="rec">empfohlen</span>' : `<button class="rec" data-opt="rounds" data-v="${rec}">lieber ${rec}?</button>`;
   return `<h3>${mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>
-    <div class="stepper">${step(rounds - ROUNDS.step, '−', `${ROUNDS.step} weniger`)}<output>${rounds}</output>${step(rounds + ROUNDS.step, '+', `${ROUNDS.step} mehr`)}</div>
-    ${mgOnly ? '' : `<div class="opts recrow"><button class="opt" data-opt="rounds" data-v="${rec}" aria-pressed="${rounds === rec}">Empfohlen für ${esc(BOARDS[board]?.name)}: ${rec}</button></div>`}`;
+    <div class="stepper">${step(rounds - ROUNDS.step, '−', `${ROUNDS.step} weniger`)}<div><output>${rounds}</output>${tag}</div>${step(rounds + ROUNDS.step, '+', `${ROUNDS.step} mehr`)}</div>`;
 }
 
 /** Baut einen Menü-Bildschirm neu auf. War er schon offen (z. B. Option angetippt), bleibt die Scrollposition erhalten. */
 function setScreenHtml(html: string, keepScroll: boolean) {
   const top = keepScroll ? ($('.screen', app)?.scrollTop ?? 0) : 0;
+  const left = keepScroll ? $('.boards', app)?.scrollLeft : undefined;
   app.innerHTML = html;
   const el = $('.screen', app);
   if (el && top) el.scrollTop = top;
+  const box = $('.boards', app);
+  if (box && left !== undefined) box.scrollLeft = left;
+  centerBoard(app, left !== undefined);
 }
 
 function renderLobby(force: boolean) {
@@ -521,49 +578,39 @@ function renderLobby(force: boolean) {
   const bots = Math.max(0, s.settings.total - humans.length);
   const teams = s.settings.mode === 'teams';
   const url = joinUrl(s.code);
+  const free = 4 - humans.length;
   const codeCard = isHost
-    ? `<div class="card"><h2>Raum-Code</h2>
-        <div class="codebox"><div><div class="code">${esc(s.code)}</div><div class="muted">Mitspieler tippen auf „Party beitreten“ und scannen dort den QR-Code oder geben den Code ein.</div></div><div class="qr">${qrSvg(url)}</div></div>
-        <p class="muted" style="word-break:break-all;margin:10px 0 0">${esc(url)}</p></div>`
+    ? `<div class="card codecard"><div class="qr" role="img" aria-label="QR-Code zum Beitreten">${qrSvg(url)}</div><div><small>Scannen oder Code eingeben</small><div class="code">${esc(s.code)}</div><button class="btn small sun" data-share>Link teilen</button></div></div>`
     : isGuest(s)
       ? `<div class="card"><h2>Raum ${esc(s.code)} ist voll</h2><p class="muted" style="margin:0">Es spielen schon vier mit, du schaust zu. Wird vor dem Start ein Platz frei, bist du automatisch dabei.</p></div>`
-      : `<div class="card"><h2>Raum ${esc(s.code)}</h2><p class="muted" style="margin:0">Du bist drin! Der Host startet das Spiel.</p></div>`;
-  const plist = humans
+      : `<div class="card"><h2>Du bist drin!</h2><p style="margin:0;font-weight:700">Raum ${esc(s.code)}. Der Gastgeber startet das Spiel.</p></div>`;
+  const seats = humans
     .map((p) => {
-      const tag = [p.id === me ? 'Du' : '', p.id === s.hostPid ? 'Host' : '', !p.connected ? 'offline' : ''].filter(Boolean).join(' · ');
-      const teamBtn =
-        teams && isHost
-          ? `<button class="opt" style="flex:0" data-team="${p.id}">${p.team === 0 ? 'Blau' : 'Rot'}</button>`
-          : teams
-            ? `<span class="tag">${p.team === 0 ? 'Blau' : 'Rot'}</span>`
-            : tag
-              ? `<span class="tag">${tag}</span>`
-              : '';
-      return `<div class="pitem ${teams ? 't' + p.team : ''}">${charSvg(p.char)}<span>${esc(p.name)}${teams && tag ? ` <span class="muted">(${tag})</span>` : ''}</span>${teamBtn}</div>`;
+      const sub = !p.connected ? 'ist kurz weg' : p.id === s.hostPid ? 'Gastgeber' : 'ist bereit';
+      const team = !teams ? '' : isHost ? `<button class="teamtag tt${p.team}" data-team="${p.id}">${p.team === 0 ? 'Blau' : 'Rot'} ⇄</button>` : `<span class="teamtag tt${p.team}">${p.team === 0 ? 'Blau' : 'Rot'}</span>`;
+      return `<div class="seat ${p.connected ? '' : 'off'}">${p.id === me ? '<span class="tag">Du</span>' : ''}${team}${charFig(p.char)}<div class="nmx h-${p.char}"><b>${esc(p.name)}</b>${sub}</div></div>`;
     })
     .join('');
-  const botRows = Array.from({ length: bots }, (_, i) => `<div class="pitem bot"><span></span><span>Bot ${i + 1}</span><span class="tag">${DIFF_NAMES[s.settings.botDiff]}</span></div>`).join('');
+  const empty = Array.from({ length: free }, (_, i) => `<div class="seat free"><span>${ICON.plus}</span><div class="nmx"><b>Platz frei</b>${i < bots ? `sonst mit Bot (${DIFF_NAMES[s.settings.botDiff].toLowerCase()})` : 'bleibt sonst leer'}</div></div>`).join('');
   const meP = me ? s.players[me] : undefined;
   const taken = humans.filter((p) => p.id !== me).map((p) => p.char);
   const charCard = meP ? `<div class="card"><h2>Deine Figur</h2>${charPicker(meP.char, taken)}</div>` : '';
   const settings = isHost
-    ? `<div class="card"><h2>Einstellungen</h2>
-        <h3>Modus</h3>${opts('mode', [['ffa', 'Jeder gegen jeden'], ['teams', 'Team 2 gegen 2']], s.settings.mode)}
-        ${teams ? '<p class="muted">Tippe bei einem Spieler auf Blau/Rot, um das Team zu wechseln. Bots füllen auf 2 gegen 2 auf.</p>' : `<h3>Spieler insgesamt (Rest sind Bots)</h3>${opts('total', [[2, '2'], [3, '3'], [4, '4']], s.settings.total, (v) => v < humans.length)}`}
-        <h3>Bot-Stärke</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
-        ${s.settings.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
+    ? `<div class="card">
+        <h3 style="margin-top:0">Modus</h3>${opts('mode', [['ffa', 'Jeder für sich'], ['teams', '2 gegen 2']], s.settings.mode)}
+        ${teams ? '<p class="muted">Tipp oben bei einer Figur auf Blau oder Rot, um das Team zu wechseln.</p>' : `<h3>Wie viele spielen mit?</h3>${opts('total', [[2, 'Zwei'], [3, 'Drei'], [4, 'Vier']], s.settings.total, (v) => v < humans.length)}`}
+        <h3>Wie gut sind die Bots?</h3>${opts('botDiff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], s.settings.botDiff)}
         ${roundsPicker(s.settings.rounds, s.settings.board, s.settings.mgOnly)}
         ${testSettings(s.settings.mgOnly, s.settings.mgPick, s.settings.mgCat ?? '', s.settings.total)}
       </div>`
-    : `<div class="status" style="color:#fff">Warte auf den Host…</div>`;
-  const startBar = isHost
-    ? `<div class="startbar"><button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
-      ${humans.length ? '' : '<p>Warte auf mindestens einen Mitspieler…</p>'}</div>`
     : '';
-  setScreenHtml(`<div class="barscreen">${topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap">
-    <div class="logo"><h1>Starty<span>Party</span></h1></div>
+  const count = ['Noch ist niemand da.', 'Einer ist da', 'Zwei sind da', 'Drei sind da', 'Alle vier sind da!'][humans.length] ?? '';
+  const info = humans.length && free ? `${count}, ${free === 1 ? 'ein Platz ist' : `${free} Plätze sind`} noch frei.` : count;
+  const startBar = `<div class="startbar"><p>${isHost ? info : 'Gleich geht es los, der Gastgeber drückt den Knopf.'}</p>${isHost ? `<button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>` : ''}</div>`;
+  setScreenHtml(`<div class="barscreen"><div class="screen lobbyscreen">${head('Deine Party', 'data-exit', 'Verlassen')}<div class="wrap">
     ${codeCard}
-    <div class="card"><h2>Spieler (${humans.length}/4)</h2><div class="plist">${plist || '<p class="muted">Noch niemand da.</p>'}${botRows}</div></div>
+    <div class="seats">${seats}${empty}</div>
+    ${isHost && !s.settings.mgOnly && BOARD_LIST.length > 1 ? boardPicker(s.settings.board) : `<div class="sumbtn"><span><b>${esc(BOARDS[s.settings.board]?.name)}</b>${s.settings.rounds} Runden</span></div>`}
     ${charCard}${settings}
   </div></div>${startBar}</div>`, again);
   const root = app;
@@ -588,6 +635,17 @@ function renderLobby(force: boolean) {
       send({ t: 'setTeam', pid: p.id, team: p.team === 0 ? 1 : 0 });
     }),
   );
+  $('[data-share]', root)?.addEventListener('click', async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'StartyParty', text: `Komm in meine Party! Code ${s.code}`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast('Link kopiert');
+      }
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') toast(url);
+    }
+  });
   $('[data-start]', root)?.addEventListener('click', () => {
     sfx.go();
     send({ t: 'start' });
@@ -617,40 +675,74 @@ function testSettings(on: boolean, pick: string, cat: string, players: number) {
     }`;
 }
 
+const meLabel = () => `${charHead(profile.char)}<span>Du bist <b>${esc(profile.name.trim() || CHARS.find((c) => c.id === profile.char)!.name)}</b></span><em>Ändern</em>`;
+
+/** Die Bande auf der Startseite; die eigene Figur steht vorne */
+function bandHtml() {
+  const spots = ['left:-3%', 'right:-3%', 'left:20%;bottom:-9%;scale:.92', 'right:20%;bottom:-9%;scale:.92'];
+  const ids = [profile.char, ...CHARS.map((c) => c.id).filter((c) => c !== profile.char)].slice(0, 4);
+  return [2, 3, 0, 1].map((k, i) => charFig(ids[i], true, '').replace('<img', `<img style="${spots[k]};animation-delay:-${i * 0.37}s"`)).join('');
+}
+
+/** Name und Figur ändern */
+function editMe(changed: () => void) {
+  const d = sheet(`<div class="shh"><h2>Wer bist du?</h2><button class="btn small pink" data-close>Fertig</button></div>
+    <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" placeholder="${esc(CHARS.find((c) => c.id === profile.char)!.name)}" value="${esc(profile.name)}"></label>
+    <div id="chars">${charPicker(profile.char)}</div>`);
+  const nameI = $<HTMLInputElement>('#name', d)!;
+  nameI.addEventListener('input', () => {
+    profile.name = nameI.value.slice(0, 14);
+    saveProfile();
+    changed();
+  });
+  $('#chars', d)!.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest('[data-char]') as HTMLElement | null;
+    if (!b) return;
+    sfx.tap();
+    profile.char = b.dataset.char as CharId;
+    saveProfile();
+    $('#chars', d)!.innerHTML = charPicker(profile.char);
+    changed();
+  });
+}
+
+const PICK_TV = '<svg viewBox="0 0 92 92" aria-hidden="true"><rect x="5" y="12" width="82" height="54" rx="9" fill="#1d1b26"/><rect x="11" y="18" width="70" height="42" rx="4" fill="#8fd3f4"/><path d="M11 60V46q35-14 70 0v14z" fill="#7cc464"/><circle cx="46" cy="38" r="9" fill="#ffd166" stroke="#1d1b26" stroke-width="3"/><rect x="28" y="74" width="16" height="16" rx="4" fill="#ef476f" stroke="#1d1b26" stroke-width="3"/><rect x="50" y="74" width="16" height="16" rx="4" fill="#3a86ff" stroke="#1d1b26" stroke-width="3"/></svg>';
+const PICK_PHONE = '<svg viewBox="0 0 92 92" aria-hidden="true"><g stroke="#1d1b26" stroke-width="4"><rect x="8" y="16" width="36" height="62" rx="8" fill="#8fd3f4" transform="rotate(-8 26 47)"/><rect x="48" y="16" width="36" height="62" rx="8" fill="#ffd166" transform="rotate(8 66 47)"/></g><circle cx="26" cy="45" r="8" fill="#ef476f" stroke="#1d1b26" stroke-width="3"/><circle cx="66" cy="45" r="8" fill="#43d08a" stroke="#1d1b26" stroke-width="3"/></svg>';
+
 function go(to: string, msg = '') {
   const again = screen === to;
   screen = to;
   lastLobbyKey = '';
-  const err = msg ? `<p class="${to === 'wait' ? 'muted' : 'err'}" style="${to === 'wait' ? 'color:#fff;text-align:center;font-weight:800' : ''}">${msg}</p>` : '';
+  const err = msg ? `<p class="${to === 'wait' ? 'waitmsg' : 'err'}">${msg}</p>` : '';
   if (to === 'menu') {
     const save = store.get<Save | null>('save', null);
     const canResume = save && Date.now() - save.ts < 6 * 3600e3 && save.s.phase.k !== 'over' && save.s.phase.k !== 'lobby';
-    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Starty<span>Party</span></h1><p>Würfeln, Minispiele, Pokale.</p></div>
-      <div class="card">
-        <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" placeholder="z.B. Ronny" value="${esc(profile.name)}"></label>
-        <h3>Deine Figur</h3><div id="chars">${charPicker(profile.char)}</div>
+    app.innerHTML = `<div class="home">
+      <div class="topbar"><button class="iconbtn" data-gear aria-label="Einstellungen: Ton, Mister Konfetti, Spiel-Logs">${ICON.gear}</button></div>
+      <i class="cloud" style="left:58%;top:17%"></i><i class="cloud" style="left:-8%;top:30%;scale:.8;animation-duration:80s"></i>
+      <svg class="flags" style="top:36%" viewBox="0 0 420 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4q210 44 420 0" fill="none" stroke="#fffaf0" stroke-width="3"/>${['#ef476f', '#ffd166', '#43d08a', '#8b46e0', '#ff9a3c', '#3a86ff', '#ef476f', '#ffd166', '#43d08a']
+        .map((c, i) => `<path d="M${14 + i * 44} ${[9, 17, 22, 25, 26, 25, 22, 17, 9][i]}h26l-13 26z" fill="${c}"/>`)
+        .join('')}</svg>
+      <i class="hill" style="bottom:0;height:52%;background:#9fdc7c"></i><i class="hill" style="bottom:0;height:43%;background:#7cc464;left:-40%"></i>
+      <div class="logo"><h1 aria-label="StartyParty">Starty<span>Party</span></h1></div>
+      <div class="homescene"><div class="stfig"></div>${bandHtml()}</div>
+      <div class="homebtns">
+        ${err}
+        <button class="mebtn" data-me>${meLabel()}</button>
+        ${canResume ? `<button class="btn green" data-go="resume">Letzte Party fortsetzen${save!.s.code !== 'SOLO' ? ` (${esc(save!.s.code)})` : ''}</button>` : ''}
+        <button class="btn big huge pink" data-go="create">Party starten</button>
+        <div class="duo"><button class="btn white" data-go="join">Beitreten</button><button class="btn white" data-go="solo">Allein üben</button></div>
       </div>
-      ${canResume ? `<button class="btn big white" data-go="resume">Letzte Party fortsetzen${save!.s.code !== 'SOLO' ? ` (Raum ${esc(save!.s.code)})` : ''}</button>` : ''}
-      <button class="btn big" data-go="solo">Allein gegen Bots</button>
-      <button class="btn big blue" data-go="create">Party erstellen</button>
-      <button class="btn big pink" data-go="join">Party beitreten</button>
-      <button class="btn ghost" data-go="logs">Spiel-Logs${loadLogs().length ? ` (${loadLogs().length})` : ''}</button>
-      ${updateButton('btn ghost')}
-      ${err}
-    </div></div>`;
-    void markUpdates(app);
-    const nameI = $<HTMLInputElement>('#name')!;
-    nameI.addEventListener('input', () => {
-      profile.name = nameI.value.slice(0, 14);
-      saveProfile();
-    });
-    $('#chars')!.addEventListener('click', (e) => {
-      const b = (e.target as Element).closest('[data-char]') as HTMLElement | null;
-      if (!b) return;
-      profile.char = b.dataset.char as CharId;
-      saveProfile();
-      $('#chars')!.innerHTML = charPicker(profile.char);
+    </div>`;
+    mister.mount($('.homescene .stfig')!, 'laugh', 'cheer');
+    $('[data-me]')!.addEventListener('click', () => {
+      sfx.tap();
+      editMe(() => {
+        const b = $('[data-me]');
+        if (b) b.innerHTML = meLabel();
+        app.querySelectorAll('.homescene .fig').forEach((f) => f.remove());
+        $('.homescene')?.insertAdjacentHTML('beforeend', bandHtml());
+      });
     });
     app.querySelectorAll<HTMLElement>('[data-go]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -665,23 +757,20 @@ function go(to: string, msg = '') {
     );
   } else if (to === 'solo') {
     const modes: [string, string][] = [
-      ['2', '1 gegen 1'],
-      ['3', 'Zu dritt'],
-      ['4', 'Zu viert'],
-      ['teams', 'Team 2 gegen 2'],
+      ['2', 'Einer'],
+      ['3', 'Zwei'],
+      ['4', 'Drei'],
+      ['teams', 'Im Team'],
     ];
-    setScreenHtml(`<div class="barscreen">${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Solo</h1><p>Du gegen Bots auf diesem Gerät</p></div>
-      <div class="card">
-        <h3>Modus</h3>${opts('mode', modes, soloCfg.mode)}
-        <p class="muted">Bei „Team“ spielst du mit einem Bot gegen zwei Bots.</p>
-        <h3>Bot-Stärke</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
-        ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? DEFAULT_BOARD)}`}
+    setScreenHtml(`<div class="barscreen"><div class="screen">${head('Allein üben')}
+      ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : boardPicker(soloCfg.board ?? DEFAULT_BOARD)}
+      <div class="settings">
+        <h3>Gegner</h3>${opts('mode', modes, soloCfg.mode)}
+        <h3>Wie gut sind sie?</h3>${opts('diff', [['easy', 'Leicht'], ['medium', 'Mittel'], ['hard', 'Schwer']], soloCfg.diff)}
         ${roundsPicker(soloCfg.rounds, soloCfg.board ?? DEFAULT_BOARD, !!soloCfg.mgOnly)}
+        <h3>Mister Konfetti</h3>${talkSeg()}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '', soloCfg.mgCat ?? '', soloCfg.mode === 'teams' ? 4 : Number(soloCfg.mode))}
-      </div>
-      <button class="btn ghost" data-back>Zurück</button>
-    </div></div><div class="startbar"><button class="btn big pink" data-start>Los geht's!</button></div></div>`, again);
+      </div></div><div class="startbar"><button class="btn big pink" data-start>Los geht’s!</button></div></div>`, again);
     app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'mgCat' | 'board';
@@ -709,37 +798,27 @@ function go(to: string, msg = '') {
     });
     $('[data-back]')!.addEventListener('click', () => go('menu'));
   } else if (to === 'create') {
-    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Party</h1><p>Wie wollt ihr spielen?</p></div>
-      <button class="card" style="text-align:left;cursor:pointer" data-mode="tv">
-        <h2>Laptop/TV ist das Spielbrett</h2>
-        <p style="margin:0">Dieses Gerät zeigt das Brett groß für alle. Jeder nimmt sein Handy als Controller. Ideal am Fernseher oder Laptop.</p>
-      </button>
-      <button class="card" style="text-align:left;cursor:pointer" data-mode="player">
-        <h2>Jeder am eigenen Handy</h2>
-        <p style="margin:0">Du spielst auf diesem Handy mit. Alle sehen das Brett auf ihrem eigenen Bildschirm.</p>
-      </button>
+    app.innerHTML = `<div class="screen">${head('Party starten')}<div class="wrap">
       ${err}
-      <p class="muted" style="color:#fff">Tipp: Am besten seid ihr im selben WLAN. Das Host-Gerät muss während des Spiels geöffnet bleiben.</p>
-      <button class="btn ghost" data-back>Zurück</button>
+      <button class="card pick" data-mode="tv">${PICK_TV}<span><h2>Großer Bildschirm</h2><p>Fernseher oder Laptop zeigt das Brett, alle spielen mit ihrem Handy.</p></span></button>
+      <button class="card pick" data-mode="player">${PICK_PHONE}<span><h2>Nur Handys</h2><p>Jeder sieht alles auf dem eigenen Handy. Du spielst auf diesem hier mit.</p></span></button>
+      <p style="margin:4px 6px;font-weight:800;color:#0f3650">Am besten seid ihr im selben WLAN. Dieses Gerät muss während des Spiels offen bleiben.</p>
     </div></div>`;
     app.querySelectorAll<HTMLElement>('[data-mode]').forEach((b) => b.addEventListener('click', () => void startHost(b.dataset.mode === 'tv')));
     $('[data-back]')!.addEventListener('click', () => go('menu'));
   } else if (to === 'join') {
     const pre = new URLSearchParams(location.search).get('join') ?? store.get('lastCode', '');
-    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Beitreten</h1><p>Scanne den QR-Code oder gib den Code ein</p></div>
+    app.innerHTML = `<div class="screen">${head('Beitreten')}<div class="wrap">
       <div class="card">
         <label class="field">Raum-Code<input class="txt code" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(pre)}"></label>
         <div style="height:12px"></div>
-        ${canScan() ? '<button class="btn blue" style="width:100%" data-scan>QR-Code scannen</button><div style="height:12px"></div>' : ''}
+        ${canScan() ? '<button class="btn white" style="width:100%" data-scan>QR-Code scannen</button><div style="height:12px"></div>' : ''}
         <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" value="${esc(profile.name)}"></label>
         <h3>Deine Figur</h3><div id="chars">${charPicker(profile.char)}</div>
         <div style="height:12px"></div>
         <button class="btn big pink" data-join>Beitreten</button>
         ${err}
       </div>
-      <button class="btn ghost" data-back>Zurück</button>
     </div></div>`;
     const ci = $<HTMLInputElement>('#code')!;
     const nameI = $<HTMLInputElement>('#name')!;
@@ -795,14 +874,12 @@ function go(to: string, msg = '') {
         return `<li>${fmt(l.start)} · ${dur} Min.${l.end ? '' : ' · abgebrochen'}${one}<small>${names}</small><small>${mgs} ${mgs === 1 ? 'Minispiel' : 'Minispiele'} · ${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}</small></li>`;
       })
       .join('');
-    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Spiel-Logs</h1><p>Gesammelt auf diesem Gerät</p></div>
+    app.innerHTML = `<div class="screen">${head('Spiel-Logs')}<div class="wrap">
       <div class="card">
         ${logs.length ? `<ul class="loglist">${items}</ul><p class="muted">${logs.length} ${logs.length === 1 ? 'Partie' : 'Partien'}, ${Math.ceil(logsSize() / 1024)} KB</p>` : '<p>Noch keine Partien aufgezeichnet. Logs entstehen auf dem Gerät, das die Party erstellt (oder allein spielt).</p>'}
-        <p class="muted">Mitgeschrieben werden Spielablauf, Minispiel-Ergebnisse, Wartezeiten, Verbindungsabbrüche, Bildrate, Fehler und eure Notizen (Stift-Knopf im Spiel). Die Logs bleiben hier, bis du sie löschst.</p>
+        <p class="muted">Mitgeschrieben werden Spielablauf, Minispiel-Ergebnisse, Wartezeiten, Verbindungsabbrüche, Bildrate, Fehler und eure Notizen (im Menü des Spiels). Die Logs bleiben hier, bis du sie löschst.</p>
       </div>
-      ${logs.length ? '<button class="btn big blue" data-export>Exportieren</button><button class="btn white" data-clear>Alle löschen</button>' : ''}
-      <button class="btn ghost" data-back>Zurück</button>
+      ${logs.length ? '<button class="btn big pink" data-export>Exportieren</button><button class="btn white" data-clear>Alle löschen</button>' : ''}
     </div></div>`;
     $('[data-export]')?.addEventListener('click', async () => {
       const r = await shareOrDownload();
@@ -815,7 +892,9 @@ function go(to: string, msg = '') {
     });
     $('[data-back]')!.addEventListener('click', () => go('menu'));
   } else if (to === 'wait') {
-    app.innerHTML = `${topbar(`<button class="iconbtn" data-exit aria-label="Abbrechen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap"><div class="logo"><h1>Starty<span>Party</span></h1></div>${err || '<p class="muted" style="color:#fff;text-align:center">Einen Moment…</p>'}</div></div>`;
+    app.innerHTML = `<div class="home"><header class="mhead" style="z-index:3"><button class="iconbtn" data-exit aria-label="Abbrechen">${ICON.back}</button></header><i class="hill" style="bottom:0;height:43%;background:#7cc464"></i>
+      <div class="homescene"><div class="stfig"></div></div><div class="homebtns" style="padding-bottom:16vh">${err || '<p class="waitmsg">Einen Moment …</p>'}</div></div>`;
+    mister.mount($('.homescene .stfig')!, 'talk', 'point');
   }
 }
 

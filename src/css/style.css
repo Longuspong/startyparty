@@ -1,0 +1,1088 @@
+[hidden] {
+  display: none !important;
+}
+:root {
+  --ink: #1d1b26;
+  --paper: #fffaf0;
+  --sea: #2f8fc4;
+  --sea2: #3d9fcf;
+  --sun: #ffd166;
+  --pink: #ef476f;
+  --blue: #3a86ff;
+  --green: #2bb673;
+  --violet: #9b5de5;
+  --t0: #3a86ff;
+  --t1: #ef476f;
+  --r: 18px;
+  --head: 'Lilita One', 'Arial Rounded MT Bold', system-ui, sans-serif;
+  --body: 'Nunito', system-ui, sans-serif;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--sea);
+  color: var(--ink);
+  font: 16px/1.45 var(--body);
+  overscroll-behavior: none;
+}
+body {
+  overflow: hidden;
+  /* Ein Spiel, keine Webseite: Texte lassen sich nicht markieren (langes Drücken öffnet kein Kopieren-Menü) */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+  font-weight: 400;
+  margin: 0;
+  line-height: 1.05;
+}
+#app {
+  height: 100dvh;
+  width: 100vw;
+  position: relative;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.btn:focus-visible,
+.chip:focus-visible,
+.opt:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 2px;
+}
+label.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 800;
+}
+input.txt {
+  font: 700 18px var(--body);
+  padding: 12px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  width: 100%;
+}
+input.code {
+  font: 400 34px var(--head);
+  text-align: center;
+  letter-spacing: 10px;
+  text-transform: uppercase;
+}
+.muted {
+  color: #5d5a6b;
+  font-size: 14px;
+}
+.err {
+  color: #b3133b;
+  font-weight: 800;
+}
+.tag {
+  font-size: 13px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #eee6d6;
+  white-space: nowrap;
+}
+.boardwrap canvas.board3d {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.float3d {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font: 400 34px var(--head);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+  animation: rise 1.6s ease-out forwards;
+  z-index: 4;
+  white-space: nowrap;
+}
+@keyframes rise {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-70px);
+    opacity: 0;
+  }
+}
+.banner {
+  background: var(--paper);
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  padding: 18px 26px;
+  text-align: center;
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
+  animation: pop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  max-width: min(92vw, 520px);
+}
+.banner h2 {
+  font-size: clamp(30px, 8vw, 54px);
+}
+.banner p {
+  margin: 8px 0 0;
+  font-weight: 800;
+  font-size: 18px;
+}
+/* Runde 1: wofür es den Bonus-Pokal gibt */
+.banner p.bonus {
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  font-size: 16px;
+}
+.banner p.bonus b {
+  display: block;
+  font-size: 19px;
+}
+.banner.blue {
+  background: var(--blue);
+  color: #fff;
+}
+.banner.red {
+  background: var(--pink);
+  color: #fff;
+}
+.banner.green {
+  background: var(--green);
+  color: #fff;
+}
+.banner.sun {
+  background: var(--sun);
+}
+.banner.teal {
+  background: #14b8a6;
+  color: #fff;
+}
+/* Schummelhummel: gelb-schwarz gestreift */
+.banner.bee {
+  background: repeating-linear-gradient(135deg, #ffc23d 0 26px, #ffb31a 26px 52px);
+  color: #2b2340;
+  border-color: #2b2340;
+}
+/* Schnapp-Kirsche: Sahnerosa mit Kirschrot */
+.banner.cherry {
+  background: repeating-linear-gradient(135deg, #ff8fb8 0 26px, #ff7aa9 26px 52px);
+  color: #fff;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+.mgstage {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.waiting {
+  /* deckt alles ab (keine Eingaben mehr), lässt die Szene aber sichtbar */
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-items: end;
+  padding: 10px 10px calc(16px + env(safe-area-inset-bottom));
+  background: linear-gradient(rgba(29, 27, 38, 0) 55%, rgba(29, 27, 38, 0.5));
+  z-index: 6;
+  animation: waitin 0.4s ease-out;
+}
+.waiting .banner {
+  padding: 10px 18px;
+}
+.waiting .banner h2 {
+  font-size: clamp(24px, 7vw, 34px);
+  margin: 0;
+}
+@keyframes waitin {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.teams {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.pauseov {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  place-items: center;
+  background: rgba(29, 27, 38, 0.55);
+  backdrop-filter: blur(2px);
+}
+.pauseov.soon {
+  inset: calc(64px + env(safe-area-inset-top)) 0 auto 0;
+  background: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+.pausecard {
+  background: #fffaf0;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  padding: 20px 26px;
+  text-align: center;
+  box-shadow: 0 6px 0 var(--ink);
+  min-width: 240px;
+  pointer-events: auto;
+}
+.pausecard h2 {
+  margin: 0 0 6px;
+  font-size: 2.2rem;
+}
+.pausecard p {
+  margin: 0 0 12px;
+  font-weight: 800;
+}
+.pausecard .pauseleave {
+  margin-top: 10px;
+  width: 100%;
+}
+.pauseov.soon .pausecard {
+  padding: 10px 16px;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pauseov.soon .pausecard p {
+  margin: 0;
+}
+.netwarn {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 70;
+  background: var(--pink);
+  color: #fff;
+  font-weight: 900;
+  text-align: center;
+  padding: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.banner.slim {
+  padding: 10px 20px;
+}
+.banner.slim h2 {
+  font-size: clamp(24px, 6.5vw, 40px);
+}
+.banner.slim p {
+  font-size: 16px;
+  margin-top: 4px;
+}
+
+/* ---------- 3D-Minispiele ---------- */
+.mgstage canvas.mg3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+/* Luft-Hockey: Tor = Spielstand leuchtet kurz auf (statt Schriftzug übers Feld) */
+.hkscore.goal {
+  animation: hkgoal 1.2s ease-out;
+}
+@keyframes hkgoal {
+  0%,
+  40% {
+    box-shadow: 0 0 0 6px var(--goalc, #ffd166);
+    transform: scale(1.15);
+  }
+  100% {
+    box-shadow: 0 0 0 0 var(--goalc, #ffd166);
+    transform: none;
+  }
+}
+
+/* ---------- Joystick ---------- */
+.joy {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.joyzone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 62%;
+  height: 55%;
+  pointer-events: auto;
+  touch-action: none;
+}
+.joyhint {
+  position: absolute;
+  left: 22px;
+  bottom: 30px;
+  background: rgba(29, 27, 38, 0.55);
+  color: #fff;
+  border-radius: 99px;
+  padding: 6px 12px;
+  font: 800 14px var(--body);
+}
+.joybase {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  border: 3px solid rgba(29, 27, 38, 0.6);
+}
+.joyknob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: #fff;
+  border: 4px solid var(--ink);
+}
+.joybtn {
+  position: absolute;
+  right: 18px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  border: 4px solid var(--ink);
+  background: #c9c4d6;
+  pointer-events: auto;
+  touch-action: none;
+  overflow: hidden;
+  font: 400 19px var(--head);
+  color: var(--ink);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+.joybtn span {
+  position: relative;
+  z-index: 1;
+}
+.joybtn i {
+  position: absolute;
+  inset: 0;
+  background: var(--sun);
+  transform-origin: bottom;
+  transform: scaleY(1);
+}
+.joybtn.ready i {
+  background: var(--pink);
+}
+.joybtn.ready span {
+  color: #fff;
+}
+.joybtn.on {
+  /* nur transform: läuft auf der Grafikkarte, ohne Neuzeichnen über dem 3D-Bild */
+  transform: translateY(4px) scale(0.96);
+}
+.wcell {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.wcell .mgstage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Ladeanzeige im Aktionsknopf als eigene Ebene: billig zu animieren */
+.joybtn i {
+  will-change: transform;
+}
+.joybtn {
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ---------- Slot-Räder vor dem Minispiel ---------- */
+.slots {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+/* ---------- Punkte-Animationen ---------- */
+.cfx {
+  position: fixed;
+  z-index: 60;
+  width: 9px;
+  height: 6px;
+  margin: -3px 0 0 -4px;
+  border-radius: 2px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.pop {
+  animation: popIn 0.45s cubic-bezier(.3, 1.6, .5, 1);
+}
+@keyframes popIn {
+  0% {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.3);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ---------- Fehleranzeige ---------- */
+.errbox {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 100;
+  background: #ff4d6d;
+  color: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font: 700 14px var(--body);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Schleuder-Zielen (Minigolf): Kraftbalken und Zuglinie */
+.archpow {
+  width: min(62vw, 260px);
+  height: 12px;
+  margin: 0 auto 8px;
+  border-radius: 8px;
+  background: rgba(20, 18, 40, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+}
+.archpow i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffd166, #ff8f5a 70%, #ef476f);
+}
+.archpow.hot i {
+  animation: archhot 0.12s infinite alternate;
+}
+@keyframes archhot {
+  to {
+    opacity: 0.55;
+  }
+}
+.archdrag {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+}
+.archdrag line {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-dasharray: 6 6;
+  opacity: 0.85;
+}
+.archdrag circle:nth-of-type(1) {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  opacity: 0.8;
+}
+.archdrag circle:nth-of-type(2) {
+  fill: #ffd166;
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+.archgrab {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.archgrab i {
+  width: 74px;
+  height: 74px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  box-shadow: 0 0 0 3px rgba(29, 27, 38, 0.5);
+  animation: cwpulse 0.6s ease-in-out infinite alternate;
+}
+.archgrab span {
+  font: 800 13px var(--body);
+  color: #fff;
+  background: rgba(29, 27, 38, 0.6);
+  border-radius: 99px;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+.archgrab.nudge {
+  animation: cwshake 0.25s;
+}
+
+/* Seil-Sprint: Daumen am Seil */
+.climbthumb {
+  position: absolute;
+  z-index: 5;
+  width: 70px;
+  height: 70px;
+  margin: -35px 0 0 -35px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: rgba(255, 209, 102, 0.35);
+  box-shadow: 0 0 0 3px rgba(29, 27, 38, 0.45);
+  pointer-events: none;
+}
+
+/* ---------- Schnick-Schnack: drei große Knöpfe ---------- */
+.rpsbtns {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  pointer-events: auto;
+  margin-top: 6px;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.rpsbtn {
+  width: min(28vw, 120px);
+  aspect-ratio: 1 / 1.05;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.35);
+  font: 400 16px var(--head);
+  color: var(--ink);
+  touch-action: manipulation;
+  transition: transform 0.08s, opacity 0.2s;
+}
+.rpsbtn b {
+  font-size: clamp(34px, 11vw, 52px);
+  line-height: 1;
+}
+.rpsbtn.sel {
+  background: var(--sun);
+  transform: translateY(5px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.rpsbtns.off .rpsbtn:not(.sel) {
+  opacity: 0.45;
+}
+.rpsbtns.off {
+  pointer-events: none;
+}
+.rpsbtns.wait .rpsbtn {
+  background: #e6e2ef;
+}
+
+.rpstime {
+  color: #fff;
+  -webkit-text-stroke: 2px var(--ink);
+}
+.rpstime.hurry {
+  color: var(--sun);
+}
+.rpsbar {
+  width: min(70vw, 320px);
+  height: 12px;
+  margin: 4px auto 2px;
+  border: 3px solid var(--ink);
+  border-radius: 99px;
+  background: #fff;
+  overflow: hidden;
+}
+.rpsbar i {
+  display: block;
+  height: 100%;
+  background: var(--sun);
+  transform-origin: left center;
+}
+
+/* Hüpf-Parcours: Fortschrittsleiste am Rand */
+.xbar {
+  position: absolute;
+  right: 8px;
+  top: 64px;
+  bottom: 90px;
+  width: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.xflag {
+  font-size: 20px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.xtrack {
+  position: relative;
+  flex: 1;
+  width: 8px;
+  border-radius: 4px;
+  background: rgba(29, 27, 38, 0.35);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+.xdot {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: 0 0 -11px -11px;
+  border-radius: 50%;
+  border: 2px solid var(--ink, #1d1b26);
+  display: grid;
+  place-items: center;
+  transition: bottom 0.25s ease-out;
+  font-style: normal;
+}
+.xdot b {
+  font: 900 10px var(--body);
+  color: #1d1b26;
+}
+.xdot.me {
+  width: 28px;
+  height: 28px;
+  margin: 0 0 -14px -14px;
+  z-index: 2;
+  box-shadow: 0 0 0 3px #ffd166;
+}
+.xdot.fin {
+  box-shadow: 0 0 0 3px #2bd46f;
+}
+
+/* ---------- Ruder-Rennen: Zugflächen ---------- */
+.rowui {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38%;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  padding: 0 8px calc(10px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.rowzone {
+  position: relative;
+  flex: 1;
+  border-radius: 20px;
+  border: 3px dashed rgba(255, 255, 255, 0.85);
+  background: rgba(29, 27, 38, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+.rowzone b {
+  font: 900 20px var(--body);
+}
+.rowzone span {
+  font: 800 14px var(--body);
+  text-align: center;
+  padding: 0 10px;
+}
+.rowzone i {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 10px;
+  height: 8px;
+  border-radius: 4px;
+  background: #ffd166;
+  transform-origin: left;
+}
+.rowzone.ready {
+  border-color: #ffd166;
+}
+.rowzone.pulse {
+  animation: rowpulse 0.3s;
+}
+@keyframes rowpulse {
+  from {
+    background: rgba(255, 209, 102, 0.45);
+  }
+  to {
+    background: rgba(29, 27, 38, 0.18);
+  }
+}
+
+/* Lichtspur: zwei Dreh-Knöpfe */
+.trailui {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  z-index: 5;
+  display: flex;
+  gap: 10px;
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.trailui button {
+  pointer-events: auto;
+  flex: 1;
+  border: 0;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 3px solid rgba(255, 255, 255, 0.7);
+  color: #fff;
+  font: 900 40px/1 var(--body);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.trailui button b {
+  font: 900 16px var(--body);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.trailui button.on {
+  background: #ffd166;
+  border-color: #ffd166;
+  color: #1d1b26;
+  transform: scale(0.97);
+}
+
+/* Maulwurf-Jagd: gemeinsamer Konfetti-Balken */
+.molebar {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 58px;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(29, 27, 38, 0.35);
+  overflow: hidden;
+}
+.molebar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #ffd166, #ef476f);
+  transition: width 0.2s;
+}
+
+.rowgap {
+  flex: 1;
+}
+
+/* Fortschrittsbalken und Halteflächen (Fahrrad-Spiel) */
+.levbar {
+  position: absolute;
+  left: 8%;
+  right: 12%;
+  top: 60px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(29, 27, 38, 0.3);
+}
+.levbar i {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+}
+.levflag {
+  position: absolute;
+  right: -24px;
+  top: -9px;
+  font-size: 18px;
+}
+.levzone b {
+  font-size: 26px;
+}
+
+/* Kissen-Kanone: zwei große Knöpfe unten */
+.pillowpad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 0 12px calc(14px + env(safe-area-inset-bottom));
+  pointer-events: auto;
+}
+.pillowpad > button {
+  height: min(24vh, 150px);
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 4px solid var(--ink);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.35);
+  font: 400 17px var(--head);
+  color: var(--ink);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.06s;
+}
+.pillowpad > button b {
+  font-size: clamp(30px, 10vw, 48px);
+  line-height: 1;
+}
+.pillowpad > button.on,
+.pillowpad > button.hold {
+  background: var(--sun);
+  transform: translateY(5px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- Notizen und Spiel-Logs ---------- */
+.notesheet {
+  z-index: 95;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.notesheet .banner h2 {
+  font-size: 30px;
+}
+.notesheet .tags {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+.notesheet .tags .btn {
+  min-height: 40px;
+  padding: 4px 12px;
+  font-size: 15px;
+}
+.notesheet .tags .btn.on {
+  background: var(--sun);
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.notesheet textarea {
+  font: 700 16px var(--body);
+  padding: 10px 12px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  width: 100%;
+  resize: none;
+  margin-bottom: 12px;
+}
+.loglist {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-weight: 700;
+}
+.loglist li {
+  padding: 8px 0;
+  border-bottom: 2px dashed rgba(0, 0, 0, 0.15);
+}
+.loglist li small {
+  display: block;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+/* Unsichtbare Bühne zum Vorladen der nächsten Minispiel-Szene */
+.mgpreload {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+/* Geschenkeladen: Countdown, wenn der Host drängelt */
+.rush {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  width: min(100%, 360px);
+  margin: 0 auto 6px;
+}
+.rush b {
+  font: 400 16px var(--head);
+  color: var(--pink);
+}
+.rushbar {
+  width: 100%;
+  height: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.rushbar i {
+  display: block;
+  height: 100%;
+  background: var(--pink);
+  transform-origin: left;
+  animation: rushdrain linear forwards;
+}
+@keyframes rushdrain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Keks-Ausstecher: alle Kekse im Vergleich (Ergebnis) */
+.cookiegal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  width: min(560px, 100%);
+  margin: 4px auto 0;
+}
+.cookietile {
+  background: #fff8ec;
+  border: 3px solid var(--ink, #1d1b26);
+  border-radius: 18px;
+  padding: 8px 8px 6px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.cookietile.me {
+  background: #ffe7a3;
+}
+.cookietile svg {
+  width: 100%;
+  aspect-ratio: 1;
+}
+.cookietile b {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.cookietile small {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* QR-Code scannen */
+.scanov {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+.scanov video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scanframe {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(68vw, 52vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 5px solid #fff;
+  border-radius: 26px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.45);
+}
+.scanov p {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: center;
+  font-weight: 800;
+}
+.scanov .iconbtn {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+}

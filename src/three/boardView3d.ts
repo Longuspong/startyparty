@@ -233,7 +233,7 @@ export class BoardView3D {
 
     this.mapBtn = document.createElement('button');
     this.mapBtn.className = 'mapbtn';
-    this.mapBtn.textContent = 'Übersicht';
+    this.mapBtn.textContent = 'Karte';
     this.mapBtn.addEventListener('click', () => {
       this.overview = !this.overview;
       this.free = null;
@@ -487,12 +487,46 @@ export class BoardView3D {
     this.paused = p;
   }
 
+  /** Von Anzeigen verdeckte Ränder (Pixel): Die Kamera richtet sich nach dem freien Teil dazwischen */
+  private inset = { top: 0, bottom: 0, toTop: 0, toBottom: 0, left: 0, right: 0 };
+  setInsets(top: number, bottom: number, left = 0, right = 0) {
+    const i = this.inset;
+    [i.left, i.right] = [left, right];
+    const first = !i.toTop && !i.toBottom;
+    [i.toTop, i.toBottom] = [top, bottom];
+    if (first) [i.top, i.bottom] = [top, bottom];
+    this.frustum();
+  }
+
+  /** Freie Bildhöhe zwischen den Anzeigen */
+  private get freeH() {
+    const h = this.wrap.clientHeight || 1;
+    return Math.max(h * 0.35, h - this.inset.top - this.inset.bottom);
+  }
+
+  private frustum() {
+    const w = this.wrap.clientWidth || 1;
+    const h = this.wrap.clientHeight || 1;
+    const { top, left, right } = this.inset;
+    const free = Math.max(w * 0.4, w - left - right);
+    this.camera.aspect = free / this.freeH;
+    this.camera.setViewOffset(free, this.freeH, -left, -top, w, h);
+  }
+
+  private easeInsets(dt: number) {
+    const i = this.inset;
+    if (Math.abs(i.toTop - i.top) + Math.abs(i.toBottom - i.bottom) < 0.5) return;
+    const k = 1 - Math.exp(-dt * 6);
+    i.top += (i.toTop - i.top) * k;
+    i.bottom += (i.toBottom - i.bottom) * k;
+    this.frustum();
+  }
+
   private resize() {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.frustum();
     this.syncButtons();
   }
 
@@ -501,7 +535,7 @@ export class BoardView3D {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
     this.mapBtn.hidden = w / h >= 1.15 || w >= 700;
-    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Übersicht';
+    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Karte';
     this.followBtn.hidden = !this.free;
   }
 
@@ -1214,6 +1248,7 @@ export class BoardView3D {
     if (this.cake) animCake(this.cake, t);
     const lootAt = this.animCherries(now, dt, t);
     const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly ?? lootAt);
+    this.easeInsets(dt);
     this.updateCamera(dt, act, look);
     for (const ic of this.icons) ic.rotation.y = this.cam.az;
     this.ghosts.update(dt, this.camera.position, () => this.mustSee(act));
@@ -1604,7 +1639,7 @@ export class BoardView3D {
     const pan = (dx: number, dy: number) => {
       const f = startFree();
       const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-      const per = (2 * f.dist * tanH) / (this.wrap.clientHeight || 1);
+      const per = (2 * f.dist * tanH) / this.freeH;
       const right = new THREE.Vector3(Math.cos(f.az), 0, -Math.sin(f.az));
       const fwd = new THREE.Vector3(-Math.sin(f.az), 0, -Math.cos(f.az));
       f.look.addScaledVector(right, -dx * per).addScaledVector(fwd, (dy * per) / Math.max(0.5, Math.sin(f.el)));
