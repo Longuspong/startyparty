@@ -213,7 +213,7 @@ function trackPerf(s: GameState) {
   const game = s.phase.k === 'mgPlay' ? s.phase.game : '';
   if (game === perf.running) return;
   const r = perf.end();
-  if (r) logLocal({ e: 'perf', ...r, device: deviceInfo() });
+  if (r) logLocal({ e: 'perf', ...r, device: deviceInfo(), ...(sess?.client ? { net: sess.client.netStats() } : {}) });
   if (game) perf.begin(game);
 }
 
@@ -324,6 +324,8 @@ async function startHost(tv: boolean, restore?: Save) {
       const code = await h.start(e.s.code, !!restore);
       e.s.code = code;
     } catch (err) {
+      // schon wieder verlassen, während der Raum noch aufging
+      if (sess?.host !== h) return;
       teardown();
       go('create', `Raum konnte nicht geöffnet werden (${esc((err as { type?: string }).type ?? 'Fehler')}). Bist du online?`);
       return;
@@ -370,7 +372,7 @@ function startClient(code: string) {
   sess = { role: 'client', me: myId, client: c };
   void keepAwake();
   go('wait', 'Verbinde mit Raum ' + code + '…');
-  c.start();
+  void c.start();
 }
 
 // ---------- Darstellung ----------

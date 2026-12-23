@@ -71,6 +71,8 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
+- Spielbewegungen laufen über einen zweiten, schnellen Kanal: Verlorene Pakete werden übersprungen statt nachgeliefert, und der Bildpuffer passt sich der Verbindung an. So stottert es auch bei wackligem Netz kaum.
+- Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 - Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
 - Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
@@ -110,7 +112,7 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 ### Spiel-Logs
 
-Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät.
+Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
 
 - **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
 - Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
@@ -142,3 +144,13 @@ Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?p
 ## Hosting
 
 Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht.
+
+## Mobile Daten: Vermittlung (TURN) einrichten
+
+Ohne Vermittlung klappt die Verbindung zuverlässig nur im selben WLAN. Die früher mitgelieferten kostenlosen Server von PeerJS gibt es nicht mehr. Einmalig einrichten:
+
+1. Bei [Cloudflare](https://dash.cloudflare.com) unter „Realtime“ einen TURN-Schlüssel anlegen.
+2. In Vercel beim Projekt unter „Environment Variables“ eintragen: `TURN_KEY_ID` (Turn Token ID) und `TURN_KEY_TOKEN` (API Token). Für Production und Preview.
+3. Neu deployen.
+
+`api/turn.js` holt damit kurzlebige Zugangsdaten für die Handys. Der Schlüssel selbst bleibt auf dem Server und gehört nie ins Repository.

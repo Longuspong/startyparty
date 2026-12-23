@@ -5,6 +5,7 @@ import { BOARD } from '../core/board';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
 import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
+import { RtDelay } from '../net/delay';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
 import { makeRng } from '../core/rng';
 import { MG_UI } from '../minigames';
@@ -55,6 +56,7 @@ export class GameView {
   /** Wann das aktuelle Minispiel für alle losging (performance.now) */
   private playStart = 0;
   private rtBuf: { at: number; s: RtSnap }[] = [];
+  private rtDelay = new RtDelay();
   private introKey = '';
   private wheelTimer: ReturnType<typeof setTimeout> | null = null;
   private diceTimer: ReturnType<typeof setInterval> | null = null;
@@ -92,7 +94,9 @@ export class GameView {
   }
 
   onRt(snap: RtSnap) {
-    this.rtBuf.push({ at: performance.now(), s: snap });
+    const at = performance.now();
+    this.rtDelay.push(at, snap.t);
+    this.rtBuf.push({ at, s: snap });
     if (this.rtBuf.length > 40) this.rtBuf.shift();
   }
 
@@ -1258,8 +1262,10 @@ export class GameView {
       rt: {
         snaps: () => this.rtBuf,
         input: (i: { x: number; y: number; b: boolean }) => !spectator && this.v.send({ t: 'input', ...i }),
-        // Auf dem Host kommen Schnappschüsse ohne Netz-Verzögerung an
-        delay: this.v.isHost ? 45 : 110,
+        // Auf dem Host kommen Schnappschüsse ohne Netz-Verzögerung an, sonst richtet es sich nach der Verbindung
+        get delay() {
+          return self.v.isHost ? 45 : self.rtDelay.value;
+        },
       },
     };
     // Alle Spiele bauen ihre Szene schon während des Countdowns auf: so sieht man gleich, wo man steht.
