@@ -262,7 +262,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Minigolf',
     cat: 'ffa',
     shared: true,
-    rules: 'Alle spielen gleichzeitig drei Minigolf-Bahnen, von oben gesehen. Fass irgendwo auf den Bildschirm und zieh zurück wie bei einer Schleuder: Richtung und Stärke siehst du an den Punkten, loslassen = Schlag. Pilze federn, Sand bremst, Wasser kostet einen Strafschlag, und die Drehmühle steht oft im Weg. Höchstens 6 Schläge pro Loch, sonst zählt es 7. Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
+    rules: 'Alle spielen gleichzeitig drei Minigolf-Bahnen, schräg von oben gesehen. Fass irgendwo auf den Bildschirm und zieh zurück wie bei einer Schleuder: Richtung und Stärke siehst du an den Punkten, loslassen = Schlag. Pilze federn, Sand bremst, Wasser kostet einen Strafschlag, und die Drehmühle steht oft im Weg. Höchstens 6 Schläge pro Loch, sonst zählt es 7. Wer insgesamt die wenigsten Schläge braucht, gewinnt.',
     controls: 'Zurückziehen wie eine Schleuder, loslassen',
     duration: GOLF.duration,
     higherBetter: false,
