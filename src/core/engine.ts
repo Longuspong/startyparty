@@ -1,5 +1,6 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
 import { BONUS, BONUS_IDS, bonusWinner } from './bonus';
+import { ROUNDS, recRounds } from './rounds';
 import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
@@ -141,7 +142,7 @@ export class Engine {
       code: o.code,
       display: o.display,
       hostPid: null,
-      settings: { mode: 'ffa', rounds: 10, total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', mgCat: '', board: DEFAULT_BOARD },
+      settings: { mode: 'ffa', rounds: recRounds(DEFAULT_BOARD), total: 4, botDiff: 'medium', mgOnly: false, mgPick: '', mgCat: '', board: DEFAULT_BOARD },
       round: 0,
       order: [],
       turnIdx: 0,
@@ -335,7 +336,8 @@ export class Engine {
       case 'settings': {
         if (!isHost || ph.k !== 'lobby') return;
         const st: Settings = { ...s.settings, ...a.patch };
-        st.rounds = clampInt(st.rounds, 3, 20);
+        // Das Menü bietet 5er-Schritte an (siehe rounds.ts), hier zählen nur die Grenzen
+        st.rounds = clampInt(st.rounds, 3, ROUNDS.max);
         st.total = clampInt(st.total, Math.max(2, this.humans.length), 4);
         if (st.mode === 'teams') st.total = 4;
         if (!['easy', 'medium', 'hard'].includes(st.botDiff)) st.botDiff = 'medium';

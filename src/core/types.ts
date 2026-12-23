@@ -45,6 +45,8 @@ export interface Decor {
 export interface BoardDef {
   id: string;
   name: string;
+  /** Empfohlene Rundenzahl: So lange dauert es, bis im Schnitt jeder einen Pokal hat und drei von vier mindestens einen */
+  rounds: number;
   w: number;
   h: number;
   start: number;
