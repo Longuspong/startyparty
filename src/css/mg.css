@@ -61,6 +61,14 @@
   grid-row: span 2;
   align-self: center;
 }
+.wchip em {
+  font-style: normal;
+}
+.wchip u {
+  text-decoration: none;
+  font-size: 9px;
+  vertical-align: 2px;
+}
 .wchip small {
   font: 400 16px/1.05 var(--head);
   white-space: nowrap;
@@ -90,10 +98,33 @@
   text-align: center;
 }
 .wvs {
+  flex: none;
   color: #fff;
   font: 400 15px var(--head);
   -webkit-text-stroke: 4px var(--ink);
   paint-order: stroke fill;
+}
+/* Vier Köpfe auf dem Handy: Kopf und Wert reichen, der Name würde nur abgeschnitten */
+@media (max-width: 560px) {
+  .livestrip:has(.wchip ~ .wchip ~ .wchip ~ .wchip) .wchip,
+  .rtchips:has(.wchip ~ .wchip ~ .wchip ~ .wchip) .wchip {
+    flex-basis: 84px;
+    & b,
+    & em {
+      display: none;
+    }
+    & small {
+      grid-row: span 2;
+      align-self: center;
+      font-size: 16px;
+    }
+    &:not(:has(small)) {
+      flex-basis: 44px;
+      grid-template-columns: 30px;
+      justify-content: center;
+      padding: 0;
+    }
+  }
 }
 @media (max-width: 400px) {
   .livestrip,
@@ -115,6 +146,22 @@
   }
 }
 @media (max-width: 350px) {
+  .hudpill {
+    padding: 4px 9px;
+    font-size: 15px;
+  }
+  .livestrip:has(.wchip ~ .wchip ~ .wchip ~ .wchip) .wchip small,
+  .rtchips:has(.wchip ~ .wchip ~ .wchip ~ .wchip) .wchip small {
+    font-size: 13px;
+  }
+  .wchip:has(small) {
+    grid-template-columns: 22px minmax(0, 1fr);
+    padding: 0 2px;
+  }
+  .wchip:has(small) .head {
+    width: 22px;
+    height: 22px;
+  }
   .wchip b:not(:last-child) {
     display: none;
   }
@@ -154,6 +201,10 @@
   padding: calc(64px + env(safe-area-inset-top)) 10px 10px;
   font-family: var(--head);
   pointer-events: none;
+}
+/* Fortschrittsbalken unter der ersten Zeile */
+.mghud:has(> .molebar, > .levbar) {
+  grid-template-rows: auto auto 1fr;
 }
 .mghud.ownchips {
   padding-top: calc(10px + env(safe-area-inset-top));
@@ -373,4 +424,67 @@
 .wname .head {
   width: 30px;
   height: 30px;
+}
+
+/* Spiele mit eigener Punkteleiste: nicht doppelt zeigen */
+.full.play:has(.ownchips) .livestrip {
+  visibility: hidden;
+}
+
+/* Sternen-Echo: Ansage mit Fortschrittspunkten */
+.echotitle {
+  margin-top: -48px;
+  text-align: center;
+}
+.echotitle .hudtitle {
+  margin: 0;
+}
+.echodots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+  max-width: 230px;
+  margin: 9px auto 0;
+}
+.echodots i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.28);
+}
+.echodots i.on {
+  background: #7fe3ff;
+}
+
+/* Quer: Tasten wandern in die Ecken, die Bildmitte bleibt frei */
+@media (min-aspect-ratio: 5/4) {
+  .rowui,
+  .trailui,
+  .pillowpad {
+    height: min(34%, 210px);
+    display: flex;
+    justify-content: space-between;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .rowui .rowzone,
+  .trailui button,
+  .pillowpad > button {
+    flex: 0 1 min(30vw, 300px);
+    height: auto;
+  }
+  .rowgap {
+    flex: 1;
+  }
+  .rowgap ~ .rowzone,
+  .rowui .rowzone:only-child {
+    flex-basis: min(44vw, 420px);
+  }
+  .mghud > .molebar,
+  .mghud > .levbar {
+    justify-self: center;
+    width: min(38vw, 440px);
+    margin: -28px 0 16px;
+  }
 }

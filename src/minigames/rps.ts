@@ -4,7 +4,8 @@ import type { CharId } from '../core/types';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { figure, islandStage, skyClouds } from './kit3d';
+import { side } from './backdrop';
+import { figure } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import { FAUSTUS, NONE, RPS, SIGN_EMOJI, SIGN_NAMES, botPicks, duelScore, pairsOf, roundResult, roundTimes, rpsEnd, type Sign } from './rpsPlan';
 import type { MgStart } from './types';
@@ -133,12 +134,10 @@ export const rps: MgStart = (ctx) => {
   // ---------- Szene ----------
   const st = new Stage3D(ctx.root, { bg: '#b9e3f7', shadow: 9, fov: 40 });
   const sc = st.scene;
-  sc.add(skyClouds(4, 16, 6.5, -9));
+  side(st, 'zelt', { back: 0.5, tall: 11, front: 2.6 });
   const fx = new Particles();
   sc.add(fx.group);
   const SP = 4.6;
-  const isl = islandStage(Math.max(4.2, ordered.length * SP * 0.62));
-  sc.add(isl);
   type Side = { id: string; g: THREE.Group; home: THREE.Vector3; hand: THREE.Group; color: string; shown: string; tag: THREE.Sprite | null; jump: number };
   type Duel = { a: Side; b: Side; x: number; score: THREE.Sprite | null; scoreText: string; rev: number };
   const duels: Duel[] = ordered.map((p, j) => {
@@ -200,11 +199,13 @@ export const rps: MgStart = (ctx) => {
     sc.add(d.score);
   };
 
-  st.fit(() => {
+  st.fit((aspect) => {
+    // quer stehen die Knöpfe mitten im Bild: Figuren kleiner und darüber
+    const wide = aspect > 1 && !pup;
     const w = pup ? ordered.length * SP + 0.6 : SP + 0.8;
-    const d = st.fitDistance(w, 4.2);
+    const d = st.fitDistance(w, wide ? 7.4 : 4.2);
     st.camera.position.set(0, 2.2 + d * 0.18, d + 0.6);
-    st.camera.lookAt(0, 1.35, 0);
+    st.camera.lookAt(0, wide ? -0.35 : 1.35, 0);
   });
 
   // ---------- HUD ----------

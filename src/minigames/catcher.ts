@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { figure, screenToPlaneX, skyClouds } from './kit3d';
+import { side } from './backdrop';
+import { figure, screenToPlaneX } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 import { CATCH, catcherBot, catcherDrops } from './catcherSim';
@@ -38,17 +39,9 @@ export const catcher: MgStart = (ctx) => {
       .filter((id) => ctx.players[id]?.bot)
       .map((id) => [id, botTraceOf('catcher', catcherBot, botDiff(ctx.players[id]), ctx.seed, id)]),
   );
-  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 7 });
+  const st = new Stage3D(ctx.root, { low: 0.15, bg: '#a6dcf7', shadow: 7 });
   const sc = st.scene;
-  sc.add(skyClouds(5, 16, 9.5, -6));
-  const ground = mesh(new THREE.BoxGeometry(18, 1, 6), '#7cc464');
-  ground.position.y = -0.5;
-  sc.add(ground);
-  for (let i = 0; i < 6; i++) {
-    const b = mesh(new THREE.IcosahedronGeometry(0.4 + (i % 2) * 0.2, 0), '#4f9a3f');
-    b.position.set(-7 + i * 2.8, 0.2, -2.2);
-    sc.add(b);
-  }
+  side(st, 'wiese', { back: 1 });
   const fx = new Particles();
   sc.add(fx.group);
   // Figur mit Kescher über dem Kopf

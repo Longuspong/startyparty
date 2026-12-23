@@ -26,6 +26,8 @@ import {
   type Row,
   type Runner,
 } from './crossCourse';
+import { bake, BLUE, box, m as m3, PINK } from '../three/kit';
+import { light, meadow, tent, tree } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -49,6 +51,7 @@ export const cross: MgStart = (ctx) => {
 
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [16, 30], shadow: 12, fov: 45 });
   const sc = st.scene;
+  light(st, 'wiese');
   const fx = new Particles();
   sc.add(fx.group);
   const W = CROSS.wrap * 2 + 6;
@@ -62,20 +65,18 @@ export const cross: MgStart = (ctx) => {
       g.position.set(0, -0.2, z);
       sc.add(g);
       for (const c of row.block) {
-        const tree = new THREE.Group();
+        const o = new THREE.Group();
         if ((c + r) % 3) {
-          const trunk = mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.4, 5), '#7a5234');
-          trunk.position.y = 0.2;
-          const top = mesh(new THREE.ConeGeometry(0.42, 1.0, 6), (c + r) % 2 ? '#2f7d5a' : '#3a9468');
-          top.position.y = 0.85;
-          tree.add(trunk, top);
+          const t = tree((c + r) % 2 ? '#3f9d56' : '#5bb75b');
+          t.scale.setScalar(0.82);
+          o.add(t);
         } else {
-          const rock = mesh(new THREE.DodecahedronGeometry(0.38, 0), '#a3a0b0');
+          const rock = mesh(new THREE.DodecahedronGeometry(0.38, 0), '#b3b0c0');
           rock.position.y = 0.25;
-          tree.add(rock);
+          o.add(rock);
         }
-        tree.position.set(c, 0, z);
-        sc.add(tree);
+        o.position.set(c, 0, z);
+        sc.add(o);
       }
       if (row.kind === 'goal') {
         for (const x of [-CROSS.cols - 0.6, CROSS.cols + 0.6]) {
@@ -88,7 +89,7 @@ export const cross: MgStart = (ctx) => {
         sc.add(banner);
       }
     } else if (row.kind === 'road') {
-      const g = mesh(new THREE.BoxGeometry(W, 0.4, 1), '#4a4858', false);
+      const g = mesh(new THREE.BoxGeometry(W, 0.4, 1), '#565268', false);
       g.position.set(0, -0.21, z);
       sc.add(g);
       if (rows[r + 1]?.kind === 'road')
@@ -106,11 +107,18 @@ export const cross: MgStart = (ctx) => {
         const cab = mesh(new THREE.BoxGeometry(m.len > 1 ? 0.6 : L * 0.55, 0.3, 0.62), m.len > 1 ? col : '#d8f1ff');
         cab.position.set(m.len > 1 ? (row.v > 0 ? L / 2 - 0.3 : -L / 2 + 0.3) : 0, 0.65, 0);
         if (m.len > 1) {
-          const box = mesh(new THREE.BoxGeometry(L - 0.7, 0.55, 0.7), '#f3eee2');
-          box.position.set(row.v > 0 ? -0.33 : 0.33, 0.7, 0);
-          g2.add(box);
+          const load = mesh(new THREE.BoxGeometry(L - 0.7, 0.55, 0.7), '#f3eee2');
+          load.position.set(row.v > 0 ? -0.33 : 0.33, 0.7, 0);
+          g2.add(load);
         }
-        g2.add(body, cab);
+        const roof = mesh(new THREE.BoxGeometry(m.len > 1 ? 0.62 : L * 0.5, 0.07, 0.6), col);
+        roof.position.set(cab.position.x, 0.83, 0);
+        for (const zz of [-0.22, 0.22]) {
+          const lamp = mesh(new THREE.BoxGeometry(0.06, 0.12, 0.16), '#fff2a8', false);
+          lamp.position.set((Math.sign(row.v) * L) / 2, 0.34, zz);
+          g2.add(lamp);
+        }
+        g2.add(body, cab, roof);
         for (const [x, zz] of [
           [-L / 2 + 0.2, -0.36],
           [L / 2 - 0.2, -0.36],
@@ -127,7 +135,7 @@ export const cross: MgStart = (ctx) => {
         moverObjs.push({ row, m, g: g2, r });
       });
     } else {
-      const g = mesh(new THREE.BoxGeometry(W, 0.3, 1), '#3f8fd0', false);
+      const g = mesh(new THREE.BoxGeometry(W, 0.3, 1), '#2f9ec4', false);
       g.position.set(0, -0.35, z);
       sc.add(g);
       row.movers.forEach((m) => {
@@ -154,8 +162,22 @@ export const cross: MgStart = (ctx) => {
       });
     }
   });
+  // Festplatz hinter dem Start
+  const back = new THREE.Group();
+  back.add(m3(box(W, 0.4, 12), '#7ecb62', 0, -0.2, 6.5), meadow(46, [-7, 7, 1, 8], 3, 1.1));
+  for (const [x, z, c] of [[-3.4, 3.6, PINK], [3.2, 4.2, BLUE]] as const) {
+    const t = tent(c);
+    t.position.set(x, 0, z);
+    back.add(t);
+  }
+  for (const [x, z] of [[-1.7, 5], [1.4, 3.4], [-5, 2.4], [5, 2.6], [0, 6.6]]) {
+    const t = tree();
+    t.position.set(x, 0, z);
+    back.add(t);
+  }
+  sc.add(bake(back));
   // Rand des Spielfelds: außerhalb abgedunkelt (wer dort hintreibt, fällt ins Wasser)
-  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.32, depthWrite: false });
+  const shadeM = new THREE.MeshBasicMaterial({ color: '#1d1b26', transparent: true, opacity: 0.2, depthWrite: false });
   for (const side of [-1, 1]) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(8, 2.5, rows.length + 12), shadeM);
     b.position.set(side * (FREE + 0.5 + 4), 1.0, -rows.length / 2 + 2);
@@ -388,7 +410,7 @@ export const cross: MgStart = (ctx) => {
       el.classList.toggle('fin', row >= GOAL);
     }
     // HUD
-    timeEl.textContent = `${Math.max(0, Math.ceil(CROSS.duration / 1000 - tw))} s`;
+    timeEl.textContent = String(Math.max(0, Math.ceil(CROSS.duration / 1000 - tw)));
     rowEl.textContent = me ? (R.fin !== null ? 'Im Ziel!' : `Reihe ${R.row} / ${GOAL}`) : `Vorne: Reihe ${lead}`;
     if (performance.now() > msgUntil) msgEl.hidden = true;
     // Kamera: in der Mitte über allen Bahnen, folgt der eigenen Figur (Zuschauer: der vordersten)

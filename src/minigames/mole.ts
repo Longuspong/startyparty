@@ -4,6 +4,7 @@ import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { MOLE, hammerInput, holePos, moleInput } from './rt/moleSim';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -15,9 +16,7 @@ export const mole: MgStart = (ctx) => {
   const lawn = mesh(new THREE.BoxGeometry(G * 3 + 1.6, 0.6, G * 3 + 1.6), '#7cc464');
   lawn.position.y = -0.3;
   sc.add(lawn);
-  const outer = mesh(new THREE.CylinderGeometry(30, 30, 0.4, 20), '#9bd47e', false);
-  outer.position.y = -0.8;
-  sc.add(outer);
+  around(st, 'wiese', G * 1.5 + 0.8, G * 1.5 + 0.8, { y: -0.3, seed: 11, gap: 0.3 });
   // Zaun
   for (let i = 0; i < 4; i++)
     for (let k = -4; k <= 4; k++) {

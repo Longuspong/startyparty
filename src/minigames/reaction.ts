@@ -4,7 +4,9 @@ import { EARLY_MARK, REACT, reactCost, reactSchedule, reactionBot } from "./sims
 import { sfx } from "../ui/sfx";
 import { vibrate } from "../ui/dom";
 import { textSprite } from "../three/world";
-import { Crystal, figure, islandStage, pedestal, skyClouds } from "./kit3d";
+import { cyl, m } from "../three/kit";
+import { side } from "./backdrop";
+import { Crystal, figure, pedestal } from "./kit3d";
 import { Particles, Stage3D } from "./stage3d";
 import type { MgStart } from "./types";
 
@@ -36,7 +38,8 @@ export const reaction: MgStart = (ctx) => {
 
   const st = new Stage3D(ctx.root, { bg: "#9fd8f5", shadow: 6 });
   const sc = st.scene;
-  sc.add(islandStage(4.4), skyClouds(4, 16, 6, -9));
+  side(st, 'wiese', { back: 1 });
+  sc.add(m(cyl(3.4, 3.6, 0.16, 28), '#e9c58c', 0, -0.05, 0), m(cyl(3.1999999999999997, 3.25, 0.04, 28), '#fff3dc', 0, 0.02, 0));
   const ped = pedestal(0.9, 0.7);
   const crystal = new Crystal(0.85, COL.idle);
   crystal.group.position.set(0, 2.2, 0);

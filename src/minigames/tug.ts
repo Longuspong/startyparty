@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { Water } from '../three/world';
-import { figure, skyClouds } from './kit3d';
+import { box, cyl, lit, m } from '../three/kit';
+import { side } from './backdrop';
+import { figure } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -20,13 +21,11 @@ export const tug: MgStart = (ctx) => {
   const right = ctx.teams.find((t) => t !== left) ?? [];
   const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 8 });
   const sc = st.scene;
-  sc.add(skyClouds(5, 18, 7, -8));
-  const water = new Water(30, 20, '#3d9fcf', -0.35);
-  sc.add(water.mesh);
-  for (const s of [-1, 1]) {
-    const bank = mesh(new THREE.BoxGeometry(8, 1, 6), '#7cc464');
-    bank.position.set(s * 5.2, -0.3, 0);
-    sc.add(bank);
+  side(st, 'hafen', { y: 0.1, back: 1 });
+  for (const d of [-1, 1]) {
+    sc.add(m(box(9.4, 0.34, 3.4), '#d39a62', d * 5.9, -0.17, 0));
+    for (let i = 0; i < 17; i++) sc.add(m(box(0.04, 0.03, 3.42), '#a9713f', d * (1.75 + i * 0.55), 0.002, 0, { shadow: false }));
+    for (const x of [1.45, 3.6, 5.8]) for (const z of [-1.5, 1.5]) sc.add(m(cyl(0.17, 0.2, 2.8, 8), '#8a5a34', d * x, -1.05, z), m(cyl(0.22, 0.22, 0.13, 8), '#ffffff', d * x, 0.4, z, lit('#ffffff', 0.15)));
   }
   const fx = new Particles();
   sc.add(fx.group);
@@ -52,9 +51,6 @@ export const tug: MgStart = (ctx) => {
   place(left, -1);
   place(right, 1);
   sc.add(ropeG);
-  const mid = mesh(new THREE.BoxGeometry(0.06, 0.02, 4), '#ffffff', false);
-  mid.position.y = -0.2;
-  sc.add(mid);
 
   st.fit(() => {
     const d = st.fitDistance(9, 6);
@@ -90,7 +86,6 @@ export const tug: MgStart = (ctx) => {
     ids.reduce((s, id) => s + (id === ctx.me && !pup ? taps : (live[id] ?? 0)), 0) / Math.max(1, ids.length);
 
   st.start((dt, tt) => {
-    water.update(tt);
     fx.update(dt);
     const t = performance.now() - t0;
     jerk = Math.max(0, jerk - dt);

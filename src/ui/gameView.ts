@@ -1,3 +1,4 @@
+import { unitHtml } from '../minigames/rtChips';
 import { botDiff, botTraceOf, traceAt } from '../minigames/botTrace';
 import { cookieBot, cookieShape, cookieSvg, decodeLines, type Pt } from '../minigames/cookieShapes';
 import { artImg, artUrl, charFig, charHead } from '../art/img';
@@ -1607,7 +1608,7 @@ export class GameView {
             const p = s.players[id];
             const { v, done } = val(id);
             const team = ffa ? '' : ti === 0 ? 'ta' : 'tb';
-            const val2 = v === null ? '' : fmt(v);
+            const val2 = v === null ? '' : unitHtml(fmt(v));
             return `<span class="wchip ${id === this.v.me ? 'me' : ''} ${done ? 'done' : ''} ${team}">${charHead(p.char)}<b>${id === this.v.me ? 'Du' : esc(p.name)}</b>${val2 ? `<small>${val2}</small>` : ''}</span>`;
           })
           .join(''),

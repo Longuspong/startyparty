@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CHAR_BY_ID } from '../core/chars';
 import { buildChar } from '../three/pieces';
-import { Water, mesh, textSprite } from '../three/world';
+import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { joystick } from './joystick';
 import { sampleSnap } from './rt/interp';
 import { ICE } from './rt/iceSim';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -14,8 +15,7 @@ import type { MgStart } from './types';
 export const ice: MgStart = (ctx) => {
   const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fog: [45, 95], shadow: 8 });
   const sc = st.scene;
-  const water = new Water(60, 30, '#2a7fbf', -0.35);
-  sc.add(water.mesh);
+  around(st, 'winter', ICE.startRadius, ICE.startRadius, { y: -0.7, round: true, seed: 12, gap: 1, reach: 12 });
 
   // Die Scholle: wird mit dem Radius aus dem Schnappschuss skaliert
   const floe = new THREE.Group();
@@ -89,7 +89,7 @@ export const ice: MgStart = (ctx) => {
   st.fit((aspect) => {
     // Hochkant steiler von oben, damit die Scholle groß ins Bild passt
     dir.set(0, aspect < 0.8 ? 2.4 : 1.25, 1).normalize();
-    const d = st.fitDistance(ICE.startRadius * 2 + 1.2, ICE.startRadius * 2 * 0.75 + 1.6);
+    const d = st.fitDistance(ICE.startRadius * 2 + 1.2, ICE.startRadius * 2 * (aspect < 0.8 ? 0.75 : 0.88) + 1.6);
     st.camera.position.copy(dir).multiplyScalar(d);
     st.camera.lookAt(0, -0.6, 0.4);
   });
@@ -106,7 +106,6 @@ export const ice: MgStart = (ctx) => {
   let shownOut = false;
   let lastWarn = 0;
   st.start((dt, t) => {
-    water.update(t);
     fx.update(dt);
     for (const w of waves) {
       w.t += dt;

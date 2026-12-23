@@ -3,6 +3,7 @@ import { CHAR_BY_ID } from '../core/chars';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
+import { around } from './backdrop';
 import { figure } from './kit3d';
 import { PASS, isCovered, passBoxes, passInput, passNeighbor, type PassDir } from './rt/passSim';
 import { rtChips } from './rtChips';
@@ -43,17 +44,7 @@ export const pass: MgStart = (ctx) => {
   const colOf = (i: number) => CHAR_BY_ID[ctx.players[ids[i]].char]?.color ?? '#ffffff';
   const st = new Stage3D(ctx.root, { bg: '#9fdcf7', fov: 42, fog: [30, 70], shadow: 9 });
   const sc = st.scene;
-  const lawn = mesh(new THREE.BoxGeometry(80, 1, 80), '#86cc6a', false);
-  lawn.position.y = -0.62;
-  sc.add(lawn);
-  const deck = mesh(new THREE.BoxGeometry(11, 0.12, 13), '#dfe7ee');
-  deck.position.set(0, -0.08, -1);
-  sc.add(deck);
-  for (let k = -5; k <= 5; k++) {
-    const gap = mesh(new THREE.BoxGeometry(0.04, 0.13, 13), '#c3d0db', false);
-    gap.position.set(k, -0.075, -1);
-    sc.add(gap);
-  }
+  around(st, 'back', 5.4, 6.4, { y: -0.03, seed: 8, gap: 0.2, reach: 9, z: -0.6 });
   const fx = new Particles();
   sc.add(fx.group);
 

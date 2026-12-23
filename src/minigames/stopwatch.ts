@@ -3,7 +3,7 @@ import { watchTargets } from './sims/stopwatch';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { islandStage, skyClouds } from './kit3d';
+import { side } from './backdrop';
 import { Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -20,13 +20,14 @@ export const stopwatch: MgStart = (ctx) => {
   const targets = watchTargets(ctx.seed);
   const st = new Stage3D(ctx.root, { bg: '#9fd8f5', shadow: 5 });
   const sc = st.scene;
-  sc.add(islandStage(4), skyClouds(4, 16, 6, -9));
+  side(st, 'zelt', { back: -0.5, tall: 11, front: 2.6 });
 
   // Große Stoppuhr, steht aufrecht
   const watch = new THREE.Group();
-  const caseM = mesh(new THREE.CylinderGeometry(2, 2, 0.5, 20), '#ff5d8f');
+  const caseM = mesh(new THREE.CylinderGeometry(2, 2, 0.5, 40), '#ff5d8f');
   caseM.rotation.x = Math.PI / 2;
-  const face = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.52, 20), '#fffaf0', false);
+  const face = mesh(new THREE.CylinderGeometry(1.75, 1.75, 0.52, 40), '#fffaf0', false);
+  (face.material as THREE.MeshLambertMaterial).emissive.set('#fffaf0').multiplyScalar(0.3);
   face.rotation.x = Math.PI / 2;
   const crown = mesh(new THREE.CylinderGeometry(0.25, 0.3, 0.4, 8), '#ffd166');
   crown.position.y = 2.2;
