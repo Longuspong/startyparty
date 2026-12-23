@@ -782,6 +782,12 @@ describe('Kategorien', () => {
     expect([...one].sort()).toEqual(['frost', 'mole', 'pillow']);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
+    // Schatztruhen und Rüber damit! brauchen mindestens drei
+    for (const g of ['chests', 'pass']) {
+      expect(ffa).toContain(g);
+      expect(ids([['a'], ['b'], ['c']])).toContain(g);
+      expect(duel).not.toContain(g);
+    }
     expect(two.length).toBeGreaterThanOrEqual(3);
     expect(duel.length).toBeGreaterThanOrEqual(3);
     // Jedes Spiel hat einen Eintrag in der Tabelle

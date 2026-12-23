@@ -522,7 +522,8 @@ export const SLOTS: Record<string, Slot[]> = {
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
   curling: ['ffa', 'duel'],
-  chests: ['ffa', 'duel'],
+  // zu zweit gibt es nichts zu bluffen: lebt davon, dass sich mehrere in die Quere kommen
+  chests: ['ffa'],
   // braucht zwei verschiedene Nachbarn
   pass: ['ffa'],
   rps: ['duel'],
