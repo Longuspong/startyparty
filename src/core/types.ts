@@ -98,11 +98,17 @@ export interface BoardDef {
 export interface PlayerStats {
   mgWins: number;
   confettiEarned: number;
+  /** Gelandet auf grünen Ereignisfeldern */
   events: number;
+  /** Gelandet auf roten Feldern */
+  reds: number;
+  duelWins: number;
+  /** Gelaufene Felder (ohne Fähre, Kanone und Co.) */
+  steps: number;
 }
 
 /** Kategorien für den Bonus-Pokal (Texte und Wertung in bonus.ts) */
-export type BonusId = 'mgWins' | 'confetti';
+export type BonusId = 'mgWins' | 'confetti' | 'reds' | 'events' | 'duels' | 'steps';
 
 export interface Player {
   id: string;

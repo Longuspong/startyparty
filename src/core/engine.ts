@@ -1,5 +1,5 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
-import { BONUS, BONUS_IDS, bonusWinner } from './bonus';
+import { BONUS, bonusPool, bonusWinner } from './bonus';
 import { ROUNDS, recRounds } from './rounds';
 import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
 import { CHARS } from './chars';
@@ -27,6 +27,7 @@ import {
   type ItemId,
   type Phase,
   type Player,
+  type PlayerStats,
   type MgCat,
   type Settings,
 } from './types';
@@ -518,7 +519,7 @@ export class Engine {
         trophies: 0,
         items: [],
         color: null,
-        stats: { mgWins: 0, confettiEarned: 0, events: 0 },
+        stats: newStats(),
       });
     }
     s.order = this.rng.shuffle(Object.keys(s.players));
@@ -530,7 +531,7 @@ export class Engine {
     s.trophyBack = undefined;
     s.cherries = {};
     // Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
-    s.bonus = s.settings.mgOnly ? 'mgWins' : this.rng.pick(BONUS_IDS);
+    s.bonus = s.settings.mgOnly ? 'mgWins' : this.rng.pick(bonusPool());
     if (s.settings.mgOnly) this.startMgIntro();
     else {
       const rolls: Record<string, number[]> = {};
@@ -803,6 +804,7 @@ export class Engine {
     const from = BOARD.spaces[p.pos];
     this.lastHops = (from.via?.[from.next.indexOf(to)]?.length ?? 0) + 1;
     p.pos = to;
+    p.stats.steps++;
     left -= 1;
     if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
@@ -863,7 +865,6 @@ export class Engine {
 
   /** Gelandet auf der Kirsche eines anderen: Sie schnappt zu und der Pokal (oder Konfetti) geht an den Besitzer */
   private snap(p: Player, o: Player) {
-    p.stats.events++;
     p.color = 'red';
     delete this.cherries[p.pos];
     // Alles wechselt sofort (sicher bei einem Neuladen des Hosts), die Anzeige folgt nach dem Zuschnappen
@@ -954,7 +955,6 @@ export class Engine {
   }
 
   private meetBee(p: Player) {
-    p.stats.events++;
     p.color = 'green';
     const options = this.beeTargets(p.id);
     if (options.length && p.confetti >= BEE_PRICE) {
@@ -1046,6 +1046,7 @@ export class Engine {
         break;
       case 'minus': {
         const lost = -this.gain(p, -3 * mult);
+        p.stats.reds++;
         text = `−${lost} Konfetti`;
         tone = 'red';
         break;
@@ -1539,7 +1540,10 @@ export class Engine {
         }
       }
     } else for (const [pid, n] of Object.entries(rewards)) if (n) this.gain(this.s.players[pid], n);
-    for (const pid of out.winners) this.s.players[pid].stats.mgWins++;
+    for (const pid of out.winners) {
+      this.s.players[pid].stats.mgWins++;
+      if (ph.duel) this.s.players[pid].stats.duelWins++;
+    }
     this.setPhase({
       k: 'mgResult',
       game: ph.game,
@@ -1666,6 +1670,8 @@ function wheelPool(pool: MinigameDef[], def: MinigameDef, rng: Rng): string[] {
   return rng.shuffle([def, ...others]).map((m) => m.id);
 }
 
+const newStats = (): PlayerStats => ({ mgWins: 0, confettiEarned: 0, events: 0, reds: 0, duelWins: 0, steps: 0 });
+
 function newPlayer(id: string, name: string, char: CharId, bot: boolean, team: 0 | 1): Player {
   return {
     id,
@@ -1680,7 +1686,7 @@ function newPlayer(id: string, name: string, char: CharId, bot: boolean, team: 0
     trophies: 0,
     items: [],
     color: null,
-    stats: { mgWins: 0, confettiEarned: 0, events: 0 },
+    stats: newStats(),
   };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, type Scheduler } from './engine';
-import { BOARD, distance } from './board';
-import { BONUS, bonusWinner } from './bonus';
+import { BOARD, BOARDS, distance, setBoard } from './board';
+import { BONUS, BONUS_IDS, bonusPool, bonusValue, bonusWinner } from './bonus';
 import { MG_BY_ID, evaluate } from '../minigames/defs';
 import type { GameState } from './types';
 
@@ -529,12 +529,10 @@ describe('Engine', () => {
 
 describe('Bonus-Pokal', () => {
   it('pro Partie genau einer, in der zu Beginn ausgelosten Kategorie', () => {
-    const drawn = new Set<string>();
-    for (let seed = 1; seed <= 12; seed++) {
+    for (let seed = 1; seed <= 8; seed++) {
       const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
       e.dispatch(null, { t: 'start' }, true);
       const id = e.s.bonus!;
-      drawn.add(id);
       e.setConnected('h1', false);
       let before = 0;
       let want: string | null = null;
@@ -553,7 +551,51 @@ describe('Bonus-Pokal', () => {
       expect(ph.awards[0].pids).toEqual(want ? [want] : []);
       expect(total()).toBe(before + (want ? 1 : 0));
     }
-    expect(drawn.size).toBe(Object.keys(BONUS).length);
+  });
+
+  it('jede Kategorie kommt mal dran, aber nur was es auf dem Brett gibt', () => {
+    const drawn = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const { e } = setup(seed, 'ffa', ['h1'], 2);
+      e.dispatch(null, { t: 'start' }, true);
+      drawn.add(e.s.bonus!);
+    }
+    expect([...drawn].sort()).toEqual([...BONUS_IDS].sort());
+    for (const b of Object.keys(BOARDS)) {
+      setBoard(b);
+      const has = (t: string) => BOARD.spaces.some((sp) => sp.type === t);
+      expect(bonusPool().includes('duels')).toBe(has('duel'));
+      expect(bonusPool().includes('events')).toBe(has('event'));
+      expect(bonusPool()).toContain('mgWins');
+    }
+    setBoard('konfetti');
+  });
+
+  it('zählt rote Felder, Ereignisse, Duellsiege und gelaufene Felder richtig mit', () => {
+    let duels = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
+      const n: Record<string, Record<string, number>> = {};
+      const add = (pid: string, k: string) => ((n[pid] ??= {})[k] = (n[pid][k] ?? 0) + 1);
+      let last = '';
+      e.onChange((s) => {
+        const ph = s.phase;
+        const key = JSON.stringify([ph, s.round, s.turnIdx]);
+        if (key === last) return;
+        last = key;
+        if (ph.k === 'event' && ph.tone === 'red' && BOARD.spaces[s.players[ph.pid].pos].type === 'minus') add(ph.pid, 'reds');
+        if (ph.k === 'event' && ph.stage === 'announce') add(ph.pid, 'events');
+        if (ph.k === 'mgResult' && ph.duel && !ph.step && !ph.ok) for (const w of ph.winners) add(w, 'duels'), duels++;
+      });
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      clock.run(() => e.s.phase.k === 'final');
+      for (const p of Object.values(e.s.players)) {
+        for (const k of ['reds', 'events', 'duels'] as const) expect(bonusValue(p, k), `${seed} ${p.id} ${k}`).toBe(n[p.id]?.[k] ?? 0);
+        expect(bonusValue(p, 'steps')).toBeGreaterThan(5);
+      }
+    }
+    expect(duels).toBeGreaterThan(0);
   });
 
   it('bei Gleichstand bekommt ihn, wer weiter hinten liegt; bei null Siegen niemand', () => {
