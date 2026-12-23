@@ -1,5 +1,7 @@
 /** Winzige Soundeffekte per WebAudio, ganz ohne Audiodateien. */
 let ctx: AudioContext | null = null;
+/** Vor dem ersten Antippen gibt der Browser keinen Ton aus */
+let unlocked = false;
 let muted = false;
 try {
   muted = localStorage.getItem('sp_muted') === '1';
@@ -7,31 +9,41 @@ try {
   /* egal */
 }
 
-export function unlockAudio() {
+/** Gemeinsamer Tonausgang für Effekte und Musik */
+export function audio() {
   try {
     ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') void ctx.resume();
   } catch {
-    ctx = null;
+    /* kein Ton auf diesem Gerät */
   }
+  return ctx;
+}
+
+/** Ist der Ton freigegeben? Vor dem ersten Antippen und nach einem Anruf nicht */
+export const audioRunning = () => ctx?.state === 'running';
+
+export function unlockAudio() {
+  unlocked = true;
+  const c = audio();
+  // nicht nur „suspended“: Auf dem iPhone heißt es nach einem Anruf „interrupted“
+  if (c && c.state !== 'running') void c.resume().catch(() => {});
 }
 
 export function isMuted() {
   return muted;
 }
 
-export function toggleMute() {
-  muted = !muted;
+export function setMuted(m: boolean) {
+  muted = m;
   try {
     localStorage.setItem('sp_muted', muted ? '1' : '0');
   } catch {
     /* egal */
   }
-  return muted;
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = 'square', vol = 0.06, at = 0, slide = 0) {
-  if (muted || !ctx) return;
+  if (muted || !ctx || !unlocked) return;
   const t0 = ctx.currentTime + at;
   const o = ctx.createOscillator();
   const g = ctx.createGain();

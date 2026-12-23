@@ -1,4 +1,23 @@
-# Themensong
+# Musik
+
+## Im Spiel
+
+| Wo | Song | Datei |
+|---|---|---|
+| Startbildschirm und Menüs | „Eine Runde noch!“ ohne Gesang | `src/audio/start.mp3` |
+| Lobby | Mittelteil als Schleife | `src/audio/lobby.mp3` |
+
+Das Spiel spielt fertige MP3s ab, damit nicht jedes Handy den Song selbst berechnen muss. Nach einer Änderung am Song neu erzeugen (braucht ffmpeg):
+
+```bash
+npm i --no-save beepbox@4.2.0
+node music/export.mjs music/startyparty-theme-eine-runde-noch-instrumental.json src/audio/start.mp3
+node music/export.mjs music/startyparty-theme-eine-runde-noch-mittelteil.json src/audio/lobby.mp3
+```
+
+Das Skript lässt jede Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR`, `intro` und `bars` in `src/ui/music.ts` stimmen.
+
+## Vorschlag 1: Themensong
 
 `startyparty-theme.json` ist der StartyParty-Themensong als BeepBox-JSON (C-Dur, 140 BPM, ca. 31 s, läuft in Schleife).
 
