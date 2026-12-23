@@ -74,6 +74,8 @@ function confirmBox(text: string): Promise<boolean> {
     d.className = 'overlay';
     d.style.zIndex = '90';
     d.style.background = 'rgba(0,0,0,.45)';
+    // .overlay lässt Tipps sonst durch
+    d.style.pointerEvents = 'auto';
     d.innerHTML = `<div class="banner"><h2 style="font-size:26px">${esc(text)}</h2><div class="duo" style="margin-top:14px"><button class="btn white" data-n>Nein</button><button class="btn pink" data-y>Ja</button></div></div>`;
     d.addEventListener('click', (e) => {
       const t = e.target as Element;
