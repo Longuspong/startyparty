@@ -64,7 +64,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
-- Am Ende gibt es Bonus-Pokale für die meisten Minispiel-Siege und das meiste gesammelte Konfetti.
+- Am Ende gibt es genau einen Bonus-Pokal. Wofür, wird zu Beginn ausgelost und in Runde 1 erklärt: Minispiel-Ass (die meisten Minispiel-Siege) oder Sammelnase (das meiste gesammelte Konfetti). Bei Gleichstand bekommt ihn, wer weiter hinten liegt.
 - Es gewinnt, wer die meisten Pokale hat (bei Gleichstand: mehr Konfetti).
 
 ## Technik
@@ -113,7 +113,7 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 ### Spiel-Logs
 
-Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
+Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob der Bonus-Pokal den Sieger geändert hat), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
 
 - **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
 - Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.

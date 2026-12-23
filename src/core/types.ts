@@ -99,6 +99,9 @@ export interface PlayerStats {
   events: number;
 }
 
+/** Kategorien für den Bonus-Pokal (Texte und Wertung in bonus.ts) */
+export type BonusId = 'mgWins' | 'confetti';
+
 export interface Player {
   id: string;
   name: string;
@@ -268,6 +271,8 @@ export interface GameState {
   trophyBack?: number;
   /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
   cherries?: Record<number, string>;
+  /** Wofür es am Ende den einen Bonus-Pokal gibt (zu Beginn ausgelost) */
+  bonus?: BonusId;
   phase: Phase;
   fx: Fx[];
   lastGames: string[];

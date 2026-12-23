@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, type Scheduler } from './engine';
 import { BOARD, distance } from './board';
+import { BONUS, bonusWinner } from './bonus';
 import { MG_BY_ID, evaluate } from '../minigames/defs';
 import type { GameState } from './types';
 
@@ -499,6 +500,54 @@ describe('Engine', () => {
     }
     expect(wheels).toBeGreaterThan(0);
     expect(trophyDuels).toBeGreaterThan(0);
+  });
+});
+
+describe('Bonus-Pokal', () => {
+  it('pro Partie genau einer, in der zu Beginn ausgelosten Kategorie', () => {
+    const drawn = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
+      e.dispatch(null, { t: 'start' }, true);
+      const id = e.s.bonus!;
+      drawn.add(id);
+      e.setConnected('h1', false);
+      let before = 0;
+      let want: string | null = null;
+      const total = () => Object.values(e.s.players).reduce((a, p) => a + p.trophies, 0);
+      clock.run(() => {
+        if (e.s.phase.k !== 'final') {
+          before = total();
+          want = bonusWinner(e.s, id).pid;
+        }
+        return e.s.phase.k === 'final';
+      });
+      const ph = e.s.phase as Extract<GameState['phase'], { k: 'final' }>;
+      expect(e.s.bonus).toBe(id);
+      expect(ph.awards).toHaveLength(1);
+      expect(ph.awards[0].title).toBe(BONUS[id].title);
+      expect(ph.awards[0].pids).toEqual(want ? [want] : []);
+      expect(total()).toBe(before + (want ? 1 : 0));
+    }
+    expect(drawn.size).toBe(Object.keys(BONUS).length);
+  });
+
+  it('bei Gleichstand bekommt ihn, wer weiter hinten liegt; bei null Siegen niemand', () => {
+    const { e } = setup(1, 'ffa', ['h1', 'h2', 'h3'], 3);
+    e.dispatch(null, { t: 'start' }, true);
+    const { h1, h2, h3 } = e.s.players;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: null, tie: false });
+    h1.stats.mgWins = h2.stats.mgWins = 3;
+    h3.stats.mgWins = 1;
+    h1.trophies = 2;
+    h2.trophies = 1;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h2', tie: true });
+    h2.trophies = 2;
+    h1.confetti = 5;
+    h2.confetti = 9;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h1', tie: true });
+    h2.stats.mgWins = 4;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h2', tie: false });
   });
 });
 

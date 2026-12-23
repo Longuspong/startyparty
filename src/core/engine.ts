@@ -1,4 +1,5 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
+import { BONUS, BONUS_IDS, bonusWinner } from './bonus';
 import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
 import { CHARS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
@@ -47,6 +48,8 @@ export const realScheduler: Scheduler = {
 
 export const T = {
   roundIntro: 4200,
+  /** Runde 1 erklärt zusätzlich den Bonus-Pokal */
+  firstIntro: 7500,
   /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
   orderReveal: 1400,
   orderShow: 4600,
@@ -524,6 +527,8 @@ export class Engine {
     s.trophyAt = BOARD.fixedTrophy ?? this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
     s.trophyBack = undefined;
     s.cherries = {};
+    // Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
+    s.bonus = s.settings.mgOnly ? 'mgWins' : this.rng.pick(BONUS_IDS);
     if (s.settings.mgOnly) this.startMgIntro();
     else {
       const rolls: Record<string, number[]> = {};
@@ -580,7 +585,7 @@ export class Engine {
         }
         break;
       case 'roundIntro':
-        this.after(T.roundIntro, () => {
+        this.after(this.s.round === 1 ? T.firstIntro : T.roundIntro, () => {
           this.s.turnIdx = 0;
           this.startTurn();
         });
@@ -1628,21 +1633,14 @@ export class Engine {
   // ---------- Finale ----------
 
   private startFinal() {
-    const ps = Object.values(this.s.players);
-    const award = (title: string, text: string, key: (p: Player) => number) => {
-      const best = Math.max(...ps.map(key));
-      const pids = best > 0 ? ps.filter((p) => key(p) === best).map((p) => p.id) : [];
-      for (const id of pids) {
-        this.s.players[id].trophies++;
-        this.fx('trophy', id, 1, 'Bonus-Pokal!');
-      }
-      return { title, text, pids };
-    };
-    const awards = [
-      award('Minispiel-Ass', 'Die meisten Minispiel-Siege', (p) => p.stats.mgWins),
-      award('Konfetti-Magnet', 'Das meiste Konfetti gesammelt', (p) => p.stats.confettiEarned),
-    ];
-    this.setPhase({ k: 'final', awards });
+    const id = this.s.bonus ?? 'mgWins';
+    const { pid, tie } = bonusWinner(this.s, id);
+    if (pid) {
+      this.s.players[pid].trophies++;
+      this.fx('trophy', pid, 1, 'Bonus-Pokal!');
+    }
+    const text = `Für ${BONUS[id].text}.${tie ? ' Gleichstand: Der Pokal geht an die Figur, die weiter hinten liegt.' : ''}`;
+    this.setPhase({ k: 'final', awards: [{ title: BONUS[id].title, text, pids: pid ? [pid] : [] }] });
   }
 
   private finishGame() {

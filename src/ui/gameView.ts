@@ -2,6 +2,7 @@ import { botDiff, botTraceOf, traceAt } from '../minigames/botTrace';
 import { cookieBot, cookieShape, cookieSvg, decodeLines, type Pt } from '../minigames/cookieShapes';
 import { charSvg } from '../art/chars';
 import { BOARD } from '../core/board';
+import { BONUS } from '../core/bonus';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
 import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
@@ -417,6 +418,7 @@ export class GameView {
           : `<div class="banner sun slim"><h2>Wer fängt an?</h2><p>Alle würfeln. Die höchste Zahl beginnt.</p></div>`;
     } else if (ph.k === 'roundIntro') {
       const fin = s.round > s.settings.rounds - 3;
+      const bonus = s.round === 1 && s.bonus ? BONUS[s.bonus] : null;
       html = `<div class="banner sun"><h2>Runde ${s.round}</h2><p>von ${s.settings.rounds}</p>${
         fin ? '<p>Finale! Blaue und rote Felder zählen jetzt doppelt.</p>' : ''
       }${
@@ -425,7 +427,7 @@ export class GameView {
           : s.trophyBack
             ? `<p>Kein Pokal auf der Torte, ein neuer kommt in Runde ${s.trophyBack}.</p>`
             : '<p>Oben auf der Torte wartet ein Pokal!</p>'
-      }</div>`;
+      }${bonus ? `<p class="bonus"><b>Bonus-Pokal: ${esc(bonus.title)}</b>Am Ende gibt es einen Extra-Pokal für ${esc(bonus.text)}.</p>` : ''}</div>`;
     } else if (ph.k === 'event') {
       const cls = ph.kind === 'bee' ? 'bee' : ph.kind === 'cherry' ? 'cherry' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green';
       // Ereignisse mit Animation: Banner oben, damit man das Brett sieht
@@ -873,7 +875,7 @@ export class GameView {
       const h = this.full.querySelector<HTMLElement>('.leadh');
       if (h) {
         const lead = rank[0];
-        h.textContent = `${lead.name} ${lead.id === this.v.me ? 'führst' : 'führt'}!`;
+        h.textContent = lead.id === this.v.me ? 'Du führst!' : `${lead.name} führt!`;
         h.classList.add('pop');
       }
       setTimeout(() => {
@@ -930,7 +932,7 @@ export class GameView {
         <p style="font-weight:800">${a.pids.map((id) => esc(s.players[id].name)).join(', ')} ${a.pids.length ? '+1 Pokal' : ''}</p></div>`,
       )
       .join('');
-    return `<div class="mgintro"><div class="banner sun" style="justify-self:center"><h2>Bonus-Pokale!</h2></div>${aw}${this.v.isHost ? '<button class="btn white" data-act="skip">Zur Siegerehrung</button>' : ''}</div>`;
+    return `<div class="mgintro"><div class="banner sun" style="justify-self:center"><h2>Bonus-Pokal!</h2></div>${aw}${this.v.isHost ? '<button class="btn white" data-act="skip">Zur Siegerehrung</button>' : ''}</div>`;
   }
 
   private overView(s: GameState) {
