@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Difficulty } from '../../core/types';
 import { makeRng } from '../../core/rng';
-import { CHEST, chestInput, chestSim, evenMix } from './chestSim';
+import { CHEST, chestInput, chestSim, chestValues, evenMix } from './chestSim';
 import { CURL, ST, curlFmt, curlInput, curlPoints, curlScore, curlingSim, stepStones, type Stone } from './curlingSim';
 import { PASS, isCovered, passBoxes, passInput, passSim } from './passSim';
 import type { RtInput, RtSim } from './types';
@@ -99,6 +99,7 @@ describe('Schatztruhen', () => {
   it('allein bekommt man den Inhalt, zu zweit niemand; vor dem Aufdecken bleibt die Wahl geheim', () => {
     const sim = chestSim(solo(['a', 'b', 'c']), makeRng(1), {}, CHEST.duration);
     const v = sim.snap().w.slice(4);
+    expect(v).toHaveLength(3);
     const inp = { a: chestInput(0, 0), b: chestInput(0, 0), c: chestInput(1, 0) };
     sim.step(DT, inp, new Set());
     for (const id of ['a', 'b', 'c']) expect(sim.snap().p[id].slice(1, 3)).toEqual([1, -1]);
@@ -111,6 +112,22 @@ describe('Schatztruhen', () => {
     for (let k = 0; k < CHEST.reveal * 30 + 5; k++) sim.step(DT, inp, new Set());
     expect(sim.snap().w[1]).toBe(1);
     expect(sim.snap().p.a[1]).toBe(0);
+  });
+
+  it('eine Truhe pro Spieler, mal gleich viele Münzen, mal verschieden, im Duell nie gleich', () => {
+    const rng = makeRng(7);
+    for (const n of [2, 3, 4]) {
+      let same = 0;
+      for (let k = 0; k < 400; k++) {
+        const v = chestValues(rng, n);
+        expect(v).toHaveLength(n);
+        expect(Math.min(...v)).toBeGreaterThanOrEqual(1);
+        expect(Math.max(...v)).toBeLessThanOrEqual(CHEST.max);
+        if (new Set(v).size === 1) same++;
+      }
+      if (n === 2) expect(same).toBe(0);
+      else expect(Math.abs(same / 400 - CHEST.same)).toBeLessThan(0.08);
+    }
   });
 
   it('endet auch ohne Eingaben, Bots spielen zu Ende, Duell selten unentschieden', () => {
@@ -132,7 +149,7 @@ describe('Schatztruhen', () => {
     }
     expect(ties).toBeLessThan(10);
     expect(smart).toBeGreaterThan(greedy);
-    expect(evenMix(CHEST.values, 4).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 3);
+    expect(evenMix([5, 3, 2, 1], 4).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 3);
   }, 30000);
 });
 

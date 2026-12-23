@@ -3,30 +3,42 @@ import type { Rng } from '../../core/rng';
 import type { RtInput, RtSim, RtSnap } from './types';
 
 /**
- * Schatztruhen: Vier Truhen, deren Wert alle sehen. Jeder tippt heimlich eine an.
+ * Schatztruhen: So viele Truhen wie Spieler, alle offen, und jeder sieht die Münzen darin. Jeder tippt heimlich eine an.
  * Wer allein an seiner Truhe steht, bekommt den Inhalt. Wollten mehrere dieselbe, bekommt niemand etwas.
  * Vor dem Aufdecken verrät der Schnappschuss nur, WER schon gewählt hat, nie WAS.
  */
 export const CHEST = {
-  values: [5, 3, 2, 1],
+  /** Höchstens so viele Münzen liegen in einer Truhe */
+  max: 5,
+  /** So oft liegt in allen Truhen gleich viel (nicht im Duell: dort brächte so eine Runde beiden dasselbe) */
+  same: 0.25,
   rounds: 5,
   /** Im Duell bei Gleichstand höchstens so viele Zusatzrunden */
-  extra: 2,
+  extra: 3,
   /** Bedenkzeit (s): lang genug zum Drohen und Lügen */
   choose: 15,
   /** Haben alle gewählt, bleibt noch so lange Zeit zum Umentscheiden */
   hold: 1.2,
   reveal: 4.2,
-  duration: 150000,
+  duration: 160000,
 };
 
 /** Truhe und Runde in einem Paket, damit eine alte Wahl nie für die nächste Runde zählt */
 export const chestInput = (chest: number, round: number): RtInput => ({ x: (chest + 1) / 10, y: (round + 1) / 10, b: true });
-const decode = (i: RtInput | undefined, round: number) => {
+const decode = (i: RtInput | undefined, round: number, n: number) => {
   if (!i?.b || Math.round(i.y * 10) - 1 !== round) return -1;
   const c = Math.round(i.x * 10) - 1;
-  return c >= 0 && c < CHEST.values.length ? c : -1;
+  return c >= 0 && c < n ? c : -1;
 };
+
+/** Münzen je Truhe: mal überall gleich viele, sonst mindestens zwei verschiedene Werte */
+export function chestValues(rng: Rng, n: number): number[] {
+  if (n > 2 && rng.next() < CHEST.same) return Array(n).fill(rng.int(2, CHEST.max));
+  for (;;) {
+    const v = Array.from({ length: n }, () => rng.int(1, CHEST.max));
+    if (new Set(v).size > 1) return v;
+  }
+}
 
 /** Mischung, bei der jede Truhe gleich viel lohnt, wenn alle n Spieler so wählen: v · (1−p)^(n−1) = c */
 export function evenMix(values: number[], n: number): number[] {
@@ -56,7 +68,7 @@ export function chestSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
   let phase = 0;
 
   const start = () => {
-    values = rng.shuffle([...CHEST.values]);
+    values = chestValues(rng, ids.length);
     pick = Object.fromEntries(ids.map((i) => [i, -1]));
     gain = Object.fromEntries(ids.map((i) => [i, 0]));
     botAt = Object.fromEntries(ids.map((i) => [i, 1 + rng.next() * 3]));
@@ -69,13 +81,21 @@ export function chestSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
   const botPick = (id: string) => {
     const d = diffs[id] ?? 'medium';
     const mix = evenMix(values, ids.length);
-    // Leichte Bots sind gierig (und stehen sich im Weg), schwere mischen klug
-    const g = d === 'easy' ? 1 : d === 'medium' ? 0.4 : 0;
-    const greedy = values.map((v) => v * v);
-    const sum = greedy.reduce((a, b) => a + b, 0);
+    const norm = (w: number[]) => {
+      const sum = w.reduce((a, b) => a + b, 0);
+      return w.map((x) => x / sum);
+    };
+    // Leichte Bots sind gierig (und stehen sich im Weg), mittlere mischen das mit kluger Verteilung
+    const greedy = norm(values.map((v) => v ** 3));
+    const blend = mix.map((m, i) => (m + greedy[i]) / 2);
+    // Schwere rechnen damit, dass die anderen eher gierig sind, und nehmen, was dann am meisten bringt
+    const smart = norm(values.map((v, i) => Math.pow(v * Math.pow(1 - (blend[i] + greedy[i]) / 2, ids.length - 1), 4)));
+    let w = d === 'easy' ? greedy : d === 'medium' ? blend : smart;
+    // Im Duell zählt nur der Abstand: Je mutiger zur vollen Truhe, desto besser. Etwas Zufall bleibt, sonst ginge es immer 0:0 aus
+    if (ids.length === 2) w = norm(values.map((v) => Math.pow(v, d === 'easy' ? 0.3 : d === 'medium' ? 1 : 1.8)));
     let r = rng.next();
     for (let i = 0; i < values.length; i++) {
-      r -= mix[i] * (1 - g) + (greedy[i] / sum) * g;
+      r -= w[i];
       if (r <= 0) return i;
     }
     return values.indexOf(Math.max(...values));
@@ -102,7 +122,7 @@ export function chestSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
           if (bots.has(id)) {
             if (pick[id] < 0 && pt >= botAt[id]) pick[id] = botPick(id);
           } else {
-            const c = decode(inputs[id], round);
+            const c = decode(inputs[id], round, ids.length);
             if (c >= 0) pick[id] = c;
           }
         }
