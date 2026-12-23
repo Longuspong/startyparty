@@ -193,7 +193,7 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'cookie',
     name: 'Keks-Ausstecher',
     cat: 'ffa',
-    rules: `Ein Keks, eine Form. Zieh deine Linie einmal rundherum, möglichst genau auf dem gestrichelten Umriss: Nur wo sie ihn fast berührt, ist er ausgestochen. Es zählt allein die Genauigkeit. Sobald der Erste fertig ist, haben alle anderen noch ${COOKIE.race / 1000} Sekunden. Wer dann nicht fertig ist, bekommt nur den geschafften Teil angerechnet.`,
+    rules: `Ein Keks, eine Form. Zieh deine Linie einmal rundherum, möglichst genau auf dem gestrichelten Umriss: Nur wo sie ihn fast berührt, ist er ausgestochen. Es zählt allein die Genauigkeit. Trifft sich deine Linie wieder, bist du fertig. Sobald der Erste fertig ist, haben alle anderen noch ${COOKIE.race / 1000} Sekunden. Wer dann nicht fertig ist, bekommt nur den geschafften Teil angerechnet.`,
     controls: 'Finger auf den Umriss setzen und die Form freihand nachziehen',
     duration: COOKIE.duration,
     race: COOKIE.race,

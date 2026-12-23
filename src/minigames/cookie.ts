@@ -4,7 +4,7 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
 import { botDiff, botTraceOf } from './botTrace';
-import { COOKIE, cookieBot, cookieShape, decodeLines, encodeLines, distToShape, precisionOf, type Pt } from './cookieShapes';
+import { COOKIE, LoopCheck, cookieBot, cookieShape, decodeLines, encodeLines, distToShape, precisionOf, type Pt } from './cookieShapes';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -15,6 +15,7 @@ const N = COOKIE.points;
 /**
  * Keks-Ausstecher: eine Form freihand nachfahren. Man sieht die eigene Linie,
  * gewertet wird nur, wie weit sie im Schnitt vom gestrichelten Umriss abweicht.
+ * Fertig ist man, sobald die eigene Linie einmal herum ist und sich wieder trifft.
  * Ist der Erste fertig, haben alle anderen noch 5 Sekunden (Countdown oben).
  */
 export const cookie: MgStart = (ctx) => {
@@ -77,7 +78,10 @@ export const cookie: MgStart = (ctx) => {
   /** Abweichung der eigenen Linie vom Umriss (Summe und Anzahl der Messpunkte) */
   let devSum = 0;
   let devN = 0;
+  const loop = new LoopCheck(shape.pts);
   let done = false;
+  /** Umriss geschlossen (nicht nur Zeit um) */
+  let whole = false;
   let final = 0;
   /** Wann (performance.now) ich selbst fertig war */
   let myFin = 0;
@@ -181,7 +185,7 @@ export const cookie: MgStart = (ctx) => {
     const t = performance.now();
     if (!force && t - lastMir < 200) return;
     lastMir = t;
-    ctx.mirror.send({ sc: score(), g: cutHex(), l: strokesStr(), p: Math.round(precision()), d: done ? 1 : 0 }, force);
+    ctx.mirror.send({ sc: score(), g: cutHex(), l: strokesStr(), p: Math.round(precision()), d: done ? 1 : 0, w: whole ? 1 : 0 }, force);
   };
 
   const popPiece = (ok: boolean) => {
@@ -202,6 +206,7 @@ export const cookie: MgStart = (ctx) => {
     if (done) return;
     final = complete ? r1(precision()) : r1(precision() * progress());
     done = true;
+    whole = complete;
     myFin = performance.now();
     needle.visible = false;
     if (complete) {
@@ -267,6 +272,7 @@ export const cookie: MgStart = (ctx) => {
     const s = shape.pts;
     const line = strokes[strokes.length - 1];
     let changed = false;
+    let closed = false;
     for (let k = last ? 1 : 0; k <= steps; k++) {
       const x = from.x + ((p.x - from.x) * k) / steps;
       const z = from.z + ((p.z - from.z) * k) / steps;
@@ -279,6 +285,7 @@ export const cookie: MgStart = (ctx) => {
         line.push([x, z]);
         changed = true;
       }
+      if (loop.add(x, z, strokes)) closed = true;
       // ausgestochen wird nur, wo die Linie den Umriss fast berührt
       if (d < COOKIE.tol)
         for (let i = 0; i < N; i++)
@@ -289,13 +296,13 @@ export const cookie: MgStart = (ctx) => {
           }
     }
     last = p;
-    if (changed) {
+    if (changed || closed) {
       tick++;
       if (tick % 4 === 0) sfx.tap();
       draw();
       hud();
       mir();
-      if (progress() >= 1) {
+      if (closed || progress() >= 1) {
         cutting = false;
         last = null;
         end(true);
@@ -318,7 +325,7 @@ export const cookie: MgStart = (ctx) => {
 
   // Zuschauer
   const follow = () => {
-    const m = ctx.mirror.get(pup!)?.d as { g: string; l?: string; p?: number; d: number; sc: number } | undefined;
+    const m = ctx.mirror.get(pup!)?.d as { g: string; l?: string; p?: number; d: number; w?: number; sc: number } | undefined;
     if (!m) return;
     cut.fill(0);
     cutN = 0;
@@ -337,7 +344,7 @@ export const cookie: MgStart = (ctx) => {
     if (m.d && !done) {
       done = true;
       final = m.sc;
-      if (progress() >= 1) popPiece(true);
+      if (m.w) popPiece(true);
     }
     draw();
     hud();

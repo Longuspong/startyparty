@@ -489,11 +489,20 @@ function opts<T extends string | number>(name: string, items: [T, string][], cur
     .join('')}</div>`;
 }
 
+/** Baut einen Menü-Bildschirm neu auf. War er schon offen (z. B. Option angetippt), bleibt die Scrollposition erhalten. */
+function setScreenHtml(html: string, keepScroll: boolean) {
+  const top = keepScroll ? ($('.screen', app)?.scrollTop ?? 0) : 0;
+  app.innerHTML = html;
+  const el = $('.screen', app);
+  if (el && top) el.scrollTop = top;
+}
+
 function renderLobby(force: boolean) {
   const s = state!;
   const key = JSON.stringify([s.players, s.settings, s.code, netWarn]);
   if (!force && screen === 'lobby' && key === lastLobbyKey) return;
   lastLobbyKey = key;
+  const again = screen === 'lobby';
   screen = 'lobby';
   const isHost = !!sess!.engine;
   const me = sess!.me;
@@ -534,16 +543,18 @@ function renderLobby(force: boolean) {
         <h3>${s.settings.mgOnly ? 'Anzahl Minispiele' : 'Runden'}</h3>${opts('rounds', [[5, '5 (kurz)'], [10, '10'], [15, '15']], s.settings.rounds)}
         ${s.settings.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, s.settings.board)}`}
         ${testSettings(s.settings.mgOnly, s.settings.mgPick, s.settings.mgCat ?? '', s.settings.total)}
-      </div>
-      <button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
-      ${humans.length ? '' : '<p class="muted" style="color:#fff;text-align:center">Warte auf mindestens einen Mitspieler…</p>'}`
+      </div>`
     : `<div class="status" style="color:#fff">Warte auf den Host…</div>`;
-  app.innerHTML = `${topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap">
+  const startBar = isHost
+    ? `<div class="startbar"><button class="btn big pink" data-start ${humans.length ? '' : 'disabled'}>Spiel starten</button>
+      ${humans.length ? '' : '<p>Warte auf mindestens einen Mitspieler…</p>'}</div>`
+    : '';
+  setScreenHtml(`<div class="barscreen">${topbar(`<button class="iconbtn" data-exit aria-label="Verlassen">${ICON.exit}</button>`)}<div class="screen"><div class="wrap">
     <div class="logo"><h1>Starty<span>Party</span></h1></div>
     ${codeCard}
     <div class="card"><h2>Spieler (${humans.length}/4)</h2><div class="plist">${plist || '<p class="muted">Noch niemand da.</p>'}${botRows}</div></div>
     ${charCard}${settings}
-  </div></div>`;
+  </div></div>${startBar}</div>`, again);
   const root = app;
   root.querySelectorAll<HTMLElement>('[data-char]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -593,6 +604,7 @@ function testSettings(on: boolean, pick: string, cat: string, players: number) {
 }
 
 function go(to: string, msg = '') {
+  const again = screen === to;
   screen = to;
   lastLobbyKey = '';
   const err = msg ? `<p class="${to === 'wait' ? 'muted' : 'err'}" style="${to === 'wait' ? 'color:#fff;text-align:center;font-weight:800' : ''}">${msg}</p>` : '';
@@ -644,7 +656,7 @@ function go(to: string, msg = '') {
       ['4', 'Zu viert'],
       ['teams', 'Team 2 gegen 2'],
     ];
-    app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
+    setScreenHtml(`<div class="barscreen">${topbar()}<div class="screen"><div class="wrap">
       <div class="logo"><h1>Solo</h1><p>Du gegen Bots auf diesem Gerät</p></div>
       <div class="card">
         <h3>Modus</h3>${opts('mode', modes, soloCfg.mode)}
@@ -654,9 +666,8 @@ function go(to: string, msg = '') {
         ${soloCfg.mgOnly || BOARD_LIST.length < 2 ? '' : `<h3>Spielbrett</h3>${opts('board', BOARD_LIST, soloCfg.board ?? DEFAULT_BOARD)}`}
         ${testSettings(!!soloCfg.mgOnly, soloCfg.mgPick ?? '', soloCfg.mgCat ?? '', soloCfg.mode === 'teams' ? 4 : Number(soloCfg.mode))}
       </div>
-      <button class="btn big pink" data-start>Los geht's!</button>
       <button class="btn ghost" data-back>Zurück</button>
-    </div></div>`;
+    </div></div><div class="startbar"><button class="btn big pink" data-start>Los geht's!</button></div></div>`, again);
     app.querySelectorAll<HTMLElement>('[data-opt]').forEach((b) =>
       b.addEventListener('click', () => {
         const k = b.dataset.opt as 'mode' | 'diff' | 'rounds' | 'mgOnly' | 'mgPick' | 'mgCat' | 'board';
