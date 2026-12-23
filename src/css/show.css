@@ -1054,6 +1054,30 @@
 }
 
 /* ---------- Kleine Handys ---------- */
+@media (max-height: 600px) and (max-aspect-ratio: 1/1) {
+  .introscreen .rpic {
+    flex-basis: 74px;
+    min-height: 60px;
+  }
+  .introscreen .rbody h1 {
+    font-size: 24px;
+  }
+  .introscreen .rsay .stfig {
+    height: 62px;
+  }
+}
+@media (max-width: 350px) {
+  .rfoot .teams {
+    gap: 5px;
+  }
+  .rfoot .team .head {
+    width: 34px;
+    height: 34px;
+  }
+  .rfoot .vs {
+    font-size: 17px;
+  }
+}
 @media (max-height: 700px) {
   .rules {
     font-size: 15px;

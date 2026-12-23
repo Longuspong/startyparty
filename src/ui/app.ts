@@ -289,6 +289,8 @@ function openNote() {
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function attachEngine(e: Engine) {
+  // Nur im Entwicklungsserver: Engine für automatische Browser-Tests erreichbar
+  if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
   e.onRt((snap) => {
     sess?.host?.broadcastRt(snap);
     view?.onRt(snap);
@@ -338,8 +340,6 @@ function startSolo(settings: Partial<Settings>) {
   const q = new URLSearchParams(location.search);
   const debug = q.has('feld') || q.has('ereignis') ? { space: q.get('feld') ?? undefined, event: q.get('ereignis') ?? undefined } : undefined;
   const e = new Engine({ code: 'SOLO', display: 'player', debug });
-  // Nur im Entwicklungsserver: Engine für automatische Browser-Tests erreichbar
-  if (import.meta.env.DEV) (window as unknown as { __engine: Engine }).__engine = e;
   sess = { role: 'solo', me: myId, engine: e };
   attachEngine(e);
   e.addLocalPlayer(myId, profile.name, profile.char);

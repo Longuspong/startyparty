@@ -154,6 +154,9 @@
   .rtchips:has(.wchip ~ .wchip ~ .wchip ~ .wchip) .wchip small {
     font-size: 13px;
   }
+  .wchip u {
+    display: none;
+  }
   .wchip:has(small) {
     grid-template-columns: 22px minmax(0, 1fr);
     padding: 0 2px;

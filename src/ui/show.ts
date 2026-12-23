@@ -138,13 +138,14 @@ export class Show {
     this.timers.forEach(clearTimeout);
     store.set('seenShow', true);
     mister.stopTalk();
-    this.o.done();
     // Andere schauen noch: warten, bis alle so weit sind
     const body = $('.showbody', this.root);
     if (body) body.innerHTML = '<div class="bub down big"><p>Gleich geht es los!</p></div><p class="showwait"></p>';
     $('.showbtn', this.root)!.innerHTML = '';
     $('.skipbtn', this.root)?.remove();
     this.waiting(this.s);
+    // Zuletzt: Allein wechselt das Spiel sofort zum Brett und baut diese Seite ab
+    this.o.done();
   }
 
   /** Wer schaut noch zu? */
@@ -168,7 +169,7 @@ export class Show {
 /** Kleiner Hinweis auf dem Controller-Handy, während der Fernseher die Show zeigt */
 export function showOnTv(root: HTMLElement) {
   root.className = 'full showscreen';
-  root.innerHTML = `${stageHtml()}<div class="showbody"><div class="bub down big"><p>Schaut auf den großen Bildschirm! Da stehe ich. Ich winke gerade.</p></div></div><div class="stfig"></div><div class="showbtn"><button class="btn paper" data-act="ok">Überspringen</button></div>`;
+  root.innerHTML = `${stageHtml()}<div class="showtop"></div><div class="showbody"><div class="bub down big"><p>Schaut auf den großen Bildschirm! Da stehe ich. Ich winke gerade.</p></div></div><div class="stfig"></div><div class="showbtn"><button class="btn paper" data-act="ok">Überspringen</button></div>`;
   mister.mount($('.stfig', root)!, 'happy', 'hello');
 }
 

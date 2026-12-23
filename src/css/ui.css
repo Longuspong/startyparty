@@ -839,6 +839,54 @@
     border-radius: 28px;
   }
 }
+@media (min-width: 860px) {
+  .boards {
+    justify-content: center;
+    padding: 10px 8px 22px;
+  }
+}
+/* Lobby auf dem Fernseher: großer QR-Code links, Plätze und Bretter rechts */
+@media (min-width: 1000px) and (min-aspect-ratio: 5/4) {
+  .lobbyscreen .wrap:has(.qr) {
+    max-width: 1180px;
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    align-items: start;
+    gap: 14px 22px;
+  }
+  .lobbyscreen .wrap:has(.qr) > * {
+    grid-column: 2;
+  }
+  .lobbyscreen .wrap > .codecard:has(.qr) {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    flex-direction: column;
+    text-align: center;
+    padding: 22px;
+  }
+  .lobbyscreen .qr {
+    width: 270px;
+    height: 270px;
+  }
+  .lobbyscreen .codecard .code {
+    font-size: 66px;
+  }
+  .lobbyscreen .codecard small {
+    font-size: 18px;
+  }
+  .lobbyscreen .boards {
+    justify-content: center;
+    gap: 16px;
+    padding: 8px 8px 16px;
+  }
+  .lobbyscreen .boardcard {
+    width: 230px;
+    transform: none;
+  }
+  .lobbyscreen .boardcard img {
+    height: 128px;
+  }
+}
 @media (max-height: 620px) {
   .logo {
     padding-top: calc(16px + env(safe-area-inset-top));

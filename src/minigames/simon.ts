@@ -118,7 +118,7 @@ export const simon: MgStart = (ctx) => {
   st.fit((aspect) => {
     // Fast senkrecht von oben: Man tippt immer das Feld, das man meint
     const tall = aspect < 0.9;
-    const d = tall ? Math.max(st.fitDistance(9.5, 13.5), st.fitDistance(9.5, 9.5)) : st.fitDistance(13, 10.6);
+    const d = tall ? Math.max(st.fitDistance(9.5, 13.5), st.fitDistance(9.5, 9.5)) : st.fitDistance(14.6, 10.6);
     const z = tall ? 0.9 : 0;
     st.camera.position.set(0, d, z + d * 0.2);
     st.camera.lookAt(0, 0, z);
