@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BOARD, levelAt, spaceLevel } from '../core/board';
 import { CHAR_BY_ID } from '../core/chars';
-import type { EventKind, GameState } from '../core/types';
+import type { CharId, EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
 import { sfx } from '../ui/sfx';
 import {
@@ -118,6 +118,8 @@ const CAM_EL = Math.atan2(1.3, 1);
 const TOP_EL = 1.5;
 /** Nach so vielen ms ohne Berührung kehrt die freie Kamera zum Spielgeschehen zurück */
 const FREE_BACK = 4000;
+/** Etwas kräftiger als das Fell, damit die Augen gut zu lesen sind */
+const DIE_COLORS: Record<CharId, string> = { fox: '#f0702a', frog: '#2f9e3c', penguin: '#3d5a9e', bunny: '#ee6fab', bear: '#9b6239', chick: '#ffcf33' };
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Mittelpunkt, um den die Kamera kreist */
 const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
@@ -147,12 +149,13 @@ export class BoardView3D {
   private evKey = '';
   private fx = new Particles();
   private ring: THREE.Mesh;
-  private dice: THREE.Mesh[] = [];
+  private dice: THREE.Group[] = [];
   /** Reihenfolge der Plätze, wenn mehrere auf einem Feld stehen (Wirbelwind tauscht auch hier) */
   private slotOrder: string[] = [];
   /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
-  private orderDice = new Map<string, { die: THREE.Mesh; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
+  private orderDice = new Map<string, { die: THREE.Group; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
   private diceMax = 6;
+  private dicePid = '';
   private diceTarget: THREE.Quaternion[] | null = null;
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
@@ -726,7 +729,7 @@ export class BoardView3D {
 
     // Würfel
     if (ph.k === 'roll') {
-      if (!this.dice.length || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max);
+      if (!this.dice.length || this.dicePid !== ph.pid || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max, this.dieColor(s, (this.dicePid = ph.pid)));
       if (ph.value != null && !this.diceTarget) {
         const vals = ph.dice === 2 ? [Math.ceil(ph.value / 2), ph.value - Math.ceil(ph.value / 2)] : [ph.value];
         this.diceTarget = this.dice.map((d, i) => {
@@ -829,7 +832,7 @@ export class BoardView3D {
     for (const id of Object.keys(ph.rolls)) {
       let d = this.orderDice.get(id);
       if (!d) {
-        d = { die: buildDie(6), val: null, n: -1, since: 0, rank: null };
+        d = { die: buildDie(6, this.dieColor(s, id)), val: null, n: -1, since: 0, rank: null };
         this.scene.add(d.die);
         this.orderDice.set(id, d);
       }
@@ -852,9 +855,15 @@ export class BoardView3D {
     }
   }
 
-  private makeDice(n: number, max: number) {
+  /** Der Würfel hat die Farbe der Figur, die ihn wirft (im Team-Modus die Teamfarbe) */
+  private dieColor(s: GameState, pid: string) {
+    const p = s.players[pid];
+    return s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : DIE_COLORS[p.char];
+  }
+
+  private makeDice(n: number, max: number, color: string) {
     this.dice.forEach((d) => this.scene.remove(d));
-    this.dice = Array.from({ length: n }, () => buildDie(max));
+    this.dice = Array.from({ length: n }, () => buildDie(max, color));
     this.diceMax = max;
     this.diceTarget = null;
     this.dice.forEach((d) => this.scene.add(d));

@@ -161,6 +161,8 @@ export type Phase =
       ranking?: string[];
       hurry?: Hurry;
     }
+  /** Eröffnung: Mister Konfetti begrüßt alle und zieht die Bonus-Kategorie (ok = wer fertig geschaut hat) */
+  | { k: 'show'; ok?: string[] }
   | { k: 'roundIntro' }
   | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; hurry?: Hurry }
   | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }

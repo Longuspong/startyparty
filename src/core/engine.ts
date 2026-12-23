@@ -50,8 +50,11 @@ export const realScheduler: Scheduler = {
 
 export const T = {
   roundIntro: 4200,
-  /** Runde 1 erklärt zusätzlich den Bonus-Pokal */
+  /** Testmodus ohne Eröffnung: Runde 1 erklärt zusätzlich den Bonus-Pokal */
   firstIntro: 7500,
+  /** Eröffnung: so lange höchstens, falls jemand das Handy weggelegt hat; ohne Menschen am Tisch nur kurz */
+  showMax: 120000,
+  showBots: 1500,
   /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
   orderReveal: 1400,
   orderShow: 4600,
@@ -250,6 +253,7 @@ export class Engine {
     for (const p of this.humans) if (!p.connected) this.coverAbsent(p.id);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
+    if (ph.k === 'show' && ph.ok?.length) this.showCheckOk();
   }
 
   destroy() {
@@ -439,6 +443,7 @@ export class Engine {
         if (ph.k === 'mgResult') this.afterMg(ph.duel);
         else if (ph.k === 'mgIntro') this.startMg();
         else if (ph.k === 'final') this.finishGame();
+        else if (ph.k === 'show') this.setPhase({ k: 'roundIntro' });
         return;
       case 'lobby':
         if (isHost && (ph.k === 'over' || ph.k === 'final')) this.backToLobby();
@@ -458,6 +463,7 @@ export class Engine {
     this.coverAbsent(pid);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
+    if (ph.k === 'show' && ph.ok?.length) this.showCheckOk();
     if (ph.k === 'mgPlay') {
       const def = MG_BY_ID[ph.game];
       if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = this.botResult(def, pid, ph);
@@ -577,7 +583,7 @@ export class Engine {
           const ranking = ph.ranking;
           this.after(T.orderShow, () => {
             this.s.order = ranking;
-            this.setPhase({ k: 'roundIntro' });
+            this.setPhase({ k: this.s.settings.mgOnly ? 'roundIntro' : 'show' });
           });
         } else {
           ph.need.forEach((id, i) => {
@@ -587,8 +593,11 @@ export class Engine {
           if (ph.need.some((id) => !this.botLike(id))) this.waitHuman(ph, () => [...ph.need].forEach((id) => this.orderRoll(id)));
         }
         break;
+      case 'show':
+        this.after(this.humansOn().length ? T.showMax : T.showBots, () => this.setPhase({ k: 'roundIntro' }));
+        break;
       case 'roundIntro':
-        this.after(this.s.round === 1 ? T.firstIntro : T.roundIntro, () => {
+        this.after(this.s.round === 1 && this.s.settings.mgOnly ? T.firstIntro : T.roundIntro, () => {
           this.s.turnIdx = 0;
           this.startTurn();
         });
@@ -1578,6 +1587,17 @@ export class Engine {
       if (this.mayOk(ph.pid, from, isHost)) this.endTurn();
     } else if (ph.k === 'trophy' && !ph.canBuy) {
       if (this.mayOk(ph.pid, from, isHost)) this.resolveTrophy(false);
+    } else if (ph.k === 'show') {
+      if (from === null) {
+        // Der Fernseher führt die Eröffnung vor und meldet, wenn sie zu Ende ist
+        if (isHost) this.setPhase({ k: 'roundIntro' });
+        return;
+      }
+      const ok = (ph.ok ??= []);
+      if (!this.humansOn().includes(from) || ok.includes(from)) return;
+      ok.push(from);
+      this.emit();
+      this.showCheckOk();
     } else if (ph.k === 'mgResult') {
       if (from === null) {
         if (isHost) this.mgNext();
@@ -1589,6 +1609,13 @@ export class Engine {
       this.emit();
       this.mgCheckOk();
     }
+  }
+
+  /** Eröffnung: weiter, sobald alle Menschen fertig geschaut (oder übersprungen) haben */
+  private showCheckOk() {
+    const ph = this.s.phase;
+    if (ph.k !== 'show') return;
+    if (this.humansOn().every((h) => ph.ok?.includes(h))) this.setPhase({ k: 'roundIntro' });
   }
 
   private mgCheckOk() {

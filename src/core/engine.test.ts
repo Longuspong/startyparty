@@ -40,6 +40,13 @@ function h1Acts(e: Engine) {
   return false;
 }
 
+/** Startwürfeln: der Mensch wirft mit, sobald er dran ist */
+function rollIn(e: Engine) {
+  const ph = e.s.phase;
+  if (ph.k === 'order') for (const h of ['h1', 'h2']) if (ph.need.includes(h)) e.dispatch(h, { t: 'roll' });
+  return false;
+}
+
 function setup(seed: number, mode: 'ffa' | 'teams', humans: string[], total: number) {
   const clock = fakeClock();
   const e = new Engine({ code: 'TEST', display: 'tv', seed, scheduler: clock.sched });
@@ -569,6 +576,30 @@ describe('Bonus-Pokal', () => {
       expect(bonusPool()).toContain('mgWins');
     }
     setBoard('konfetti');
+  });
+
+  it('die Eröffnung geht weiter, sobald alle Menschen fertig sind (oder der Host überspringt)', () => {
+    const { e, clock } = setup(3, 'ffa', ['h1', 'h2'], 5);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => rollIn(e) || e.s.phase.k === 'show');
+    expect(e.s.phase.k).toBe('show');
+    expect(e.s.bonus).toBeTruthy();
+    e.dispatch('h1', { t: 'ok' });
+    e.dispatch('h1', { t: 'ok' });
+    e.dispatch('b_fremd', { t: 'ok' });
+    expect(e.s.phase).toMatchObject({ k: 'show', ok: ['h1'] });
+    // Wer rausfliegt, hält niemanden auf
+    e.setConnected('h2', false);
+    expect(e.s.phase.k).toBe('roundIntro');
+
+    const b = setup(3, 'ffa', ['h1'], 5);
+    b.e.dispatch(null, { t: 'start' }, true);
+    b.clock.run(() => rollIn(b.e) || b.e.s.phase.k === 'show');
+    b.e.dispatch('h1', { t: 'skip' });
+    expect(b.e.s.phase.k).toBe('show');
+    b.e.dispatch(null, { t: 'skip' }, true);
+    expect(b.e.s.phase.k).toBe('roundIntro');
+    expect(b.e.s.round).toBe(1);
   });
 
   it('zählt rote Felder, Ereignisse, Duellsiege und gelaufene Felder richtig mit', () => {

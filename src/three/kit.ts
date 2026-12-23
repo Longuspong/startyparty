@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mesh } from './world';
 
 /** Kleiner Baukasten für Figuren und Kulissen: ein Aufruf pro Teil statt fünf Zeilen */
@@ -127,5 +128,49 @@ export function gull(s = 1) {
     return w;
   });
   g.scale.setScalar(s);
+  return g;
+}
+
+/**
+ * Viele Einzelteile zu wenigen großen verschmelzen (eins pro Material): Eine Figur aus 40 Teilen
+ * braucht dann nur noch rund zehn Zeichenaufrufe. Unter-Gruppen gehen mit auf.
+ */
+export function bake(g: THREE.Object3D): THREE.Group {
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert();
+  const by = new Map<string, { mat: THREE.Material; shadow: boolean; geos: THREE.BufferGeometry[] }>();
+  g.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    const mt = o.material as THREE.Material;
+    const key = mt.uuid + o.castShadow;
+    let e = by.get(key);
+    if (!e) by.set(key, (e = { mat: mt, shadow: o.castShadow, geos: [] }));
+    const src = o.geometry as THREE.BufferGeometry;
+    const geo = src.index ? src.toNonIndexed() : src.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    const mx = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    geo.applyMatrix4(mx);
+    // Gespiegelte Teile: Dreiecke umdrehen, sonst sieht man sie von innen
+    if (mx.determinant() < 0) {
+      const p = geo.attributes.position.array as Float32Array;
+      for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) [p[i + k], p[i + 3 + k]] = [p[i + 3 + k], p[i + k]];
+    }
+    e.geos.push(geo);
+  });
+  const out = new THREE.Group();
+  for (const { mat, shadow, geos } of by.values()) {
+    const mm = new THREE.Mesh(mergeGeometries(geos)!, mat);
+    mm.castShadow = shadow;
+    mm.receiveShadow = true;
+    out.add(mm);
+  }
+  return out;
+}
+
+/** Fliege */
+export function bow(c = PINK, s = 1) {
+  const g = new THREE.Group();
+  for (const k of [-1, 1]) g.add(m(cone(0.15 * s, 0.26 * s, 4), c, k * 0.15 * s, 0, 0, { rz: (k * Math.PI) / 2, sz: 0.55 }));
+  g.add(m(ico(0.075 * s, 0), SUN, 0, 0, 0.03));
   return g;
 }
