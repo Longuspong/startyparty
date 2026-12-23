@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BOARD, levelAt, spaceLevel } from '../core/board';
 import { CHAR_BY_ID } from '../core/chars';
-import type { EventKind, GameState } from '../core/types';
+import type { CharId, EventKind, GameState } from '../core/types';
 import { Particles } from '../minigames/stage3d';
 import { sfx } from '../ui/sfx';
 import {
@@ -12,23 +12,13 @@ import {
   buildChar,
   buildDie,
   buildBridge,
-  buildBigTree,
-  buildCastle,
-  buildHut,
-  buildRuin,
-  buildFence,
   buildSlab,
-  buildWaterfall,
   animWaterfall,
   buildFerry,
   buildGift,
-  buildHive,
   buildJetty,
-  buildMarket,
   buildShopkeeper,
-  buildPier,
   buildPlatform,
-  buildTent,
   buildRainCloud,
   buildSpace,
   buildStone,
@@ -41,7 +31,10 @@ import {
   buildStairs,
   buildCakeBridge,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
+import { buildMarks, ferryDocks, keepFree, keeperSpot } from './marks';
+import { Ghosts } from './ghost';
+import { BoardLife } from './life';
+import { PLATEAU, Water, boardLook, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, wx, wz } from './world';
 import { makeRng } from '../core/rng';
 
 /** Dauer eines Zwischenhüpfers (s); passt zu T.hop im Spielablauf */
@@ -116,9 +109,10 @@ const CAM_EL = Math.atan2(1.3, 1);
 const TOP_EL = 1.5;
 /** Nach so vielen ms ohne Berührung kehrt die freie Kamera zum Spielgeschehen zurück */
 const FREE_BACK = 4000;
+/** Etwas kräftiger als das Fell, damit die Augen gut zu lesen sind */
+const DIE_COLORS: Record<CharId, string> = { fox: '#f0702a', frog: '#2f9e3c', penguin: '#3d5a9e', bunny: '#ee6fab', bear: '#9b6239', chick: '#ffcf33' };
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Mittelpunkt, um den die Kamera kreist */
-const UP = new THREE.Vector3(0, 1, 0);
 const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
 
 export class BoardView3D {
@@ -126,7 +120,13 @@ export class BoardView3D {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   private water: Water;
-  private clouds: THREE.Object3D[] = [];
+  /** Wolken, Boote, Möwen, Enten, Ballons */
+  private life = new BoardLife();
+  /** Bäume und Berge, die gerade im Weg stehen, werden durchsichtig */
+  private ghosts = new Ghosts();
+  /** Felder (in der Übersicht größer, damit man sie erkennt) */
+  private spaces: THREE.Group[] = [];
+  private spaceK = 1;
   private tokens = new Map<string, Tok>();
   private trophy: THREE.Group;
   private trophyTo = new THREE.Vector3();
@@ -140,12 +140,13 @@ export class BoardView3D {
   private evKey = '';
   private fx = new Particles();
   private ring: THREE.Mesh;
-  private dice: THREE.Mesh[] = [];
+  private dice: THREE.Group[] = [];
   /** Reihenfolge der Plätze, wenn mehrere auf einem Feld stehen (Wirbelwind tauscht auch hier) */
   private slotOrder: string[] = [];
   /** Startwürfeln: ein Würfel pro Figur, danach die Platzierung */
-  private orderDice = new Map<string, { die: THREE.Mesh; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
+  private orderDice = new Map<string, { die: THREE.Group; val: number | null; n: number; since: number; rank: THREE.Sprite | null }>();
   private diceMax = 6;
+  private dicePid = '';
   private diceTarget: THREE.Quaternion[] | null = null;
   private stepSprite: THREE.Sprite | null = null;
   private stepVal = -1;
@@ -223,7 +224,7 @@ export class BoardView3D {
 
     this.mapBtn = document.createElement('button');
     this.mapBtn.className = 'mapbtn';
-    this.mapBtn.textContent = 'Übersicht';
+    this.mapBtn.textContent = 'Karte';
     this.mapBtn.addEventListener('click', () => {
       this.overview = !this.overview;
       this.free = null;
@@ -241,12 +242,13 @@ export class BoardView3D {
     parent.append(this.mapBtn, this.followBtn);
 
     const sc = this.scene;
-    const sky = '#9fd8f5';
+    const lk = boardLook();
+    const sky = lk.sky;
     sc.background = new THREE.Color(sky);
     this.fog = new THREE.Fog(sky, 30, 70);
     sc.fog = this.fog;
-    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
+    sc.add(new THREE.HemisphereLight(...lk.hemi));
+    const sun = new THREE.DirectionalLight(...lk.sun);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -255,63 +257,27 @@ export class BoardView3D {
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water(90, 40);
+    this.water = new Water(90, 40, lk.water, 0, 0.68);
     sc.add(this.water.mesh, buildSeaFloor(), buildTerrain(), buildPond());
-    const decor = buildDecor();
-    decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));
-    sc.add(decor);
+    const marks = buildMarks();
+    const decor = buildDecor(keepFree(marks));
+    sc.add(decor, this.life.group);
+    decor.children.forEach((c) => this.ghosts.add(c));
 
     // Wahrzeichen
-    const mrng = makeRng(5);
-    for (const m of BOARD.marks) {
-      const o =
-        m.kind === 'hive'
-          ? buildHive()
-          : m.kind === 'market'
-            ? buildMarket()
-            : m.kind === 'tent'
-              ? buildTent()
-              : m.kind === 'pier'
-                ? buildPier()
-                : m.kind === 'waterfall'
-                  ? buildWaterfall()
-                  : m.kind === 'bigtree'
-                    ? buildBigTree()
-                    : m.kind === 'fence'
-                      ? buildFence(m.len ?? 2)
-                      : m.kind === 'hut'
-                        ? buildHut()
-                        : m.kind === 'castle'
-                          ? buildCastle()
-                          : m.kind === 'ruin'
-                            ? buildRuin()
-                            : umbrella(0.85, mrng);
-      o.position.set(m.x, m.kind === 'pier' ? PLATEAU - 0.04 : m.kind === 'waterfall' ? PLATEAU - 0.12 : heightAt(m.x, m.z) - 0.05, m.z);
-      if (m.kind === 'waterfall') o.scale.setScalar(1.45);
-      if (m.kind === 'pier') {
-        // Steg beginnt an der Küste und ragt in Blickrichtung aufs Meer
-        const dx = Math.sin(m.rot ?? 0);
-        const dz = Math.cos(m.rot ?? 0);
-        let k = 0;
-        while (k < 6 && landAt(m.x + dx * k, m.z + dz * k).d < 0.9) k += 0.1;
-        o.position.x = m.x + dx * (k - 0.5);
-        o.position.z = m.z + dz * (k - 0.5);
-      }
+    for (const { m, o } of marks) {
       if (m.kind === 'waterfall') this.falls.push(o as THREE.Group);
       if (m.kind === 'pier') this.boat = o.userData.boat;
-      // zur Inselmitte bzw. Kamera drehen
-      o.rotation.y = m.rot ?? 0;
       sc.add(o);
+      if (m.kind !== 'pier') this.ghosts.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
-    // Geschenkeladen: Der Papagei sitzt vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
+    // Geschenkeladen: Der Papagei spricht Vorbeikommende an
     const shop = BOARD.shop;
     if (shop) {
       const k = buildShopkeeper();
       k.scale.setScalar(0.85);
-      const [lx, lz] = [0.8, 0.6];
-      const bx = shop.x + Math.cos(shop.rot) * lx + Math.sin(shop.rot) * lz;
-      const bz = shop.z - Math.sin(shop.rot) * lx + Math.cos(shop.rot) * lz;
+      const [bx, bz] = keeperSpot()!;
       k.position.set(bx, heightAt(bx, bz) - 0.05, bz);
       k.rotation.y = Math.atan2(wx(shop.at[0]) - bx, wz(shop.at[1]) - bz);
       sc.add(k);
@@ -353,31 +319,22 @@ export class BoardView3D {
 
     // Fähranleger: vom Steg-Feld nach innen ins Wasser, dort liegt die Fähre
     const ferryCols = ['#ef476f', '#3a86ff', '#9b5de5', '#ff9f1c'];
-    BOARD.spaces
-      .filter((sp) => sp.type === 'ferry')
-      .forEach((sp, i) => {
-        const p = spacePos(sp.id);
-        const inward = new THREE.Vector3(-p.x, 0, -p.z).normalize();
-        const start = p.clone().addScaledVector(inward, 0.55);
-        // so lang, bis tiefes Wasser kommt
-        let len = 1;
-        while (len < 4 && landAt(start.x + inward.x * len, start.z + inward.z * len).d < 1.08) len += 0.2;
-        len += 0.6;
-        const jetty = buildJetty(len);
-        jetty.position.set(start.x, PLATEAU - 0.02, start.z);
-        jetty.rotation.y = Math.atan2(inward.x, inward.z);
-        sc.add(jetty);
-        const side = new THREE.Vector3(inward.z, 0, -inward.x);
-        const end = start.clone().addScaledVector(inward, len - 0.5);
-        const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
-        const boat = buildFerry(ferryCols[i % 4]);
-        const homeRot = Math.atan2(inward.x, inward.z);
-        boat.position.copy(home);
-        boat.rotation.y = homeRot;
-        sc.add(boat);
-        const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
-        this.ferries.set(sp.id, { boat, home, dock, homeRot, ride: null });
-      });
+    ferryDocks().forEach(({ id, start, inward, len }, i) => {
+      const jetty = buildJetty(len);
+      jetty.position.set(start.x, PLATEAU - 0.02, start.z);
+      jetty.rotation.y = Math.atan2(inward.x, inward.z);
+      sc.add(jetty);
+      const side = new THREE.Vector3(inward.z, 0, -inward.x);
+      const end = start.clone().addScaledVector(inward, len - 0.5);
+      const home = end.clone().addScaledVector(side, 0.95).setY(0.05);
+      const boat = buildFerry(ferryCols[i % 4]);
+      const homeRot = Math.atan2(inward.x, inward.z);
+      boat.position.copy(home);
+      boat.rotation.y = homeRot;
+      sc.add(boat);
+      const dock = end.clone().addScaledVector(side, -0.95).setY(0.05);
+      this.ferries.set(id, { boat, home, dock, homeRot, ride: null });
+    });
 
     // Wegsteine, Brücken und Felder
     const wet = (v: THREE.Vector3) => landAt(v.x, v.z).d > 0.9 || pondK(v.x, v.z) < 1.12;
@@ -437,6 +394,7 @@ export class BoardView3D {
       const sp = buildSpace(s.type);
       sp.position.set(wx(s.x), PLATEAU - 0.05 + spaceLevel(BOARD, s.id), wz(s.y));
       this.icons.push(sp.userData.icon);
+      this.spaces.push(sp);
       sc.add(sp);
     }
 
@@ -474,12 +432,46 @@ export class BoardView3D {
     this.paused = p;
   }
 
+  /** Von Anzeigen verdeckte Ränder (Pixel): Die Kamera richtet sich nach dem freien Teil dazwischen */
+  private inset = { top: 0, bottom: 0, toTop: 0, toBottom: 0, left: 0, right: 0 };
+  setInsets(top: number, bottom: number, left = 0, right = 0) {
+    const i = this.inset;
+    [i.left, i.right] = [left, right];
+    const first = !i.toTop && !i.toBottom;
+    [i.toTop, i.toBottom] = [top, bottom];
+    if (first) [i.top, i.bottom] = [top, bottom];
+    this.frustum();
+  }
+
+  /** Freie Bildhöhe zwischen den Anzeigen */
+  private get freeH() {
+    const h = this.wrap.clientHeight || 1;
+    return Math.max(h * 0.35, h - this.inset.top - this.inset.bottom);
+  }
+
+  private frustum() {
+    const w = this.wrap.clientWidth || 1;
+    const h = this.wrap.clientHeight || 1;
+    const { top, left, right } = this.inset;
+    const free = Math.max(w * 0.4, w - left - right);
+    this.camera.aspect = free / this.freeH;
+    this.camera.setViewOffset(free, this.freeH, -left, -top, w, h);
+  }
+
+  private easeInsets(dt: number) {
+    const i = this.inset;
+    if (Math.abs(i.toTop - i.top) + Math.abs(i.toBottom - i.bottom) < 0.5) return;
+    const k = 1 - Math.exp(-dt * 6);
+    i.top += (i.toTop - i.top) * k;
+    i.bottom += (i.toBottom - i.bottom) * k;
+    this.frustum();
+  }
+
   private resize() {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.frustum();
     this.syncButtons();
   }
 
@@ -488,7 +480,7 @@ export class BoardView3D {
     const w = this.wrap.clientWidth || 1;
     const h = this.wrap.clientHeight || 1;
     this.mapBtn.hidden = w / h >= 1.15 || w >= 700;
-    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Übersicht';
+    this.mapBtn.textContent = this.overview ? 'Nah ran' : 'Karte';
     this.followBtn.hidden = !this.free;
   }
 
@@ -716,7 +708,7 @@ export class BoardView3D {
 
     // Würfel
     if (ph.k === 'roll') {
-      if (!this.dice.length || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max);
+      if (!this.dice.length || this.dicePid !== ph.pid || this.diceMax !== ph.max || this.dice.length !== ph.dice) this.makeDice(ph.dice, ph.max, this.dieColor(s, (this.dicePid = ph.pid)));
       if (ph.value != null && !this.diceTarget) {
         const vals = ph.dice === 2 ? [Math.ceil(ph.value / 2), ph.value - Math.ceil(ph.value / 2)] : [ph.value];
         this.diceTarget = this.dice.map((d, i) => {
@@ -819,7 +811,7 @@ export class BoardView3D {
     for (const id of Object.keys(ph.rolls)) {
       let d = this.orderDice.get(id);
       if (!d) {
-        d = { die: buildDie(6), val: null, n: -1, since: 0, rank: null };
+        d = { die: buildDie(6, this.dieColor(s, id)), val: null, n: -1, since: 0, rank: null };
         this.scene.add(d.die);
         this.orderDice.set(id, d);
       }
@@ -842,9 +834,15 @@ export class BoardView3D {
     }
   }
 
-  private makeDice(n: number, max: number) {
+  /** Der Würfel hat die Farbe der Figur, die ihn wirft (im Team-Modus die Teamfarbe) */
+  private dieColor(s: GameState, pid: string) {
+    const p = s.players[pid];
+    return s.settings.mode === 'teams' ? (p.team === 0 ? '#3a86ff' : '#ef476f') : DIE_COLORS[p.char];
+  }
+
+  private makeDice(n: number, max: number, color: string) {
     this.dice.forEach((d) => this.scene.remove(d));
-    this.dice = Array.from({ length: n }, () => buildDie(max));
+    this.dice = Array.from({ length: n }, () => buildDie(max, color));
     this.diceMax = max;
     this.diceTarget = null;
     this.dice.forEach((d) => this.scene.add(d));
@@ -1070,18 +1068,17 @@ export class BoardView3D {
     const t = this.time;
     this.water.update(t);
     this.fx.update(dt);
-    // Wolken ziehen im Kreis um die Insel (nie mitten durchs Brett)
-    for (const c of this.clouds) {
-      const r = Math.hypot(c.position.x, c.position.z) || 1;
-      c.position.applyAxisAngle(UP, (dt * c.userData.cloud) / r);
-    }
+    this.life.update(t, dt);
+    // Übersicht: Felder und Figuren wachsen, damit sie auch auf dem Handy erkennbar bleiben
+    this.spaceK += ((this.overview ? 1.5 : 1) - this.spaceK) * Math.min(1, dt * 6);
+    for (const sp of this.spaces) sp.scale.set(this.spaceK, 1, this.spaceK);
     this.animTrophy(now, dt, t);
     this.animEvent(now, dt, t);
 
     const activeId = this.ring.userData.pid as string | null;
     for (const [id, tk] of this.tokens) {
       const held = tk.hold?.(now);
-      const sc = 0.85;
+      const sc = 0.85 * this.spaceK;
       if (!held && tk.t >= 1 && tk.queue.length) {
         // nächster Hüpfer auf dem langen Weg
         tk.from.copy(tk.to);
@@ -1196,9 +1193,29 @@ export class BoardView3D {
     if (this.cake) animCake(this.cake, t);
     const lootAt = this.animCherries(now, dt, t);
     const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly ?? lootAt);
+    this.easeInsets(dt);
     this.updateCamera(dt, act, look);
     for (const ic of this.icons) ic.rotation.y = this.cam.az;
+    this.ghosts.update(dt, this.camera.position, () => this.mustSee(act));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Was frei sichtbar sein muss: Figuren, der Pokal und die nächsten Felder; in der Übersicht alle Felder */
+  private mustSee(act?: Tok) {
+    const up = (v: THREE.Vector3, h: number) => v.clone().setY(v.y + h);
+    const out = [...this.tokens.values()].map((tk) => up(tk.obj.position, 0.6));
+    out.push(up(this.trophy.position, 0.5));
+    if (this.overview) return out.concat(BOARD.spaces.map((sp) => spacePos(sp.id)));
+    const me = act ?? (this.meId ? this.tokens.get(this.meId) : undefined);
+    if (!me) return out;
+    // Kopf, Füße und die nächsten vier Schritte (an Abzweigungen beide Wege)
+    out.push(up(me.obj.position, 1.1), up(me.obj.position, 0.1));
+    let ids = [me.space];
+    for (let k = 0; k < 4; k++) {
+      ids = ids.flatMap((id) => BOARD.spaces[id]?.next ?? []);
+      out.push(...ids.map(spacePos));
+    }
+    return out;
   }
 
   /** Fähren schaukeln am Anleger, fahren beim Übersetzen hinüber und kehren danach leer zurück */
@@ -1472,13 +1489,15 @@ export class BoardView3D {
       az = this.free.az;
       el = this.free.el;
     } else if (this.overview) {
-      target = c.clone();
+      const fit = this.topFit();
+      target = fit.look.clone();
       el = TOP_EL;
-      dist = this.topDist();
+      dist = fit.dist;
+      az = fit.az;
     } else if (wide || !pos) {
       target = new THREE.Vector3(c.x, 0, c.z);
       if (pos) target.lerp(pos, 0.25);
-      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * 0.98;
+      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * (BOARD.lands.length > 1 && BOARD.areas.length > 1 ? 0.86 : 0.98);
       az = pos ? azTo(pos) : this.cam.az;
     } else {
       target = pos.clone();
@@ -1501,6 +1520,31 @@ export class BoardView3D {
     const { az: a, el: e, dist: d } = this.cam;
     this.camera.position.set(this.camLook.x + Math.sin(a) * Math.cos(e) * d, this.camLook.y + Math.sin(e) * d, this.camLook.z + Math.cos(a) * Math.cos(e) * d);
     this.camera.lookAt(this.camLook);
+  }
+
+  private fit: { key: string; look: THREE.Vector3; az: number; dist: number } | null = null;
+  /** Übersicht: das Brett so drehen, dass es den Bildschirm am besten ausfüllt */
+  private topFit() {
+    const { aspect } = this.camera;
+    const key = `${BOARD.id}:${aspect.toFixed(2)}`;
+    if (this.fit?.key === key) return this.fit;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const ps = BOARD.spaces.map((sp) => spacePos(sp.id));
+    let best = { key, look: boardCenter(), az: 0, dist: Infinity };
+    for (let i = 0; i < 36; i++) {
+      const az = (i / 36) * Math.PI * 2;
+      // Achsen des Bildschirms auf dem Boden: rechts (rx, rz) und nach oben (ux, uz)
+      const [rx, rz, ux, uz] = [Math.cos(az), -Math.sin(az), -Math.sin(az), -Math.cos(az)];
+      const xs = ps.map((p) => p.x * rx + p.z * rz);
+      const ys = ps.map((p) => p.x * ux + p.z * uz);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const dist = Math.max(((x1 - x0) / 2 + 2.2) / (tanH * aspect), ((y1 - y0) / 2 + 2.6) / tanH);
+      // ein kleiner Vorteil für die gewohnte Richtung, damit sich das Bild nicht ohne Grund dreht
+      if (dist * (i ? 1.03 : 1) >= best.dist) continue;
+      const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      best = { key, look: new THREE.Vector3(mx * rx + my * ux, PLATEAU, mx * rz + my * uz), az, dist };
+    }
+    return (this.fit = best);
   }
 
   /** Abstand, aus dem das ganze Brett von oben ins Bild passt */
@@ -1540,7 +1584,7 @@ export class BoardView3D {
     const pan = (dx: number, dy: number) => {
       const f = startFree();
       const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-      const per = (2 * f.dist * tanH) / (this.wrap.clientHeight || 1);
+      const per = (2 * f.dist * tanH) / this.freeH;
       const right = new THREE.Vector3(Math.cos(f.az), 0, -Math.sin(f.az));
       const fwd = new THREE.Vector3(-Math.sin(f.az), 0, -Math.cos(f.az));
       f.look.addScaledVector(right, -dx * per).addScaledVector(fwd, (dy * per) / Math.max(0.5, Math.sin(f.el)));

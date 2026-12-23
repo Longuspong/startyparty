@@ -1,4 +1,5 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
+import { BONUS, bonusPool, bonusWinner } from './bonus';
 import { ROUNDS, recRounds } from './rounds';
 import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
 import { CHARS } from './chars';
@@ -26,6 +27,7 @@ import {
   type ItemId,
   type Phase,
   type Player,
+  type PlayerStats,
   type MgCat,
   type Settings,
 } from './types';
@@ -48,6 +50,11 @@ export const realScheduler: Scheduler = {
 
 export const T = {
   roundIntro: 4200,
+  /** Testmodus ohne Eröffnung: Runde 1 erklärt zusätzlich den Bonus-Pokal */
+  firstIntro: 7500,
+  /** Eröffnung: so lange höchstens, falls jemand das Handy weggelegt hat; ohne Menschen am Tisch nur kurz */
+  showMax: 120000,
+  showBots: 1500,
   /** Startwürfeln: Pause nach dem letzten Wurf, Anzeige der Reihenfolge */
   orderReveal: 1400,
   orderShow: 4600,
@@ -246,6 +253,7 @@ export class Engine {
     for (const p of this.humans) if (!p.connected) this.coverAbsent(p.id);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
+    if (ph.k === 'show' && ph.ok?.length) this.showCheckOk();
   }
 
   destroy() {
@@ -435,6 +443,7 @@ export class Engine {
         if (ph.k === 'mgResult') this.afterMg(ph.duel);
         else if (ph.k === 'mgIntro') this.startMg();
         else if (ph.k === 'final') this.finishGame();
+        else if (ph.k === 'show') this.setPhase({ k: 'roundIntro' });
         return;
       case 'lobby':
         if (isHost && (ph.k === 'over' || ph.k === 'final')) this.backToLobby();
@@ -454,6 +463,7 @@ export class Engine {
     this.coverAbsent(pid);
     if (ph.k === 'mgIntro') this.checkReady();
     if (ph.k === 'mgResult' && ph.ok?.length) this.mgCheckOk();
+    if (ph.k === 'show' && ph.ok?.length) this.showCheckOk();
     if (ph.k === 'mgPlay') {
       const def = MG_BY_ID[ph.game];
       if (!def.live && !def.rt && !(pid in this.botScores)) this.botScores[pid] = this.botResult(def, pid, ph);
@@ -515,7 +525,7 @@ export class Engine {
         trophies: 0,
         items: [],
         color: null,
-        stats: { mgWins: 0, confettiEarned: 0, events: 0 },
+        stats: newStats(),
       });
     }
     s.order = this.rng.shuffle(Object.keys(s.players));
@@ -526,6 +536,8 @@ export class Engine {
     s.trophyAt = BOARD.fixedTrophy ?? this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
     s.trophyBack = undefined;
     s.cherries = {};
+    // Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
+    s.bonus = s.settings.mgOnly ? 'mgWins' : this.rng.pick(bonusPool());
     if (s.settings.mgOnly) this.startMgIntro();
     else {
       const rolls: Record<string, number[]> = {};
@@ -571,7 +583,7 @@ export class Engine {
           const ranking = ph.ranking;
           this.after(T.orderShow, () => {
             this.s.order = ranking;
-            this.setPhase({ k: 'roundIntro' });
+            this.setPhase({ k: this.s.settings.mgOnly ? 'roundIntro' : 'show' });
           });
         } else {
           ph.need.forEach((id, i) => {
@@ -581,8 +593,11 @@ export class Engine {
           if (ph.need.some((id) => !this.botLike(id))) this.waitHuman(ph, () => [...ph.need].forEach((id) => this.orderRoll(id)));
         }
         break;
+      case 'show':
+        this.after(this.humansOn().length ? T.showMax : T.showBots, () => this.setPhase({ k: 'roundIntro' }));
+        break;
       case 'roundIntro':
-        this.after(T.roundIntro, () => {
+        this.after(this.s.round === 1 && this.s.settings.mgOnly ? T.firstIntro : T.roundIntro, () => {
           this.s.turnIdx = 0;
           this.startTurn();
         });
@@ -798,6 +813,7 @@ export class Engine {
     const from = BOARD.spaces[p.pos];
     this.lastHops = (from.via?.[from.next.indexOf(to)]?.length ?? 0) + 1;
     p.pos = to;
+    p.stats.steps++;
     left -= 1;
     if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
@@ -858,7 +874,6 @@ export class Engine {
 
   /** Gelandet auf der Kirsche eines anderen: Sie schnappt zu und der Pokal (oder Konfetti) geht an den Besitzer */
   private snap(p: Player, o: Player) {
-    p.stats.events++;
     p.color = 'red';
     delete this.cherries[p.pos];
     // Alles wechselt sofort (sicher bei einem Neuladen des Hosts), die Anzeige folgt nach dem Zuschnappen
@@ -949,7 +964,6 @@ export class Engine {
   }
 
   private meetBee(p: Player) {
-    p.stats.events++;
     p.color = 'green';
     const options = this.beeTargets(p.id);
     if (options.length && p.confetti >= BEE_PRICE) {
@@ -1041,6 +1055,7 @@ export class Engine {
         break;
       case 'minus': {
         const lost = -this.gain(p, -3 * mult);
+        p.stats.reds++;
         text = `−${lost} Konfetti`;
         tone = 'red';
         break;
@@ -1534,7 +1549,10 @@ export class Engine {
         }
       }
     } else for (const [pid, n] of Object.entries(rewards)) if (n) this.gain(this.s.players[pid], n);
-    for (const pid of out.winners) this.s.players[pid].stats.mgWins++;
+    for (const pid of out.winners) {
+      this.s.players[pid].stats.mgWins++;
+      if (ph.duel) this.s.players[pid].stats.duelWins++;
+    }
     this.setPhase({
       k: 'mgResult',
       game: ph.game,
@@ -1569,6 +1587,17 @@ export class Engine {
       if (this.mayOk(ph.pid, from, isHost)) this.endTurn();
     } else if (ph.k === 'trophy' && !ph.canBuy) {
       if (this.mayOk(ph.pid, from, isHost)) this.resolveTrophy(false);
+    } else if (ph.k === 'show') {
+      if (from === null) {
+        // Der Fernseher führt die Eröffnung vor und meldet, wenn sie zu Ende ist
+        if (isHost) this.setPhase({ k: 'roundIntro' });
+        return;
+      }
+      const ok = (ph.ok ??= []);
+      if (!this.humansOn().includes(from) || ok.includes(from)) return;
+      ok.push(from);
+      this.emit();
+      this.showCheckOk();
     } else if (ph.k === 'mgResult') {
       if (from === null) {
         if (isHost) this.mgNext();
@@ -1580,6 +1609,13 @@ export class Engine {
       this.emit();
       this.mgCheckOk();
     }
+  }
+
+  /** Eröffnung: weiter, sobald alle Menschen fertig geschaut (oder übersprungen) haben */
+  private showCheckOk() {
+    const ph = this.s.phase;
+    if (ph.k !== 'show') return;
+    if (this.humansOn().every((h) => ph.ok?.includes(h))) this.setPhase({ k: 'roundIntro' });
   }
 
   private mgCheckOk() {
@@ -1630,21 +1666,14 @@ export class Engine {
   // ---------- Finale ----------
 
   private startFinal() {
-    const ps = Object.values(this.s.players);
-    const award = (title: string, text: string, key: (p: Player) => number) => {
-      const best = Math.max(...ps.map(key));
-      const pids = best > 0 ? ps.filter((p) => key(p) === best).map((p) => p.id) : [];
-      for (const id of pids) {
-        this.s.players[id].trophies++;
-        this.fx('trophy', id, 1, 'Bonus-Pokal!');
-      }
-      return { title, text, pids };
-    };
-    const awards = [
-      award('Minispiel-Ass', 'Die meisten Minispiel-Siege', (p) => p.stats.mgWins),
-      award('Konfetti-Magnet', 'Das meiste Konfetti gesammelt', (p) => p.stats.confettiEarned),
-    ];
-    this.setPhase({ k: 'final', awards });
+    const id = this.s.bonus ?? 'mgWins';
+    const { pid, tie } = bonusWinner(this.s, id);
+    if (pid) {
+      this.s.players[pid].trophies++;
+      this.fx('trophy', pid, 1, 'Bonus-Pokal!');
+    }
+    const text = `Für ${BONUS[id].text}.${tie ? ' Gleichstand: Der Pokal geht an die Figur, die weiter hinten liegt.' : ''}`;
+    this.setPhase({ k: 'final', awards: [{ title: BONUS[id].title, text, pids: pid ? [pid] : [] }] });
   }
 
   private finishGame() {
@@ -1668,6 +1697,8 @@ function wheelPool(pool: MinigameDef[], def: MinigameDef, rng: Rng): string[] {
   return rng.shuffle([def, ...others]).map((m) => m.id);
 }
 
+const newStats = (): PlayerStats => ({ mgWins: 0, confettiEarned: 0, events: 0, reds: 0, duelWins: 0, steps: 0 });
+
 function newPlayer(id: string, name: string, char: CharId, bot: boolean, team: 0 | 1): Player {
   return {
     id,
@@ -1682,7 +1713,7 @@ function newPlayer(id: string, name: string, char: CharId, bot: boolean, team: 0
     trophies: 0,
     items: [],
     color: null,
-    stats: { mgWins: 0, confettiEarned: 0, events: 0 },
+    stats: newStats(),
   };
 }
 

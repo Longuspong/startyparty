@@ -5,7 +5,7 @@ import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { CLIMB } from './defs';
-import { skyClouds } from './kit3d';
+import { side } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
@@ -34,13 +34,10 @@ export const climb: MgStart = (ctx) => {
 
   const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [14, 40], shadow: 10, fov: 40 });
   const sc = st.scene;
-  sc.add(skyClouds(6, 18, H * 0.6, -10));
+  side(st, 'zelt', { back: 0.5, tall: H + 7, front: 3 });
   const fx = new Particles();
   sc.add(fx.group);
-  // Boden, Gerüst oben, Glocken
-  const ground = mesh(new THREE.BoxGeometry(30, 0.4, 14), '#7cc464');
-  ground.position.set(0, -0.2, -2);
-  sc.add(ground);
+  // Gerüst oben, Glocken
   const span = Math.max(4, ids.length * GAP + 1.4);
   const beam = mesh(new THREE.BoxGeometry(span, 0.35, 0.35), '#8a5a33');
   beam.position.set(0, H + 1.4, -0.4);
@@ -279,7 +276,7 @@ export const climb: MgStart = (ctx) => {
       lead = Math.max(lead, c.shown);
     }
     // HUD
-    timeEl.textContent = `${Math.max(0, Math.ceil(CLIMB.duration / 1000 - Math.max(0, tg)))} s`;
+    timeEl.textContent = String(Math.max(0, Math.ceil(CLIMB.duration / 1000 - Math.max(0, tg))));
     hEl.textContent = me ? (fin !== null ? 'Oben!' : `${h.toFixed(1).replace('.', ',')} / ${H} m`) : `Vorne: ${Math.round(lead)} m`;
     if (performance.now() > msgUntil) msgEl.hidden = true;
     // Kamera. Übersicht: alle Seile im Bild, Höhe des Vordersten (Zuschauer, und im Countdown).

@@ -4,7 +4,11 @@ import '@fontsource/nunito/600.css';
 import '@fontsource/nunito/700.css';
 import '@fontsource/nunito/800.css';
 import '@fontsource/nunito/900.css';
-import './style.css';
+import './css/style.css';
+import './css/ui.css';
+import './css/board.css';
+import './css/show.css';
+import './css/mg.css';
 import { boot } from './ui/app';
 
 // Doppeltipp-Zoom und Kontextmenü im Spiel verhindern

@@ -6,13 +6,14 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { sampleSnap } from './rt/interp';
 import { HOCKEY, clampMallet, worldToInput, zoneOf } from './rt/hockeySim';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
 /** Luft-Hockey: Darstellung der Host-Simulation (siehe rt/hockeySim.ts) */
 export const hockey: MgStart = (ctx) => {
   const H = HOCKEY;
-  const st = new Stage3D(ctx.root, { bg: '#3d2c5e', shadow: 6 });
+  const st = new Stage3D(ctx.root, { top: 42, bg: '#3d2c5e', shadow: 6 });
   const sc = st.scene;
   const ids = ctx.teams.flat();
   const teamOf = (id: string) => ctx.teams.findIndex((t) => t.includes(id));
@@ -24,16 +25,12 @@ export const hockey: MgStart = (ctx) => {
   const teamCol = (ti: number) => (solo ? colorOf(ctx.teams[ti][0]) : ti === 0 ? '#3a86ff' : '#ef476f');
 
   // Boden und Tisch
-  const floor = mesh(new THREE.PlaneGeometry(40, 40), '#4b3a70', false);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -1.2;
-  floor.receiveShadow = true;
-  sc.add(floor);
-  const top = mesh(new THREE.BoxGeometry(H.W * 2, 0.2, H.L * 2), '#eef7ff');
+  around(st, 'neon', H.W + 0.4, H.L + 0.4, { y: -0.8, seed: 5, gap: 0.6, reach: 9 });
+  const top = mesh(new THREE.BoxGeometry(H.W * 2, 0.2, H.L * 2), '#22145c');
   top.position.y = -0.1;
   top.receiveShadow = true;
   sc.add(top);
-  const body = mesh(new THREE.BoxGeometry(H.W * 2 + 0.5, 0.9, H.L * 2 + 0.5), '#2b2d42');
+  const body = mesh(new THREE.BoxGeometry(H.W * 2 + 0.5, 0.9, H.L * 2 + 0.5), '#5a3fc0');
   body.position.y = -0.65;
   sc.add(body);
   for (const sx of [-1, 1])
@@ -50,8 +47,8 @@ export const hockey: MgStart = (ctx) => {
     sc.add(m);
     return m;
   };
-  line(H.W * 2, 0.06, 0, 0, '#ff4d6d');
-  const ringMat = new THREE.MeshBasicMaterial({ color: '#ff4d6d', side: THREE.DoubleSide });
+  line(H.W * 2, 0.06, 0, 0, '#ff5fa2');
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#ff5fa2', side: THREE.DoubleSide });
   const centre = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.68, 40), ringMat);
   centre.rotation.x = -Math.PI / 2;
   centre.position.y = 0.006;
@@ -66,13 +63,15 @@ export const hockey: MgStart = (ctx) => {
     crease.rotation.x = -Math.PI / 2;
     crease.position.set(0, 0.006, sg * H.L);
     sc.add(crease);
-    line(H.W * 2, 0.04, 0, sg * H.L * 0.5, '#9ec9ff');
+    line(H.W * 2, 0.04, 0, sg * H.L * 0.5, '#4fa9d6');
     // Banden (mit Torlücke)
     const side = (H.W - H.goalW / 2) / 1;
     for (const sx of [-1, 1]) {
-      const rail = mesh(new THREE.BoxGeometry(side, 0.22, 0.2), '#3a3f5c');
+      const rail = mesh(new THREE.BoxGeometry(side, 0.22, 0.2), '#6a4fd6');
       rail.position.set(sx * (H.goalW / 2 + side / 2), 0.11, sg * (H.L + 0.1));
-      sc.add(rail);
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(side, 0.05, 0.06), new THREE.MeshBasicMaterial({ color: '#7fe3ff' }));
+      tube.position.set(rail.position.x, 0.24, rail.position.z);
+      sc.add(rail, tube);
     }
     // Torschlitz
     const slot = mesh(new THREE.BoxGeometry(H.goalW, 0.12, 0.25), '#0d0c14', false);
@@ -83,13 +82,16 @@ export const hockey: MgStart = (ctx) => {
     sc.add(glow);
   }
   for (const sx of [-1, 1]) {
-    const rail = mesh(new THREE.BoxGeometry(0.2, 0.22, H.L * 2 + 0.4), '#3a3f5c');
+    const rail = mesh(new THREE.BoxGeometry(0.2, 0.22, H.L * 2 + 0.4), '#6a4fd6');
     rail.position.set(sx * (H.W + 0.1), 0.11, 0);
     sc.add(rail);
+    const tube = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, H.L * 2 + 0.3), new THREE.MeshBasicMaterial({ color: '#7fe3ff' }));
+    tube.position.set(sx * (H.W + 0.1), 0.24, 0);
+    sc.add(tube);
   }
   // Ein paar Luftlöcher als Deko
   const holeGeo = new THREE.CircleGeometry(0.018, 5);
-  const holeMat = new THREE.MeshBasicMaterial({ color: '#b8cde0' });
+  const holeMat = new THREE.MeshBasicMaterial({ color: '#4a35a0' });
   for (let x = -H.W + 0.3; x < H.W; x += 0.4)
     for (let z = -H.L + 0.3; z < H.L; z += 0.4) {
       const h = new THREE.Mesh(holeGeo, holeMat);
@@ -101,12 +103,12 @@ export const hockey: MgStart = (ctx) => {
   // Puck
   const puck = new THREE.Group();
   // dicker, dunkler Puck mit Metallrand: wirkt schwer
-  const pd = mesh(new THREE.CylinderGeometry(H.puckR, H.puckR, 0.12, 18), '#1d1b26');
+  const pd = mesh(new THREE.CylinderGeometry(H.puckR, H.puckR, 0.12, 18), '#fff3c9');
   pd.position.y = 0.06;
-  const rim = mesh(new THREE.CylinderGeometry(H.puckR * 1.02, H.puckR * 1.02, 0.04, 18), '#8d93a8', false);
+  const rim = mesh(new THREE.CylinderGeometry(H.puckR * 1.02, H.puckR * 1.02, 0.04, 18), '#ff8f1f', false);
   rim.position.y = 0.06;
   puck.add(rim);
-  const pr = new THREE.Mesh(new THREE.RingGeometry(H.puckR * 0.45, H.puckR * 0.7, 18), new THREE.MeshBasicMaterial({ color: '#ffd166', side: THREE.DoubleSide }));
+  const pr = new THREE.Mesh(new THREE.RingGeometry(H.puckR * 0.45, H.puckR * 0.7, 18), new THREE.MeshBasicMaterial({ color: '#ff8f1f', side: THREE.DoubleSide }));
   pr.rotation.x = -Math.PI / 2;
   pr.position.y = 0.125;
   puck.add(pd, pr);
@@ -158,9 +160,9 @@ export const hockey: MgStart = (ctx) => {
     }
     const steep = aspect < 0.8 ? 3.2 : 1.6;
     const dir = new THREE.Vector3(0, steep, sg).normalize();
-    const d = st.fitDistance(H.W * 2 + 0.9, H.L * 2 * (aspect < 0.8 ? 0.9 : 0.75) + 1.4);
+    const d = st.fitDistance(H.W * 2 + 0.9, H.L * 2 * (aspect < 0.8 ? 0.9 : 0.95) + 1.4);
     st.camera.position.copy(dir).multiplyScalar(d);
-    st.camera.lookAt(0, -0.2, sg * 0.35);
+    st.camera.lookAt(0, -0.2, sg * (aspect < 0.8 ? 0.35 : 0.75));
   });
 
   // HUD

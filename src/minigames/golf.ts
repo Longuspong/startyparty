@@ -23,6 +23,8 @@ import {
   type Hole,
 } from './golfCourse';
 import { WATER_Y, around, golfWater, slab } from './golfWater';
+import { bake, BLUE, PINK, SUN } from '../three/kit';
+import { light, meadow, tent, tree } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
@@ -54,7 +56,8 @@ export const golf: MgStart = (ctx) => {
   const wallsOf = holes.map(holeWalls);
   const OX = (k: number) => k * GAP;
 
-  const st = new Stage3D(ctx.root, { bg: '#a8dcf7', shadow: 9, fov: 40 });
+  const st = new Stage3D(ctx.root, { bg: '#86cf6a', shadow: 9, fov: 40 });
+  light(st, 'wiese');
   const sc = st.scene;
   const fx = new Particles();
   sc.add(fx.group);
@@ -64,7 +67,7 @@ export const golf: MgStart = (ctx) => {
   const half = (GAP * holes.length + 30) / 2;
   // Wiese, an den Wasserbecken ausgeschnitten
   const pits = holes.flatMap((h, k) => h.water.map(([x0, z0, x1, z1]) => [x0 + OX(k), z0, x1 + OX(k), z1] as [number, number, number, number]));
-  for (const r of around(pits, [mid - half, mid + half], [-20, 20], () => true)) sc.add(slab(r, -0.1, -0.3, '#6fb95a'));
+  for (const r of around(pits, [mid - half, mid + half], [-20, 20], () => true)) sc.add(slab(r, -0.1, -0.3, '#86cf6a'));
   const waters: { w: ReturnType<typeof golfWater>; k: number }[] = [];
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
   const mills: { obj: THREE.Group; h: Hole; k: number; mats: THREE.Material[] }[] = [];
@@ -227,12 +230,23 @@ export const golf: MgStart = (ctx) => {
     const xs = h.poly.map((p) => p[0]);
     const zs = h.poly.map((p) => p[1]);
     const r = makeRng(k * 77 + 5);
-    for (let i = 0; i < 6; i++) {
-      const bush = mesh(new THREE.IcosahedronGeometry(0.35 + r.next() * 0.25, 0), i % 2 ? '#2f7d5a' : '#3a9468');
-      const side = i % 2 ? Math.max(...xs) + 0.8 + r.next() * 0.8 : Math.min(...xs) - 0.8 - r.next() * 0.8;
-      bush.position.set(side, 0.2, Math.min(...zs) + r.next() * (Math.max(...zs) - Math.min(...zs)));
-      g.add(bush);
+    // Deko nur neben der Bahn: Bäume, Zelte und Blumen
+    const deco = new THREE.Group();
+    const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    for (let i = 0; i < 16; i++) {
+      const side = i % 2 ? 1 : -1;
+      const big = i % 5 === 2;
+      const o = big ? tent([PINK, BLUE, SUN][i % 3]) : tree(i % 3 ? '#3f9d56' : '#5bb75b');
+      o.position.set((side > 0 ? x1 : x0) + side * (big ? 2.3 : 1.05 + r.next() * 2.2), -0.1, z0 - 1.5 + ((i + r.next() * 0.6) / 16) * (z1 - z0 + 3));
+      o.scale.setScalar(big ? 0.95 : 0.8 + r.next() * 0.35);
+      deco.add(o);
     }
+    for (const [a, b, c, d] of [[x0 - 4, x0 - 0.5, z0 - 3, z1 + 4], [x1 + 0.5, x1 + 4, z0 - 3, z1 + 4], [x0, x1, z1 + 0.6, z1 + 4], [x0, x1, z0 - 4, z0 - 0.6]]) {
+      const f = meadow(16, [a, b, c, d], k * 9 + Math.round(a * 3 + c), 0.95);
+      f.position.y = -0.1;
+      deco.add(f);
+    }
+    g.add(bake(deco));
     const sign = textSprite(`${k + 1}`, { size: 64, bg: '#ffd166', scale: 0.4 });
     sign.position.set(h.tee[0] - 0.9, 0.5, h.tee[1] + 0.6);
     g.add(sign);
@@ -653,7 +667,7 @@ export const golf: MgStart = (ctx) => {
     // Fahnen wehen
     for (const f of flags) f.rotation.y = Math.sin(tw * 2 + f.position.x) * 0.25;
     // HUD
-    timeEl.textContent = `${Math.max(0, Math.ceil(def.duration / 1000 - tw))} s`;
+    timeEl.textContent = String(Math.max(0, Math.ceil(def.duration / 1000 - tw)));
     const viewH = me ? S.h : pup ? otherState(pup, ms).h : 0;
     holeEl.textContent = `Loch ${viewH + 1}/${holes.length} · Par ${holes[viewH].par}`;
     strokesEl.textContent = me ? `${S.done ? score() : S.s} ${(S.done ? score() : S.s) === 1 ? 'Schlag' : 'Schläge'}` : '';

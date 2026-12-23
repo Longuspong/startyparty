@@ -9,6 +9,28 @@ export const wx = (x: number) => (x - 500) * S;
 export const wz = (y: number) => (y - 500) * S;
 export const PLATEAU = 0.4;
 
+// ---------- Stimmung je Brett ----------
+
+export interface BoardLook {
+  sky: string;
+  /** Licht vom Himmel und vom Boden zurück */
+  hemi: [string, string, number];
+  sun: [string, number];
+  water: string;
+  /** Flachwasser am Ufer und Meeresgrund weit draußen */
+  shallow: string;
+  deep: string;
+}
+const LOOKS: Record<string, BoardLook> = {
+  // Konfetti-Inseln: heller Urlaubstag über türkisem Wasser
+  konfetti: { sky: '#a8e2fb', hemi: ['#e6f6ff', '#8fb57a', 1.75], sun: ['#fff3dc', 2.4], water: '#38b3da', shallow: '#8ff0df', deep: '#1f87bd' },
+  // Small Lake Island: goldener Nachmittag
+  insel: { sky: '#ffe3b8', hemi: ['#fff4e2', '#86ab66', 1.7], sun: ['#ffe6b8', 2.6], water: '#2fa9cf', shallow: '#b4f3d8', deep: '#1f7fb4' },
+  // Riesentorte: schwimmt in Himbeerlimonade
+  torte: { sky: '#ffe1ec', hemi: ['#fff3f8', '#c9a7c4', 1.8], sun: ['#fff1e0', 2.2], water: '#f490b4', shallow: '#ffd9e4', deep: '#dd5f92' },
+};
+export const boardLook = () => LOOKS[BOARD.id] ?? LOOKS.konfetti;
+
 const matCache = new Map<string, THREE.Material>();
 export function mat(color: string, opts: THREE.MeshLambertMaterialParameters = {}) {
   const key = color + JSON.stringify(opts);
@@ -102,7 +124,8 @@ export function heightAt(x: number, z: number): number {
   geo();
   if (d < 0.95) {
     for (const [hx, hz, r, hh] of BOARD.hills) {
-      const k = 1 - Math.hypot(x - hx, z - hz) / r;
+      // Oben flach, damit Wahrzeichen nicht auf einer Spitze balancieren
+      const k = Math.min(1, 1.4 * (1 - Math.hypot(x - hx, z - hz) / r));
       if (k > 0) h += hh * k * k * Math.min(1, Math.max(0, (pd - 0.9) / 1.2));
     }
   }
@@ -129,20 +152,32 @@ export function buildTerrain(): THREE.Mesh {
   const geo = base.toNonIndexed();
   const p = geo.attributes.position;
   const colors = new Float32Array(p.count * 3);
-  const col = (l: string[]) => l.map((c) => new THREE.Color(c));
-  const pals = BOARD.areas.map((a) => ({ grass: col(GROUND[a.theme].grass), hill: col(GROUND[a.theme].hill), sand: col(GROUND[a.theme].sand) }));
-  const wet = new THREE.Color('#c9b46f');
-  const deep = new THREE.Color(SEA_FLOOR);
+  const look = boardLook();
+  const wet = new THREE.Color('#dcc07a');
+  const foam = new THREE.Color('#ffffff');
+  const shallow = new THREE.Color(look.shallow);
+  const deep = new THREE.Color(look.deep);
   const lakeBed = new THREE.Color('#5aa9a0');
-  const SAND = col(['#f8eabd', '#f2dc9b', '#fbf0cf', '#f6e4ad']);
+  const SAND: Patch = { a: '#f8e6b4', b: '#fbf0cf', at: 0.62 };
+  const c = new THREE.Color();
   for (let i = 0; i < p.count; i += 3) {
     const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3;
     const cx = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3;
     const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
-    const { grass, hill, sand } = pals[landAt(cx, cz).area] ?? pals[0];
+    const { d, area } = landAt(cx, cz);
+    const G = GROUND[BOARD.areas[area]?.theme ?? 'classic'];
     const beach = BOARD.sands && sandK(cx, cz) < 1;
     const lake = BOARD.ponds && y < PLATEAU - 0.05 && pondK(cx, cz) < 1.3;
-    const c = y < -0.45 ? deep : y < -0.05 ? wet : lake ? (y < PLATEAU - 0.2 ? lakeBed : rng.pick(sand)) : beach && y < PLATEAU + 0.2 ? rng.pick(SAND) : y < PLATEAU - 0.08 ? rng.pick(sand) : y > PLATEAU + 0.3 ? rng.pick(hill) : rng.pick(grass);
+    if (y < -0.42) {
+      // Unter Wasser: am Ufer hell, nach draußen tief; am Rand des Geländes genau die Farbe des Meeresbodens
+      const edge = Math.max(0, (Math.max(Math.abs(cx), Math.abs(cz)) / (size / 2) - 0.8) / 0.2);
+      c.copy(shallow).lerp(deep, Math.min(1, Math.max(edge, (d - 1.04) / 0.42)));
+    } else if (y < -0.12) c.copy(foam);
+    else if (y < 0.06) c.copy(wet);
+    else if (lake && y < PLATEAU - 0.2) c.copy(lakeBed);
+    else patchColor(c, lake || y < PLATEAU - 0.08 ? G.sand : beach && y < PLATEAU + 0.2 ? SAND : y > PLATEAU + 0.3 ? G.hill : G.grass, cx, cz);
+    // Nur ein Hauch Unterschied von Dreieck zu Dreieck: Der Boden bleibt ruhig, die Felder stechen heraus
+    if (y >= 0.06) c.multiplyScalar(0.975 + rng.next() * 0.05);
     for (let k = 0; k < 3; k++) colors.set([c.r, c.g, c.b], (i + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -151,41 +186,51 @@ export function buildTerrain(): THREE.Mesh {
   return m;
 }
 
-/** Meeresgrund: gleiche Farbe unter dem Gelände und weit draußen, damit keine Kante durchs Wasser scheint */
-export const SEA_FLOOR = '#2c86b8';
-
 /** Großer Meeresboden unter allem */
 export function buildSeaFloor() {
   const g = new THREE.PlaneGeometry(120, 120);
   g.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: SEA_FLOOR }));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: boardLook().deep }));
   m.position.y = -0.64;
   return m;
 }
 
+/** Zwei Farben in großen, weichen Flecken: b kommt dort, wo das Muster über `at` liegt (0–1) */
+interface Patch {
+  a: string;
+  b: string;
+  at: number;
+}
 /** Bodenfarben je Inseltyp */
-const GROUND: Record<AreaTheme, { grass: string[]; hill: string[]; sand: string[] }> = {
-  classic: { grass: ['#7cc464', '#72bb5a', '#86cc6b', '#6cb355', '#8fd172'], hill: ['#5fa84f', '#69b257', '#57994a'], sand: ['#f2dc9b', '#e9d08a', '#f6e4ad'] },
-  // Startbucht: viel heller Sand, dazwischen helles Gras
-  beach: { grass: ['#f2dc9b', '#f6e4ad', '#b9dd7f', '#e9d08a', '#c6e38c', '#f6e4ad'], hill: ['#b9dd7f', '#a9d36f'], sand: ['#f8eabd', '#f2dc9b', '#fbf0cf'] },
+const GROUND: Record<AreaTheme, { grass: Patch; hill: Patch; sand: Patch }> = {
+  classic: { grass: { a: '#8bd06c', b: '#79c25c', at: 0.55 }, hill: { a: '#64ae52', b: '#58a148', at: 0.5 }, sand: { a: '#f5e2a4', b: '#eed793', at: 0.6 } },
+  // Startbucht: heller Sand mit ein paar Grasinseln
+  beach: { grass: { a: '#f8e5ae', b: '#b8df80', at: 0.68 }, hill: { a: '#b9dd7f', b: '#a9d36f', at: 0.5 }, sand: { a: '#fbeec4', b: '#f3dd9c', at: 0.6 } },
   // Palmenhain: sattes, dunkles Grün
-  jungle: { grass: ['#3f9a45', '#4aa64e', '#378c3d', '#52ad55', '#2f8240'], hill: ['#2f7d39', '#367f3c', '#2a7034'], sand: ['#e5cf8a', '#dcc47c'] },
-  // Konfetti-Markt: bunte Pastellwiese
-  market: { grass: ['#f3c6d8', '#c9e7a4', '#f7d4e2', '#cfe0ff', '#fde3b3', '#e4d0f5'], hill: ['#e9aecb', '#c0d5f5'], sand: ['#f6e4ad', '#f2dc9b'] },
+  jungle: { grass: { a: '#4fb052', b: '#419f48', at: 0.52 }, hill: { a: '#38883f', b: '#2f7d39', at: 0.5 }, sand: { a: '#ead592', b: '#dcc47c', at: 0.6 } },
+  // Konfetti-Markt: Frühlingswiese mit rosa Blütenteppichen
+  market: { grass: { a: '#c6e8a2', b: '#f8cfde', at: 0.6 }, hill: { a: '#b2db8f', b: '#f0bdd0', at: 0.6 }, sand: { a: '#f6e4ad', b: '#f2dc9b', at: 0.6 } },
   // Hummelhügel: goldene Blumenwiese
-  bee: { grass: ['#e6c34a', '#dcb63e', '#eccd5a', '#d4ad35', '#a8c24a'], hill: ['#c99a2e', '#d4a838', '#b98b26'], sand: ['#f2dc9b', '#e9d08a'] },
+  bee: { grass: { a: '#f0d465', b: '#c4d162', at: 0.62 }, hill: { a: '#dfb945', b: '#cfa63a', at: 0.5 }, sand: { a: '#f2dc9b', b: '#e9d08a', at: 0.6 } },
   // Riesentorte: Festwiese mit Zuckerguss-Flecken
-  cake: { grass: ['#a8d98a', '#b7e29a', '#f7d2e2', '#9fd283', '#c3e8a8', '#fbe4ee'], hill: ['#93c878', '#a3d189'], sand: ['#f6e4ad', '#f2dc9b', '#fbf0cf'] },
+  cake: { grass: { a: '#b5e59a', b: '#fcdfe9', at: 0.66 }, hill: { a: '#a3d189', b: '#93c878', at: 0.5 }, sand: { a: '#fbf0cf', b: '#f6e4ad', at: 0.6 } },
 };
+/** Muster aus ein paar Wellen, 0–1, ohne harte Sprünge */
+const blotch = (x: number, z: number) => 0.5 + (Math.sin(x * 0.62 + 1.3) * Math.cos(z * 0.7 - 0.4) + 0.6 * Math.sin(x * 1.15 + z * 0.95) + 0.35 * Math.cos(z * 1.7 - x * 0.8)) / 3.4;
+const patchCache = new Map<string, THREE.Color>();
+const asColor = (h: string) => patchCache.get(h) ?? (patchCache.set(h, new THREE.Color(h)), patchCache.get(h)!);
+function patchColor(out: THREE.Color, p: Patch, x: number, z: number) {
+  out.copy(asColor(blotch(x, z) > p.at ? p.b : p.a));
+}
 
 export class Water {
   mesh: THREE.Mesh;
   private base: Float32Array;
-  constructor(size = 90, seg = 40, color = '#3d9fcf', y = 0) {
+  constructor(size = 90, seg = 40, color = '#3d9fcf', y = 0, opacity = 0.92) {
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
     g.rotateX(-Math.PI / 2);
     this.base = (g.attributes.position.array as Float32Array).slice();
-    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, flatShading: true, transparent: true, opacity: 0.92 }));
+    this.mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, flatShading: true, transparent: true, opacity }));
     this.mesh.position.y = y;
     this.mesh.receiveShadow = true;
   }
@@ -456,7 +501,25 @@ const DECOR: Record<AreaTheme, string[]> = {
   cake: ['lollipop', 'cupcake', 'flowers', 'bunting', 'lollipop', 'tree', 'crates', 'bush'],
 };
 
-export function buildDecor() {
+/** Platz auf dem Weg und auf den Feldern, der frei bleiben muss (halbe Breite samt etwas Luft) */
+const WAY = 0.55;
+const FIELD = 0.8;
+
+const inBox = (b: THREE.Box3, x: number, z: number, r: number) => x > b.min.x - r && x < b.max.x + r && z > b.min.z - r && z < b.max.z + r;
+
+/** Steht o frei, ohne in einen Weg, ein Feld oder ein Wahrzeichen (keep) zu ragen? */
+function fits(o: THREE.Object3D, keep: THREE.Box3[]) {
+  const { x, z } = o.position;
+  const b = new THREE.Box3().setFromObject(o, true);
+  // Hohes braucht mehr Abstand, sonst verdeckt es schräg von oben die Feldkante
+  const r = Math.max(b.max.x - x, x - b.min.x, b.max.z - z, z - b.min.z) + (b.max.y - b.min.y) * 0.15;
+  if (distToPath(x, z) < WAY + r) return false;
+  if (BOARD.spaces.some((s) => Math.hypot(wx(s.x) - x, wz(s.y) - z) < FIELD + r)) return false;
+  return !keep.some((k) => b.min.x < k.max.x && b.max.x > k.min.x && b.min.z < k.max.z && b.max.z > k.min.z);
+}
+
+/** Bäume, Büsche und Kleinkram; keep = Plätze, die frei bleiben (Wahrzeichen, Anleger, Ladenbesitzer) */
+export function buildDecor(keep: THREE.Box3[] = []) {
   geo();
   const rng = makeRng(99);
   const g = new THREE.Group();
@@ -472,7 +535,7 @@ export function buildDecor() {
     if (pondK(x, z) < 1.45) continue;
     if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.85)) continue;
     // Platz für die Wahrzeichen und die Torte
-    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.5)) continue;
+    if (keep.some((b) => inBox(b, x, z, 0.4))) continue;
     if (BOARD.cake && Math.hypot(x - BOARD.cake.x, z - BOARD.cake.z) < BOARD.cake.r + 1.0) continue;
     placed.push([x, z]);
     const s = 0.7 + rng.next() * 0.45;
@@ -488,7 +551,7 @@ export function buildDecor() {
           : meadow
             ? rng.pick(['flowers', 'flowers', 'sunflower', 'bush', 'tree'])
             : rng.pick(DECOR[theme]);
-    const o =
+    let o: THREE.Object3D =
       k === 'palm'
         ? buildPalm(s, (rng.next() - 0.5) * 0.8)
         : k === 'pine'
@@ -516,30 +579,24 @@ export function buildDecor() {
                               : k === 'cupcake'
                                 ? cupcake(s, rng)
                                 : bush(s);
-    o.position.set(x, heightAt(x, z) - 0.05, z);
-    o.rotation.y = rng.next() * Math.PI * 2;
+    const place = () => {
+      o.position.set(x, heightAt(x, z) - 0.05, z);
+      o.rotation.y = rng.next() * Math.PI * 2;
+      return fits(o, keep);
+    };
+    // Zu ausladend für diese Stelle? Dann etwas Kleines
+    if (!place()) {
+      o = theme === 'classic' || theme === 'bee' || theme === 'cake' ? flowers(0.75, rng) : fern(0.8);
+      if (!place()) continue;
+    }
     g.add(o);
   }
-  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng);
-  // Wolken über dem Meer, außerhalb der Insel
-  for (let i = 0; i < 7; i++) {
-    const c = new THREE.Group();
-    for (let k = 0; k < 3; k++) {
-      const puff = mesh(new THREE.IcosahedronGeometry(0.5 + rng.next() * 0.35, 0), '#ffffff', false);
-      puff.position.set(k * 0.7 - 0.7, rng.next() * 0.25, rng.next() * 0.3);
-      c.add(puff);
-    }
-    const a = rng.next() * Math.PI * 2;
-    const r = ext * 1.4 + rng.next() * 8;
-    c.position.set(Math.cos(a) * r, 2.5 + rng.next() * 1.5, Math.sin(a) * r);
-    c.userData.cloud = 0.2 + rng.next() * 0.3;
-    g.add(c);
-  }
+  if (BOARD.ponds || BOARD.lands.length > 1) lakeDecor(g, rng, keep);
   return g;
 }
 
 /** Seerosen und Schilf im See, große Felsen rund um die Küste */
-function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
+function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>, keep: THREE.Box3[]) {
   const ext = BOARD.extent ?? 10;
   const used: [number, number][] = [];
   const free = (x: number, z: number, r: number) => !used.some(([px, pz]) => Math.hypot(px - x, pz - z) < r);
@@ -548,7 +605,7 @@ function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
     const z = (rng.next() - 0.5) * ext * 2;
     const pk = pondK(x, z);
     if (pk > 1.15 || distToPath(x, z) < 0.9 || !free(x, z, 0.7)) continue;
-    if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.4)) continue;
+    if (keep.some((b) => inBox(b, x, z, 0.35))) continue;
     used.push([x, z]);
     if (pk < 0.85) {
       const o = lily(0.8 + rng.next() * 0.5, rng);
@@ -578,11 +635,10 @@ function lakeDecor(g: THREE.Group, rng: ReturnType<typeof makeRng>) {
       const z = cz + Math.sin(a) * rr;
       if (landAt(x, z).area !== area && landAt(x, z).d < 1.1) continue;
       if (distToPath(x, z) < 1.2) continue;
-      if (BOARD.marks.some((m) => Math.hypot(m.x - x, m.z - z) < 1.6)) continue;
       const o = rock(1.3 + rng.next() * 1.1, rng);
       o.position.set(x, Math.max(-0.45, heightAt(x, z) - 0.25), z);
       o.rotation.y = rng.next() * 6.3;
-      g.add(o);
+      if (fits(o, keep)) g.add(o);
     }
   }
 }

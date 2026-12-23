@@ -182,7 +182,7 @@ export class GameLogger {
     }
     const ph = s.phase;
     if (ph.k === 'mgIntro' && ph.practicing) for (const id of ph.practicing) this.practiced.add(id);
-    // Pokalkäufe (Bonus-Pokale stehen im Finale-Eintrag)
+    // Pokalkäufe (der Bonus-Pokal steht im Finale-Eintrag)
     if (ph.k !== 'final' && ph.k !== 'over')
       for (const p of Object.values(s.players)) {
         if (this.trophies[p.id] !== undefined && p.trophies > this.trophies[p.id]) this.add('buy', { pid: p.id, round: s.round });
@@ -265,7 +265,7 @@ export class GameLogger {
         }
         break;
       case 'final': {
-        // Bonus-Pokale sind schon verteilt: Stand davor zurückrechnen
+        // Der Bonus-Pokal ist schon verteilt: Stand davor zurückrechnen
         const bonus: Record<string, number> = {};
         for (const a of ph.awards) for (const id of a.pids) bonus[id] = (bonus[id] ?? 0) + 1;
         const pre: GameState = {

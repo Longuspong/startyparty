@@ -5,6 +5,7 @@ import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
 import { botDiff, botTraceOf } from './botTrace';
 import { COOKIE, LoopCheck, cookieBot, cookieShape, decodeLines, encodeLines, distToShape, precisionOf, type Pt } from './cookieShapes';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -24,16 +25,8 @@ export const cookie: MgStart = (ctx) => {
   const st = new Stage3D(ctx.root, { bg: '#f6e1c3', shadow: 6 });
   const sc = st.scene;
   // Tisch, Brett, Keks
-  const table = mesh(new THREE.BoxGeometry(14, 0.4, 14), '#c98b4f', false);
-  table.position.y = -0.45;
-  table.receiveShadow = true;
-  sc.add(table);
-  for (let i = -6; i <= 6; i += 1.4) {
-    const g = mesh(new THREE.BoxGeometry(0.04, 0.01, 14), '#b07a45', false);
-    g.position.set(i, -0.24, 0);
-    sc.add(g);
-  }
-  const board = mesh(new THREE.CylinderGeometry(R + 0.45, R + 0.5, 0.12, 40), '#f4ead8');
+  around(st, 'back', R + 0.5, R + 0.5, { y: -0.25, s: 0.75, round: true, seed: 3, gap: 0.2, reach: 7 });
+  const board = mesh(new THREE.CylinderGeometry(R + 0.45, R + 0.5, 0.12, 40), '#fff6e6');
   board.position.y = -0.2;
   sc.add(board);
   const canvas = document.createElement('canvas');
@@ -65,7 +58,7 @@ export const cookie: MgStart = (ctx) => {
   sc.add(fx.group);
 
   st.fit((aspect) => {
-    const d = st.fitDistance(R * 2 + 0.8, R * 2 + 1.6) * (aspect < 0.8 ? 1 : 1.05);
+    const d = st.fitDistance(R * 2 + 1.1, R * 2 + 1.6) * (aspect < 0.8 ? 1 : 1.05);
     st.camera.position.set(0, d, d * 0.12);
     st.camera.lookAt(0, 0, 0.15);
   });

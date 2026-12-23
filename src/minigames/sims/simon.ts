@@ -7,7 +7,7 @@ export const SIMON = { duration: 45000 };
 export const simonShowMs = (level: number) => 500 + level * Math.max(260, 560 - level * 25);
 
 /**
- * Ein Bot spielt Kristall-Echo: Er schaut sich die Reihe an und tippt sie nach.
+ * Ein Bot spielt Sternen-Echo: Er schaut sich die Reihe an und tippt sie nach.
  * Je länger die Reihe über seine Merkfähigkeit hinausgeht, desto eher vertut er sich.
  */
 export function simonBot(diff: Difficulty, seed: number, id: string): BotTrace {

@@ -152,14 +152,14 @@ export const MINIGAMES: MinigameDef[] = [
   },
   {
     id: 'simon',
-    name: 'Kristall-Echo',
+    name: 'Sternen-Echo',
     cat: 'ffa',
-    rules: 'Die Kristalle leuchten in einer Reihenfolge auf. Merk sie dir und tippe sie nach. Jede Runde kommt einer dazu.',
-    controls: 'Kristalle antippen',
+    rules: 'Planet, Mond, Stern und Ufo leuchten in einer Reihenfolge auf. Merk sie dir und tippe sie nach. Jede Runde kommt eins dazu.',
+    controls: 'Leuchtende Felder antippen',
     duration: 45000,
     higherBetter: true,
     worst: 0,
-    unit: 'Kristalle',
+    unit: 'Sterne',
     botTrace: simonBot,
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 4, 6.5, 8.5), 1.3), 1, 14)),
   },
@@ -222,7 +222,7 @@ export const MINIGAMES: MinigameDef[] = [
       const t = SCRATCH.duration - (v - 300) * 100;
       return ms >= t ? v : Math.min(299.9, (300 * ms) / t);
     },
-    liveFmt: (v) => (v >= 300 ? 'alle frei!' : `Los ${Math.min(3, Math.floor(v / 100) + 1)} · ${Math.round(v % 100)} %`),
+    liveFmt: (v) => (v >= 300 ? 'alle frei!' : `${Math.round(v / 3)} %`),
     botTrace: scratchBot,
     bot: (d, r) => {
       // Zeit für alle drei Lose; leichte Bots schaffen es manchmal nicht
@@ -568,7 +568,7 @@ export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: st
 }
 
 /** Ergebnis lesbar machen */
-const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Kristalle: 'Kristall', Blöcke: 'Block', Reihen: 'Reihe' };
+const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Sterne: 'Stern', Blöcke: 'Block', Reihen: 'Reihe' };
 
 export function fmtScore(def: MinigameDef, v: number | undefined) {
   if (v === undefined) return '–';

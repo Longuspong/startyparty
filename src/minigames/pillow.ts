@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
+import { cyl, lit, m } from '../three/kit';
+import { side } from './backdrop';
 import { figure } from './kit3d';
 import { sampleSnap } from './rt/interp';
 import { PILLOW, cannonInput, dodgeInput } from './rt/pillowSim';
@@ -19,15 +21,9 @@ const HIGH_Y = 1.0;
 export const pillow: MgStart = (ctx) => {
   const st = new Stage3D(ctx.root, { bg: '#ffe3ef', fov: 30, shadow: 9 });
   const sc = st.scene;
-  const floor = mesh(new THREE.BoxGeometry(14, 1, 3), '#f7c873');
-  floor.position.y = -0.5;
-  sc.add(floor);
-  // Teppich-Streifen
-  for (let i = 0; i < 7; i++) {
-    const s = mesh(new THREE.BoxGeometry(0.8, 0.02, 2.4), i % 2 ? '#ef476f' : '#ffd166', false);
-    s.position.set(-4.8 + i * 1.6, 0.01, 0);
-    sc.add(s);
-  }
+  side(st, 'zelt', { back: -1.4, tall: 9, front: 1.7 });
+  // Lichtkreise auf der Bühne
+  for (const x of [-4, -2.4, -0.8, 0.8]) sc.add(m(cyl(0.72, 0.72, 0.02, 24), '#ffe9b0', x, 0.02, 0, { shadow: false, ...lit('#ffe9b0', 0.28) }));
   const fx = new Particles();
   sc.add(fx.group);
 
@@ -120,10 +116,10 @@ export const pillow: MgStart = (ctx) => {
   for (let i = 0; i < 8; i++) getPillow(i);
 
   // Kamera von der Seite (wie 2D)
-  st.fit(() => {
-    const d = st.fitDistance(9.6, 4.5);
+  st.fit((aspect) => {
+    const d = st.fitDistance(10.3, 4.5);
     st.camera.position.set(0, 1.9, d);
-    st.camera.lookAt(0, 1.0, 0);
+    st.camera.lookAt(0, aspect > 1 && playing ? 0.5 : 1, 0);
   });
 
   st.hud.innerHTML = `<div class="hudrow"><span class="hudpill" data-time>${PILLOW.duration / 1000}</span><span class="hudpill" data-left></span></div>

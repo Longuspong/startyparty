@@ -64,7 +64,7 @@ export interface BoardDef {
   /** Hügel in Weltkoordinaten: x, z, Radius, Höhe */
   hills: [number, number, number, number][];
   /** Wahrzeichen in Weltkoordinaten */
-  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number }[];
+  marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number; scale?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
   /**
@@ -98,8 +98,17 @@ export interface BoardDef {
 export interface PlayerStats {
   mgWins: number;
   confettiEarned: number;
+  /** Gelandet auf grünen Ereignisfeldern */
   events: number;
+  /** Gelandet auf roten Feldern */
+  reds: number;
+  duelWins: number;
+  /** Gelaufene Felder (ohne Fähre, Kanone und Co.) */
+  steps: number;
 }
+
+/** Kategorien für den Bonus-Pokal (Texte und Wertung in bonus.ts) */
+export type BonusId = 'mgWins' | 'confetti' | 'reds' | 'events' | 'duels' | 'steps';
 
 export interface Player {
   id: string;
@@ -152,6 +161,8 @@ export type Phase =
       ranking?: string[];
       hurry?: Hurry;
     }
+  /** Eröffnung: Mister Konfetti begrüßt alle und zieht die Bonus-Kategorie (ok = wer fertig geschaut hat) */
+  | { k: 'show'; ok?: string[] }
   | { k: 'roundIntro' }
   | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; hurry?: Hurry }
   | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }
@@ -270,6 +281,8 @@ export interface GameState {
   trophyBack?: number;
   /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
   cherries?: Record<number, string>;
+  /** Wofür es am Ende den einen Bonus-Pokal gibt (zu Beginn ausgelost) */
+  bonus?: BonusId;
   phase: Phase;
   fx: Fx[];
   lastGames: string[];

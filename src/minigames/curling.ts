@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CHAR_BY_ID } from '../core/chars';
 import { buildChar } from '../three/pieces';
-import { Water, mesh, textSprite } from '../three/world';
+import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { CURL, ST, curlInput, curlPoints, curlStones } from './rt/curlingSim';
 import { sampleSnap } from './rt/interp';
 import { rtChips } from './rtChips';
+import { around } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -16,10 +17,9 @@ const RING_COLS = ['#ffd166', '#ffffff', '#ef476f', '#3a86ff'];
 export const curling: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const playing = !!ctx.me && ids.includes(ctx.me);
-  const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fov: 40, shadow: 10 });
+  const st = new Stage3D(ctx.root, { top: 42, bg: '#8fd3f4', fov: 40, shadow: 10 });
   const sc = st.scene;
-  const water = new Water(50, 24, '#2a7fbf', -0.5);
-  sc.add(water.mesh);
+  around(st, 'winter', CURL.W + 0.3, CURL.L + 0.3, { y: -0.6, seed: 4, gap: 0.6, reach: 9 });
   const flat = (geo: THREE.BufferGeometry, color: string, y: number, z = 0) => {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color }));
     m.rotation.x = -Math.PI / 2;
@@ -195,7 +195,6 @@ export const curling: MgStart = (ctx) => {
   let lastTurn = -1;
   const v3 = new THREE.Vector3();
   st.start((dt, t) => {
-    water.update(t);
     fx.update(dt);
     const buf = ctx.rt.snaps();
     const snap = sampleSnap(buf, ctx.rt.delay);

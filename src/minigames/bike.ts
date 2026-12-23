@@ -7,6 +7,8 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { sampleSnap } from './rt/interp';
 import { BIKE, bikeHills, bikeInput } from './rt/bikeSim';
+import { bake, ico, m } from '../three/kit';
+import { flower, side, tree } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -50,11 +52,11 @@ export const bike: MgStart = (ctx) => {
   for (let x = X0; x < X1; x += SX) {
     const a = hills.h(x);
     const b = hills.h(x + SX);
-    fv.push(x, a, 2.6, x + SX, b, 2.6, x, -6, 2.6, x + SX, b, 2.6, x + SX, -6, 2.6, x, -6, 2.6);
+    fv.push(x, a, 2.6, x + SX, b, 2.6, x, -30, 2.6, x + SX, b, 2.6, x + SX, -30, 2.6, x, -30, 2.6);
   }
   front.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
   front.computeVertexNormals();
-  sc.add(new THREE.Mesh(front, new THREE.MeshLambertMaterial({ color: '#9a6a3d', side: THREE.DoubleSide })));
+  sc.add(new THREE.Mesh(front, new THREE.MeshLambertMaterial({ color: '#a3703f', side: THREE.DoubleSide })));
   const grassTop = new THREE.BufferGeometry();
   const gv: number[] = [];
   for (let x = X0; x < X1; x += SX) {
@@ -65,8 +67,8 @@ export const bike: MgStart = (ctx) => {
   grassTop.setAttribute('position', new THREE.Float32BufferAttribute(gv, 3));
   grassTop.computeVertexNormals();
   sc.add(new THREE.Mesh(grassTop, new THREE.MeshLambertMaterial({ color: '#7cc464', side: THREE.DoubleSide })));
-  const back = mesh(new THREE.BoxGeometry(X1 - X0, 0.4, 30), '#7cc464', false);
-  back.position.set((X0 + X1) / 2, -3, -17.6);
+  const back = mesh(new THREE.BoxGeometry(X1 - X0 + 80, 0.4, 44), '#7ecb62', false);
+  back.position.set((X0 + X1) / 2, -3, -24.7);
   sc.add(back);
   // Mittelstreifen je Spur
   for (let i = 0; i < nB - 1; i++) {
@@ -78,23 +80,21 @@ export const bike: MgStart = (ctx) => {
       sc.add(d);
     }
   }
-  // Hügel, Bäume hinten
-  for (let x = X0; x < X1; x += 6) {
-    const hb = mesh(new THREE.SphereGeometry(4 + ((x * 13) % 3), 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), (x / 6) % 2 ? '#6dbb57' : '#5aa84a', false);
-    hb.position.set(x, -1.5, -10);
-    hb.scale.y = 0.8;
-    sc.add(hb);
-    if (Math.abs((x / 6) % 3) < 0.5) {
-      const tr = new THREE.Group();
-      const trunk = mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.6, 5), '#7a5234');
-      trunk.position.y = 0.3;
-      const top = mesh(new THREE.ConeGeometry(0.65, 1.5, 6), '#2f7d5a');
-      top.position.y = 1.2;
-      tr.add(trunk, top);
-      tr.position.set(x + 2, hills.h(x + 2) - 0.1, -3.4);
-      sc.add(tr);
-    }
+  // Festwiese in der Ferne wandert langsam mit, Bäume und Steine stehen an der Strecke
+  const scene = side(st, 'wiese', { y: -2.8, back: 5, floor: false });
+  const deco = new THREE.Group();
+  for (let x = X0; x < X1; x += 3.1) {
+    const k = Math.round(x * 7) % 5;
+    const o = k === 0 ? flower('#ffffff') : tree(k % 2 ? '#3f9d56' : '#5bb75b');
+    o.position.set(x + 1, hills.h(x + 1) - 0.15, -3.3 - Math.abs(k) * 0.25);
+    o.scale.setScalar(1.15 + Math.abs(k) * 0.09);
+    const s = m(ico(0.16 + Math.abs(k) * 0.05, 0), k % 2 ? '#b98250' : '#7d5431', x, hills.h(x) - 1 - Math.abs(k) * 0.55, 2.6, { shadow: false });
+    const f = flower(['#ffffff', '#ffd166', '#ff9ec4'][Math.abs(k) % 3]);
+    f.position.set(x + 0.6, hills.h(x + 0.6), 2.95);
+    f.scale.setScalar(1.3);
+    deco.add(o, s, f);
   }
+  sc.add(bake(deco));
   // Kontrollpunkte (hier geht es nach einem Sturz weiter)
   for (let m = BIKE.checkpoint; m < L; m += BIKE.checkpoint) {
     const pole = mesh(new THREE.BoxGeometry(0.08, 1.4, 0.08), '#ffffff');
@@ -195,7 +195,7 @@ export const bike: MgStart = (ctx) => {
     aspect = a;
     const w = ctx.root.clientWidth || 1;
     const h = ctx.root.clientHeight || 1;
-    if (playing) st.camera.setViewOffset(w, h, 0, h * 0.17, w, h);
+    if (playing) st.camera.setViewOffset(w, h, 0, h * 0.17 - st.top / 2, w, h);
   });
   let camX = 0;
   let camY = 1;
@@ -313,7 +313,8 @@ export const bike: MgStart = (ctx) => {
     const d = st.fitDistance(aspect < 0.8 ? 7.5 : 13, 5);
     st.camera.position.set(camX, camY + 3.0, Math.max(8.5, d));
     st.camera.lookAt(camX, camY + 0.9, 0);
-    timeEl.textContent = `${Math.max(0, Math.ceil(BIKE.duration / 1000 - snap.t / 1000))} s`;
+    scene.position.x = camX * 0.93;
+    timeEl.textContent = String(Math.max(0, Math.ceil(BIKE.duration / 1000 - snap.t / 1000)));
     if (playing) {
       const mine = snap.w[myTeam * W];
       const place = 1 + ctx.teams.filter((_, i) => i !== myTeam && snap.w[i * W] > mine).length;

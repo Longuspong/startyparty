@@ -3,7 +3,9 @@ import { towerSetup } from './sims/tower';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { mesh } from '../three/world';
-import { figure, skyClouds } from './kit3d';
+import { cyl, m } from '../three/kit';
+import { side } from './backdrop';
+import { figure } from './kit3d';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -17,12 +19,10 @@ const DEPTH = 2.2;
 /** Wackelturm: pseudo-2D in der 3D-Szene. Der Block pendelt, Tippen lässt ihn fallen. */
 export const tower: MgStart = (ctx) => {
   const { startDir, speedJitter } = towerSetup(ctx.seed);
-  const st = new Stage3D(ctx.root, { bg: '#a6dcf7', shadow: 9 });
+  const st = new Stage3D(ctx.root, { low: 0.15, bg: '#a6dcf7', shadow: 9 });
   const sc = st.scene;
-  sc.add(skyClouds(6, 20, 9, -10));
-  const ground = mesh(new THREE.BoxGeometry(16, 1, 6), '#6cb355');
-  ground.position.y = -0.5;
-  sc.add(ground);
+  side(st, 'wiese', { back: 1 });
+  sc.add(m(cyl(3.1, 3.3, 0.3, 28), '#e9c58c', 0, -0.17, 0));
   const fx = new Particles();
   sc.add(fx.group);
   // Zuschauer zeichnen den beobachteten Spieler nach

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mesh, textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
+import { around } from './backdrop';
 import { figure } from './kit3d';
 import { CHEST, chestInput } from './rt/chestSim';
 import { rtChips } from './rtChips';
@@ -46,9 +47,7 @@ export const chests: MgStart = (ctx) => {
   const playing = !!ctx.me && ids.includes(ctx.me);
   const st = new Stage3D(ctx.root, { bg: '#8fd3f4', fov: 40, shadow: 7 });
   const sc = st.scene;
-  const sand = mesh(new THREE.CylinderGeometry(9, 9.4, 0.5, 28), '#f3dca2');
-  sand.position.y = -0.25;
-  sc.add(sand);
+  around(st, 'hafen', 2.7, 5.6, { seed: 7, reach: 9, z: -0.6 });
   const fx = new Particles();
   sc.add(fx.group);
 
@@ -110,7 +109,7 @@ export const chests: MgStart = (ctx) => {
   });
 
   st.fit(() => {
-    const d = st.fitDistance(5.3, 10.6);
+    const d = st.fitDistance(5.9, 10.6);
     st.camera.position.set(0, d * 0.88, d * 0.42 - 0.4);
     st.camera.lookAt(0, 0, -0.65);
   });

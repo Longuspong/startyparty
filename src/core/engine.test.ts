@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine, type Scheduler } from './engine';
-import { BOARD, distance } from './board';
+import { BOARD, BOARDS, distance, setBoard } from './board';
+import { BONUS, BONUS_IDS, bonusPool, bonusValue, bonusWinner } from './bonus';
 import { MG_BY_ID, evaluate } from '../minigames/defs';
 import type { GameState } from './types';
 
@@ -36,6 +37,13 @@ function h1Acts(e: Engine) {
   const ph = e.s.phase;
   if (ph.k === 'order' && ph.need.includes('h1')) e.dispatch('h1', { t: 'roll' });
   if (ph.k === 'branch' && ph.pid === 'h1') e.dispatch('h1', { t: 'branch', to: ph.options[0] });
+  return false;
+}
+
+/** Startwürfeln: der Mensch wirft mit, sobald er dran ist */
+function rollIn(e: Engine) {
+  const ph = e.s.phase;
+  if (ph.k === 'order') for (const h of ['h1', 'h2']) if (ph.need.includes(h)) e.dispatch(h, { t: 'roll' });
   return false;
 }
 
@@ -523,6 +531,120 @@ describe('Engine', () => {
     }
     expect(wheels).toBeGreaterThan(0);
     expect(trophyDuels).toBeGreaterThan(0);
+  });
+});
+
+describe('Bonus-Pokal', () => {
+  it('pro Partie genau einer, in der zu Beginn ausgelosten Kategorie', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
+      e.dispatch(null, { t: 'start' }, true);
+      const id = e.s.bonus!;
+      e.setConnected('h1', false);
+      let before = 0;
+      let want: string | null = null;
+      const total = () => Object.values(e.s.players).reduce((a, p) => a + p.trophies, 0);
+      clock.run(() => {
+        if (e.s.phase.k !== 'final') {
+          before = total();
+          want = bonusWinner(e.s, id).pid;
+        }
+        return e.s.phase.k === 'final';
+      });
+      const ph = e.s.phase as Extract<GameState['phase'], { k: 'final' }>;
+      expect(e.s.bonus).toBe(id);
+      expect(ph.awards).toHaveLength(1);
+      expect(ph.awards[0].title).toBe(BONUS[id].title);
+      expect(ph.awards[0].pids).toEqual(want ? [want] : []);
+      expect(total()).toBe(before + (want ? 1 : 0));
+    }
+  });
+
+  it('jede Kategorie kommt mal dran, aber nur was es auf dem Brett gibt', () => {
+    const drawn = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const { e } = setup(seed, 'ffa', ['h1'], 2);
+      e.dispatch(null, { t: 'start' }, true);
+      drawn.add(e.s.bonus!);
+    }
+    expect([...drawn].sort()).toEqual([...BONUS_IDS].sort());
+    for (const b of Object.keys(BOARDS)) {
+      setBoard(b);
+      const has = (t: string) => BOARD.spaces.some((sp) => sp.type === t);
+      expect(bonusPool().includes('duels')).toBe(has('duel'));
+      expect(bonusPool().includes('events')).toBe(has('event'));
+      expect(bonusPool()).toContain('mgWins');
+    }
+    setBoard('konfetti');
+  });
+
+  it('die Eröffnung geht weiter, sobald alle Menschen fertig sind (oder der Host überspringt)', () => {
+    const { e, clock } = setup(3, 'ffa', ['h1', 'h2'], 5);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => rollIn(e) || e.s.phase.k === 'show');
+    expect(e.s.phase.k).toBe('show');
+    expect(e.s.bonus).toBeTruthy();
+    e.dispatch('h1', { t: 'ok' });
+    e.dispatch('h1', { t: 'ok' });
+    e.dispatch('b_fremd', { t: 'ok' });
+    expect(e.s.phase).toMatchObject({ k: 'show', ok: ['h1'] });
+    // Wer rausfliegt, hält niemanden auf
+    e.setConnected('h2', false);
+    expect(e.s.phase.k).toBe('roundIntro');
+
+    const b = setup(3, 'ffa', ['h1'], 5);
+    b.e.dispatch(null, { t: 'start' }, true);
+    b.clock.run(() => rollIn(b.e) || b.e.s.phase.k === 'show');
+    b.e.dispatch('h1', { t: 'skip' });
+    expect(b.e.s.phase.k).toBe('show');
+    b.e.dispatch(null, { t: 'skip' }, true);
+    expect(b.e.s.phase.k).toBe('roundIntro');
+    expect(b.e.s.round).toBe(1);
+  });
+
+  it('zählt rote Felder, Ereignisse, Duellsiege und gelaufene Felder richtig mit', () => {
+    let duels = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { e, clock } = setup(seed, 'ffa', ['h1'], 4);
+      const n: Record<string, Record<string, number>> = {};
+      const add = (pid: string, k: string) => ((n[pid] ??= {})[k] = (n[pid][k] ?? 0) + 1);
+      let last = '';
+      e.onChange((s) => {
+        const ph = s.phase;
+        const key = JSON.stringify([ph, s.round, s.turnIdx]);
+        if (key === last) return;
+        last = key;
+        if (ph.k === 'event' && ph.tone === 'red' && BOARD.spaces[s.players[ph.pid].pos].type === 'minus') add(ph.pid, 'reds');
+        if (ph.k === 'event' && ph.stage === 'announce') add(ph.pid, 'events');
+        if (ph.k === 'mgResult' && ph.duel && !ph.step && !ph.ok) for (const w of ph.winners) add(w, 'duels'), duels++;
+      });
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      clock.run(() => e.s.phase.k === 'final');
+      for (const p of Object.values(e.s.players)) {
+        for (const k of ['reds', 'events', 'duels'] as const) expect(bonusValue(p, k), `${seed} ${p.id} ${k}`).toBe(n[p.id]?.[k] ?? 0);
+        expect(bonusValue(p, 'steps')).toBeGreaterThan(5);
+      }
+    }
+    expect(duels).toBeGreaterThan(0);
+  });
+
+  it('bei Gleichstand bekommt ihn, wer weiter hinten liegt; bei null Siegen niemand', () => {
+    const { e } = setup(1, 'ffa', ['h1', 'h2', 'h3'], 3);
+    e.dispatch(null, { t: 'start' }, true);
+    const { h1, h2, h3 } = e.s.players;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: null, tie: false });
+    h1.stats.mgWins = h2.stats.mgWins = 3;
+    h3.stats.mgWins = 1;
+    h1.trophies = 2;
+    h2.trophies = 1;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h2', tie: true });
+    h2.trophies = 2;
+    h1.confetti = 5;
+    h2.confetti = 9;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h1', tie: true });
+    h2.stats.mgWins = 4;
+    expect(bonusWinner(e.s, 'mgWins')).toEqual({ pid: 'h2', tie: false });
   });
 });
 

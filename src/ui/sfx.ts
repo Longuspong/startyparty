@@ -58,6 +58,13 @@ export const sfx = {
   count: () => tone(520, 0.12, 'square', 0.04),
   /** Schummelhummel: tiefes Summen */
   buzz: () => [0, 0.16, 0.32].forEach((d, i) => tone(150 + i * 25, 0.18, 'sawtooth', 0.035, d, 40)),
+  /** Mister Konfetti brabbelt: ein kurzer Laut je Silbe, Vokale klingen heller */
+  babble: (ch: string) => {
+    const v = 'aeiouäöüy'.indexOf(ch.toLowerCase());
+    const f = v >= 0 ? 340 + v * 34 : 250 + (ch.charCodeAt(0) % 9) * 16;
+    tone(f, 0.075, 'triangle', 0.05, 0, v % 2 ? 90 : -60);
+    tone(f * 2.02, 0.05, 'sine', 0.018, 0.01);
+  },
   good: () => tone(1046, 0.08, 'triangle', 0.05),
   /** Dumpfer Schlag: etwas Schweres prallt auf */
   thud: () => [170, 95].forEach((f) => tone(f, 0.16, 'triangle', 0.09, 0, -50)),

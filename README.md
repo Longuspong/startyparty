@@ -72,8 +72,23 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
-- Am Ende gibt es Bonus-Pokale für die meisten Minispiel-Siege und das meiste gesammelte Konfetti.
+- Am Ende gibt es genau einen Bonus-Pokal. Wofür, zieht Mister Konfetti in der Eröffnung aus sechs Kategorien (`src/core/bonus.ts`) und erklärt es: gesammeltes Konfetti, gewonnene Minispiele, gelaufene Felder, rote Felder, Ereignisfelder oder gewonnene Duelle. Die Kategorie steht die ganze Partie oben neben der Runde. Bei Gleichstand bekommt ihn, wer weiter hinten liegt.
 - Es gewinnt, wer die meisten Pokale hat (bei Gleichstand: mehr Konfetti).
+
+## Mister Konfetti
+
+Der Spielleiter: ein runder Wuschel aus Konfetti mit Zylinder, als animierte 3D-Figur (`src/three/konfetti.ts`). Er blinzelt, bewegt den Mund, winkt, jubelt und verliert Konfetti.
+
+- **Eröffnung:** Er begrüßt alle, zeigt das Brett und zieht die Kategorie für den Bonus-Pokal.
+- **Ziehung:** Er holt das nächste Minispiel aus dem Hut und erklärt es in drei kurzen Schritten.
+- **Zwischendurch:** Sprüche zu Würfen, Pokalen, Duellen, Ergebnissen und zum Finale. Er ist nie im Weg und hält das Spiel nicht auf.
+- **Stimme:** Fantasie-Gebrabbel zur Sprechblase. Im Menü (oben rechts) stellt man ihn auf „Redet viel“, „Wenig“ oder „Stumm“.
+
+Texte stehen in `src/ui/lines.ts`, die Regelschritte in `src/ui/rules.ts`.
+
+## Sechs Minispiel-Welten
+
+Jedes Minispiel spielt in einer von sechs Welten (Zuordnung in `src/minigames/worlds.ts`, Kulissen in `src/minigames/backdrop.ts`): **Festwiese**, **Showzelt**, **Hafen**, **Winterbucht**, **Backstube** und **Neon-Nacht**. `side` baut den Hintergrund für Spiele mit Blick von vorn, `around` legt Boden und Deko rund um ein Feld, auf das man von oben schaut. Deko steht nie auf dem Spielfeld. Wo man Dinge in der Szene antippt, schaut die Kamera steil von oben, damit sich keine Tippflächen verdecken. Die Vorschaubilder `src/art/img/game_<id>.webp` sind Aufnahmen aus den Spielen.
 
 ## Technik
 
@@ -110,7 +125,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Eisstock | Jeder gegen jeden / Duell | Draufsicht, nacheinander vom selben Punkt auf eine Zielscheibe schießen (Schleuder wie beim Minigolf), fremde Steine wegkicken (sie sind schwer und rutschen nach einem Treffer nur ein Stück); lange Bahn, rundherum Bande, hochkant fährt die Kamera mit dem Stein mit; gezählt wird erst am Schluss (5/3/2/1), bei Gleichstand der Stein am nächsten an der Mitte. Zwei Steine pro Person, im Duell drei; ab der zweiten Runde schießt der Führende zuerst und der Letzte zuletzt (der letzte Schuss ist der stärkste). 15 Sekunden pro Schuss |
 | Rüber damit! | Jeder gegen jeden (ab 3) | 3D-Szene mit offenen Kisten, in die ständig Teile fallen und sich stapeln. Jeder sammelt eine Form (Würfel, Pyramide, Kugel, Zylinder): eigene Form nach unten herausziehen = Punkt, alles andere nach links/rechts in die Kiste des Nachbarn (nie zum Gegenüber). Wer dem Nachbarn dessen Form gibt, schenkt ihm einen Punkt. An verschüttete Teile kommt man nicht heran, was über den Rand rollt, ist verloren. Nach 60 Sekunden gewinnt, wer die meisten Punkte hat |
 | Schatztruhen | Jeder gegen jeden (ab 3) | Eine offene Truhe pro Spieler mit 1 bis 5 Münzen, mal überall gleich viele, mal verschieden. Alle tippen heimlich eine an: Wer allein ist, bekommt die Münzen, sonst knallt die Truhe zu und alle dort gehen leer aus. Fünf Runden, die meisten Münzen gewinnen. Bis zum Aufdecken ist nur zu sehen, wer schon gewählt hat |
-| Kristall-Echo | Jeder gegen jeden | Leuchtreihenfolge merken |
+| Sternen-Echo | Jeder gegen jeden | Leuchtreihenfolge von Planet, Mond, Stern und Ufo merken |
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
 | Kissen-Kanone | 1 gegen 3 | Seitenansicht: Die Kanone schießt tiefe oder hohe Kissen (zwei Knöpfe unten), die anderen springen (rechter Knopf) oder ducken sich (linken Knopf halten); zwei Herzen pro Person |
@@ -121,20 +136,20 @@ Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfoto
 
 ### Spiel-Logs
 
-Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob die Bonus-Pokale den Sieger geändert haben), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
+Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob der Bonus-Pokal den Sieger geändert hat), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
 
-- **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) hat oben einen Pause-Knopf. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
-- Mit dem **Stift-Knopf** im Spiel kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
+- **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) findet im Menü oben rechts „Pause für alle“. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
+- Über **Notiz** im Menü oben rechts kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
 - Die Logs sammeln sich im Browser über beliebig viele Partien und Tage (bis ca. 3 MB, danach fallen die ältesten weg). Nach einem Reload wird dieselbe Partie weitergeschrieben.
 - **Hauptmenü → Spiel-Logs → Exportieren** teilt bzw. speichert alles als eine JSON-Datei. „Alle löschen“ leert den Speicher danach.
 - Code: `src/log/` (`gameLog.ts` = was mitgeschrieben wird, `logStore.ts` = Speichern/Export, `perf.ts` = Bildrate).
 
-Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`. Im Entwicklungsserver (`npm run dev`) ist die Engine einer Solo-Partie als `window.__engine` erreichbar, damit Browser-Tests Szenen gezielt nachstellen können.
+Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`. Im Entwicklungsserver (`npm run dev`) ist die Engine der Partie (Solo oder Host) als `window.__engine` erreichbar, damit Browser-Tests Szenen gezielt nachstellen können.
 
 ```bash
 npm install
 npm run dev      # Entwicklungsserver (im WLAN erreichbar)
-npm test         # Tests der Spiellogik (komplette Partien mit Bots)
+npm test         # Tests der Spiellogik (komplette Partien mit Bots) und der Bretter (nichts steht auf Feldern oder Wegen)
 npm run build    # fertige Dateien in dist/
 ```
 
@@ -146,7 +161,8 @@ Ordner:
 - `src/log`: Spiel-Logs (Mitschrift, Notizen, Export)
 - `src/ui`: Menüs, Lobby, Spielansicht
 - `src/three`: 3D-Brett, Figuren, Würfel, Kamera
-- `src/art`: 2D-Porträts der Figuren und Icons
+- `src/art`: Bilder der Figuren, Bretter und Spiele, Icons
+- `src/css`: Gestaltung (`ui.css` = Menüs und Knöpfe, `board.css` = Brett, `show.css` = Bühne, Regeln, Ergebnis, `mg.css` = Rahmen der Minispiele)
 
 Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?peer=127.0.0.1:9000` an die Adresse hängen.
 
