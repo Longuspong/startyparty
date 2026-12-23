@@ -16,7 +16,6 @@ import {
   golfScore,
   holeWalls,
   millAngle,
-  millBlocked,
   inPoly,
   spinnerEnds,
   stepBall,
@@ -32,6 +31,8 @@ import { golfBot, golfBotAt } from './sims/golf';
 /** Abstand der Bahnen in der Welt (nebeneinander) */
 const GAP = 14;
 const SINK_SHOW = 1.7;
+/** Blickwinkel über dem Boden: flach genug, dass man Hindernisse von vorn sieht */
+const ELEV = (50 * Math.PI) / 180;
 
 const holeText = (s: number, par: number) => {
   if (s === 1) return 'Ass! Mit einem Schlag!';
@@ -66,7 +67,7 @@ export const golf: MgStart = (ctx) => {
   for (const r of around(pits, [mid - half, mid + half], [-20, 20], () => true)) sc.add(slab(r, -0.1, -0.3, '#6fb95a'));
   const waters: { w: ReturnType<typeof golfWater>; k: number }[] = [];
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
-  const mills: { obj: THREE.Group; h: Hole; lane: THREE.MeshBasicMaterial }[] = [];
+  const mills: { obj: THREE.Group; h: Hole; k: number; mats: THREE.Material[] }[] = [];
   const flags: THREE.Group[] = [];
   holes.forEach((h, k) => {
     const g = new THREE.Group();
@@ -85,11 +86,14 @@ export const golf: MgStart = (ctx) => {
     // Wände aus Holz
     for (const [x0, z0, x1, z1] of wallsOf[k]) {
       const len = Math.hypot(x1 - x0, z1 - z0);
-      const w = mesh(new THREE.BoxGeometry(len + 0.12, 0.22, 0.12), '#a8743f');
-      w.position.set((x0 + x1) / 2, 0.11, (z0 + z1) / 2);
+      // Bande direkt vor einem Teich: niedriger, sonst verdeckt sie das Wasser
+      const low = z0 === z1 && h.water.some((r) => r[3] === z0 && r[2] > Math.min(x0, x1) && r[0] < Math.max(x0, x1));
+      const top = low ? 0.08 : 0.22;
+      const w = mesh(new THREE.BoxGeometry(len + 0.12, top, 0.12), '#a8743f');
+      w.position.set((x0 + x1) / 2, top / 2, (z0 + z1) / 2);
       w.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
       const cap = mesh(new THREE.BoxGeometry(len + 0.14, 0.04, 0.16), '#d9a066', false);
-      cap.position.copy(w.position).setY(0.23);
+      cap.position.copy(w.position).setY(top + 0.01);
       cap.rotation.y = w.rotation.y;
       g.add(w, cap);
     }
@@ -130,58 +134,55 @@ export const golf: MgStart = (ctx) => {
     if (h.mill) {
       const m = h.mill;
       const house = new THREE.Group();
-      const hgt = 0.7;
+      const hgt = 1;
+      const doorH = 0.66;
+      const front = m.z + m.d / 2;
       const sideW = (m.w - m.gap) / 2;
       for (const sgn of [-1, 1]) {
         const blk = mesh(new THREE.BoxGeometry(sideW, hgt, m.d), '#f4ead8');
         blk.position.set(m.x + sgn * (m.gap / 2 + sideW / 2), hgt / 2, m.z);
-        house.add(blk);
+        // Türrahmen und ein Fenster je Seite
+        const post = mesh(new THREE.BoxGeometry(0.08, doorH, 0.06), '#8a5a33', false);
+        post.position.set(m.x + sgn * (m.gap / 2 + 0.04), doorH / 2, front + 0.02);
+        const win = mesh(new THREE.BoxGeometry(0.3, 0.26, 0.03), '#6fb7dc', false);
+        win.position.set(m.x + sgn * (m.gap / 2 + sideW * 0.62), 0.46, front + 0.01);
+        house.add(blk, post, win);
       }
-      // Durchfahrt: heller Streifen mit Pfeilen, damit man von oben sieht, wo es durchgeht
-      const lane = new THREE.MeshBasicMaterial({ color: '#8fe39a' });
-      const len = m.d + 2.1;
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(m.gap - 0.06, 0.01, len), lane);
-      strip.position.set(m.x, 0.002, m.z + 0.4);
-      house.add(strip);
-      const arrows = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-      const tip = new THREE.Shape([
-        [0, 0.13],
-        [0.17, -0.05],
-        [0.17, -0.14],
-        [0, 0.04],
-        [-0.17, -0.14],
-        [-0.17, -0.05],
-      ].map(([x, y]) => new THREE.Vector2(x, y)));
-      for (let a = 0; a < 6; a++) {
-        const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tip), arrows);
-        arrow.rotation.x = -Math.PI / 2;
-        arrow.position.set(m.x, 0.012, m.z + 0.4 + (2.5 - a) * (len / 6));
-        house.add(arrow);
-      }
-      // Satteldach: links und rechts je zwei schräge Platten, über der Durchfahrt offen
+      const lintel = mesh(new THREE.BoxGeometry(m.gap + 0.02, hgt - doorH, m.d), '#f4ead8');
+      lintel.position.set(m.x, (hgt + doorH) / 2, m.z);
+      const frame = mesh(new THREE.BoxGeometry(m.gap + 0.24, 0.08, 0.08), '#8a5a33', false);
+      frame.position.set(m.x, doorH + 0.04, front + 0.02);
+      // Dunkler Boden im Tunnel: Von vorn sieht man ein richtiges Tor
+      const tunnel = mesh(new THREE.BoxGeometry(m.gap, 0.01, m.d), '#1d4a2b', false);
+      tunnel.position.set(m.x, 0.003, m.z);
+      house.add(lintel, frame, tunnel);
+      // Satteldach: zwei schräge Platten
       const slope = (m.d / 2 + 0.12) / Math.cos(0.6);
-      for (const side of [-1, 1])
-        for (const sgn of [-1, 1]) {
-          const plate = mesh(new THREE.BoxGeometry(sideW + 0.06, 0.06, slope), '#c8553d');
-          plate.rotation.x = sgn * 0.6;
-          plate.position.set(m.x + side * (m.gap / 2 + sideW / 2 + 0.03), hgt + Math.sin(0.6) * slope * 0.5, m.z + sgn * Math.cos(0.6) * slope * 0.5);
-          house.add(plate);
-        }
-      // Balken über der Einfahrt, daran hängen die Flügel
-      const beam = mesh(new THREE.BoxGeometry(m.gap + 0.3, 0.08, 0.08), '#8a5a33');
-      beam.position.set(m.x, 0.62, m.z + m.d / 2 + 0.04);
-      house.add(beam);
-      // Flügel vor dem Tunnel, nach hinten gekippt, damit man sie von oben gut sieht
+      for (const sgn of [-1, 1]) {
+        const plate = mesh(new THREE.BoxGeometry(m.w + 0.12, 0.06, slope), '#c8553d');
+        plate.rotation.x = sgn * 0.6;
+        plate.position.set(m.x, hgt + Math.sin(0.6) * slope * 0.5, m.z + sgn * Math.cos(0.6) * slope * 0.5);
+        house.add(plate);
+      }
+      // Eigene Materialien: Das Haus wird durchsichtig, solange der Ball darin oder dahinter ist
+      const mats: THREE.Material[] = [];
+      house.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.material = (o.material as THREE.Material).clone();
+        o.material.transparent = true;
+        mats.push(o.material);
+      });
+      // Flügel vor dem Tor, leicht nach hinten gekippt
       const tilt = new THREE.Group();
-      tilt.position.set(m.x, 0.62, m.z + m.d / 2 + 0.14);
-      tilt.rotation.x = -0.95;
+      tilt.position.set(m.x, 1.08, front + 0.16);
+      tilt.rotation.x = -0.15;
       const hub = new THREE.Group();
       for (let b = 0; b < 4; b++) {
         const arm = new THREE.Group();
-        const board = mesh(new THREE.BoxGeometry(0.34, 0.66, 0.03), b % 2 ? '#ffffff' : '#ffd166');
-        board.position.set(0.06, 0.4, 0);
-        const spar = mesh(new THREE.BoxGeometry(0.04, 0.78, 0.05), '#8a5a33', false);
-        spar.position.y = 0.39;
+        const board = mesh(new THREE.BoxGeometry(0.2, 0.62, 0.03), b % 2 ? '#ffffff' : '#ffd166');
+        board.position.set(0.05, 0.5, 0);
+        const spar = mesh(new THREE.BoxGeometry(0.04, 0.82, 0.05), '#8a5a33', false);
+        spar.position.y = 0.41;
         arm.add(board, spar);
         arm.rotation.z = (b * Math.PI) / 2;
         hub.add(arm);
@@ -190,7 +191,7 @@ export const golf: MgStart = (ctx) => {
       hub.add(cap);
       tilt.add(hub);
       g.add(house, tilt);
-      mills.push({ obj: hub, h, lane });
+      mills.push({ obj: hub, h, k, mats });
     }
     if (h.spinner) {
       const s = h.spinner;
@@ -392,7 +393,8 @@ export const golf: MgStart = (ctx) => {
     const dz = drag.sy - drag.cy;
     const len = Math.hypot(dx, dz);
     drag.pw = Math.max(0, Math.min(1, len / (0.4 * Smin())));
-    if (len > 6) drag.ang = Math.atan2(dz, dx);
+    // Der flache Blick staucht die Bahn nach hinten: ausgleichen, damit der Schlag dorthin geht, wohin man zieht
+    if (len > 6) drag.ang = Math.atan2(dz / Math.sin(ELEV), dx);
     drawSvg();
   };
   const onDown = (e: PointerEvent) => {
@@ -475,16 +477,57 @@ export const golf: MgStart = (ctx) => {
     const zs = h.poly.map((p) => p[1]);
     return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
   });
-  const camAt = (k: number) => {
+  const probe = new THREE.PerspectiveCamera();
+  const pv = new THREE.Vector3();
+  const fitCam = (k: number) => {
     const b = bounds[k];
-    const th = Math.tan(THREE.MathUtils.degToRad(st.camera.fov) / 2);
-    const w = b.x1 - b.x0 + 0.8;
-    const l = b.z1 - b.z0 + 1.2;
-    // Hochformat: oben Platz für die Anzeigen lassen
-    const hgt = Math.max(w / (2 * th * aspect), (l * 0.98) / (2 * th)) * (aspect < 1 ? 1.12 : 1.02);
     const cx = OX(k) + (b.x0 + b.x1) / 2;
-    const cz = (b.z0 + b.z1) / 2 - (aspect < 1 ? 0.35 : 0);
-    return { pos: new THREE.Vector3(cx, hgt, cz + hgt * 0.36), look: new THREE.Vector3(cx, 0, cz) };
+    const w = (b.x1 - b.x0) / 2 + 0.2;
+    // Alles, was zu sehen sein muss: die vier Ecken und die Fahnenspitze
+    const pts = [
+      [cx - w, 0.25, b.z0 - 0.1],
+      [cx + w, 0.25, b.z0 - 0.1],
+      [cx - w, 0, b.z1 + 0.2],
+      [cx + w, 0, b.z1 + 0.2],
+      [OX(k) + holes[k].cup[0], 1.1, holes[k].cup[1]],
+    ];
+    probe.fov = st.camera.fov;
+    probe.aspect = aspect;
+    probe.updateProjectionMatrix();
+    // Oben Platz für die Anzeigen, unten für die Kraftanzeige lassen
+    const [lo, hi] = [-0.86, 0.76];
+    let z = (b.z0 + b.z1) / 2;
+    let near = 4;
+    let far = 80;
+    const look = new THREE.Vector3();
+    for (let i = 0; i < 22; i++) {
+      const d = (near + far) / 2;
+      let ext = [0, 0, 0];
+      // Blickpunkt so schieben, dass die Bahn mittig zwischen den Rändern liegt
+      for (let n = 0; n < 6; n++) {
+        look.set(cx, 0, z);
+        probe.position.set(cx, d * Math.sin(ELEV), z + d * Math.cos(ELEV));
+        probe.lookAt(look);
+        probe.updateMatrixWorld();
+        const q = pts.map(([x, y, zz]) => pv.set(x, y, zz).project(probe).toArray());
+        ext = [Math.max(...q.map((p) => Math.abs(p[0]))), Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[1]))];
+        z -= ((ext[1] + ext[2] - lo - hi) / 2) * d * Math.tan(THREE.MathUtils.degToRad(probe.fov) / 2) / Math.sin(ELEV);
+      }
+      if (ext[0] > 0.96 || ext[2] - ext[1] > hi - lo) near = d;
+      else far = d;
+    }
+    look.set(cx, 0, z);
+    return { pos: new THREE.Vector3(cx, far * Math.sin(ELEV), z + far * Math.cos(ELEV)), look };
+  };
+  // Nur neu rechnen, wenn sich das Bildformat ändert
+  let cams: ReturnType<typeof fitCam>[] = [];
+  let camsFor = 0;
+  const camAt = (k: number) => {
+    if (camsFor !== aspect) {
+      cams = holes.map((_, i) => fitCam(i));
+      camsFor = aspect;
+    }
+    return cams[k];
   };
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
@@ -506,8 +549,10 @@ export const golf: MgStart = (ctx) => {
     for (const { w } of waters) w.update(dt, performance.now() / 1000);
     for (const m of mills) {
       m.obj.rotation.z = millAngle(m.h.mill!, tw);
-      const shut = millBlocked(m.h.mill!, tw);
-      m.lane.color.set(shut ? '#e8596b' : '#8fe39a');
+      const mm = m.h.mill!;
+      const back = mm.z - mm.d / 2;
+      const under = !!me && m.k === S.h && !S.hide && S.ball.z < mm.z + mm.d / 2 && S.ball.z > back - 1.2;
+      for (const x of m.mats) x.opacity += ((under ? 0.35 : 1) - x.opacity) * Math.min(1, dt * 9);
     }
     // eigener Ball
     if (me) {

@@ -3,7 +3,9 @@ import { mesh } from '../three/world';
 
 type Rect = [number, number, number, number];
 /** So tief liegt der Wasserspiegel unter dem Rasen */
-export const WATER_Y = -0.3;
+export const WATER_Y = -0.18;
+/** Kleine Pfützen sind flacher, sonst verschwinden sie hinter ihrem Ufer */
+const levelOf = (r: Rect) => (Math.min(r[2] - r[0], r[3] - r[1]) < 0.5 ? -0.08 : WATER_Y);
 const BED = -0.5;
 const inside = (rs: Rect[], x: number, z: number) => rs.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
 const cuts = (v: number[]) => [...new Set(v)].sort((a, b) => a - b);
@@ -110,7 +112,7 @@ export function golfWater(water: Rect[]) {
       for (let i = 0; i <= nx; i++) {
         const x = x0 + ((x1 - x0) * i) / nx;
         const z = z0 + ((z1 - z0) * j) / nz;
-        pos.push(x, WATER_Y, z);
+        pos.push(x, levelOf([x0, z0, x1, z1]), z);
         shore.push(Math.min(...edge.map((e) => Math.hypot(x - Math.max(e[0], Math.min(e[2], x)), z - Math.max(e[1], Math.min(e[3], z))))) - T / 2);
         if (i < nx && j < nz) {
           const k = at + j * (nx + 1) + i;
