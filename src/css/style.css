@@ -663,8 +663,8 @@ input.code {
 .xbar {
   position: absolute;
   right: 8px;
-  top: 116px;
-  bottom: 40px;
+  top: calc(124px + env(safe-area-inset-top));
+  bottom: calc(40px + env(safe-area-inset-bottom));
   width: 30px;
   display: flex;
   flex-direction: column;
@@ -926,7 +926,9 @@ input.code {
 }
 
 /* ---------- Notizen und Spiel-Logs ---------- */
-.notesheet {
+/* Fenster über dem Spiel zum Antippen (.overlay allein lässt Tipps durch) */
+.overlay.modal {
+  position: fixed;
   z-index: 95;
   background: rgba(0, 0, 0, 0.45);
   pointer-events: auto;

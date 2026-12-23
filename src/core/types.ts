@@ -223,6 +223,8 @@ export type Phase =
       trophy?: boolean;
       /** Wer gerade übt (dann startet das Spiel nicht automatisch) */
       practicing?: string[];
+      /** Wer geübt hat und noch nicht „Bereit“ getippt hat: ohne ihn geht es nicht von allein los */
+      practiced?: string[];
     }
   | {
       k: 'mgPlay';

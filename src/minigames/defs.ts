@@ -109,6 +109,8 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: false,
     worst: 4500,
     unit: 'ms',
+    fmt: (v) => `insgesamt ${v} ms`,
+    liveFmt: (v) => `${Math.round(v)} ms`,
     // Bots spielen die drei Durchgänge wirklich (Reaktionszeit, manchmal zu früh = +1 s)
     botTrace: reactionBot,
     bot: (d, r) => {
@@ -186,6 +188,8 @@ export const MINIGAMES: MinigameDef[] = [
     higherBetter: false,
     worst: 9000,
     unit: 'ms daneben',
+    fmt: (v) => `insgesamt ${v} ms daneben`,
+    liveFmt: (v) => `${Math.round(v)} ms`,
     botTrace: stopwatchBot,
     bot: (d, r) => Math.round(clamp(Math.abs(r.gauss(pick(d, 1500, 850, 450), pick(d, 450, 250, 130))), 60, 9000)),
   },

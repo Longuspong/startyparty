@@ -803,6 +803,26 @@ describe('Übungsmodus', () => {
     expect(waited).toBeLessThan(190000);
     expect(e.s.phase.k).toBe('mgPlay');
   });
+  it('nach dem Üben startet nichts von allein: erst „Bereit“ zählt', () => {
+    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    const t0 = clock.now();
+    // Erst bereit, dann doch noch üben: Das „Bereit“ gilt nicht mehr
+    e.dispatch('h1', { t: 'ready' });
+    e.dispatch('h1', { t: 'practice', on: true });
+    e.dispatch('h2', { t: 'ready' });
+    clock.run(() => clock.now() - t0 > 60000 || e.s.phase.k !== 'mgIntro');
+    expect(e.s.phase.k).toBe('mgIntro');
+    e.dispatch('h1', { t: 'practice', on: false });
+    clock.run(() => clock.now() - t0 > 160000 || e.s.phase.k !== 'mgIntro');
+    expect(e.s.phase.k).toBe('mgIntro');
+    e.dispatch('h1', { t: 'ready' });
+    const t1 = clock.now();
+    clock.run(() => e.s.phase.k === 'mgPlay');
+    expect(clock.now() - t1).toBeLessThan(2000);
+  });
 });
 
 describe('Minigolf', () => {

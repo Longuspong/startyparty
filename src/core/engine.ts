@@ -132,6 +132,8 @@ export class Engine {
   /** Wann (ms Spielzeit) die Ergebnisse der Menschen ankamen (für Wettlauf-Spiele, def.race) */
   private scoreAt: Record<string, number> = {};
   private wheelDone = false;
+  /** Wie lange der Start schon auf Übende wartet (ms, beginnt nach jedem Üben neu) */
+  private practiceWait = 0;
   private rt: RtSim | null = null;
   private rtInputs: Record<string, RtInput> = {};
   private rtListeners = new Set<(s: RtSnap) => void>();
@@ -407,8 +409,14 @@ export class Engine {
       case 'practice':
         if (ph.k === 'mgIntro' && from && ph.teams.flat().includes(from)) {
           const list = (ph.practicing ?? []).filter((i) => i !== from);
-          if (a.on) list.push(from);
+          if (a.on) {
+            // Wer übt, ist nicht (mehr) bereit: Nach dem Üben tippt er selbst auf „Bereit“
+            list.push(from);
+            ph.ready = ph.ready.filter((i) => i !== from);
+            ph.practiced = [...(ph.practiced ?? []).filter((i) => i !== from), from];
+          }
           ph.practicing = list;
+          if (!a.on) this.practiceWait = 0;
           this.emit();
         }
         return;
@@ -674,13 +682,16 @@ export class Engine {
         this.wheelDone = false;
         {
           // Wer nicht reagiert, hält nicht ewig auf; wer gerade übt, darf fertig üben (höchstens 3 Minuten)
-          let waited = T.mgIntroMax;
+          // Danach startet es nicht von allein, sondern erst mit seinem „Bereit“ (Notnagel: noch einmal 3 Minuten)
+          this.practiceWait = T.mgIntroMax;
           const auto = () => {
             const cur = this.s.phase;
-            if (cur.k === 'mgIntro' && cur.practicing?.length && waited < T.mgPracticeMax) {
-              waited += 5000;
+            const wait = cur.k === 'mgIntro' && cur.practiced?.some((i) => !cur.ready.includes(i) && !this.botLike(i));
+            if (wait && this.practiceWait < T.mgPracticeMax) {
+              this.practiceWait += 5000;
               this.after(5000, auto);
-            } else this.startMg();
+            }
+            else this.startMg();
           };
           this.after(T.mgIntroMax, auto);
         }
@@ -1331,7 +1342,8 @@ export class Engine {
     const ph = this.s.phase;
     if (ph.k !== 'mgIntro' || !this.wheelDone) return;
     const all = ph.teams.flat().every((i) => ph.ready.includes(i) || this.botLike(i));
-    if (all) this.after(600, () => this.startMg());
+    // Kurz warten; wer in der Zwischenzeit doch noch üben will, hält den Start an
+    if (all) this.after(600, () => this.s.phase === ph && ph.teams.flat().every((i) => ph.ready.includes(i) || this.botLike(i)) && this.startMg());
   }
 
   private startMg() {
