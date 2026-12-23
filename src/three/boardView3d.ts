@@ -41,7 +41,9 @@ import {
   buildStairs,
   buildCakeBridge,
 } from './pieces';
-import { PLATEAU, Water, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
+import { Ghosts } from './ghost';
+import { BoardLife } from './life';
+import { PLATEAU, Water, boardLook, buildDecor, buildPond, buildSeaFloor, buildTerrain, edgePoints, heightAt, landAt, mesh, pondK, textSprite, umbrella, wx, wz } from './world';
 import { makeRng } from '../core/rng';
 
 /** Dauer eines Zwischenhüpfers (s); passt zu T.hop im Spielablauf */
@@ -118,7 +120,6 @@ const TOP_EL = 1.5;
 const FREE_BACK = 4000;
 const angDiff = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** Mittelpunkt, um den die Kamera kreist */
-const UP = new THREE.Vector3(0, 1, 0);
 const boardCenter = () => new THREE.Vector3(BOARD.cake?.x ?? 0, PLATEAU, BOARD.cake?.z ?? 0);
 
 export class BoardView3D {
@@ -126,7 +127,13 @@ export class BoardView3D {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
   private water: Water;
-  private clouds: THREE.Object3D[] = [];
+  /** Wolken, Boote, Möwen, Enten, Ballons */
+  private life = new BoardLife();
+  /** Bäume und Berge, die gerade im Weg stehen, werden durchsichtig */
+  private ghosts = new Ghosts();
+  /** Felder (in der Übersicht größer, damit man sie erkennt) */
+  private spaces: THREE.Group[] = [];
+  private spaceK = 1;
   private tokens = new Map<string, Tok>();
   private trophy: THREE.Group;
   private trophyTo = new THREE.Vector3();
@@ -241,12 +248,13 @@ export class BoardView3D {
     parent.append(this.mapBtn, this.followBtn);
 
     const sc = this.scene;
-    const sky = '#9fd8f5';
+    const lk = boardLook();
+    const sky = lk.sky;
     sc.background = new THREE.Color(sky);
     this.fog = new THREE.Fog(sky, 30, 70);
     sc.fog = this.fog;
-    sc.add(new THREE.HemisphereLight('#dff3ff', '#6aa05a', 1.6));
-    const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
+    sc.add(new THREE.HemisphereLight(...lk.hemi));
+    const sun = new THREE.DirectionalLight(...lk.sun);
     sun.position.set(-8, 16, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
@@ -255,11 +263,11 @@ export class BoardView3D {
     sun.shadow.bias = -0.0015;
     sc.add(sun);
 
-    this.water = new Water(90, 40);
+    this.water = new Water(90, 40, lk.water, 0, 0.68);
     sc.add(this.water.mesh, buildSeaFloor(), buildTerrain(), buildPond());
     const decor = buildDecor();
-    decor.children.forEach((c) => c.userData.cloud && this.clouds.push(c));
-    sc.add(decor);
+    sc.add(decor, this.life.group);
+    decor.children.forEach((c) => this.ghosts.add(c));
 
     // Wahrzeichen
     const mrng = makeRng(5);
@@ -302,6 +310,7 @@ export class BoardView3D {
       // zur Inselmitte bzw. Kamera drehen
       o.rotation.y = m.rot ?? 0;
       sc.add(o);
+      if (m.kind !== 'pier') this.ghosts.add(o);
       if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
     }
     // Geschenkeladen: Der Papagei sitzt vorn neben der Theke (unterm Dach sähe man ihn von oben nicht) und spricht Vorbeikommende an
@@ -437,6 +446,7 @@ export class BoardView3D {
       const sp = buildSpace(s.type);
       sp.position.set(wx(s.x), PLATEAU - 0.05 + spaceLevel(BOARD, s.id), wz(s.y));
       this.icons.push(sp.userData.icon);
+      this.spaces.push(sp);
       sc.add(sp);
     }
 
@@ -1070,18 +1080,17 @@ export class BoardView3D {
     const t = this.time;
     this.water.update(t);
     this.fx.update(dt);
-    // Wolken ziehen im Kreis um die Insel (nie mitten durchs Brett)
-    for (const c of this.clouds) {
-      const r = Math.hypot(c.position.x, c.position.z) || 1;
-      c.position.applyAxisAngle(UP, (dt * c.userData.cloud) / r);
-    }
+    this.life.update(t, dt);
+    // Übersicht: Felder und Figuren wachsen, damit sie auch auf dem Handy erkennbar bleiben
+    this.spaceK += ((this.overview ? 1.5 : 1) - this.spaceK) * Math.min(1, dt * 6);
+    for (const sp of this.spaces) sp.scale.set(this.spaceK, 1, this.spaceK);
     this.animTrophy(now, dt, t);
     this.animEvent(now, dt, t);
 
     const activeId = this.ring.userData.pid as string | null;
     for (const [id, tk] of this.tokens) {
       const held = tk.hold?.(now);
-      const sc = 0.85;
+      const sc = 0.85 * this.spaceK;
       if (!held && tk.t >= 1 && tk.queue.length) {
         // nächster Hüpfer auf dem langen Weg
         tk.from.copy(tk.to);
@@ -1198,7 +1207,26 @@ export class BoardView3D {
     const look = this.orderDice.size ? spacePos(BOARD.start) : watchTrophy ? this.trophy.position : (gift ?? beeFly ?? lootAt);
     this.updateCamera(dt, act, look);
     for (const ic of this.icons) ic.rotation.y = this.cam.az;
+    this.ghosts.update(dt, this.camera.position, () => this.mustSee(act));
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Was frei sichtbar sein muss: Figuren, der Pokal und die nächsten Felder; in der Übersicht alle Felder */
+  private mustSee(act?: Tok) {
+    const up = (v: THREE.Vector3, h: number) => v.clone().setY(v.y + h);
+    const out = [...this.tokens.values()].map((tk) => up(tk.obj.position, 0.6));
+    out.push(up(this.trophy.position, 0.5));
+    if (this.overview) return out.concat(BOARD.spaces.map((sp) => spacePos(sp.id)));
+    const me = act ?? (this.meId ? this.tokens.get(this.meId) : undefined);
+    if (!me) return out;
+    // Kopf, Füße und die nächsten vier Schritte (an Abzweigungen beide Wege)
+    out.push(up(me.obj.position, 1.1), up(me.obj.position, 0.1));
+    let ids = [me.space];
+    for (let k = 0; k < 4; k++) {
+      ids = ids.flatMap((id) => BOARD.spaces[id]?.next ?? []);
+      out.push(...ids.map(spacePos));
+    }
+    return out;
   }
 
   /** Fähren schaukeln am Anleger, fahren beim Übersetzen hinüber und kehren danach leer zurück */
@@ -1472,13 +1500,15 @@ export class BoardView3D {
       az = this.free.az;
       el = this.free.el;
     } else if (this.overview) {
-      target = c.clone();
+      const fit = this.topFit();
+      target = fit.look.clone();
       el = TOP_EL;
-      dist = this.topDist();
+      dist = fit.dist;
+      az = fit.az;
     } else if (wide || !pos) {
       target = new THREE.Vector3(c.x, 0, c.z);
       if (pos) target.lerp(pos, 0.25);
-      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * 0.98;
+      dist = Math.max((10.8 * k10) / (tanH * Math.min(aspect, 1.6)), (9.8 * k10) / tanH) * (BOARD.lands.length > 1 && BOARD.areas.length > 1 ? 0.86 : 0.98);
       az = pos ? azTo(pos) : this.cam.az;
     } else {
       target = pos.clone();
@@ -1501,6 +1531,31 @@ export class BoardView3D {
     const { az: a, el: e, dist: d } = this.cam;
     this.camera.position.set(this.camLook.x + Math.sin(a) * Math.cos(e) * d, this.camLook.y + Math.sin(e) * d, this.camLook.z + Math.cos(a) * Math.cos(e) * d);
     this.camera.lookAt(this.camLook);
+  }
+
+  private fit: { key: string; look: THREE.Vector3; az: number; dist: number } | null = null;
+  /** Übersicht: das Brett so drehen, dass es den Bildschirm am besten ausfüllt */
+  private topFit() {
+    const { aspect } = this.camera;
+    const key = `${BOARD.id}:${aspect.toFixed(2)}`;
+    if (this.fit?.key === key) return this.fit;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const ps = BOARD.spaces.map((sp) => spacePos(sp.id));
+    let best = { key, look: boardCenter(), az: 0, dist: Infinity };
+    for (let i = 0; i < 36; i++) {
+      const az = (i / 36) * Math.PI * 2;
+      // Achsen des Bildschirms auf dem Boden: rechts (rx, rz) und nach oben (ux, uz)
+      const [rx, rz, ux, uz] = [Math.cos(az), -Math.sin(az), -Math.sin(az), -Math.cos(az)];
+      const xs = ps.map((p) => p.x * rx + p.z * rz);
+      const ys = ps.map((p) => p.x * ux + p.z * uz);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const dist = Math.max(((x1 - x0) / 2 + 2.2) / (tanH * aspect), ((y1 - y0) / 2 + 2.6) / tanH);
+      // ein kleiner Vorteil für die gewohnte Richtung, damit sich das Bild nicht ohne Grund dreht
+      if (dist * (i ? 1.03 : 1) >= best.dist) continue;
+      const [mx, my] = [(x0 + x1) / 2, (y0 + y1) / 2];
+      best = { key, look: new THREE.Vector3(mx * rx + my * ux, PLATEAU, mx * rz + my * uz), az, dist };
+    }
+    return (this.fit = best);
   }
 
   /** Abstand, aus dem das ganze Brett von oben ins Bild passt */
