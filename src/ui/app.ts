@@ -13,6 +13,7 @@ import { noteSheet } from './notes';
 import { $, esc, store } from './dom';
 import { GameView } from './gameView';
 import { ICON } from './icons';
+import { canScan, scanRoom } from './scan';
 import { isMuted, sfx, toggleMute, unlockAudio } from './sfx';
 import { cleanReloadParam, hardReload, markUpdates, updateButton } from './update';
 
@@ -115,10 +116,11 @@ function joinUrl(code: string) {
 }
 
 function qrSvg(text: string) {
-  const q = qrcode(0, 'M');
+  // Wenig Fehlerkorrektur = größere Kästchen; der Rand von 4 ist vorgeschrieben, sonst zicken manche Kameras
+  const q = qrcode(0, 'L');
   q.addData(text);
   q.make();
-  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  return q.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
 }
 
 function topbar(extra = '') {
@@ -501,7 +503,7 @@ function renderLobby(force: boolean) {
   const url = joinUrl(s.code);
   const codeCard = isHost
     ? `<div class="card"><h2>Raum-Code</h2>
-        <div class="codebox"><div><div class="code">${esc(s.code)}</div><div class="muted">Mitspieler öffnen dieselbe Seite, tippen auf „Party beitreten“ und geben den Code ein. Oder QR-Code scannen.</div></div><div class="qr">${qrSvg(url)}</div></div>
+        <div class="codebox"><div><div class="code">${esc(s.code)}</div><div class="muted">Mitspieler tippen auf „Party beitreten“ und scannen dort den QR-Code oder geben den Code ein.</div></div><div class="qr">${qrSvg(url)}</div></div>
         <p class="muted" style="word-break:break-all;margin:10px 0 0">${esc(url)}</p></div>`
     : isGuest(s)
       ? `<div class="card"><h2>Raum ${esc(s.code)} ist voll</h2><p class="muted" style="margin:0">Es spielen schon vier mit, du schaust zu. Wird vor dem Start ein Platz frei, bist du automatisch dabei.</p></div>`
@@ -699,10 +701,11 @@ function go(to: string, msg = '') {
   } else if (to === 'join') {
     const pre = new URLSearchParams(location.search).get('join') ?? store.get('lastCode', '');
     app.innerHTML = `${topbar()}<div class="screen"><div class="wrap">
-      <div class="logo"><h1>Beitreten</h1><p>Gib den Code vom Host ein</p></div>
+      <div class="logo"><h1>Beitreten</h1><p>Scanne den QR-Code oder gib den Code ein</p></div>
       <div class="card">
         <label class="field">Raum-Code<input class="txt code" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(pre)}"></label>
         <div style="height:12px"></div>
+        ${canScan() ? '<button class="btn blue" style="width:100%" data-scan>QR-Code scannen</button><div style="height:12px"></div>' : ''}
         <label class="field">Dein Name<input class="txt" id="name" maxlength="14" autocomplete="nickname" value="${esc(profile.name)}"></label>
         <h3>Deine Figur</h3><div id="chars">${charPicker(profile.char)}</div>
         <div style="height:12px"></div>
@@ -732,6 +735,22 @@ function go(to: string, msg = '') {
       startClient(ci.value);
     };
     $('[data-join]')!.addEventListener('click', doJoin);
+    let scanning = false;
+    $('[data-scan]')?.addEventListener('click', async () => {
+      if (scanning) return;
+      scanning = true;
+      try {
+        const code = await scanRoom();
+        if (!code || !ci.isConnected) return;
+        ci.value = code;
+        if (profile.name.trim()) doJoin();
+        else nameI.focus();
+      } catch (e) {
+        toast((e as Error).name === 'NotAllowedError' ? 'Die Kamera ist nicht erlaubt. Gib den Code ein oder erlaube sie in den Einstellungen.' : 'Die Kamera geht gerade nicht. Gib den Code bitte ein.');
+      } finally {
+        scanning = false;
+      }
+    });
     ci.addEventListener('keydown', (e) => e.key === 'Enter' && doJoin());
     $('[data-back]')!.addEventListener('click', () => go('menu'));
   } else if (to === 'logs') {

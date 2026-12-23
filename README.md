@@ -72,6 +72,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Spielbewegungen laufen über einen zweiten, schnellen Kanal: Verlorene Pakete werden übersprungen statt nachgeliefert, und der Bildpuffer passt sich der Verbindung an. So stottert es auch bei wackligem Netz kaum.
+- Beitreten per Link, vierstelligem Code oder QR-Code: „Party beitreten“ hat einen eigenen Scanner (`src/ui/scan.ts`), damit man in der installierten App bleibt. Er braucht HTTPS und die Kamera-Erlaubnis.
 - Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 - Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.

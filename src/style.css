@@ -2428,3 +2428,43 @@ body.fullon .mghead {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+
+/* QR-Code scannen */
+.scanov {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+}
+.scanov video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scanframe {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(68vw, 52vh);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 5px solid #fff;
+  border-radius: 26px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.45);
+}
+.scanov p {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  margin: 0;
+  text-align: center;
+  font-weight: 800;
+}
+.scanov .iconbtn {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+}
