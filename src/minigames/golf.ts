@@ -17,11 +17,13 @@ import {
   holeWalls,
   millAngle,
   millBlocked,
+  inPoly,
   spinnerEnds,
   stepBall,
   type Ball,
   type Hole,
 } from './golfCourse';
+import { WATER_Y, around, golfWater, slab } from './golfWater';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
@@ -57,23 +59,29 @@ export const golf: MgStart = (ctx) => {
   sc.add(fx.group);
 
   // ---------- Bahnen ----------
-  const ground = mesh(new THREE.BoxGeometry(GAP * holes.length + 30, 0.2, 40), '#6fb95a', false);
-  ground.position.set((GAP * (holes.length - 1)) / 2, -0.2, 0);
-  ground.receiveShadow = true;
-  sc.add(ground);
+  const mid = (GAP * (holes.length - 1)) / 2;
+  const half = (GAP * holes.length + 30) / 2;
+  // Wiese, an den Wasserbecken ausgeschnitten
+  const pits = holes.flatMap((h, k) => h.water.map(([x0, z0, x1, z1]) => [x0 + OX(k), z0, x1 + OX(k), z1] as [number, number, number, number]));
+  for (const r of around(pits, [mid - half, mid + half], [-20, 20], () => true)) sc.add(slab(r, -0.1, -0.3, '#6fb95a'));
+  const waters: { w: ReturnType<typeof golfWater>; k: number }[] = [];
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
   const mills: { obj: THREE.Group; h: Hole; lane: THREE.MeshBasicMaterial }[] = [];
   const flags: THREE.Group[] = [];
   holes.forEach((h, k) => {
     const g = new THREE.Group();
     g.position.x = OX(k);
-    // Filz: Form der Bahn als flacher Körper
-    const shape = new THREE.Shape(h.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const base = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: k % 2 ? '#3fae5b' : '#37a352' }));
-    base.rotation.x = -Math.PI / 2;
-    base.position.y = -0.12;
-    base.receiveShadow = true;
-    g.add(base);
+    // Filz: Form der Bahn als flacher Körper, bei Wasser um die Becken herum gestückelt
+    const felt = k % 2 ? '#3fae5b' : '#37a352';
+    if (h.water.length) for (const r of around(h.water, h.poly.map((p) => p[0]), h.poly.map((p) => p[1]), (x, z) => inPoly(h.poly, x, z))) g.add(slab(r, 0, -0.12, felt));
+    else {
+      const shape = new THREE.Shape(h.poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const base = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: felt }));
+      base.rotation.x = -Math.PI / 2;
+      base.position.y = -0.12;
+      base.receiveShadow = true;
+      g.add(base);
+    }
     // Wände aus Holz
     for (const [x0, z0, x1, z1] of wallsOf[k]) {
       const len = Math.hypot(x1 - x0, z1 - z0);
@@ -114,22 +122,10 @@ export const golf: MgStart = (ctx) => {
         g.add(dot);
       }
     }
-    for (const [x0, z0, x1, z1] of h.water) {
-      const wtr = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.03, z1 - z0), new THREE.MeshLambertMaterial({ color: '#3f8fd0', transparent: true, opacity: 0.92 }));
-      wtr.position.set((x0 + x1) / 2, 0.006, (z0 + z1) / 2);
-      g.add(wtr);
-      // Ente
-      const duck = new THREE.Group();
-      const body = mesh(new THREE.SphereGeometry(0.16, 8, 6), '#ffd166');
-      body.scale.set(1.3, 0.8, 1);
-      const head = mesh(new THREE.SphereGeometry(0.09, 8, 6), '#ffd166');
-      head.position.set(0.15, 0.13, 0);
-      const beak = mesh(new THREE.ConeGeometry(0.035, 0.08, 5), '#ff9f1c', false);
-      beak.rotation.z = -Math.PI / 2;
-      beak.position.set(0.25, 0.12, 0);
-      duck.add(body, head, beak);
-      duck.position.set((x0 + x1) / 2, 0.08, (z0 + z1) / 2);
-      g.add(duck);
+    if (h.water.length) {
+      const w = golfWater(h.water);
+      g.add(w.g);
+      waters.push({ w, k });
     }
     if (h.mill) {
       const m = h.mill;
@@ -507,6 +503,7 @@ export const golf: MgStart = (ctx) => {
       s.obj.rotation.y = -Math.atan2(bz - az, bx - ax);
     }
     // Windmühle: Flügel 0 zeigt bei Winkel 0 nach oben; der Tunnel ist zu, wenn einer nach unten zeigt
+    for (const { w } of waters) w.update(dt, performance.now() / 1000);
     for (const m of mills) {
       m.obj.rotation.z = millAngle(m.h.mill!, tw);
       const shut = millBlocked(m.h.mill!, tw);
@@ -530,9 +527,10 @@ export const golf: MgStart = (ctx) => {
           vibrate(10);
         } else if (ev === 'water') {
           S.s++;
-          fx.burst(new THREE.Vector3(OX(S.h) + S.ball.x, 0.1, S.ball.z), ['#bfe6ff', '#ffffff', '#3f8fd0'], 16, 2.5, 6);
+          fx.burst(new THREE.Vector3(OX(S.h) + S.ball.x, WATER_Y + 0.05, S.ball.z), ['#bfe6ff', '#ffffff', '#3f8fd0'], 16, 2.5, 6);
           sfx.bad();
           vibrate(60);
+          waters.find((w) => w.k === S.h)?.w.splash(S.ball.x, S.ball.z);
           flash('Platsch! +1 Strafschlag', 1400);
           S.wait = 0.9;
           S.after = () => {
