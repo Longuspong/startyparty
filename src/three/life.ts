@@ -50,7 +50,7 @@ export class BoardLife {
       cols.forEach((c, i) => orbit(sailBoat(c, 0.95), coast + 2.2 + (i % 2) * 0.8, 0.9 + i * 2.3, 0.32, (t) => 0.02 + Math.sin(t * 1.4 + i) * 0.05, 0.05));
       for (let i = 0; i < 3; i++) {
         const g = gull(0.62);
-        orbit(g, ext * (0.5 + i * 0.28), i * 2.1, 1.1, (t) => 5 + Math.sin(t * 0.7 + i) * 0.4);
+        orbit(g, coast + 0.6 + i * 0.9, i * 2.1, 1.1, (t) => 5 + Math.sin(t * 0.7 + i) * 0.4);
         this.movers.push((t) => (g.userData.wings as THREE.Object3D[]).forEach((w) => (w.rotation.z = (w.userData.side as number) * (0.15 + Math.sin(t * 5 + i * 2) * 0.4))));
       }
     }
