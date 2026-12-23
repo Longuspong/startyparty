@@ -54,6 +54,30 @@ describe('Brett', () => {
   });
 });
 
+describe('Rundenzahl', () => {
+  it('5er-Schritte ab 10 (Testmodus ab 5), mit Empfehlung pro Brett', async () => {
+    const { ROUNDS, fitRounds, minRounds, recRounds, roundsAfter } = await import('./rounds');
+    const { BOARDS } = await import('./board');
+    for (const b of Object.values(BOARDS)) expect(fitRounds(b.rounds, false)).toBe(b.rounds);
+    expect(new Set(Object.values(BOARDS).map((b) => b.rounds)).size).toBeGreaterThan(1);
+    expect(minRounds(false)).toBe(10);
+    expect(fitRounds(5, false)).toBe(10);
+    expect(fitRounds(5, true)).toBe(5);
+    expect(fitRounds(999, false)).toBe(ROUNDS.max);
+    // Empfehlung wandert beim Brettwechsel mit, eine eigene Zahl bleibt
+    const cur = { rounds: recRounds('konfetti'), board: 'konfetti', mgOnly: false };
+    expect(roundsAfter(cur, { board: 'torte' })).toBe(recRounds('torte'));
+    expect(roundsAfter({ ...cur, rounds: 30 }, { board: 'torte' })).toBe(30);
+    expect(roundsAfter(cur, { rounds: 25 })).toBe(25);
+    // Zurück aus dem Testmodus mit 5 Minispielen
+    expect(roundsAfter({ ...cur, rounds: 5, mgOnly: true }, { mgOnly: false })).toBe(10);
+    // Die Engine nimmt auch lange Partien an
+    const { e } = setup(1, 'ffa', ['h1'], 4);
+    e.dispatch(null, { t: 'settings', patch: { rounds: 50 } }, true);
+    expect(e.s.settings.rounds).toBe(50);
+  });
+});
+
 describe('Minispiel-Wertung', () => {
   it('jeder gegen jeden: 10/5/2/0', () => {
     const r = evaluate(MG_BY_ID.catcher, [['a'], ['b'], ['c'], ['d']], { a: 30, b: 20, c: 10, d: 5 });

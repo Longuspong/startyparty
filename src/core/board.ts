@@ -140,6 +140,7 @@ function buildLake(): BoardDef {
   const lake: BoardDef = {
     id: 'insel',
     name: 'Small Lake Island',
+    rounds: 10,
     w: 1000,
     h: 1000,
     start: 0,
@@ -382,6 +383,7 @@ function buildArchipel(): BoardDef {
   const arch: BoardDef = {
     id: 'konfetti',
     name: 'Konfetti-Inseln',
+    rounds: 15,
     w: 1000,
     h: 1000,
     start: 0,
@@ -549,6 +551,7 @@ function buildCake(): BoardDef {
   const cakeBoard: BoardDef = {
     id: 'torte',
     name: 'Riesentorte',
+    rounds: 20,
     w: 1000,
     h: 1000,
     start: 0,

@@ -22,7 +22,15 @@ Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt ku
 
 ## Spielbretter
 
-In Solo und Lobby unter „Spielbrett“ wählbar.
+In Solo und Lobby unter „Spielbrett“ wählbar. Darunter stellt man die Runden mit − und + in 5er-Schritten ein (10 bis 50) und sieht die Empfehlung fürs gewählte Brett; Antippen übernimmt sie. Steht die Empfehlung, wechselt sie beim Brettwechsel mit, eine selbst gewählte Zahl bleibt.
+
+| Brett | Empfohlene Runden |
+|---|---|
+| Small Lake Island | 10 |
+| Konfetti-Inseln | 15 |
+| Riesentorte | 20 |
+
+Die Empfehlung (`rounds` je Brett in `src/core/board.ts`) kommt aus durchgespielten Bot-Partien zu viert: die kleinste Rundenzahl, bei der im Schnitt jeder einen Pokal hat und etwa drei von vier mindestens einen.
 
 **Konfetti-Inseln** (Standard): vier Inseln in den Ecken, jede mit sieben Feldern, bunten Wegplatten und eigener Form, eigenem Wegverlauf und eigenen Wahrzeichen.
 

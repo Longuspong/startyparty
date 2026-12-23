@@ -281,6 +281,25 @@ input.code {
   font-weight: 800;
   flex: 1 1 auto;
 }
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stepper .opt {
+  flex: 0 0 72px;
+  font-size: 26px;
+  line-height: 1;
+}
+.stepper output {
+  flex: 1;
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+}
+.recrow {
+  margin-top: 8px;
+}
 .opt[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
