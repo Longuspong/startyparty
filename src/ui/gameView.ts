@@ -4,8 +4,10 @@ import { cookieBot, cookieShape, cookieSvg, decodeLines, type Pt } from '../mini
 import { artImg, artUrl, charFig, charHead } from '../art/img';
 import { BOARD, distance } from '../core/board';
 import { BONUS, bonusValue } from '../core/bonus';
+import { foes, trapOk } from '../core/bots';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { visibleTo } from '../core/secret';
+import { BEE_LOOT, BEE_PRICE, BEE_SNACK, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SECRET_ITEMS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RtDelay } from '../net/delay';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
@@ -146,16 +148,30 @@ export class GameView {
     const act = b.dataset.act!;
     sfx.tap();
     if (act === 'roll') this.v.send({ t: 'roll' });
-    else if (act === 'item') this.v.send({ t: 'item', item: b.dataset.item as ItemId });
+    else if (act === 'item') this.pickItem(b.dataset.item as ItemId);
+    else if (act === 'itch') {
+      this.aim = null;
+      if (b.dataset.pid) this.v.send({ t: 'item', item: 'itch', pid: b.dataset.pid });
+      else this.renderPanel(this.s);
+    } else if (act === 'pack') this.pack(b.dataset.item as ItemId);
     else if (act === 'branch') this.v.send({ t: 'branch', to: Number(b.dataset.to) });
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
-    else if (act === 'shop') this.v.send({ t: 'shop', item: (b.dataset.item || null) as ItemId | null });
+    else if (act === 'shop') {
+      this.v.send({ t: 'shop', items: [...this.bag] });
+      this.bag.clear();
+    }
     else if (act === 'hurry') this.v.send({ t: 'hurry' });
     else if (act === 'ferry') this.v.send({ t: 'ferry', yes: b.dataset.yes === '1' });
     else if (act === 'plant') this.v.send({ t: 'plant', yes: b.dataset.yes === '1' });
     else if (act === 'map') this.toggleMap();
-    else if (act === 'bee') this.v.send({ t: 'bee', pid: b.dataset.pid || null });
+    else if (act === 'job') {
+      this.job = (b.dataset.what || null) as typeof this.job;
+      this.renderPanel(this.s);
+    } else if (act === 'bee') {
+      this.v.send({ t: 'bee', pid: b.dataset.pid || null, what: this.job ?? undefined });
+      this.job = null;
+    }
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'practice') this.startPractice();
     else if (act === 'skip') this.v.send({ t: 'skip' });
@@ -170,8 +186,47 @@ export class GameView {
     }
   }
 
-  update(s: GameState) {
+  /** Einkaufstüte im Souvenirladen (jedes Teil höchstens einmal) */
+  private bag = new Set<ItemId>();
+  /** Was die Schummelhummel klauen soll, solange das Opfer noch fehlt */
+  private job: 'trophy' | 'confetti' | null = null;
+  /** Juckpulver in der Hand: jetzt das Opfer antippen */
+  private aim: 'itch' | null = null;
+
+  private pack(item: ItemId) {
+    if (!this.bag.delete(item)) this.bag.add(item);
+    this.renderPanel(this.s);
+  }
+
+  private pickItem(item: ItemId) {
+    if (item === 'itch') {
+      this.aim = 'itch';
+      this.renderPanel(this.s);
+      return;
+    }
+    this.v.send({ t: 'item', item });
+    if (item === 'whoopee' || item === 'gum') this.v.toast(`Psst: ${ITEMS[item].name} liegt. Nur du siehst es.`);
+  }
+
+  /** Neues Päckchen gefunden: Was drin ist, erfährt nur der Besitzer */
+  private hadItems: ItemId[] | null = null;
+  private peek(s: GameState) {
+    const mine = this.v.me ? s.players[this.v.me]?.items : null;
+    const had = this.hadItems;
+    this.hadItems = mine ? [...mine] : null;
+    if (!mine || !had || s.phase.k !== 'event' || mine.length <= had.length) return;
+    const it = mine.at(-1)!;
+    if (SECRET_ITEMS.includes(it)) this.v.toast(`Psst, nur für dich: ${ITEMS[it].name}!`);
+  }
+
+  update(full: GameState) {
+    // Geheime Fallen und fremde Päckchen kommen gar nicht erst in die Anzeige
+    const s = visibleTo(full, this.v.me);
     this.s = s;
+    this.peek(s);
+    if (s.phase.k !== 'shop') this.bag.clear();
+    if (s.phase.k !== 'bee') this.job = null;
+    if (s.phase.k !== 'turn') this.aim = null;
     // Übung endet, sobald es wirklich losgeht
     if (this.practice && s.phase.k !== 'mgIntro') this.stopPractice();
     const ph = s.phase;
@@ -209,7 +264,7 @@ export class GameView {
       <div class="nm">${esc(p.name)}</div>
       <div class="nums${p.confetti > 99 ? ' wide' : ''}"><span>${ICON.trophy}${p.trophies}</span><span>${ICON.confetti}${p.confetti}</span></div>
       ${!p.bot && !p.connected ? '<span class="off">weg</span>' : ''}
-      <div class="items">${p.items.map((i) => `<i class="it-${i}"></i>`).join('')}</div>
+      <div class="items">${p.items.map((i) => `<i class="it-${i}"></i>`).join('')}${p.itch ? '<b>juckt</b>' : ''}</div>
     </div>`;
   }
 
@@ -237,6 +292,8 @@ export class GameView {
       else if (ph.k === 'shop') sfx.item();
       else if (ph.k === 'ferry') sfx.go();
       else if (ph.k === 'plant') sfx.item();
+      else if (ph.k === 'event' && ph.kind === 'whoopee') ph.stage === 'announce' ? setTimeout(sfx.whoopee, 700) : undefined;
+      else if (ph.k === 'event' && ph.kind === 'gum') setTimeout(sfx.gum, 500);
       else if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
@@ -271,7 +328,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, 'hurry' in ph ? ph.hurry : 0, this.mapOn]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, 'hurry' in ph ? ph.hurry : 0, this.mapOn, [...this.bag], this.job, this.aim]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     let html = '';
@@ -308,14 +365,20 @@ export class GameView {
         break;
       case 'turn':
         if (mine) {
+          const lay = trapOk(s, me!);
           const items =
             !ph.usedItem && p!.items.length
               ? `<div class="itemrow">${p!.items
-                  .map((i) => `<button class="itemcard" data-act="item" data-item="${i}">${i === 'magnet' ? `<span class="mag">${ICON.confetti}</span>` : artImg('item_' + i)}<span><b>${ITEMS[i].name}</b>${ITEM_SHORT[i]}</span></button>`)
+                  .map((i) => {
+                    // Der Regenschirm geht von allein auf, Fallen brauchen einen freien Platz
+                    const off = i === 'umbrella' || ((i === 'whoopee' || i === 'gum') && !lay);
+                    return this.itemCard(i, 'item', off && i !== 'umbrella' ? 'hier nicht' : ITEM_SHORT[i], off);
+                  })
                   .join('')}</div>`
               : '';
-          const extra = ph.dice > 1 ? 'Mit zwei Würfeln: 2 bis 12' : ph.max < 6 ? 'Mit dem Mini-Würfel: 1 bis 3' : 'Erst ein Item?';
-          html = ask('Du bist dran!', p!.items.length || ph.usedItem ? extra : this.trophyHint(s, me!)) + items + btn('Würfeln', 'roll', '', 'big pink huge');
+          const extra = ph.dice > 1 ? 'Mit zwei Würfeln: 2 bis 12' : p!.itch ? 'Juckpulver! Dein Wurf zählt nur 1 bis 3.' : ph.max < 6 ? 'Mit dem Mini-Würfel: 1 bis 3' : ph.usedItem ? this.trophyHint(s, me!) : 'Erst ein Item?';
+          if (this.aim === 'itch' && !ph.usedItem) html = ask('Wen soll es jucken?', 'Der nächste Wurf zählt dann nur 1 bis 3.') + who(foes(s, me!), 'itch', cups) + btn('Doch nicht', 'itch', 'data-pid=""', 'white');
+          else html = ask('Du bist dran!', p!.items.length || ph.usedItem || p!.itch ? extra : this.trophyHint(s, me!)) + items + btn('Würfeln', 'roll', '', 'big pink huge');
         } else html = status(`${nm} ist dran`);
         break;
       case 'roll':
@@ -341,14 +404,19 @@ export class GameView {
         break;
       case 'shop':
         if (mine) {
-          const full = p!.items.length >= MAX_ITEMS;
+          const bag = SHOP.filter((o) => this.bag.has(o.item));
+          const sum = bag.reduce((n, o) => n + o.price, 0);
+          const room = MAX_ITEMS - p!.items.length - bag.length;
           html =
-            ask('Möchtest du was kaufen?', full ? 'Deine Taschen sind schon voll.' : `Du hast ${p!.confetti} Konfetti.`) +
-            `<div class="itemrow">${SHOP.map(
-              (o) =>
-                `<button class="itemcard" data-act="shop" data-item="${o.item}"${p!.confetti < o.price || full ? ' disabled' : ''}>${artImg('item_' + o.item)}<span><b>${ITEMS[o.item].name}</b>${ITEM_SHORT[o.item]}<em>${ICON.confetti}${o.price}</em></span></button>`,
-            ).join('')}</div>${btn('Nichts kaufen', 'shop', 'data-item=""', 'white')}`;
-        } else html = status(`${nm} stöbert im Geschenkeladen`);
+            ask('Was darf es sein?', 'Jedes Teil gibt es einmal. Souvenirs bleiben dein Geheimnis.') +
+            `<div class="itemrow shoprow">${SHOP.map((o) => {
+              const on = this.bag.has(o.item);
+              return this.itemCard(o.item, 'pack', ITEM_SHORT[o.item], !on && (p!.confetti - sum < o.price || room <= 0), o.price, on);
+            }).join('')}</div>` +
+            (bag.length
+              ? btn(`${bag.length === 1 ? 'Ein Teil' : `${bag.length} Teile`} kaufen<span class="cost">${ICON.confetti}${sum}</span>`, 'shop', '', 'big sun')
+              : btn('Nichts kaufen, weiter', 'shop', '', 'white'));
+        } else html = status(`${nm} stöbert im Souvenirladen`);
         break;
       case 'ferry': {
         const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
@@ -370,11 +438,19 @@ export class GameView {
           : status(`${nm} steht am Sahnetupfer`, 'und überlegt');
         break;
       }
-      case 'bee':
-        html = mine
-          ? ask('„Pssst … brauchst du einen Pokal?“', `Die Schummelhummel klaut für ${BEE_PRICE} Konfetti einen. Bei wem?`) + who(ph.options, 'bee', cups) + btn('Nein danke', 'bee', 'data-pid=""', 'white')
-          : status(`${nm} flüstert mit der Schummelhummel`);
+      case 'bee': {
+        const job = (what: 'trophy' | 'confetti', art: string, name: string, sub: string, price: number, off: boolean) =>
+          `<button class="itemcard" data-act="job" data-what="${what}"${off ? ' disabled' : ''}>${art}<span><b>${name}</b>${sub}<em>${ICON.confetti}${price}</em></span></button>`;
+        if (!mine) html = status(`${nm} flüstert mit der Schummelhummel`);
+        else if (this.job === 'trophy') html = ask('Wem soll sie einen Pokal klauen?') + who(ph.options, 'bee', cups) + btn('Zurück', 'job', 'data-what=""', 'white');
+        else if (this.job === 'confetti') html = ask('Wem soll sie Konfetti stibitzen?') + who(ph.loot, 'bee', (q) => `${ICON.confetti}${q.confetti}`) + btn('Zurück', 'job', 'data-what=""', 'white');
+        else
+          html =
+            ask('„Pssst … was brauchst du?“', `Du hast ${p!.confetti} Konfetti.`) +
+            `<div class="itemrow">${job('confetti', `<span class="mag">${ICON.confetti}</span>`, 'Konfetti stibitzen', `${BEE_LOOT[0]} bis ${BEE_LOOT[1]} Stück`, BEE_SNACK, !ph.loot.length || p!.confetti < BEE_SNACK)}${job('trophy', artImg('cup'), 'Pokal klauen', ph.options.length ? 'von jemandem mit mehr' : p!.confetti < BEE_PRICE ? 'zu wenig Konfetti' : 'gerade keiner zu holen', BEE_PRICE, !ph.options.length)}</div>` +
+            btn('Nein danke, weiter', 'bee', 'data-pid=""', 'white');
         break;
+      }
       case 'event':
         ok = ph.stage !== 'announce' && this.mayOk(s, ph.pid);
         html = (ph.quick || !ph.title ? status(esc(ph.text)) : '') + (ok ? OK_BTN : '');
@@ -399,6 +475,11 @@ export class GameView {
     this.panel.classList.toggle('sheet', /class="(ask|rush)/.test(html));
     this.panel.classList.toggle('oks', ok);
     this.root.classList.toggle('buying', ph.k === 'trophy' && ph.canBuy && mine);
+  }
+
+  /** Karte mit Bild, Name und Wirkung (price nur im Laden, on = liegt in der Tüte) */
+  private itemCard(i: ItemId, act: string, sub: string, off = false, price?: number, on?: boolean) {
+    return `<button class="itemcard${on ? ' on' : ''}" data-act="${act}" data-item="${i}"${off ? ' disabled' : ''}${on === undefined ? '' : ` aria-pressed="${on}"`} aria-label="${ITEMS[i].name}: ${ITEMS[i].text}">${artImg('item_' + i)}<span><b>${ITEMS[i].name}</b>${sub}${price ? `<em>${ICON.confetti}${price}</em>` : ''}</span></button>`;
   }
 
   /** Controller-Handy zeigt die Karte (wie im Handy-Modus, mit Selbst-Umschauen) */
@@ -494,7 +575,8 @@ export class GameView {
         if (!f) q = ['duel'];
         break;
       case 'shop':
-        f = { title: 'Geschenkeladen', text: `${SHOPKEEPER} verkauft: ${SHOP.map((o) => `${ITEMS[o.item].name} für ${o.price}`).join(', ')}.`, mood: 'happy', pose: 'show', tone: 'green' };
+        // Beim eigenen Einkauf sagt das Fenster schon alles
+        if (!mine) f = { title: 'Souvenirladen', text: `${SHOPKEEPER} packt ein. Was drin ist, bleibt geheim.`, mood: 'sly', pose: 'show', tone: 'green' };
         break;
       case 'ferry':
         f = ph.ride
@@ -505,7 +587,7 @@ export class GameView {
         f = { title: 'Sahnetupfer', text: `Eine Schnapp-Kirsche kostet ${CHERRY_PRICE}. Wer genau darauf landet, gibt dem Besitzer einen Pokal, sonst ${CHERRY_FINE} Konfetti.`, mood: 'sly', pose: 'show', tone: 'red' };
         break;
       case 'bee':
-        f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
+        if (!mine) f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
         break;
       case 'trophy':
         f = ph.canBuy
@@ -1688,7 +1770,16 @@ function confettiBurst(from: Element, n = 18, target?: Element) {
 }
 
 /** Was ein Item tut, in drei Wörtern */
-const ITEM_SHORT: Record<ItemId, string> = { double: 'zwei Würfel', mini: 'nur 1 bis 3', magnet: 'klaut 5 Konfetti' };
+const ITEM_SHORT: Record<ItemId, string> = {
+  double: 'zwei Würfel',
+  mini: 'nur 1 bis 3',
+  magnet: 'klaut 5 Konfetti',
+  whoopee: 'wer landet, zahlt dir 10',
+  gum: 'wer vorbeikommt, klebt fest',
+  itch: 'einer würfelt nur bis 3',
+  umbrella: 'schützt von allein',
+  gift: 'geheim',
+};
 
 const HURRY_BTN = `<div class="okrow"><button class="btn white" data-act="hurry">Drängeln: noch ${RUSH_MS / 1000} s</button></div>`;
 const OK_BTN = '<div class="okrow"><button class="btn green" data-act="ok">Weiter</button></div>';

@@ -31,6 +31,7 @@ import {
   buildStairs,
   buildCakeBridge,
 } from './pieces';
+import { buildGum, buildLoot, buildPuff, buildTrapMark, buildWhoopee } from './gadgets';
 import { buildMarks, ferryDocks, keepFree, keeperSpot } from './marks';
 import { Ghosts } from './ghost';
 import { BoardLife } from './life';
@@ -94,6 +95,8 @@ interface BoardEvent {
   tornado?: THREE.Group;
   cloud?: THREE.Group;
   gift?: THREE.Group;
+  /** Pupskissen oder Kaugummi */
+  prank?: THREE.Group;
   giftTo?: THREE.Vector3;
   count: number;
 }
@@ -159,7 +162,10 @@ export class BoardView3D {
   /** Nach der Lieferung verschwindet sie in einer Konfettiwolke (bis die Szene vorbei ist) */
   private beeGone = false;
   private beeBack = 1;
-  /** Händler am Geschenkeladen mit Sprechblase */
+  private beeBubble: THREE.Sprite | null = null;
+  /** Eigene Fallen auf dem Brett (fremde kennt die Anzeige gar nicht) */
+  private traps = new Map<number, { g: THREE.Group; key: string }>();
+  /** Händler am Souvenirladen mit Sprechblase */
   private keeper: THREE.Group | null = null;
   private keeperBubble: THREE.Sprite | null = null;
   private shopOn = false;
@@ -270,9 +276,10 @@ export class BoardView3D {
       if (m.kind === 'pier') this.boat = o.userData.boat;
       sc.add(o);
       if (m.kind !== 'pier') this.ghosts.add(o);
-      if (m.kind === 'hive') this.beeHome.set(m.x, o.position.y + 1.45, m.z + 0.25);
+      // Sie schwebt über ihrem Stand, etwas zum Weg hin
+      if (m.kind === 'hive') this.beeHome.set(m.x + Math.sin(m.rot ?? 0) * 0.35, o.position.y + 1.5, m.z + Math.cos(m.rot ?? 0) * 0.35);
     }
-    // Geschenkeladen: Der Papagei spricht Vorbeikommende an
+    // Souvenirladen: Der Papagei spricht Vorbeikommende an
     const shop = BOARD.shop;
     if (shop) {
       const k = buildShopkeeper();
@@ -305,16 +312,22 @@ export class BoardView3D {
       br.position.y = PLATEAU - 0.05;
       sc.add(br);
     }
-    // Schummelhummel nur auf Brettern mit Hummel-Feld
-    if (BOARD.spaces.some((sp) => sp.type === 'bee')) {
+    // Schummelhummel an ihrem Stand
+    if (BOARD.bee) {
       this.bee = buildBee();
       this.bee.position.copy(this.beeHome);
-      this.beeLoot = buildTrophy();
-      this.beeLoot.scale.setScalar(0.45);
+      // Beute: ein Pokal oder ein Beutel voll Konfetti
+      const cup = buildTrophy();
+      cup.scale.setScalar(0.45);
+      this.beeLoot.add(cup, buildLoot());
       this.beeLoot.position.set(0, -0.62, 0.25);
       this.beeLoot.visible = false;
       this.bee.add(this.beeLoot);
-      sc.add(this.bee);
+      const pst = textSprite('Pssst …', { bg: '#ffc23d', size: 56, scale: 0.45 });
+      pst.position.copy(this.beeHome).add(new THREE.Vector3(0, 0.75, 0));
+      pst.visible = false;
+      sc.add(this.bee, pst);
+      this.beeBubble = pst;
     }
 
     // Fähranleger: vom Steg-Feld nach innen ins Wasser, dort liegt die Fähre
@@ -500,6 +513,7 @@ export class BoardView3D {
     }
     this.turnKey = turnK || this.turnKey;
     this.updateCherries(s, now);
+    this.updateTraps(s);
     // Fester Pokal: nach dem Kauf wird er eingesammelt, und ein neuer wächst an derselben Stelle
     if (BOARD.fixedTrophy !== undefined) {
       if (ph.k === 'trophy') this.atTrophy = { pid: ph.pid, n: s.players[ph.pid]?.trophies ?? 0 };
@@ -537,20 +551,20 @@ export class BoardView3D {
 
     // Schummelhummel: Wohin fliegt sie gerade?
     const beeTo =
-      ph.k === 'bee'
-        ? { pid: ph.pid, carry: false }
-        : ph.k === 'event' && ph.kind === 'bee'
-          ? ph.other && ph.stage === 'announce'
-            ? { pid: ph.other, carry: false }
-            : { pid: ph.pid, carry: !!ph.other }
-          : null;
+      ph.k === 'event' && ph.kind === 'bee' ? (ph.other && ph.stage === 'announce' ? { pid: ph.other, carry: false } : { pid: ph.pid, carry: !!ph.other }) : null;
     if (!beeTo && this.beeGone) {
       // Szene vorbei: zurück ins Nest, dort taucht sie wieder auf
       this.beeGone = false;
       this.bee?.position.copy(this.beeHome);
       this.beeBack = 0;
     }
-    if (beeTo?.carry && !this.beeTo?.carry && !this.beeGone) this.beeLoot.visible = true;
+    if (beeTo?.carry && !this.beeTo?.carry && !this.beeGone) {
+      const cup = ph.k === 'event' && ph.loot === 'trophy';
+      this.beeLoot.children[0].visible = cup;
+      this.beeLoot.children[1].visible = !cup;
+      this.beeLoot.visible = true;
+    }
+    if (this.beeBubble) this.beeBubble.visible = ph.k === 'bee';
     this.beeTo = beeTo;
 
     // Fähre: Figur steigt ein und fährt auf dem Boot mit
@@ -600,12 +614,13 @@ export class BoardView3D {
       if (!bySpace.has(p.pos)) bySpace.set(p.pos, []);
       bySpace.get(p.pos)!.push(id);
     }
-    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'plant';
-    // Geschenkeladen: Wer einkauft, steht auf dem Weg vor dem Stand und schaut zum Händler
-    const shop = BOARD.shop;
-    const shopper = shop && ph.k === 'shop' ? ph.pid : null;
+    const walkPhase = ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'bee' || ph.k === 'ferry' || ph.k === 'plant' || (ph.k === 'event' && ph.kind === 'gum');
+    // Souvenirladen und Hummel: Wer dort hält, steht auf dem Weg vor dem Stand und schaut zum Händler
+    const atBee = ph.k === 'bee' || (ph.k === 'event' && !!ph.then);
+    const shop = atBee ? BOARD.bee : BOARD.shop;
+    const shopper = shop && (ph.k === 'shop' || atBee) ? ph.pid : null;
     const shopStop = shop ? new THREE.Vector3(wx(shop.at[0]), groundY(wx(shop.at[0]), wz(shop.at[1])), wz(shop.at[1])) : null;
-    this.shopOn = !!shopper;
+    this.shopOn = !!shopper && !atBee;
     if (this.keeperBubble) this.keeperBubble.visible = this.shopOn;
     for (const [pos, ids] of bySpace) {
       const base = spacePos(pos);
@@ -655,11 +670,12 @@ export class BoardView3D {
             tok.h = 0.55;
             const k = BOARD.spaces[prev]?.next.indexOf(pos) ?? -1;
             let via = k >= 0 ? BOARD.spaces[prev].via?.[k] : undefined;
-            if (shop && prev === shop.from && (atShop || wasAtShop)) {
-              // Zum Shop nur die Zwischenhüpfer davor, danach nur die dahinter
-              const all = BOARD.spaces[shop.from].via?.[0] ?? [];
-              const cut = shop.hop >= 0 ? shop.hop : all.length / 2;
-              via = atShop ? all.slice(0, cut) : all.slice(shop.hop >= 0 ? shop.hop + 1 : cut);
+            const stop = [BOARD.shop, BOARD.bee].find((o) => o && o.from === prev);
+            if (stop && (atShop || wasAtShop)) {
+              // Zum Stand nur die Zwischenhüpfer davor, danach nur die dahinter
+              const all = BOARD.spaces[stop.from].via?.[0] ?? [];
+              const cut = stop.hop >= 0 ? stop.hop : all.length / 2;
+              via = atShop ? all.slice(0, cut) : all.slice(stop.hop >= 0 ? stop.hop + 1 : cut);
             }
             if (via?.length) {
               tok.queue = [...via.map(([x, y, h]) => new THREE.Vector3(wx(x), h === undefined ? groundY(wx(x), wz(y)) : PLATEAU + 0.3 + h, wz(y))), target.clone()];
@@ -848,6 +864,31 @@ export class BoardView3D {
     this.dice.forEach((d) => this.scene.add(d));
   }
 
+  /** Eigene Pupskissen und Kaugummis, mit einem kleinen Pfeil darüber */
+  private updateTraps(s: GameState) {
+    const want = s.traps ?? {};
+    for (const [at, t] of this.traps)
+      if (!want[at] || t.key !== want[at].kind) {
+        this.scene.remove(t.g);
+        this.traps.delete(at);
+      }
+    for (const [k, t] of Object.entries(want)) {
+      const at = Number(k);
+      if (this.traps.has(at)) continue;
+      const g = new THREE.Group();
+      const thing = t.kind === 'whoopee' ? buildWhoopee() : buildGum();
+      thing.scale.setScalar(0.8);
+      thing.rotation.y = 0.5;
+      const mark = buildTrapMark();
+      mark.position.y = 1.0;
+      g.add(thing, mark);
+      g.userData.mark = mark;
+      g.position.copy(spacePos(at)).add(new THREE.Vector3(0, 0.02, 0));
+      this.scene.add(g);
+      this.traps.set(at, { g, key: t.kind });
+    }
+  }
+
   // ---------- Ereignisse ----------
 
   private updateEvent(s: GameState, now: number) {
@@ -925,6 +966,26 @@ export class BoardView3D {
       c.scale.setScalar(0.01);
       ev.cloud = c;
       add(c);
+    } else if (kind === 'whoopee') {
+      // Das Kissen taucht unter der Figur auf; sie setzt sich, es macht Pfffft und schleudert sie hoch
+      const w = buildWhoopee();
+      w.position.copy(at);
+      w.rotation.y = 0.4;
+      ev.prank = w;
+      add(w);
+      tk.hold = (n) => {
+        const e = (n - ev.start) / 1000;
+        if (e < 0.7) return at.clone().setY(at.y + 0.28);
+        if (e < 1.5) return new THREE.Vector3(at.x + Math.sin(e * 60) * 0.05, at.y + 0.28 - (e - 0.7) * 0.25, at.z);
+        const u = clamp01((e - 1.5) / 0.55);
+        return at.clone().setY(at.y + 0.08 * (1 - u) + Math.sin(Math.PI * u) * 1.2);
+      };
+    } else if (kind === 'gum') {
+      const w = buildGum();
+      w.position.copy(at);
+      w.visible = false;
+      ev.prank = w;
+      add(w);
     } else if (kind === 'donate') {
       const g = buildGift();
       g.position.copy(at).add(new THREE.Vector3(0, 1.9, 0));
@@ -1028,6 +1089,49 @@ export class BoardView3D {
       if (r < 0.4 && e > 0.5 && Math.random() < dt * 25) {
         const p = c.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, -0.4, (Math.random() - 0.5) * 0.8));
         this.fx.burst(p, [['#ff5d8f', '#ffd166', '#3a86ff', '#2bd46f'][Math.floor(Math.random() * 4)]], 1, 0.3, 3);
+      }
+    }
+    if (ev.prank) {
+      const w = ev.prank;
+      const tk = this.tokens.get(ev.pid);
+      if (ev.kind === 'whoopee') {
+        // Luft raus, dabei steigen grüne Wölkchen auf
+        const u = clamp01((e - 0.7) / 0.8);
+        (w.userData.body as THREE.Object3D).scale.set(1 + u * 0.15, 1 - u * 0.7, 1 + u * 0.15);
+        const n = Math.min(4, Math.floor((e - 0.7) / 0.18) + 1);
+        while (e > 0.7 && ev.count < n) {
+          const p = buildPuff();
+          p.scale.setScalar(0.01);
+          p.position.copy(ev.at).add(new THREE.Vector3(Math.sin(ev.count * 2.1) * 0.35, 0.3, 0.45 + (ev.count % 2) * 0.2));
+          p.userData.born = now;
+          p.userData.puff = true;
+          ev.count++;
+          ev.objs.push(p);
+          this.scene.add(p);
+          if (ev.count === 1) this.showSprite(ev, 'PFFFFT!', ev.at.clone().add(new THREE.Vector3(0, 2.3, 0)), '#6fae2a');
+        }
+        for (const p of ev.objs)
+          if (p.userData.puff) {
+            const a = (now - p.userData.born) / 1000;
+            p.position.y += dt * 0.55;
+            p.scale.setScalar(Math.max(0.01, Math.min(1, a * 4) * clamp01(2 - a)));
+          }
+        if (r > 0.4) w.scale.setScalar(Math.max(0.01, 1 - (r - 0.4) * 2));
+      } else {
+        // Kaugummi: sichtbar, sobald die Figur darauf steht; Fäden ziehen beim vergeblichen Hüpfen
+        const there = !!tk && tk.t >= 1 && !tk.queue.length;
+        if (there && !w.visible) {
+          w.visible = true;
+          ev.count = now;
+          this.showSprite(ev, 'Klebt!', ev.at.clone().add(new THREE.Vector3(0, 2.3, 0)), '#e2479c');
+        }
+        if (w.visible) {
+          const a = (now - ev.count) / 1000;
+          const pull = a < 1.8 ? Math.abs(Math.sin(a * 6)) : 0;
+          w.scale.set(1 - pull * 0.12, 1 + pull * 1.4, 1 - pull * 0.12);
+          if (tk && a < 1.8) tk.obj.position.y = tk.to.y + pull * 0.3;
+        }
+        if (this.evKey === '' && w.visible) done = true;
       }
     }
     if (ev.gift) {
@@ -1178,6 +1282,12 @@ export class BoardView3D {
       }
       if (d.rank) d.rank.position.set(p.x, tk.to.y + 3.05 + Math.sin(t * 4 + p.x) * 0.06, p.z);
     }
+    for (const { g } of this.traps.values()) {
+      const k = g.userData.mark as THREE.Object3D;
+      k.position.y = 1.0 + Math.sin(t * 3) * 0.07;
+      k.rotation.y = t * 1.5;
+    }
+    if (this.beeBubble) this.beeBubble.position.y = this.beeHome.y + 0.75 + Math.sin(t * 3) * 0.05;
     if (this.stepSprite && act) this.stepSprite.position.set(act.obj.position.x, act.obj.position.y + 2.0, act.obj.position.z);
     this.choices.children.forEach((g, i) => (g.children[0].position.y = 1.2 + Math.sin(t * 5 + i) * 0.15));
 

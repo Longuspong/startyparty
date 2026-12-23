@@ -15,6 +15,11 @@ export const ITEMS: Record<ItemId, { name: string; text: string }> = {
   double: { name: 'Doppelwürfel', text: 'Würfle mit zwei Würfeln (2–12).' },
   mini: { name: 'Mini-Würfel', text: 'Würfle nur 1–3, perfekt zum Zielen.' },
   magnet: { name: 'Konfetti-Magnet', text: 'Klaut dem reichsten Gegner 5 Konfetti.' },
+  whoopee: { name: 'Pupskissen', text: 'Leg es heimlich auf dein Feld. Wer darauf landet, zahlt dir 10 Konfetti.' },
+  gum: { name: 'Kaugummi', text: 'Leg ihn heimlich auf dein Feld. Wer darüber läuft, bleibt kleben.' },
+  itch: { name: 'Juckpulver', text: 'Such dir jemanden aus: Der nächste Wurf zählt nur 1 bis 3.' },
+  umbrella: { name: 'Regenschirm', text: 'Fängt von allein die nächste Falle, das Juckpulver oder den Magneten ab.' },
+  gift: { name: 'Päckchen', text: 'Was da wohl drin ist?' },
 };
 
 export const DIFF_NAMES: Record<Difficulty, string> = { easy: 'Leicht', medium: 'Mittel', hard: 'Schwer' };

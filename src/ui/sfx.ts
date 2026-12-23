@@ -70,6 +70,16 @@ export const sfx = {
   count: () => tone(520, 0.12, 'square', 0.04),
   /** Schummelhummel: tiefes Summen */
   buzz: () => [0, 0.16, 0.32].forEach((d, i) => tone(150 + i * 25, 0.18, 'sawtooth', 0.035, d, 40)),
+  /** Pupskissen: flatternder, absinkender Ton */
+  whoopee: () => {
+    for (let i = 0; i < 9; i++) tone(150 - i * 9 + (i % 2) * 22, 0.09, 'sawtooth', 0.07 - i * 0.004, i * 0.062, -30);
+    tone(95, 0.28, 'sawtooth', 0.045, 0.56, -45);
+  },
+  /** Kaugummi: ziehen und Plopp */
+  gum: () => {
+    tone(210, 0.32, 'triangle', 0.08, 0, 260);
+    tone(880, 0.07, 'sine', 0.09, 0.34, -500);
+  },
   /** Mister Konfetti brabbelt: ein kurzer Laut je Silbe, Vokale klingen heller */
   babble: (ch: string) => {
     const v = 'aeiouäöüy'.indexOf(ch.toLowerCase());

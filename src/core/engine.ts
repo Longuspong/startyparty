@@ -1,11 +1,13 @@
 import { BOARD, BOARDS, DEFAULT_BOARD, setBoard } from './board';
 import { BONUS, bonusPool, bonusWinner } from './bonus';
 import { ROUNDS, recRounds } from './rounds';
-import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop } from './bots';
-import { CHARS } from './chars';
+import { botAvoidCherries, botBee, botBranch, botBuy, botDuel, botFerry, botItem, botPlant, botShop, foes, trapOk } from './bots';
+import { CHARS, ITEMS } from './chars';
 import { makeRng, randomSeed, type Rng } from './rng';
 import {
+  BEE_LOOT,
   BEE_PRICE,
+  BEE_SNACK,
   CHERRY_FINE,
   CHERRY_MAX,
   CHERRY_PRICE,
@@ -15,8 +17,10 @@ import {
   HURRY_MS,
   RUSH_MS,
   MAX_ITEMS,
+  SECRET_ITEMS,
   START_CONFETTI,
   TROPHY_PRICE,
+  WHOOPEE_FINE,
   type Action,
   type CharId,
   type Difficulty,
@@ -30,6 +34,7 @@ import {
   type PlayerStats,
   type MgCat,
   type Settings,
+  type TrapKind,
 } from './types';
 import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, SLOT_LABEL, slotsOf, type MinigameDef, type Slot } from '../minigames/defs';
 import { botTraceOf, traceAt } from '../minigames/botTrace';
@@ -76,6 +81,9 @@ export const T = {
   ferryRide: 4600,
   /** Schnapp-Kirsche schnappt zu, dann fliegt der Pokal zum Besitzer */
   cherrySnap: 2600,
+  /** Pupskissen: draufsetzen, Pfffft, rot werden; Kaugummi: festkleben */
+  whoopee: 2600,
+  gum: 2800,
   /** Einfache Meldungen (blaues/rotes Feld, Pokal ohne genug Konfetti) schließen sich selbst */
   quickInfo: 2200,
   botThink: 2000,
@@ -101,7 +109,8 @@ export const T = {
   liveTick: 200,
 };
 
-const ITEM_IDS: ItemId[] = ['double', 'mini', 'magnet'];
+/** Was auf einem Item-Feld liegen kann */
+const ITEM_IDS: ItemId[] = ['double', 'mini', 'magnet', 'whoopee', 'gum', 'itch', 'umbrella'];
 
 export interface EngineOpts {
   code: string;
@@ -373,7 +382,7 @@ export class Engine {
         else if (ph.k === 'order' && from) this.orderRoll(from);
         return;
       case 'item':
-        if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item);
+        if (ph.k === 'turn' && ph.pid === from) this.useItem(a.item, a.pid);
         return;
       case 'branch':
         if (ph.k === 'branch' && ph.pid === from && ph.options.includes(a.to)) this.go(ph.pid, a.to, ph.left);
@@ -382,7 +391,7 @@ export class Engine {
         if (ph.k === 'trophy' && ph.pid === from) this.resolveTrophy(a.yes);
         return;
       case 'shop':
-        if (ph.k === 'shop' && ph.pid === from) this.resolveShop(a.item);
+        if (ph.k === 'shop' && ph.pid === from) this.resolveShop(Array.isArray(a.items) ? a.items : []);
         return;
       case 'hurry':
         if (isHost && 'hurry' in ph && ph.hurry === 'can' && this.rushFallback) {
@@ -392,7 +401,7 @@ export class Engine {
         }
         return;
       case 'bee':
-        if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid);
+        if (ph.k === 'bee' && ph.pid === from) this.resolveBee(a.pid, a.what === 'confetti' ? 'confetti' : 'trophy');
         return;
       case 'plant':
         if (ph.k === 'plant' && ph.pid === from) this.resolvePlant(a.yes);
@@ -532,6 +541,7 @@ export class Engine {
         confetti: START_CONFETTI,
         trophies: 0,
         items: [],
+        itch: false,
         color: null,
         stats: newStats(),
       });
@@ -544,6 +554,7 @@ export class Engine {
     s.trophyAt = BOARD.fixedTrophy ?? this.rng.pick(BOARD.spaces.filter((sp) => sp.trophy && sp.id > 3 && sp.id < 13)).id;
     s.trophyBack = undefined;
     s.cherries = {};
+    s.traps = {};
     // Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
     s.bonus = s.settings.mgOnly ? 'mgWins' : this.rng.pick(bonusPool());
     if (s.settings.mgOnly) this.startMgIntro();
@@ -615,7 +626,7 @@ export class Engine {
           this.after(T.botThink, () => {
             const it = botItem(this.s, ph.pid, this.rng);
             if (it && !ph.usedItem) {
-              this.useItem(it);
+              this.useItem(it.item, it.pid);
               this.after(T.botThink, () => this.doRoll());
             } else this.doRoll();
           });
@@ -641,7 +652,7 @@ export class Engine {
         break;
       case 'shop':
         if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveShop(botShop(this.s, ph.pid, this.rng)));
-        else this.waitHuman(ph, () => this.resolveShop(null));
+        else this.waitHuman(ph, () => this.resolveShop([]));
         break;
       case 'ferry':
         if (ph.ride) this.after(T.ferryRide, () => this.arriveFerry());
@@ -649,7 +660,11 @@ export class Engine {
         else this.waitHuman(ph, () => this.resolveFerry(false));
         break;
       case 'bee':
-        if (this.botLike(ph.pid)) this.after(T.botThink, () => this.resolveBee(botBee(this.s, ph.pid, ph.options, this.rng)));
+        if (this.botLike(ph.pid)) 
+          this.after(T.botThink, () => {
+            const c = botBee(this.s, ph.pid, ph.options, ph.loot, this.rng);
+            this.resolveBee(c?.pid ?? null, c?.what);
+          });
         else this.waitHuman(ph, () => this.resolveBee(null));
         break;
       case 'plant':
@@ -660,9 +675,9 @@ export class Engine {
         // Ankündigung: der Effekt folgt in land(); erst das Ergebnis beendet den Zug.
         // Mit Menschen am Tisch: weiter erst, wenn getippt wurde (Zeit zum Lesen)
         if (ph.stage !== 'announce') {
-          if (ph.quick) this.after(T.quickInfo, () => this.endTurn());
-          else if (this.humansOn().length) this.after(T.afkRead, () => this.endTurn());
-          else this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.endTurn());
+          if (ph.quick) this.after(T.quickInfo, () => this.afterEvent());
+          else if (this.humansOn().length) this.after(T.afkRead, () => this.afterEvent());
+          else this.after(ph.tone === 'green' ? T.eventLong : T.eventShort, () => this.afterEvent());
         }
         break;
       case 'duel':
@@ -720,9 +735,8 @@ export class Engine {
     const ph = this.s.phase;
     for (const p of Object.values(this.s.players)) if (!p.bot && p.id !== this.s.hostPid) p.connected = false;
     if (ph.k === 'turn' || ph.k === 'roll' || ph.k === 'move' || ph.k === 'branch' || ph.k === 'trophy' || ph.k === 'shop' || ph.k === 'ferry' || ph.k === 'bee' || ph.k === 'plant' || ph.k === 'event') {
-      const pid = this.s.order[this.s.turnIdx];
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
-      else this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
+      else this.setPhase(this.turnPhase());
     } else if (ph.k === 'mgPlay') {
       this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [], pool: [ph.game], duel: ph.duel, trophy: ph.trophy });
     } else if (ph.k !== 'lobby' && ph.k !== 'over') {
@@ -731,32 +745,61 @@ export class Engine {
   }
 
   private startTurn() {
-    const pid = this.s.order[this.s.turnIdx];
     this.plantedThisTurn = false;
-    this.setPhase({ k: 'turn', pid, usedItem: false, dice: 1, max: 6 });
+    this.setPhase(this.turnPhase());
   }
 
-  private useItem(item: ItemId) {
+  /** Zug von vorn: Mit Juckpulver im Fell zählt der Würfel nur bis 3 */
+  private turnPhase(): Phase {
+    const pid = this.s.order[this.s.turnIdx];
+    return { k: 'turn', pid, usedItem: false, dice: 1, max: this.s.players[pid].itch ? 3 : 6 };
+  }
+
+  private useItem(item: ItemId, target?: string) {
     const ph = this.s.phase;
     if (ph.k !== 'turn' || ph.usedItem) return;
     const p = this.s.players[ph.pid];
     const idx = p.items.indexOf(item);
-    if (idx < 0) return;
+    // Der Regenschirm geht von allein auf, Fallen brauchen einen freien Platz, Juckpulver ein Opfer
+    if (idx < 0 || item === 'umbrella' || item === 'gift') return;
+    if ((item === 'whoopee' || item === 'gum') && !trapOk(this.s, p.id)) return;
+    if (item === 'itch' && (!target || !foes(this.s, p.id).includes(target))) return;
     p.items.splice(idx, 1);
     ph.usedItem = true;
     if (item === 'double') ph.dice = 2;
     if (item === 'mini') ph.max = 3;
+    if (item === 'double' || item === 'mini') this.fx('item', p.id, 0, item === 'double' ? 'Doppelwürfel!' : 'Mini-Würfel!');
+    // Fallen liegen heimlich: keine Meldung an die anderen
+    if (item === 'whoopee' || item === 'gum') this.traps[p.pos] = { kind: item, by: p.id };
+    if (item === 'itch') {
+      const o = this.s.players[target!];
+      if (this.shielded(o)) this.fx('info', p.id, 0, `${o.name} hat einen Regenschirm. Nichts juckt!`);
+      else {
+        o.itch = true;
+        this.fx('info', p.id, 0, `Juckpulver für ${o.name}!`);
+      }
+    }
     if (item === 'magnet') {
-      const victim = Object.values(this.s.players)
-        .filter((o) => o.id !== p.id && (this.s.settings.mode === 'ffa' || o.team !== p.team))
+      const victim = foes(this.s, p.id)
+        .map((id) => this.s.players[id])
         .sort((a, b) => b.confetti - a.confetti)[0];
-      if (victim) {
+      if (victim && this.shielded(victim)) this.fx('info', p.id, 0, `${victim.name} hat einen Regenschirm. Der Magnet greift ins Leere.`);
+      else if (victim) {
         const got = -this.gain(victim, -5);
         this.gain(p, got);
         this.fx('info', p.id, 0, `Magnet: ${got} von ${victim.name}`);
       }
-    } else this.fx('item', p.id, 0, item === 'double' ? 'Doppelwürfel!' : 'Mini-Würfel!');
+    }
     this.emit();
+  }
+
+  /** Regenschirm dabei? Dann fängt er den Streich ab und ist verbraucht. */
+  private shielded(p: Player): boolean {
+    const i = p.items.indexOf('umbrella');
+    if (i < 0) return false;
+    p.items.splice(i, 1);
+    this.fx('info', p.id, 0, 'Regenschirm auf!');
+    return true;
   }
 
   /** Startwürfeln: Wer die höchste Zahl hat, beginnt. Bei Gleichstand würfeln die Betroffenen nach. */
@@ -789,6 +832,7 @@ export class Engine {
     const ph = this.s.phase;
     if (ph.k !== 'turn') return;
     const { pid, dice, max } = ph;
+    this.s.players[pid].itch = false;
     this.setPhase({ k: 'roll', pid, value: null, dice, max });
     this.after(T.rollSpin, () => {
       let v = 0;
@@ -811,11 +855,12 @@ export class Engine {
     else this.go(ph.pid, sp.next[0], ph.left);
   }
 
-  /** Ein Schritt zum Feld to; liegt auf dem Weg dorthin der Geschenkeladen, hält man vorher dort an. */
+  /** Ein Schritt zum Feld to; liegt auf dem Weg dorthin ein Stand, hält man vorher dort an. */
   private go(pid: string, to: number, left: number) {
     const p = this.s.players[pid];
-    const shop = BOARD.shop;
+    const { shop, bee } = BOARD;
     if (shop && p.pos === shop.from && to === shop.to && this.canShop(p)) this.setPhase({ k: 'shop', pid, left, to });
+    else if (bee && p.pos === bee.from && to === bee.to && this.beeOpen(p)) this.setPhase({ k: 'bee', pid, left, to, options: p.confetti >= BEE_PRICE ? this.beeTargets(pid) : [], loot: this.beeLoot(pid) });
     else this.advance(pid, to, left);
   }
 
@@ -826,12 +871,54 @@ export class Engine {
     p.pos = to;
     p.stats.steps++;
     left -= 1;
+    const t = this.trapFor(p, 'gum');
+    // Kaugummi: Wer darüberläuft, klebt fest und bleibt hier stehen
+    if (t && left > 0) {
+      delete this.traps[to];
+      if (!this.shielded(p)) {
+        this.setPhase({ k: 'event', pid, title: 'Kaugummi!', text: `${p.name} klebt fest! Schöne Grüße von ${t.name}.`, tone: 'red', kind: 'gum', other: t.id, stage: 'announce' });
+        this.after(T.gum + (this.lastHops - 1) * T.hop, () => this.arrive(pid, to, 0));
+        return;
+      }
+    }
+    this.arrive(pid, to, left);
+  }
+
+  /** Auf einem Feld angekommen: Pokal, Fähre oder Sahnetupfer, sonst weiter */
+  private arrive(pid: string, to: number, left: number) {
+    const p = this.s.players[pid];
     if (to === this.s.trophyAt && !this.s.trophyBack) this.setPhase({ k: 'trophy', pid, left, canBuy: p.confetti >= TROPHY_PRICE });
     else if (BOARD.spaces[to].ferry !== undefined && p.confetti >= FERRY_PRICE)
       this.setPhase({ k: 'ferry', pid, left: Math.max(0, left), from: to, to: BOARD.spaces[to].ferry! });
     // Beim Vorbeilaufen an einem freien Sahnetupfer: Kirsche pflanzen? (Beim Landen fragt land())
     else if (left > 0 && this.canPlant(p, to)) this.setPhase({ k: 'plant', pid, left });
     else this.setPhase({ k: 'move', pid, left: Math.max(0, left) });
+  }
+
+  // ---------- Heimliche Fallen ----------
+
+  private get traps() {
+    return (this.s.traps ??= {});
+  }
+
+  /** Liegt hier eine fremde Falle dieser Art? Liefert den Besitzer (eigene und die vom Team schnappen nicht zu) */
+  private trapFor(p: Player, kind: TrapKind): Player | null {
+    const t = this.traps[p.pos];
+    const o = t && t.kind === kind ? this.s.players[t.by] : undefined;
+    if (!o || o.id === p.id || (this.s.settings.mode === 'teams' && o.team === p.team)) return null;
+    return o;
+  }
+
+  /** Auf ein Pupskissen gesetzt: Schweigegeld an den Besitzer */
+  private whoopee(p: Player, o: Player) {
+    p.color = 'red';
+    const n = -this.gain(p, -WHOOPEE_FINE);
+    this.gain(o, n);
+    const base = { k: 'event', pid: p.id, title: 'Pfffffft!', tone: 'red', kind: 'whoopee', other: o.id } as const;
+    this.setPhase({ ...base, text: `${p.name} sitzt auf einem Pupskissen …`, stage: 'announce' });
+    this.after(T.whoopee, () =>
+      this.setPhase({ ...base, text: n > 0 ? `Wie peinlich! ${p.name} zahlt ${o.name} ${n} Konfetti Schweigegeld.` : `Wie peinlich! Aber ${p.name} hat kein Konfetti dabei.`, stage: 'result' }),
+    );
   }
 
   // ---------- Schnapp-Kirschen ----------
@@ -943,23 +1030,28 @@ export class Engine {
     }
   }
 
-  // ---------- Geschenkeladen ----------
+  // ---------- Souvenirladen ----------
 
-  /** Lohnt sich der Halt am Shop? (Platz in der Tasche und genug für das billigste Item) */
+  /** Lohnt sich der Halt am Laden? (Platz in der Tasche und genug für das billigste Teil) */
   private canShop(p: Player) {
     return p.items.length < MAX_ITEMS && SHOP.some((o) => p.confetti >= o.price);
   }
 
-  private resolveShop(item: ItemId | null) {
+  /** Alles aus der Tüte bezahlen: jedes Teil höchstens einmal, solange Konfetti und Platz reichen */
+  private resolveShop(items: ItemId[]) {
     const ph = this.s.phase;
     if (ph.k !== 'shop') return;
     const p = this.s.players[ph.pid];
-    const offer = SHOP.find((o) => o.item === item);
-    if (offer && p.confetti >= offer.price && p.items.length < MAX_ITEMS) {
+    let gifts = 0;
+    for (const offer of SHOP) {
+      if (!items.includes(offer.item) || p.confetti < offer.price || p.items.length >= MAX_ITEMS) continue;
       p.confetti -= offer.price;
       p.items.push(offer.item);
-      this.fx('item', p.id, 0, itemName(offer.item));
+      // Souvenirs bleiben geheim, Würfel darf jeder sehen
+      if (SECRET_ITEMS.includes(offer.item)) gifts++;
+      else this.fx('item', p.id, 0, ITEMS[offer.item].name);
     }
+    if (gifts) this.fx('item', p.id, 0, gifts === 1 ? 'Ein Päckchen' : `${gifts} Päckchen`);
     // Weiter auf dem Weg: erst jetzt zählt der Schritt zum nächsten Feld
     this.advance(p.id, ph.to, ph.left);
   }
@@ -969,46 +1061,53 @@ export class Engine {
   /** Wem darf die Hummel einen Pokal klauen? Nur wer mehr Pokale hat und mindestens zwei (der letzte ist sicher). */
   beeTargets(pid: string): string[] {
     const p = this.s.players[pid];
-    return Object.values(this.s.players)
-      .filter((o) => o.id !== pid && (this.s.settings.mode === 'ffa' || o.team !== p.team) && o.trophies >= 2 && o.trophies > p.trophies)
-      .map((o) => o.id);
+    return foes(this.s, pid).filter((id) => this.s.players[id].trophies >= 2 && this.s.players[id].trophies > p.trophies);
   }
 
-  private meetBee(p: Player) {
-    p.color = 'green';
-    const options = this.beeTargets(p.id);
-    if (options.length && p.confetti >= BEE_PRICE) {
-      this.setPhase({ k: 'bee', pid: p.id, options });
-      return;
-    }
-    const why = options.length
-      ? `„Pssst … für ${BEE_PRICE} Konfetti klau ich dir einen Pokal. Komm wieder, wenn du flüssig bist!“`
-      : '„Pssst … heute hat keiner genug Pokale für mich. Bis bald!“';
-    this.setPhase({ k: 'event', pid: p.id, title: 'Schummelhummel', text: why, tone: 'green', kind: 'bee', stage: 'result' });
+  /** Wem kann sie Konfetti stibitzen? */
+  beeLoot(pid: string): string[] {
+    return foes(this.s, pid).filter((id) => this.s.players[id].confetti >= BEE_LOOT[0]);
   }
 
-  private resolveBee(victim: string | null) {
+  /** Lohnt sich der Halt an ihrem Stand? */
+  private beeOpen(p: Player) {
+    return (p.confetti >= BEE_PRICE && this.beeTargets(p.id).length > 0) || (p.confetti >= BEE_SNACK && this.beeLoot(p.id).length > 0);
+  }
+
+  private resolveBee(victim: string | null, what: 'trophy' | 'confetti' = 'trophy') {
     const ph = this.s.phase;
     if (ph.k !== 'bee') return;
     const p = this.s.players[ph.pid];
+    const cup = what === 'trophy';
+    const price = cup ? BEE_PRICE : BEE_SNACK;
     // Der Host prüft alles noch einmal: Preis und Ziel müssen jetzt noch gelten
-    const ok = !!victim && ph.options.includes(victim) && this.beeTargets(p.id).includes(victim) && p.confetti >= BEE_PRICE;
+    const ok = !!victim && (cup ? this.beeTargets(p.id) : this.beeLoot(p.id)).includes(victim) && p.confetti >= price;
     if (!ok) {
-      this.setPhase({ k: 'event', pid: p.id, title: 'Schummelhummel', text: 'Die Hummel summt beleidigt davon.', tone: 'green', kind: 'bee', stage: 'result' });
+      this.advance(p.id, ph.to, ph.left);
       return;
     }
     const o = this.s.players[victim!];
-    // Bezahlung und Pokal wechseln sofort (ein Neuladen des Hosts kann nichts halb erledigen), die Anzeige folgt nach dem Flug
-    p.confetti -= BEE_PRICE;
-    o.trophies--;
-    p.trophies++;
-    this.fx('confetti', p.id, -BEE_PRICE, `-${BEE_PRICE}`);
-    const base = { k: 'event', pid: p.id, title: 'Schummelhummel', tone: 'green', kind: 'bee', other: o.id } as const;
+    const then = { to: ph.to, left: ph.left };
+    // Bezahlung und Beute wechseln sofort (ein Neuladen des Hosts kann nichts halb erledigen), die Anzeige folgt nach dem Flug
+    p.confetti -= price;
+    this.fx('confetti', p.id, -price, `-${price}`);
+    const base = { k: 'event', pid: p.id, title: 'Schummelhummel', tone: 'green', kind: 'bee', other: o.id, loot: cup ? 'trophy' : undefined, then } as const;
+    let got = 0;
+    if (cup) {
+      o.trophies--;
+      p.trophies++;
+    } else got = Math.min(o.confetti, this.rng.int(...BEE_LOOT));
     this.setPhase({ ...base, text: `Die Hummel schwirrt zu ${o.name} …`, stage: 'announce' });
+    if (!cup) {
+      this.gain(o, -got);
+      this.gain(p, got);
+    }
     this.after(T.beeSteal, () => {
-      this.fx('trophy', o.id, -1, '−1 Pokal');
-      this.fx('trophy', p.id, 1, '+1 Pokal');
-      this.setPhase({ ...base, text: `Die Hummel klaut ${o.name} einen Pokal und bringt ihn ${p.name}!`, stage: 'result' });
+      if (cup) {
+        this.fx('trophy', o.id, -1, '−1 Pokal');
+        this.fx('trophy', p.id, 1, '+1 Pokal');
+      }
+      this.setPhase({ ...base, text: cup ? `Die Hummel klaut ${o.name} einen Pokal und bringt ihn ${p.name}!` : `Die Hummel stibitzt ${o.name} ${got} Konfetti für ${p.name}.`, stage: 'result' });
     });
   }
 
@@ -1057,6 +1156,12 @@ export class Engine {
     const mult = this.finale ? 2 : 1;
     let text = '';
     let tone: 'blue' | 'red' | 'green' = 'green';
+    // Heimliches Pupskissen? Dann passiert nur das (der Regenschirm fängt es ab)
+    const prank = this.trapFor(p, 'whoopee');
+    if (prank) {
+      delete this.traps[p.pos];
+      if (!this.shielded(p)) return this.whoopee(p, prank);
+    }
     switch ((this.debug?.space as typeof sp.type | undefined) ?? sp.type) {
       case 'start':
       case 'plus':
@@ -1075,8 +1180,9 @@ export class Engine {
         if (p.items.length < MAX_ITEMS) {
           const it = this.rng.pick(ITEM_IDS);
           p.items.push(it);
-          this.fx('item', p.id, 0, itemName(it));
-          text = `Item gefunden: ${itemName(it)}`;
+          const secret = SECRET_ITEMS.includes(it);
+          this.fx('item', p.id, 0, secret ? 'Ein Päckchen' : ITEMS[it].name);
+          text = secret ? 'Ein Päckchen gefunden! Was drin ist, bleibt geheim.' : `Item gefunden: ${ITEMS[it].name}`;
         } else {
           this.gain(p, 3);
           text = 'Tasche voll: +3 Konfetti';
@@ -1095,12 +1201,10 @@ export class Engine {
         });
         return;
       }
-      case 'bee':
-        this.meetBee(p);
-        return;
       case 'cream': {
         const o = this.snapper(p, sp.id);
-        if (o) {
+        if (o && this.shielded(p)) delete this.cherries[sp.id];
+        else if (o) {
           this.snap(p, o);
           return;
         }
@@ -1212,6 +1316,13 @@ export class Engine {
         return `WUMMS! ${p.name} fliegt quer über die Insel.`;
       },
     };
+  }
+
+  /** Meldung gelesen: Zug zu Ende, oder nach dem Stand der Hummel weiter auf dem Weg */
+  private afterEvent() {
+    const ph = this.s.phase;
+    if (ph.k === 'event' && ph.then) this.advance(ph.pid, ph.then.to, ph.then.left);
+    else this.endTurn();
   }
 
   private endTurn() {
@@ -1596,7 +1707,7 @@ export class Engine {
   private ok(from: string | null, isHost: boolean) {
     const ph = this.s.phase;
     if (ph.k === 'event' && ph.stage !== 'announce') {
-      if (this.mayOk(ph.pid, from, isHost)) this.endTurn();
+      if (this.mayOk(ph.pid, from, isHost)) this.afterEvent();
     } else if (ph.k === 'trophy' && !ph.canBuy) {
       if (this.mayOk(ph.pid, from, isHost)) this.resolveTrophy(false);
     } else if (ph.k === 'show') {
@@ -1737,10 +1848,6 @@ function cleanName(n: string) {
 function clampInt(v: number, lo: number, hi: number) {
   v = Math.round(Number(v));
   return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
-}
-
-function itemName(i: ItemId) {
-  return i === 'double' ? 'Doppelwürfel' : i === 'mini' ? 'Mini-Würfel' : 'Konfetti-Magnet';
 }
 
 export { TROPHY_PRICE };
