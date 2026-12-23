@@ -584,8 +584,9 @@ function buildCake(): BoardDef {
   };
   // Souvenirladen außen am Rundweg zwischen zwei blauen Feldern
   placeStop(cakeBoard, 'shop', 14, beside(14.5, 14));
-  // Schummelhummel kurz hinter dem Start: Hier kommt jeder vorbei, egal ob er danach auf die Torte geht
-  placeStop(cakeBoard, 'bee', 2, beside(2.5, 14));
+  // Schummelhummel außen herum: Wer nicht auf die Torte klettert, kommt dafür an ihr und am Laden vorbei.
+  // (Am gemeinsamen Stück hinter dem Start kam jeder fast jede Runde vorbei, das waren zu viele Diebstähle.)
+  placeStop(cakeBoard, 'bee', 8, beside(8.5, 14));
   return cakeBoard;
 }
 
