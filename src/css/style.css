@@ -1164,3 +1164,71 @@ input.code {
   top: calc(12px + env(safe-area-inset-top));
   right: 12px;
 }
+
+/* Kreiselwurf: Feld zum Kreisen. Der Ring füllt sich mit jeder Runde, die Zahl zeigt die vollen Runden */
+.windpad {
+  --p: 0;
+  --c: #ff9550;
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: min(21vh, 152px);
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  border: 4px dashed rgba(29, 27, 38, 0.55);
+  background: rgba(255, 251, 240, 0.55);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+.windpad i {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--p) * 1turn), transparent 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 20px), #000 calc(100% - 19px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 20px), #000 calc(100% - 19px));
+}
+.windpad.left i {
+  transform: scaleX(-1);
+}
+.windpad b {
+  font: 400 48px/1 var(--head);
+  color: var(--ink);
+  animation: windspin 1.8s linear infinite;
+}
+.windpad span {
+  font: 800 14px/1.2 var(--body);
+  color: var(--ink);
+  white-space: pre-line;
+  text-align: center;
+}
+.windpad.on b {
+  animation-duration: 0.7s;
+}
+.windpad.left b {
+  animation-direction: reverse;
+  scale: -1 1;
+}
+.windpad[data-n='1'],
+.windpad[data-n='2'],
+.windpad[data-n='3'] {
+  border-style: solid;
+  border-color: var(--ink);
+  background: #fffbf0;
+}
+@keyframes windspin {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (orientation: landscape) {
+  .windpad {
+    left: auto;
+    right: 26px;
+    transform: none;
+    width: min(38vh, 190px);
+  }
+}

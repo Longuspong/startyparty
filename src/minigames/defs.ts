@@ -38,6 +38,7 @@ import { FOAM, foamSim } from './rt/foamSim';
 import { VOL, volleySim } from './rt/volleySim';
 import { PAINT, paintSim } from './rt/paintSim';
 import { SNAKE, snakeSim } from './rt/snakeSim';
+import { DISC, discBot } from './sims/disc';
 import { FLAP, flapBot } from './sims/flap';
 import type { RtFactory } from './rt/types';
 
@@ -615,6 +616,22 @@ export const MINIGAMES: MinigameDef[] = [
     bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 83, 98, 114), 18), 20, 270)),
   },
   {
+    id: 'disc',
+    name: 'Kreiselwurf',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Wirf die Scheibe in die Körbe. Leg den Finger auf und kreise: Jede volle Runde lädt sie auf. Eine Runde reicht bis zum nahen Korb (1 Punkt), zwei bis zum mittleren (2 Punkte), drei bis zum fernen (3 Punkte). Dann wisch zum Korb und lass los. Je mehr Runden, desto stärker der Bogen: Rechts herum gekreist zieht die Scheibe nach rechts, links herum nach links. So kommst du auch um Bäume herum. Alle 9 Sekunden steht alles neu. Nach 45 Sekunden gewinnen die meisten Punkte.',
+    controls: 'Kreisen = aufladen · zum Korb wischen = werfen',
+    duration: DISC.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    fmt: (v) => `${v} ${v === 1 ? 'Punkt' : 'Punkte'}`,
+    liveFmt: (v) => `${Math.round(v)} P.`,
+    botTrace: discBot,
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 16, 24, 38), 5), 0, 70)),
+  },
+  {
     id: 'snake',
     name: 'Nimmersatt',
     cat: 'ffa',
@@ -788,6 +805,7 @@ export const SLOTS: Record<string, Slot[]> = {
   trail: ['ffa', 'duel'],
   flap: ['ffa', 'duel'],
   snake: ['ffa', 'duel'],
+  disc: ['ffa', 'duel'],
   curling: ['ffa', 'duel'],
   // zu zweit gibt es nichts zu bluffen: lebt davon, dass sich mehrere in die Quere kommen
   chests: ['ffa'],

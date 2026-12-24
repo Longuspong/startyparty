@@ -33,8 +33,9 @@ import { dig } from './dig';
 import { foam } from './foam';
 import { volley } from './volley';
 import { paint } from './paint';
+import { disc } from './disc';
 import { flap } from './flap';
 import { snake } from './snake';
 import type { MgStart } from './types';
 
-export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, cross, climb, golf, rps, hockey, row, trail, curling, chests, pass, mole, pillow, cookie, bike, decoy, statue, pinball, lift, lamp, seesaw, memory, cups, dig, foam, volley, paint, flap, snake };
+export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, cross, climb, golf, rps, hockey, row, trail, curling, chests, pass, mole, pillow, cookie, bike, decoy, statue, pinball, lift, lamp, seesaw, memory, cups, dig, foam, volley, paint, flap, snake, disc };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../core/rng';
 import { FLAP, flapBot, flapBotAt, flapCourse, flapDist, flapScore, flapStep, inGate, newBird } from '../sims/flap';
+import { courseOf, DISC, discBot, discFly, layoutAt, POINTS } from '../sims/disc';
 import { SN, SNAKE, SS, packXZ, snakeSim, unpackXZ } from './snakeSim';
 import type { RtInput } from './types';
 
@@ -157,5 +158,65 @@ describe('Nimmersatt', () => {
     }
     expect(full).toBeGreaterThan(80);
     expect(Math.max(...Object.values(sim.scores()))).toBeGreaterThan(20);
+  });
+});
+
+describe('Kreiselwurf', () => {
+  const free = { baskets: [], trees: [] };
+  it('Mehr Runden: weiter, schneller und krummer, in die Richtung, in die man kreist', () => {
+    // Etwas gegengezielt, damit keine Scheibe seitlich von der Wiese fliegt
+    const fly = (l: number) => discFly(free, l, -0.12 * l).path;
+    // Bogen: Abstand der Mitte des Wegs von der geraden Verbindung
+    const bow = (l: number) => {
+      const p = fly(l);
+      const [e, q] = [p.at(-1)!, p[Math.floor(p.length / 2)]];
+      return Math.abs(q.x - e.x / 2);
+    };
+    for (let n = 1; n <= 3; n++) {
+      expect(fly(n).at(-1)!.z).toBeLessThan(fly(n - 1).at(-1)!.z - 2);
+      expect(bow(n)).toBeGreaterThan(bow(n - 1));
+      expect(fly(-n).at(-1)!.x).toBeCloseTo(-fly(n).at(-1)!.x);
+      expect(DISC.speed[n]).toBeGreaterThan(DISC.speed[n - 1]);
+    }
+    expect(fly(0).at(-1)!.x).toBeCloseTo(0);
+    expect(discFly(free, 3, 0).path.at(-1)!.x).toBeGreaterThan(2);
+  });
+  it('Jeder Korb ist zu treffen, auch mit einem Baum davor, und steht auf der Wiese', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const c = courseOf(seed * 7);
+      expect(c).toHaveLength(DISC.duration / DISC.phase);
+      expect(c[0].trees).toHaveLength(0);
+      for (const L of c)
+        L.baskets.forEach((b, k) => {
+          expect(Math.abs(b.x)).toBeLessThan(3.2);
+          const p = L.best[k][0];
+          expect(p.wide, `Strecke ${seed}, Korb ${k}`).toBeGreaterThan(0.08);
+          expect(discFly(L, p.l, p.a).hit).toBe(k);
+          // Ohne Kreisen kommt man nirgends hin, zum fernen Korb braucht es drei Runden
+          expect(discFly(L, 0, p.a).hit).toBe(-1);
+          if (k === 2) expect(Math.abs(p.l)).toBe(3);
+        });
+    }
+  });
+  it('Ein Baum hält die Scheibe auf, außen herum geht es', () => {
+    const L = { baskets: [{ x: 0, z: -7 }], trees: [{ x: 0, z: 0 }] };
+    const hits = [-3, 3].map((l) => Array.from({ length: 80 }, (_, i) => discFly(L, l, -0.8 + i * 0.02)).some((f) => f.hit === 0));
+    expect(hits).toEqual([true, true]);
+    expect(discFly(L, 1, -0.07)).toMatchObject({ tree: true, hit: -1 });
+  });
+  it('Bots werfen wirklich: Punkte passen zu den Würfen, bessere treffen öfter', () => {
+    const mean = (d: 'easy' | 'medium' | 'hard') => Array.from({ length: 40 }, (_, i) => discBot(d, i + 1, 'b').score).reduce((a, x) => a + x, 0) / 40;
+    expect(mean('hard')).toBeGreaterThan(mean('medium'));
+    expect(mean('medium')).toBeGreaterThan(mean('easy'));
+    const tr = discBot('medium', 5, 'x');
+    expect(discBot('medium', 5, 'x')).toEqual(tr);
+    let sum = 0;
+    for (const [t, l, a, hit] of tr.extra!) {
+      const f = discFly(layoutAt(courseOf(5), t), l, a);
+      expect(f.hit).toBe(hit);
+      if (hit >= 0) sum += POINTS[hit];
+    }
+    expect(sum).toBe(tr.score);
+    expect(tr.steps.at(-1)![1]).toBe(tr.score);
   });
 });

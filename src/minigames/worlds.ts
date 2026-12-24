@@ -2,7 +2,7 @@
 export type World = 'wiese' | 'zelt' | 'hafen' | 'winter' | 'back' | 'neon';
 
 const GAMES: Record<World, string[]> = {
-  wiese: ['reaction', 'catcher', 'tower', 'mole', 'golf', 'cross', 'bike', 'decoy', 'statue', 'seesaw', 'paint', 'flap'],
+  wiese: ['reaction', 'catcher', 'tower', 'mole', 'golf', 'cross', 'bike', 'decoy', 'statue', 'seesaw', 'paint', 'flap', 'disc'],
   zelt: ['rps', 'pillow', 'climb', 'stopwatch', 'scratch', 'lift', 'cups'],
   hafen: ['tug', 'row', 'chests', 'dig', 'foam', 'volley'],
   winter: ['ice', 'curling', 'frost'],

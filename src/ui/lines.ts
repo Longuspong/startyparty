@@ -67,6 +67,7 @@ export const GAME_QUIPS: Record<string, string> = {
   lamp: 'Wer hat den Stecker gezogen? Ich frage für mich.',
   seesaw: 'Oben ist die Aussicht toll. Unten auch, nur kürzer.',
   flap: 'Fliegen kann jeder. Landen auch.',
+  disc: 'Mir wird vom Zusehen schwindelig. Weiter so!',
   snake: 'Mit vollem Mund lenkt man nicht. Oder doch?',
   memory: 'Wo war das noch mal? Ich frage für die Karten.',
   cups: 'Ich weiß, wo der Stern ist. Ich sag es nur nicht.',

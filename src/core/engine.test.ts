@@ -977,7 +977,7 @@ describe('Kategorien', () => {
     expect(one).not.toContain('reaction');
     expect([...one].sort()).toEqual(['decoy', 'frost', 'mole', 'pillow', 'pinball', 'statue']);
     expect(two).toEqual(expect.arrayContaining(['lift', 'lamp', 'seesaw']));
-    for (const g of ['flap', 'snake']) {
+    for (const g of ['flap', 'snake', 'disc']) {
       expect(duel).toContain(g);
       expect(ffa).toContain(g);
       expect([...two, ...one]).not.toContain(g);
