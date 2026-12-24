@@ -817,8 +817,9 @@ export class GameView {
       if (!ph.winners.length) return say('tie');
       if (ph.duel) return say('duelWon');
       const def = MG_BY_ID[ph.game];
-      const v = ph.teams.flat().map((id) => ph.scores[id]).sort((a, b) => (def.higherBetter ? b - a : a - b));
-      const close = v.length > 1 && v[0] !== 0 && Math.abs(v[0] - v[1]) <= Math.abs(v[0]) * 0.04;
+      // Teams vergleichen, nicht einzelne: Zwei aus demselben Team liegen immer gleichauf. Bei 1 gegen 3 sagen die Werte nichts über den Abstand.
+      const v = ph.teams.map((t) => t.reduce((n, id) => n + (ph.scores[id] ?? def.worst), 0) / t.length).sort((a, b) => (def.higherBetter ? b - a : a - b));
+      const close = v.length > 1 && ph.teams.every((t) => t.length === ph.teams[0].length) && v[0] !== 0 && Math.abs(v[0] - v[1]) <= Math.abs(v[0]) * 0.04;
       say(close ? 'close' : 'won', s.players[ph.winners[0]].name);
     }
   }

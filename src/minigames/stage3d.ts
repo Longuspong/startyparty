@@ -77,8 +77,9 @@ export class Stage3D {
   constructor(
     private root: HTMLElement,
     /** low: rückt die Szene hochkant um diesen Anteil nach unten (mehr Himmel, weniger leerer Boden)
-     *  top: Platz für eine zweite Anzeigezeile, den die Szene unter den Köpfen freilässt (Pixel) */
-    private o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number; top?: number; low?: number } = {},
+     *  top: Platz für eine zweite Anzeigezeile, den die Szene unter den Köpfen freilässt (Pixel)
+     *  pad: So viele große Tasten gibt es (siehe pad.ts). Hochkant liegen sie unten, quer in den Ecken: Die Szene bleibt daneben. */
+    private o: { bg?: string; fov?: number; fog?: [number, number]; shadow?: number; top?: number; low?: number; pad?: number } = {},
   ) {
     const got = takeRenderer();
     this.renderer = got.r;
@@ -138,10 +139,14 @@ export class Stage3D {
     const w = this.root.clientWidth || 1;
     const h = this.root.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    const free = Math.max(h * 0.5, h - this.top);
-    this.camera.aspect = w / free;
-    this.camera.setViewOffset(w, free, 0, free - h - (w < free * 0.9 ? (this.o.low ?? 0) * free : 0), w, h);
-    this.onResize?.(w / free);
+    const foot = this.o.pad && h > w ? Math.min(h * 0.24, 150) + 26 : 0;
+    const free = Math.max(h * 0.4, h - this.top - foot);
+    // Quer: eine Taste links unten, die zweite rechts unten
+    const wing = this.o.pad && h <= w ? Math.min(w * 0.24, 230) : 0;
+    const wide = w - wing * Math.min(2, this.o.pad ?? 0);
+    this.camera.aspect = wide / free;
+    this.camera.setViewOffset(wide, free, -wing, free + foot - h - (w < free * 0.9 ? (this.o.low ?? 0) * free : 0), w, h);
+    this.onResize?.(wide / free);
     this.camera.updateProjectionMatrix();
   }
 

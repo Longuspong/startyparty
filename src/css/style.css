@@ -357,6 +357,18 @@ input.code {
   pointer-events: auto;
   touch-action: none;
 }
+.joy.solo .joyzone {
+  width: 100%;
+  height: 78%;
+}
+.joy.solo .joyhint {
+  left: 50%;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+}
+.joy.solo .joybtn {
+  display: none;
+}
 .joyhint {
   position: absolute;
   left: 22px;
@@ -908,6 +920,30 @@ input.code {
   user-select: none;
   -webkit-user-select: none;
   transition: transform 0.06s;
+}
+.pillowpad.one {
+  grid-template-columns: 1fr;
+}
+.pillowpad > button.white {
+  background: #fff;
+}
+.pillowpad > button.sun {
+  background: var(--sun);
+}
+.pillowpad > button.blue {
+  background: #3a86ff;
+  color: #fff;
+}
+.pillowpad > button.green {
+  background: #8fe388;
+}
+.pillowpad > button.off,
+.pillowpad > button.off[data-up] {
+  background: #c9c4d6;
+  color: #6d6880;
+}
+.pillowpad > button small {
+  font: 800 15px/1.1 var(--body);
 }
 .pillowpad > button[data-up] {
   background: var(--pink);

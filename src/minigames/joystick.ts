@@ -2,11 +2,12 @@ import type { RtInput } from './rt/types';
 
 /**
  * Virtueller Joystick (linke Bildschirmhälfte, erscheint dort, wo der Daumen aufsetzt)
- * und ein großer Aktionsknopf rechts. Am Computer: WASD/Pfeiltasten und Leertaste.
+ * und ein großer Aktionsknopf rechts. Ohne Beschriftung gibt es keinen Knopf, dann gehört die ganze Fläche dem Daumen.
+ * Am Computer: WASD/Pfeiltasten und Leertaste.
  */
 export function joystick(root: HTMLElement, label: string, send: (i: RtInput) => void) {
   const wrap = document.createElement('div');
-  wrap.className = 'joy';
+  wrap.className = label ? 'joy' : 'joy solo';
   wrap.innerHTML = `<div class="joyzone"><div class="joybase" hidden><div class="joyknob"></div></div><span class="joyhint">Hier ziehen</span></div><button class="joybtn"><span>${label}</span><i></i></button>`;
   root.append(wrap);
   const zone = wrap.querySelector<HTMLElement>('.joyzone')!;

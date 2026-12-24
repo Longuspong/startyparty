@@ -21,6 +21,12 @@ import { simon } from './simon';
 import { stopwatch } from './stopwatch';
 import { tower } from './tower';
 import { tug } from './tug';
+import { decoy } from './decoy';
+import { statue } from './statue';
+import { pinball } from './pinball';
+import { lift } from './lift';
+import { lamp } from './lamp';
+import { seesaw } from './seesaw';
 import type { MgStart } from './types';
 
-export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, cross, climb, golf, rps, hockey, row, trail, curling, chests, pass, mole, pillow, cookie, bike };
+export const MG_UI: Record<string, MgStart> = { reaction, catcher, tug, simon, tower, stopwatch, ice, frost, scratch, cross, climb, golf, rps, hockey, row, trail, curling, chests, pass, mole, pillow, cookie, bike, decoy, statue, pinball, lift, lamp, seesaw };

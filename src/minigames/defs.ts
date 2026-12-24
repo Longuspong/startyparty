@@ -25,6 +25,12 @@ import { PILLOW, pillowSim } from './rt/pillowSim';
 import { CURL, curlFmt, curlingSim } from './rt/curlingSim';
 import { CHEST, chestSim } from './rt/chestSim';
 import { PASS, passSim } from './rt/passSim';
+import { DECOY, decoySim } from './rt/decoySim';
+import { STATUE, statueSim } from './rt/statueSim';
+import { PIN, pinballSim } from './rt/pinballSim';
+import { LIFT, liftSim } from './rt/liftSim';
+import { LAMP, lampSim } from './rt/lampSim';
+import { SEE, seesawSim } from './rt/seesawSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -476,6 +482,114 @@ export const MINIGAMES: MinigameDef[] = [
     fmt: (v) => (v >= 3 ? 'Alle eingefroren!' : v >= 2 ? 'Am Ende frei' : v >= 1 ? 'Eingefroren, Team gewinnt' : 'verloren'),
     bot: () => 0,
   },
+  {
+    id: 'decoy',
+    name: 'Falsche Ente',
+    cat: '1v3',
+    rules: `Auf dem Teich schwimmen lauter Enten, und eine davon ist falsch: Die steuert ein Spieler. Nur er sieht, welche er ist. Er will ${DECOY.goal} Krümel futtern, ohne aufzufallen. Wer schnell schwimmt oder zu gerade auf die Krümel zuhält, macht sich verdächtig. Die anderen tippen eine Ente an und werfen den Kescher. Zu dritt hat jeder zwei davon. War es eine echte Ente, ist der Kescher weg. Ist die falsche Ente satt oder sind alle Kescher verbraucht, gewinnt sie. Wird sie gefangen oder ist die Zeit um, gewinnen die anderen. Der Krümel-Zähler der anderen geht etwas nach.`,
+    controls: 'Ente: Finger ziehen · Die anderen: Ente antippen, dann Kescher werfen',
+    duration: DECOY.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: decoySim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 3001 ? 'Hat die falsche Ente gefangen!' : v >= 3000 ? 'Team hat gewonnen' : v >= 2000 ? `Falsche Ente · unerkannt · ${v - 2000} Krümel` : v >= 1000 ? `Falsche Ente · verloren · ${v - 1000} Krümel` : 'Nicht gefangen'),
+    liveFmt: (v) => (v >= 100 ? `${v - 100} Netze` : `${v} Krümel`),
+    bot: () => 0,
+  },
+  {
+    id: 'statue',
+    name: 'Ochs am Berg',
+    cat: '1v3',
+    rules: 'Einer ist der Ochs und steht mit dem Rücken zu den anderen am Pokal. Die schleichen sich an: Knopf halten und laufen, loslassen und stehen. Dreht sich der Ochs um, muss jeder still sein. Wer dann noch wackelt, muss zurück zum Start. Der Ochs kann sich umdrehen oder es nur antäuschen. Berührt einer den Pokal, gewinnen die Läufer. Hält der Ochs bis zum Ende durch, gewinnt er.',
+    controls: 'Läufer: Knopf halten = laufen, loslassen = stehen · Ochs: umdrehen oder antäuschen',
+    duration: STATUE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: statueSim,
+    needsTwoTeams: true,
+    fmt: (v) =>
+      v >= 3999
+        ? 'Zuerst am Pokal!'
+        : v >= 3000
+          ? `Team am Pokal · selbst ${v - 3000} % geschafft`
+          : v >= 2000
+            ? `Ochs · Pokal bewacht · ${v - 2000}× erwischt`
+            : v >= 1000
+              ? `Ochs · Pokal verloren · ${v - 1000}× erwischt`
+              : `Nicht angekommen · ${v} % geschafft`,
+    liveFmt: (v) => (v >= 1000 ? `${v - 1000}×` : `${v} %`),
+    bot: () => 0,
+  },
+  {
+    id: 'pinball',
+    name: 'Flipper-Trio',
+    cat: '1v3',
+    rules: `Die anderen spielen zusammen an einem Flippertisch, jeder hat einen eigenen Arm. Leuchten alle ${PIN.stars.length} Sterne, gewinnen sie. Der Einzelne kippt den Tisch nach links oder rechts und lenkt so die Kugel. Kippt er zu lange, sperrt der Tisch kurz. Sind ${PIN.balls} Kugeln verloren oder ist die Zeit um, gewinnt er.`,
+    controls: 'Team: Knopf = eigener Arm · Der Einzelne: links oder rechts kippen',
+    duration: PIN.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: pinballSim,
+    needsTwoTeams: true,
+    fmt: (v) => {
+      const k = v % 1000;
+      const st = `${k} ${k === 1 ? 'Stern' : 'Sterne'} getroffen`;
+      const ku = `${k} ${k === 1 ? 'Kugel' : 'Kugeln'} verschluckt`;
+      return v >= 3000 ? `Alle Sterne leuchten · selbst ${st}` : v >= 2000 ? `Kipper · gewonnen · ${ku}` : v >= 1000 ? `Kipper · verloren · ${ku}` : `Nicht alle Sterne · selbst ${st}`;
+    },
+    liveFmt: (v) => (v >= 100 ? `${v - 100}/${PIN.balls} weg` : `${v} ${v === 1 ? 'Stern' : 'Sterne'}`),
+    bot: () => 0,
+  },
+  {
+    id: 'lift',
+    name: 'Kullerlift',
+    cat: '2v2',
+    rules: 'Jedes Team hebt eine Stange, auf der eine Kugel rollt. Einer zieht links, einer rechts. Knopf halten: Deine Seite steigt. Loslassen: Sie sinkt langsam. Die Kugel rollt immer zur tieferen Seite. Lenkt sie an den Löchern vorbei nach oben. Fällt sie hinein, geht es unten wieder los. Wer sie zuerst in den Stern rollt, gewinnt. Schafft es keiner, zählt die größte Höhe.',
+    controls: 'Knopf halten = deine Seite steigt',
+    duration: LIFT.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: liftSim,
+    needsTwoTeams: true,
+    fmt: (v) => (v >= 1000 ? `Im Ziel nach ${((LIFT.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${Math.round(v)} % hoch gekommen`),
+    liveFmt: (v) => (v >= 1000 ? 'im Ziel!' : `${Math.round(v)} %`),
+    bot: () => 0,
+  },
+  {
+    id: 'lamp',
+    name: 'Licht an!',
+    cat: '2v2',
+    rules: 'Stromausfall im Keller! In jedem Team hält einer die Lampe, der andere läuft. Sterne sieht man nur im Licht. Beide Teams suchen im selben Keller, auch das Licht der anderen hilft also. Wer am Ende die meisten Sterne hat, gewinnt.',
+    controls: 'Lampe: Lichtkreis ziehen · Läufer: Finger ziehen und laufen',
+    duration: LAMP.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Sterne',
+    rt: lampSim,
+    needsTwoTeams: true,
+    liveFmt: (v) => `${v} ${v === 1 ? 'Stern' : 'Sterne'}`,
+    bot: () => 0,
+  },
+  {
+    id: 'seesaw',
+    name: 'Wippenflug',
+    cat: '2v2',
+    rules: 'Jedes Team steht auf einer Wippe, und einer fliegt immer. Bei jeder Landung tippt ihr beide genau im richtigen Moment: wenn sich der Ring schließt. Je besser ihr zusammen trefft, desto höher geht der nächste Flug und desto mehr Sterne sammelt ihr. Verpatzt ihr es beide, ist die halbe Höhe weg. Die meisten Sterne gewinnen.',
+    controls: 'Genau bei der Landung tippen',
+    duration: SEE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Sterne',
+    rt: seesawSim,
+    needsTwoTeams: true,
+    liveFmt: (v) => `${v} ${v === 1 ? 'Stern' : 'Sterne'}`,
+    bot: () => 0,
+  },
 ];
 
 /**
@@ -537,11 +651,18 @@ export const SLOTS: Record<string, Slot[]> = {
   frost: ['1v3'],
   mole: ['1v3'],
   pillow: ['1v3'],
+  decoy: ['1v3'],
+  statue: ['1v3'],
+  pinball: ['1v3'],
+  lift: ['2v2'],
+  lamp: ['2v2'],
+  seesaw: ['2v2'],
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 
-/** Spiele nur für „Jeder gegen jeden“ (Schatztruhen, Rüber damit!) brauchen mindestens drei, auch im Testmodus */
-export const fitsPlayers = (m: MinigameDef, players: number) => players > 2 || !SLOTS[m.id] || SLOTS[m.id].some((s) => s !== 'ffa');
+/** So viele müssen mitspielen: „Jeder gegen jeden“ allein (Schatztruhen, Rüber damit!) braucht drei, 2 gegen 2 vier. Gilt auch im Testmodus. */
+const NEED: Record<Slot, number> = { duel: 2, '1v3': 2, ffa: 3, '2v2': 4 };
+export const fitsPlayers = (m: MinigameDef, players: number) => !SLOTS[m.id] || SLOTS[m.id].some((s) => players >= NEED[s]);
 
 /** Kategorie einer Aufstellung */
 export function slotOfTeams(teams: string[][]): Slot {

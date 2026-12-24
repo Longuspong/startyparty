@@ -10,7 +10,7 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
   - *Jeder am eigenen Handy:* Alle sehen das Brett auf ihrem Handy.
 - **Party beitreten:** 4-Buchstaben-Code eingeben oder den QR-Code scannen.
 
-**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Pool (laut `SLOTS`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind. Zu zweit fehlen auch hier die Spiele, die mindestens drei brauchen (Schatztruhen, Rüber damit!).
+**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Pool (laut `SLOTS`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind. Zu zweit fehlen auch hier die Spiele, die mindestens drei brauchen (Schatztruhen, Rüber damit!); die Spiele nur für 2 gegen 2 (Kullerlift, Licht an!, Wippenflug) gibt es erst zu viert.
 
 **Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen, und das Spiel wartet mit dem automatischen Start (höchstens 3 Minuten). Nach dem Üben ist man wieder auf dem Erklärbildschirm und muss selbst auf „Bereit“ tippen.
 
@@ -120,7 +120,7 @@ Jedes Minispiel spielt in einer von sechs Welten (Zuordnung in `src/minigames/wo
 - Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 - Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!, Falsche Ente, Ochs am Berg, Flipper-Trio, Kullerlift, Licht an!, Wippenflug): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
 
@@ -150,6 +150,12 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Frostjagd | 1 gegen 3 | Fänger friert ein, die anderen tauen sich gegenseitig auf |
 | Maulwurf-Jagd | 1 gegen 3 | Maulwürfe tippen ein Loch an, tauchen dort auf und sammeln Konfetti; der Hammer tippt Löcher an, der Schatten warnt kurz vorher; ausweichen geht nur durch Umziehen in ein anderes Loch |
 | Kissen-Kanone | 1 gegen 3 | Seitenansicht: Die Kanone schießt tiefe oder hohe Kissen (zwei Knöpfe unten), die anderen springen (rechter Knopf) oder ducken sich (linken Knopf halten); zwei Herzen pro Person |
+| Falsche Ente | 1 gegen 3 | Draufsicht auf einen Teich: Einer schwimmt als Ente zwischen lauter echten Enten und will sechs Krümel futtern, nur er sieht, welche er ist. Die anderen tippen eine Ente an und werfen den Kescher (zu dritt je zwei); der Krümel-Zähler der anderen geht vier Sekunden nach, damit er nichts verrät |
+| Ochs am Berg | 1 gegen 3 | Knopf halten = laufen, loslassen = stehen; der Ochs dreht sich um oder täuscht nur an (beides fängt gleich an). Wer wackelt, muss zurück zum Start. Einer am Pokal genügt, sonst gewinnt der Ochs nach 40 Sekunden |
+| Flipper-Trio | 1 gegen 3 | Jeder im Team hat einen Flipperarm (zu zweit teilen sie sich drei), fünf Sterne müssen leuchten; der Einzelne kippt den Tisch und gewinnt, wenn drei Kugeln weg sind oder die Zeit um ist. Zu langes Kippen sperrt den Tisch kurz |
+| Kullerlift | 2 gegen 2 | Jeder hebt per Knopf ein Ende der Stange, die Kugel darauf rollt zur tieferen Seite und muss an den Löchern vorbei in den Stern; beide Teams haben das gleiche Brett. Im Loch geht es unten wieder los |
+| Licht an! | 2 gegen 2 | Dunkler Keller: Einer zieht den Lichtkreis mit dem Finger, der andere läuft und sammelt Sterne, die man nur im Licht sieht; beide Teams suchen im selben Keller |
+| Wippenflug | 2 gegen 2 | Einer landet, der andere fliegt: Bei jeder Landung tippen beide, wenn sich der Ring schließt. Gemeinsame Genauigkeit bestimmt die Höhe und damit die Sterne |
 
 Vorerst aus dem Spiel genommen (Code bleibt für später): Tandem-Tour (Trial-Rennen mit Gas und Bremse).
 

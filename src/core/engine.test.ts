@@ -970,7 +970,9 @@ describe('Kategorien', () => {
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');
     expect(one).not.toContain('reaction');
-    expect([...one].sort()).toEqual(['frost', 'mole', 'pillow']);
+    expect([...one].sort()).toEqual(['decoy', 'frost', 'mole', 'pillow', 'pinball', 'statue']);
+    expect(two).toEqual(expect.arrayContaining(['lift', 'lamp', 'seesaw']));
+    for (const g of ['lift', 'lamp', 'seesaw']) expect([...duel, ...ffa, ...one]).not.toContain(g);
     expect(ffa).toContain('trail');
     expect(two).not.toContain('trail');
     // Schatztruhen und Rüber damit! brauchen mindestens drei

@@ -43,6 +43,12 @@ export const STEPS: Record<string, [Step, Step, Step]> = {
   mole: [['team', 'Einer hat den Hammer, die anderen sind Maulwürfe.'], ['tap', 'Tipp ein Loch an: hauen oder dorthin umziehen.'], ['cup', 'Schaffen die Maulwürfe das Ziel, gewinnen sie.']],
   pillow: [['team', 'Einer schießt Kissen, die anderen weichen aus.'], ['tap', 'Tiefes Kissen: springen. Hohes Kissen: ducken.'], ['heart', 'Ohne Herzen ist man raus. Bleibt jemand stehen, gewinnt das Team.']],
   frost: [['team', 'Einer friert die anderen durch Berühren ein.'], ['stick', 'Lauf weg und taue deine Freunde wieder auf.'], ['cup', 'Sind alle gefroren, gewinnt der Fänger.']],
+  decoy: [['eye', 'Eine Ente ist falsch und futtert heimlich Krümel.'], ['tap', 'Ente antippen, Kescher werfen. Jeder hat nur wenige.'], ['cup', 'Ist sie satt, bevor ihr sie fangt, gewinnt sie.']],
+  statue: [['hold', 'Halten: laufen. Loslassen: stehen bleiben.'], ['eye', 'Dreht sich der Ochs um, darf keiner wackeln.'], ['cup', 'Berührt einer den Pokal, gewinnt das Team.']],
+  pinball: [['tap', 'Jeder im Team hat einen Arm am Flippertisch.'], ['side', 'Der Einzelne kippt den Tisch.'], ['cup', 'Alle Sterne an: Das Team gewinnt. Kugeln weg: der Einzelne.']],
+  lift: [['hold', 'Halten: Deine Seite der Stange steigt.'], ['warn', 'Die Kugel darf in kein Loch rollen.'], ['cup', 'Wer sie zuerst in den Stern rollt, gewinnt.']],
+  lamp: [['team', 'Einer hält die Lampe, der andere läuft.'], ['eye', 'Sterne sieht man nur im Licht.'], ['cup', 'Das Team mit den meisten Sternen gewinnt.']],
+  seesaw: [['tap', 'Bei jeder Landung tippt ihr beide genau dann.'], ['team', 'Je besser ihr zusammen trefft, desto höher geht es.'], ['cup', 'Die meisten Sterne gewinnen.']],
   bike: [['hold', 'Rechts Gas, links Bremse. Mehr gibt es nicht.'], ['warn', 'Lande gerade auf beiden Rädern.'], ['cup', 'Wer zuerst im Ziel ist, gewinnt.']],
 };
 

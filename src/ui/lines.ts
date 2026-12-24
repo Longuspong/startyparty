@@ -60,6 +60,12 @@ export const GAME_QUIPS: Record<string, string> = {
   mole: 'Die Maulwürfe machen das freiwillig. Sagen sie.',
   pillow: 'Kissen sind weich. Bis sie ankommen.',
   frost: 'Wer friert, ist es nicht. Oder doch?',
+  decoy: 'Quak. Das war ich. Oder doch nicht?',
+  statue: 'Ich kann super stillstehen. Außer es zieht.',
+  pinball: 'Wer den Tisch umwirft, räumt ihn auch auf.',
+  lift: 'Ganz ruhig heben. Wie eine Suppe, nur mit Kugel.',
+  lamp: 'Wer hat den Stecker gezogen? Ich frage für mich.',
+  seesaw: 'Oben ist die Aussicht toll. Unten auch, nur kürzer.',
   bike: 'Zu zweit radeln ist wie heiraten, nur mit Klingel.',
 };
 
