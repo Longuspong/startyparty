@@ -287,9 +287,12 @@ describe('Engine', () => {
       expect(bd.spaces[sh.from].next).toEqual([sh.to]);
       expect([bd.spaces[sh.from].type, bd.spaces[sh.to].type]).toEqual(['plus', 'plus']);
       expect(bd.marks.filter((m) => m.kind === 'market')).toHaveLength(1);
-      expect(bd.marks.filter((m) => m.kind === 'hive')).toHaveLength(1);
-      expect(bd.spaces[bd.bee!.from].next[0]).toBe(bd.bee!.to);
-      for (const st of [sh, bd.bee!]) for (const sp of bd.spaces) expect(Math.hypot((sp.x - 500) / 50 - st.x, (sp.y - 500) / 50 - st.z)).toBeGreaterThan(1.4);
+      // Auf der Riesentorte klauen schon die Schnapp-Kirschen, dort steht keine Hummel
+      const bee = bd.bee;
+      expect(!bee).toBe(bd.id === 'torte');
+      expect(bd.marks.filter((m) => m.kind === 'hive')).toHaveLength(bee ? 1 : 0);
+      if (bee) expect(bd.spaces[bee.from].next[0]).toBe(bee.to);
+      for (const st of bee ? [sh, bee] : [sh]) for (const sp of bd.spaces) expect(Math.hypot((sp.x - 500) / 50 - st.x, (sp.y - 500) / 50 - st.z)).toBeGreaterThan(1.4);
     }
     expect(b.spaces[b.shop!.from].area).toBe(2);
     expect(b.spaces[b.bee!.from].area).toBe(3);
