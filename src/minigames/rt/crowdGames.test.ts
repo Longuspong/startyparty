@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../core/rng';
 import { FLAP, flapBot, flapBotAt, flapCourse, flapDist, flapScore, flapStep, inGate, newBird } from '../sims/flap';
 import { courseOf, DISC, discBot, discFly, layoutAt, POINTS } from '../sims/disc';
-import { SN, SNAKE, SS, packXZ, snakeSim, unpackXZ } from './snakeSim';
+import { HEAD, SN, SNAKE, SS, packXZ, snakeSim, thick, unpackXZ } from './snakeSim';
 import type { RtInput } from './types';
 
 const go = (x: number, y: number, b = false): RtInput => ({ x, y, b });
@@ -97,6 +97,30 @@ describe('Nimmersatt', () => {
     }
     expect(sim.snap().w[SN.bursts]).toBe(0);
     expect(sim.scores().a).toBeGreaterThan(SNAKE.start + 5);
+  });
+  it('Platzen gibt es nur bei sichtbarer Berührung, nie aus der Ferne und nie, solange man blinkt', () => {
+    let seen = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const sim = make(2, seed);
+      const bots = new Set(['a', 'b']);
+      const way: Record<string, [number, number][]> = { a: [], b: [] };
+      let old = sim.snap();
+      for (let i = 0; i < 30 * 60; i++) {
+        sim.step(1 / 30, {}, bots);
+        const s = sim.snap();
+        for (const id of ['a', 'b']) way[id].unshift([s.p[id][0], s.p[id][1]]);
+        if (s.w[SN.bursts] > old.w[SN.bursts]) {
+          seen++;
+          const [w, o] = [['a', 'b'][s.w[SN.who]], ['a', 'b'][s.w[SN.by]]];
+          const [x, z] = unpackXZ(s.w[SN.at]);
+          expect(old.p[w][3]).not.toBe(SS.safe);
+          const near = Math.min(...way[o].slice(0, 200).map(([a, b]) => Math.hypot(a - x, b - z)));
+          expect(near).toBeLessThan((thick(old.p[w][4]) + thick(old.p[o][4])) * HEAD);
+        }
+        old = s;
+      }
+    }
+    expect(seen).toBeGreaterThan(5);
   });
   it('Flitzen ist schneller, kostet Länge und geht nicht unter die Anfangslänge', () => {
     const run = (b: boolean) => {

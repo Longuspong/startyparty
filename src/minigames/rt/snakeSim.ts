@@ -6,7 +6,7 @@ import { r2, type RtInput, type RtSim, type RtSnap } from './types';
 /**
  * Nimmersatt: Schlangen gleiten über den Tisch und fressen Streusel. Jeder Happen macht länger.
  * Wer mit dem Kopf gegen eine andere Schlange stößt, platzt: Die Hälfte bleibt als Futter liegen, und er kommt
- * kürzer wieder. Flitzen (Knopf halten) kostet Länge. Der eigene Körper und der Rand tun nichts.
+ * kürzer wieder. Stoßen zwei Köpfe zusammen, platzt der Kürzere (gleich lang: beide). Flitzen (Knopf halten) kostet Länge. Der eigene Körper und der Rand tun nichts.
  * Wer am Ende am längsten ist, gewinnt.
  */
 export const SNAKE = {
@@ -18,8 +18,8 @@ export const SNAKE = {
   dash: 1.75,
   /** Flitzen kostet so viele Happen pro Sekunde, und nur, solange man mehr als den Anfang hat */
   dashCost: 2.2,
-  turn: 5.2,
-  r: 0.36,
+  turn: 6.6,
+  r: 0.42,
   /** Länge zu Beginn (Happen) und wie viel Weg ein Happen lang ist; was dazukommt, zählt nur halb, sonst ist der Tisch bald voll */
   start: 8,
   unit: 0.3,
@@ -28,6 +28,8 @@ export const SNAKE = {
   grow: 8,
   /** Abstand der gemerkten Wegpunkte */
   gap: 0.15,
+  /** So weit muss der Daumen vom Mittelpunkt weg sein */
+  dead: 0.15,
   food: 26,
   slots: 70,
   eat: 0.62,
@@ -35,6 +37,10 @@ export const SNAKE = {
   starPause: 5,
   back: 1.7,
   safe: 1.6,
+  /** Kopf zu Kopf, bis zu diesem Abstand gilt es als Zusammenstoß der Köpfe */
+  heads: 0.95,
+  /** So viel Länge muss man voraus sein, um einen Zusammenstoß der Köpfe zu überstehen */
+  even: 1,
   duration: 60000,
   /** Nur jeder so vielte Schnappschuss trägt das Futter bzw. die ganzen Körper (für alle, die erst dazukommen) */
   foodEvery: 3,
@@ -42,8 +48,8 @@ export const SNAKE = {
 };
 /** Zustand: gleitet, flitzt, geschützt, geplatzt */
 export const SS = { go: 0, dash: 1, safe: 2, out: 3 } as const;
-/** Vorn in w: Art (0 = nichts weiter, 1 = Futter folgt, 2 = Futter und Körper), wie oft geplatzt wurde, wer zuletzt, durch wen, Stern-Feld */
-export const SN = { kind: 0, bursts: 1, who: 2, by: 3, head: 4 } as const;
+/** Vorn in w: Art (0 = nichts weiter, 1 = Futter folgt, 2 = Futter und Körper), wie oft geplatzt wurde, wer zuletzt, durch wen, an welcher Stelle, Stern-Feld */
+export const SN = { kind: 0, bursts: 1, who: 2, by: 3, at: 4, head: 5 } as const;
 
 /** Ort als eine Zahl (auf 5 cm genau) */
 export const packXZ = (x: number, z: number) => Math.round((x + 15) * 20) * 1000 + Math.round((z + 15) * 20);
@@ -69,6 +75,18 @@ interface Worm {
 export const bodyLen = (len: number) => SNAKE.start * SNAKE.unit + (len - SNAKE.start) * SNAKE.more;
 /** Dicke wächst nur wenig mit */
 export const thick = (len: number) => SNAKE.r * (1 + Math.min(0.35, (len - SNAKE.start) * 0.007));
+/** Dicke an einer Stelle des Körpers (d = Weg bis zum Schwanzende): hinten läuft er spitz zu. Zeichnung und Treffer nehmen dieselbe */
+export const taper = (d: number) => Math.min(1, Math.max(0, d) / 1.4 + 0.35);
+/** Der Kopf ist etwas dicker als der Körper */
+export const HEAD = 1.2;
+/** So viel dürfen sich zwei Schlangen überlappen, ehe es zählt: Es trifft nur, was man auch sieht */
+const SLACK = 0.15;
+/** Eine Lenkbewegung: neue Richtung nach dt Sekunden */
+export function steer(h: number, want: number, dt: number) {
+  const da = Math.atan2(Math.sin(want - h), Math.cos(want - h));
+  return h + Math.max(-SNAKE.turn * dt, Math.min(SNAKE.turn * dt, da));
+}
+export const pace = (len: number, dash: boolean) => SNAKE.speed * (1 - Math.min(0.25, (len - SNAKE.start) * SNAKE.heavy)) * (dash ? SNAKE.dash : 1);
 
 export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Difficulty>, duration: number): RtSim {
   const ids = teams.flat();
@@ -92,6 +110,7 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
   let bursts = 0;
   let who = -1;
   let by = -1;
+  let where = -1;
   const put = (x: number, z: number, v: number) => {
     const f = food.find((k, i) => !k.v && (v > 1 ? i === 0 : i > 0));
     if (f) Object.assign(f, { x: Math.max(-W + 0.4, Math.min(W - 0.4, x)), z: Math.max(-D + 0.4, Math.min(D - 0.4, z)), v });
@@ -105,8 +124,11 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
   const touch = (me: Worm, x: number, z: number, pad: number) => {
     for (const o of worms) {
       if (o === me || !solid(o)) continue;
-      const R = (thick(me.len) * 0.75 + thick(o.len) * 0.95 + pad) ** 2;
-      for (let i = 2, n = tail(o); i < n; i += 2) if ((o.path[i][0] - x) ** 2 + (o.path[i][1] - z) ** 2 < R) return o;
+      const mine = thick(me.len) * HEAD - SLACK + pad;
+      const body = thick(o.len);
+      const L = bodyLen(o.len);
+      if ((o.x - x) ** 2 + (o.z - z) ** 2 < (mine + body * HEAD) ** 2) return o;
+      for (let i = 1, n = tail(o); i < n; i++) if ((o.path[i][0] - x) ** 2 + (o.path[i][1] - z) ** 2 < (mine + body * taper(L - i * SNAKE.gap)) ** 2) return o;
     }
     return null;
   };
@@ -123,6 +145,7 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     bursts++;
     who = worms.indexOf(w);
     by = killer ? worms.indexOf(killer) : -1;
+    where = packXZ(w.x, w.z);
   };
   const think = (w: Worm, dt: number) => {
     if ((w.think -= dt) > 0) return;
@@ -191,18 +214,18 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
           dash = w.dash;
         } else {
           const i = inputs[w.id];
-          if (i && Math.hypot(i.x, i.y) > 0.2) w.want = Math.atan2(i.x, -i.y);
+          if (i && Math.hypot(i.x, i.y) > SNAKE.dead) w.want = Math.atan2(i.x, -i.y);
           dash = !!i?.b;
         }
-        if (w.st === SS.safe && w.t >= SNAKE.safe) w.st = SS.go;
+        // Der Schutz endet erst, wenn man niemanden mehr berührt: sonst platzt man, ohne etwas getan zu haben
+        if (w.st === SS.safe && w.t >= SNAKE.safe && (w.t > SNAKE.safe * 2.5 || !touch(w, w.x, w.z, 0.1))) w.st = SS.go;
         if (w.st !== SS.safe) {
           dash &&= w.len > SNAKE.start;
           w.st = dash ? SS.dash : SS.go;
           if (dash) w.len = Math.max(SNAKE.start, w.len - SNAKE.dashCost * dt);
         }
-        const da = Math.atan2(Math.sin(w.want - w.h), Math.cos(w.want - w.h));
-        w.h += Math.max(-SNAKE.turn * dt, Math.min(SNAKE.turn * dt, da));
-        const v = SNAKE.speed * (1 - Math.min(0.25, (w.len - SNAKE.start) * SNAKE.heavy)) * (w.st === SS.dash ? SNAKE.dash : 1) * dt;
+        w.h = steer(w.h, w.want, dt);
+        const v = pace(w.len, w.st === SS.dash) * dt;
         const nx = w.x + Math.sin(w.h) * v;
         const nz = w.z + Math.cos(w.h) * v;
         // Am Rand entlanggleiten statt platzen
@@ -222,15 +245,22 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
           if (!i) starAt = t + SNAKE.starPause;
         }
       }
-      // Kopf gegen Kopf: Der Kürzere platzt. Sonst platzt, wer mit dem Kopf in einen fremden Körper fährt
+      // Wer mit dem Kopf in eine andere Schlange fährt, platzt. Fahren beide aufeinander zu, trifft es den Kürzeren
+      const into = (a: Worm, b: Worm) => (b.x - a.x) * Math.sin(a.h) + (b.z - a.z) * Math.cos(a.h) > 0.25 * Math.hypot(b.x - a.x, b.z - a.z);
+      const hit: [Worm, Worm][] = [];
       for (const w of worms) {
         if (!solid(w)) continue;
         const o = touch(w, w.x, w.z, 0);
         if (!o) continue;
-        const heads = Math.hypot(o.x - w.x, o.z - w.z) < 0.75;
-        if (heads && w.len > o.len) burst(o, w);
-        else burst(w, o);
+        let [mine, other] = [true, false];
+        if (Math.hypot(o.x - w.x, o.z - w.z) < SNAKE.heads) {
+          [mine, other] = [into(w, o), into(o, w)];
+          if (mine === other) [mine, other] = [w.len < o.len + SNAKE.even, o.len < w.len + SNAKE.even];
+        }
+        if (mine) hit.push([w, o]);
+        if (other) hit.push([o, w]);
       }
+      for (const [w, o] of hit) if (solid(w)) burst(w, o);
       let n = 0;
       for (let i = 1; i < food.length; i++) if (food[i].v) n++;
       if (n < SNAKE.food && tick % SNAKE.grow === 0) scatter();
@@ -240,7 +270,7 @@ export function snakeSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
       const p: RtSnap['p'] = {};
       for (const w of worms) p[w.id] = [r2(w.x), r2(w.z), r2(w.h), w.st, Math.round(w.len * 10) / 10];
       const kind = tick % SNAKE.bodyEvery === 0 ? 2 : tick % SNAKE.foodEvery === 0 || t * 1000 >= duration ? 1 : 0;
-      const w = [kind, bursts, who, by];
+      const w = [kind, bursts, who, by, where];
       if (kind) w.push(...food.map((f) => (f.v ? packXZ(f.x, f.z) : -1)));
       // Körper: Zahl der Punkte, dann jeder zweite Wegpunkt
       if (kind === 2)

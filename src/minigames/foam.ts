@@ -33,6 +33,7 @@ function pose(st: number, t: number): Pose {
     const k = Math.max(0, Math.min(1, (t - (FOAM.wind + FOAM.grace - 0.14)) / 0.14));
     return { x: -0.35 + k * 1.05, y: 0.75, r: 1.5, lean: 0.22 - k * 0.5, go: -0.12 + k * 0.4 };
   }
+  if (st === FS.fake) return { x: 0.1, y: 0.7, r: 1.1, lean: 0.1, go: 0.06 };
   if (st === FS.rest) return { x: 0.45, y: 0.72, r: 1.6, lean: -0.12, go: 0.12 };
   if (st === FS.guard) return { x: 0.62, y: 0.35, r: 0.12, lean: 0.05, go: 0 };
   if (st === FS.open) return { x: 0.3, y: 0.6, r: 2.5, lean: -0.15, go: 0 };
@@ -81,7 +82,7 @@ export const foam: MgStart = (ctx) => {
       f.g.add(s);
       return s;
     };
-    const signs = { warn: sign('!', '#ffd166', '#1d1b26', 0.8), open: sign('Offen!', '#8fe388'), good: sign('Abgewehrt!', '#ffffff'), hit: sign('Treffer!', '#ffd166') };
+    const signs = { warn: sign('!', '#ffd166', '#1d1b26', 0.8), open: sign('Offen!', '#8fe388'), good: sign('Abgewehrt!', '#ffffff'), hit: sign('Treffer!', '#ffd166'), full: sign('Volltreffer!', '#ff8fab', '#1d1b26', 0.62) };
     const shield = glow('#ffffff', 1.7, 0.5);
     shield.position.set(d * 0.75, 1.15, 0.8);
     shield.visible = false;
@@ -97,7 +98,7 @@ export const foam: MgStart = (ctx) => {
     st.camera.lookAt(0, wide ? 2.4 : 3.1, 0);
   });
 
-  const hud = hudTop(st.hud, FOAM.duration / 1000, mine >= 0 ? 'Schubs den anderen ins Wasser! Bei „!“ sticht er gleich zu.' : '');
+  const hud = hudTop(st.hud, FOAM.duration / 1000, mine >= 0 ? 'Schubs den anderen ins Wasser! Ist er „Offen!“, zählt ein Treffer doppelt.' : '');
   let press = 0;
   let what = false;
   /** Was ich gerade gedrückt habe: sofort zeigen, bis der Host es bestätigt */
@@ -119,7 +120,7 @@ export const foam: MgStart = (ctx) => {
             press = (press % 49) + 1;
             out?.send();
             if (host === FS.idle || (i === 0 && host === FS.wind)) {
-              pred = { st: what ? FS.wind : FS.guard, at: performance.now() };
+              pred = { st: what ? FS.wind : (pred?.st ?? host) === FS.wind ? FS.fake : FS.guard, at: performance.now() };
               sfx.step();
             }
           },
@@ -153,11 +154,12 @@ export const foam: MgStart = (ctx) => {
         sfx.thud();
         fx.burst(mid, ['#ffffff', '#ffd166', '#3a86ff'], 12, 3, 8);
       } else {
-        say(who, kind === 1 ? 'hit' : 'good', 0.7);
-        fx.burst(mid, kind === 1 ? ['#ffd166', '#ffffff'] : ['#ffffff', '#8fd3ff'], kind === 1 ? 12 : 20, kind === 1 ? 3.4 : 5, 8);
+        const [name, cols, n, v0] = kind === 2 ? (['good', ['#ffffff', '#8fd3ff'], 14, 4] as const) : kind === 4 ? (['full', ['#ffd166', '#ef476f', '#ffffff'], 28, 6] as const) : (['hit', ['#ffd166', '#ffffff'], 12, 3.4] as const);
+        say(who, name, kind === 4 ? 0.9 : 0.7);
+        fx.burst(mid, [...cols], n, v0, 8);
         // Gut für mich: mein Treffer oder meine Abwehr
         const good = mine < 0 || who.i === mine;
-        if (good) (kind === 1 ? sfx.good : sfx.item)();
+        if (good) (kind === 4 ? sfx.win : kind === 1 ? sfx.good : sfx.item)();
         else sfx.thud();
         if (mine >= 0) vibrate(good ? 20 : [40, 30, 40]);
       }
@@ -216,7 +218,7 @@ export const foam: MgStart = (ctx) => {
       f.noodle.rotation.z = -f.d * f.p.r;
       f.shield.visible = s === FS.guard;
       f.sayT -= dt;
-      const show = s === FS.wind && time < FOAM.wind + 0.05 && f.i !== mine ? 'warn' : f.sayT > 0 ? f.said : s === FS.open || s === FS.stun ? 'open' : '';
+      const show = s === FS.wind && time < FOAM.wind + 0.05 && f.i !== mine ? 'warn' : f.sayT > 0 ? f.said : s === FS.open ? 'open' : '';
       for (const key of Object.keys(f.signs) as (keyof typeof f.signs)[]) f.signs[key].visible = key === show;
     });
     if (btn) {

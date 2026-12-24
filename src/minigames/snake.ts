@@ -1,20 +1,24 @@
 import * as THREE from 'three';
-import { box, ico, lit, m, starGeo } from '../three/kit';
+import { box, ico, INK, lit, m, starGeo } from '../three/kit';
+import { textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { around } from './backdrop';
 import { nameOf } from './duel';
 import { joystick } from './joystick';
 import { figure } from './kit3d';
-import { colorOf, glow, hudTop, nameTag } from './pad';
+import { colorOf, glow, hudTop, nameTag, ring } from './pad';
 import { rawSnap, sampleSnap } from './rt/interp';
-import { bodyLen, SN, SNAKE, SS, thick, unpackXZ } from './rt/snakeSim';
+import { bodyLen, HEAD, pace, SN, SNAKE, SS, steer, taper, thick, unpackXZ } from './rt/snakeSim';
 import { Particles, Stage3D } from './stage3d';
+import type { RtInput } from './rt/types';
 import type { MgStart } from './types';
 
 /** Abstand der Kugeln im Körper */
 const BEAD = 0.27;
 const MAX = 150;
+/** Breite des Rands um eine Schlange */
+const RIM = 0.07;
 const CRUMBS = ['#ef476f', '#ffc928', '#3a86ff', '#2bb673', '#9b5de5', '#ff8c42'];
 
 /** Nimmersatt: Darstellung der Host-Simulation (siehe rt/snakeSim.ts) */
@@ -51,14 +55,14 @@ export const snake: MgStart = (ctx) => {
   world.add(cloth, m(box(W * 2 + 0.5, 0.1, D * 2 + 0.5), '#ef476f', 0, 0, 0, lit('#ef476f', 0.15)));
 
   // Streusel: ein Platz je Futterstück, Platz 0 ist der Stern
-  const crumbs = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.1, 0.17, 3, 7), new THREE.MeshLambertMaterial({ color: '#ffffff' }), SNAKE.slots);
+  const crumbs = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.14, 0.2, 3, 7), new THREE.MeshLambertMaterial({ color: '#ffffff' }), SNAKE.slots);
   crumbs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   crumbs.castShadow = true;
   crumbs.frustumCulled = false;
   const col = new THREE.Color();
   const food = Array.from({ length: SNAKE.slots }, (_, i) => {
     crumbs.setColorAt(i, col.set(CRUMBS[i % CRUMBS.length]));
-    return { code: -1, x: 0, z: 0, s: 0 };
+    return { code: -1, x: 0, z: 0, s: 0, gone: 0 };
   });
   world.add(crumbs);
   const star = m(starGeo(0.5, 0.5, 0.16), '#ffc928', 0, 0.55, 0, lit('#ffc928', 0.5));
@@ -69,25 +73,42 @@ export const snake: MgStart = (ctx) => {
   const beadGeo = new THREE.SphereGeometry(1, 12, 8);
   const worms = ids.map((id, i) => {
     const color = colorOf(ctx, id);
-    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true });
+    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#ffffff', emissiveIntensity: 0 });
     const beads = new THREE.InstancedMesh(beadGeo, mat, MAX);
     beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     beads.castShadow = true;
     beads.frustumCulled = false;
+    // Rand um die ganze Schlange: So weit reicht sie, genau da stößt man an. Die eigene hat einen weißen
+    const edge = new THREE.MeshBasicMaterial({ color: i === mine ? '#ffffff' : INK, side: THREE.BackSide });
+    const rim = new THREE.InstancedMesh(beadGeo, edge, MAX);
+    rim.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    rim.frustumCulled = false;
     const dark = new THREE.Color(color);
     const pale = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.55);
     for (let k = 0; k < MAX; k++) beads.setColorAt(k, k % 4 === 3 ? pale : dark);
     const head = new THREE.Group();
     const skull = m(beadGeo, color, 0, 0, 0, lit(color, 0.1));
     skull.scale.set(1, 0.85, 1.12);
-    head.add(skull);
+    const skin = new THREE.Mesh(beadGeo, edge);
+    skin.scale.copy(skull.scale).multiplyScalar(1.13);
+    head.add(skull, skin);
     for (const s of [-1, 1]) head.add(m(ico(0.34, 2), '#ffffff', s * 0.52, 0.5, 0.52, { shadow: false }), m(ico(0.19, 2), '#1d1b26', s * 0.58, 0.68, 0.72, { shadow: false }));
     // Die eigene Figur reitet vorn mit
     const f = figure(ctx.players[id].char, 0.62);
     const tag = nameTag(ctx, id, 0.62);
-    world.add(beads, head, f.g, tag);
-    return { id, i, color, beads, head, f, tag, path: [] as [number, number][], len: SNAKE.start as number, st: -1, pop: 0, hx: 0, hz: 0 };
+    world.add(beads, rim, head, f.g, tag);
+    return { id, i, color, mat, flash: 0, beads, rim, head, f, tag, path: [] as [number, number][], len: SNAKE.start as number, st: -1, pop: 0, hx: 0, hz: 0 };
   });
+
+  // Hier hat es gekracht
+  const crash = new THREE.Group();
+  const boom = ring(0.8, '#ef476f', 0.16);
+  const zack = textSprite('Zack!', { bg: '#ffd166', color: '#1d1b26', size: 48, scale: 0.95 });
+  zack.position.y = 1.7;
+  crash.add(boom, zack);
+  crash.visible = false;
+  world.add(crash);
+  let crashT = 0;
 
   let turn = 0;
   st.fit((aspect) => {
@@ -101,11 +122,46 @@ export const snake: MgStart = (ctx) => {
     world.rotation.y = turn;
   });
 
-  const hud = hudTop(st.hud, SNAKE.duration / 1000, mine >= 0 ? 'Friss Streusel! Stoß mit dem Kopf gegen keine andere Schlange.' : '');
-  const joy =
-    mine >= 0
-      ? joystick(ctx.root, 'Flitzen', (i) => ctx.rt.input(turn ? { x: i.y, y: -i.x, b: i.b } : i))
-      : null;
+  const hud = hudTop(st.hud, SNAKE.duration / 1000, mine >= 0 ? 'Friss Streusel! Fahr mit dem Kopf gegen keine andere Schlange.' : '');
+  const flip = (i: Readonly<RtInput>): RtInput => (turn ? { x: i.y, y: -i.x, b: i.b } : { ...i });
+  const joy = mine >= 0 ? joystick(ctx.root, 'Flitzen', (i) => ctx.rt.input(flip(i)), { follow: true }) : null;
+
+  /**
+   * Die eigene Schlange folgt dem Daumen sofort: Sie wird hier genauso gelenkt wie beim Host und nur sanft
+   * an dessen Stand herangezogen. Sonst sähe man jede Lenkbewegung erst nach dem Weg hin und zurück.
+   */
+  const own = { x: 0, z: 0, h: 0, want: 0, on: false };
+  const glide = (p: { x: number; z: number; h: number }, v: number, dt: number) => {
+    p.h = steer(p.h, own.want, dt);
+    p.x = Math.max(SNAKE.r - W, Math.min(W - SNAKE.r, p.x + Math.sin(p.h) * v * dt));
+    p.z = Math.max(SNAKE.r - D, Math.min(D - SNAKE.r, p.z + Math.cos(p.h) * v * dt));
+  };
+  const drive = (dt: number) => {
+    const last = ctx.rt.snaps().at(-1);
+    if (!last || !joy) return;
+    const [x, z, h, state, len] = last.s.p[ctx.me];
+    const run = last.s.t > 0 && last.s.t < SNAKE.duration;
+    if (!own.on || state === SS.out || !run) {
+      Object.assign(own, { x, z, h, want: h, on: run && state !== SS.out });
+      return;
+    }
+    const i = flip(joy.now);
+    if (Math.hypot(i.x, i.y) > SNAKE.dead) own.want = Math.atan2(i.x, -i.y);
+    const v = pace(len, i.b && len > SNAKE.start && state !== SS.safe);
+    glide(own, v, dt);
+    // Wo der Host uns jetzt ungefähr hat
+    const host = { x, z, h };
+    const age = Math.min(0.25, (performance.now() - last.at) / 1000);
+    for (let k = 0; k < 4; k++) glide(host, v, age / 4);
+    const off = Math.hypot(host.x - own.x, host.z - own.z);
+    if (off > 2.5) Object.assign(own, host);
+    else {
+      const k = Math.min(1, dt * 3);
+      own.x += (host.x - own.x) * k;
+      own.z += (host.z - own.z) * k;
+      own.h += Math.atan2(Math.sin(host.h - own.h), Math.cos(host.h - own.h)) * Math.min(1, dt * 1.5);
+    }
+  };
 
   const d3 = new THREE.Object3D();
   const v = new THREE.Vector3();
@@ -117,6 +173,8 @@ export const snake: MgStart = (ctx) => {
     const cur = sampleSnap(buf, ctx.rt.delay);
     if (!cur) return;
     const raw = rawSnap(buf, cur.t)!;
+    drive(dt);
+    const now = performance.now();
     // Futter und ganze Körper kommen nur ab und zu mit
     for (let i = buf.length - 1; i >= 0; i--) {
       const s = buf[i].s;
@@ -129,6 +187,7 @@ export const snake: MgStart = (ctx) => {
         if (code === f.code) return;
         if (f.code >= 0 && !first && !k) fx.burst(world.localToWorld(v.set(f.x, 0.6, f.z)), ['#ffd166', '#ffffff', '#ef476f'], 20, 4, 7);
         f.code = code;
+        f.gone = 0;
         f.s = first ? 1 : 0;
         if (code >= 0) [f.x, f.z] = unpackXZ(code);
       });
@@ -145,7 +204,9 @@ export const snake: MgStart = (ctx) => {
     }
     crumbs.count = SNAKE.slots;
     food.forEach((f, k) => {
-      f.s = Math.min(1, f.s + dt * 5);
+      // Was man selbst erwischt, ist gleich weg
+      if (own.on && f.code >= 0 && f.gone < now && Math.hypot(f.x - own.x, f.z - own.z) < SNAKE.eat) f.gone = now + 500;
+      f.s = Math.max(0.0001, Math.min(1, f.s + dt * (f.gone > now ? -14 : 5)));
       if (!k) return;
       d3.position.set(f.x, 0.2, f.z);
       d3.rotation.set(Math.PI / 2, 0, k * 1.7);
@@ -165,8 +226,10 @@ export const snake: MgStart = (ctx) => {
     let top = 0;
     for (const id of ids) top = Math.max(top, raw.p[id][4]);
     worms.forEach((w) => {
-      const [x, z, h] = cur.p[w.id];
-      const [, , , state, len] = raw.p[w.id];
+      const self = w.i === mine && own.on;
+      const [x, z, h] = self ? [own.x, own.z, own.h] : cur.p[w.id];
+      // Geplatzt oder nicht: beim eigenen zählt der neueste Stand
+      const [, , , state, len] = (w.i === mine ? buf[buf.length - 1].s : raw).p[w.id];
       const alive = state !== SS.out;
       if (state !== w.st) {
         if (state === SS.out && w.st >= 0) {
@@ -194,7 +257,9 @@ export const snake: MgStart = (ctx) => {
       w.pop = Math.max(0, w.pop - dt * 5);
       const R = thick(len);
       const seen = state !== SS.safe || Math.sin(t * 22) > -0.35;
-      w.beads.visible = w.head.visible = alive && seen;
+      w.beads.visible = w.rim.visible = w.head.visible = alive && seen;
+      w.flash = Math.max(0, w.flash - dt * 1.6);
+      w.mat.emissiveIntensity = w.flash * (0.45 + 0.35 * Math.sin(t * 26));
       w.f.g.visible = alive && seen;
       w.tag.visible = alive;
       // Kugeln am Weg entlang, hinten dünner
@@ -208,23 +273,26 @@ export const snake: MgStart = (ctx) => {
         const seg = Math.hypot(qx - px, qz - pz);
         while (acc + seg >= want && n < MAX && want < total) {
           const u = seg ? (want - acc) / seg : 0;
-          const tail = Math.min(1, (total - want) / 1.4 + 0.35);
+          const tail = taper(total - want);
           const bulge = w.pop ? Math.max(0, 1 - Math.abs(want - (1 - w.pop) * 5) * 1.2) * 0.22 : 0;
           d3.position.set(px + (qx - px) * u, 0.08 + R * tail * 0.8, pz + (qz - pz) * u);
           d3.rotation.set(0, 0, 0);
           d3.scale.setScalar(R * (tail + bulge));
           d3.updateMatrix();
-          w.beads.setMatrixAt(n++, d3.matrix);
+          w.beads.setMatrixAt(n, d3.matrix);
+          d3.scale.setScalar(R * (tail + bulge) + RIM);
+          d3.updateMatrix();
+          w.rim.setMatrixAt(n++, d3.matrix);
           want += BEAD;
         }
         acc += seg;
         [px, pz] = [qx, qz];
       }
-      w.beads.count = n;
-      w.beads.instanceMatrix.needsUpdate = true;
+      w.beads.count = w.rim.count = n;
+      w.beads.instanceMatrix.needsUpdate = w.rim.instanceMatrix.needsUpdate = true;
       w.head.position.set(x, 0.1 + R, z);
       w.head.rotation.y = h;
-      w.head.scale.setScalar(R * 1.28 * (1 + w.pop * 0.12));
+      w.head.scale.setScalar(R * HEAD * (1 + w.pop * 0.12));
       w.f.g.position.set(x - Math.sin(h) * 0.32, 0.1 + R * 1.75, z - Math.cos(h) * 0.32);
       w.f.g.rotation.y = h;
       w.f.body.position.y = Math.abs(Math.sin(t * (state === SS.dash ? 18 : 9) + w.i)) * 0.08;
@@ -236,11 +304,23 @@ export const snake: MgStart = (ctx) => {
     if (raw.w[SN.bursts] > bursts) {
       bursts = raw.w[SN.bursts];
       const [who, by] = [raw.w[SN.who], raw.w[SN.by]];
-      if (mine >= 0 && who === mine) hud.say(by >= 0 ? `Geplatzt! ${nameOf(ctx, ids[by])} war im Weg` : 'Geplatzt!', 1700);
+      // Zeigen, wo es war und an wem
+      const [bx, bz] = unpackXZ(raw.w[SN.at]);
+      crash.position.set(bx, 0.15, bz);
+      crash.rotation.y = -turn;
+      crashT = 1.1;
+      if (by >= 0) worms[by].flash = 1;
+      if (mine >= 0 && who === mine) hud.say(by >= 0 ? `Dein Kopf ist gegen ${nameOf(ctx, ids[by])} gestoßen!` : 'Geplatzt!', 1700);
       else if (mine >= 0 && by === mine) {
         sfx.good();
         hud.say(`${nameOf(ctx, ids[who])} ist an dir geplatzt!`, 1500);
       }
+    }
+    crashT -= dt;
+    crash.visible = crashT > 0;
+    if (crash.visible) {
+      boom.scale.setScalar(0.6 + (1.1 - crashT) * 1.3);
+      zack.position.y = 1.7 + (1.1 - crashT) * 0.7;
     }
     if (mine >= 0) {
       const w = worms[mine];

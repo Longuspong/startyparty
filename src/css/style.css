@@ -385,6 +385,16 @@ input.code {
 .joy.solo .joybtn {
   display: none;
 }
+/* Ganze untere Fläche zum Lenken, der Knopf liegt darüber */
+.joy.wide .joyzone {
+  width: 100%;
+  height: 72%;
+}
+.joy.wide .joybase {
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+}
 .joyhint {
   position: absolute;
   left: 22px;

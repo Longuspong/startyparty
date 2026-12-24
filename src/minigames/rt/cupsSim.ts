@@ -5,8 +5,8 @@ import type { RtInput, RtSim, RtSnap } from './types';
 
 /**
  * Hütchenspieler (1 gegen 1): Unter einem von drei gleichen Hüten liegt ein Stern. Einer vertauscht die Hüte
- * selbst (zwei Plätze antippen), der andere verfolgt den Stern mit den Augen und zeigt darauf. Dann wird getauscht.
- * Jede Runde werden die Hüte schneller. Bei Gleichstand gibt es höchstens zwei Zusatzrunden.
+ * selbst (Hut um Hut antippen: jeder Tipp tauscht), der andere verfolgt den Stern mit den Augen und zeigt darauf.
+ * Dann wird getauscht. Die Hüte werden in jeder Runde schneller und ziehen auch beim Mischen an. Bei Gleichstand gibt es höchstens zwei Zusatzrunden.
  * Wo der Stern liegt, steht nur beim Zeigen und Aufdecken im Schnappschuss.
  */
 export const CUPS = {
@@ -18,9 +18,13 @@ export const CUPS = {
   pick: 6,
   reveal: 2.1,
   /** So lange dauert ein Tausch, je Runde (s) */
-  swap: [0.5, 0.4, 0.32, 0.27, 0.23],
+  swap: [0.33, 0.26, 0.21, 0.18, 0.16],
+  /** Beim Mischen wird es schneller: Dauer am Anfang und am Ende (mal swap) */
+  ramp: [1.25, 0.8],
+  /** So viele Tipps merkt sich das Spiel im Voraus */
+  queue: 3,
   /** Trödelt der Mischer so lange (s), vertauscht das Spiel selbst zwei Hüte */
-  idle: 1.3,
+  idle: 0.7,
   duration: 165000,
 };
 export const CP = { show: 0, mix: 1, pick: 2, reveal: 3, end: 4 } as const;
@@ -84,19 +88,19 @@ export function cupsSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
       const g = 1 - m;
       if (phase === CP.show && pt >= CUPS.show) go(CP.mix);
       else if (phase === CP.mix) {
-        const D = CUPS.swap[Math.min(round(), CUPS.swap.length - 1)];
+        const D = CUPS.swap[Math.min(round(), CUPS.swap.length - 1)] * (CUPS.ramp[0] + (CUPS.ramp[1] - CUPS.ramp[0]) * Math.min(1, pt / CUPS.mix));
         if (bots.has(ids[m])) {
           if (!swap && !queue.length && pt >= botAt) {
             let q = rng.int(0, 2);
             if (q === last && rng.chance(0.7)) q = (q + 1 + rng.int(0, 1)) % 3;
             queue.push(q);
-            botAt = pt + D + bySkill(diff(m), 0.32, 0.16, 0.05) * (0.5 + rng.next());
+            botAt = pt + D + bySkill(diff(m), 0.28, 0.12, 0.03) * (0.5 + rng.next());
           }
         } else {
           const inp = inputs[ids[m]];
           const req = Math.round((inp?.y ?? 0) * 100);
           const q = Math.round((inp?.x ?? 0) * 10) - 1;
-          if (inp?.b && req !== seen[m] && q >= 0 && q < 3 && queue.length < 1) {
+          if (inp?.b && req !== seen[m] && q >= 0 && q < 3 && queue.length < CUPS.queue) {
             seen[m] = req;
             queue.push(q);
           }
@@ -108,7 +112,7 @@ export function cupsSim(teams: string[][], rng: Rng, diffs: Record<string, Diffi
           [order[a], order[b]] = [order[b], order[a]];
           // Ein Bot verliert den Hut beim Kreuzen auch mal aus den Augen, bei schnellen Hüten öfter
           const two = [order[a], order[b]];
-          if (two.includes(eye) && rng.chance(bySkill(diff(g), 0.09, 0.05, 0.02) * (0.5 / D) ** 1.4)) eye = rng.pick(two);
+          if (two.includes(eye) && rng.chance(bySkill(diff(g), 0.08, 0.045, 0.018) * (0.33 / D) ** 1.3)) eye = rng.pick(two);
           last = swap.pair;
           swap = null;
         }

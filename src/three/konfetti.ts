@@ -4,16 +4,19 @@ import { CONF, INK, PINK, SUN, VIOLET, bake, bow, box, cyl, ico, lit, m, rnd, sh
 export type Mood = 'happy' | 'talk' | 'wink' | 'wow' | 'sad' | 'sly' | 'laugh' | 'sleepy';
 export type Pose = 'hello' | 'show' | 'point' | 'mic' | 'shrug' | 'cheer' | 'rest';
 
-/** Handschuh: x, y, z und Drehung */
-type Hand = [number, number, number, number];
+/** Handform: geschlossen, Zeigefinger oder Daumen hoch (nie mehr Finger auf einmal, das wirkt künstlich) */
+type Grip = 'fist' | 'index' | 'thumb';
+const GRIPS: Grip[] = ['fist', 'index', 'thumb'];
+/** Handschuh: x, y, z, Drehung und Handform */
+type Hand = [number, number, number, number, Grip];
 const POSE: Record<Pose, { l: Hand; r: Hand; lean?: number }> = {
-  hello: { l: [-0.98, 0.62, 0.25, 0.3], r: [1.02, 1.42, 0.2, -0.35] },
-  show: { l: [-1.0, 1.12, 0.35, 0.9], r: [0.92, 0.55, 0.35, -0.3], lean: 0.08 },
-  point: { l: [-0.92, 0.5, 0.4, 0.2], r: [1.08, 1.02, 0.35, -1.1], lean: -0.06 },
-  mic: { l: [-1.02, 0.8, 0.3, 0.5], r: [0.56, 0.36, 0.95, -0.15] },
-  shrug: { l: [-1.08, 0.86, 0.2, 1.25], r: [1.08, 0.86, 0.2, -1.25] },
-  cheer: { l: [-0.95, 1.6, 0.1, 0.35], r: [0.95, 1.6, 0.1, -0.35] },
-  rest: { l: [-0.9, 0.38, 0.3, 0.15], r: [0.9, 0.38, 0.3, -0.15] },
+  hello: { l: [-0.96, 0.56, 0.3, 0.3, 'fist'], r: [1.04, 1.3, 0.3, -0.05, 'thumb'] },
+  show: { l: [-1.02, 1.12, 0.35, 0.75, 'index'], r: [0.92, 0.52, 0.35, -0.3, 'fist'], lean: 0.08 },
+  point: { l: [-0.92, 0.5, 0.4, 0.2, 'fist'], r: [0.98, 1.02, 0.4, -1.1, 'index'], lean: -0.06 },
+  mic: { l: [-1.02, 0.92, 0.3, 0.2, 'index'], r: [0.56, 0.36, 0.95, -0.15, 'fist'] },
+  shrug: { l: [-1.08, 0.8, 0.25, 1.1, 'fist'], r: [1.08, 0.8, 0.25, -1.1, 'fist'] },
+  cheer: { l: [-1.0, 1.5, 0.2, 0.05, 'thumb'], r: [1.0, 1.5, 0.2, -0.05, 'thumb'] },
+  rest: { l: [-0.9, 0.38, 0.3, 0.15, 'fist'], r: [0.9, 0.38, 0.3, -0.15, 'fist'] },
 };
 const MOODS: Mood[] = ['happy', 'talk', 'wink', 'wow', 'sad', 'sly', 'laugh', 'sleepy'];
 
@@ -31,11 +34,23 @@ function flakeGeo(kind: number, s: number) {
   return g;
 }
 
-function glove(open = true) {
+/** Rechter Handschuh (der linke ist gespiegelt); der Körper liegt links davon */
+function glove(grip: Grip) {
   const g = new THREE.Group();
   const e = lit('#ffffff', 0.22);
-  g.add(m(ico(0.155), '#ffffff', 0, 0, 0, { sy: 1.05, sz: 0.72, ...e }), m(cyl(0.115, 0.135, 0.09, 8), VIOLET, 0, -0.17, 0));
-  if (open) for (const x of [-0.1, 0, 0.1]) g.add(m(new THREE.CapsuleGeometry(0.048, 0.1, 2, 6), '#ffffff', x, 0.19 - Math.abs(x) * 0.35, 0, { rz: -x * 2.6, ...e }));
+  const finger = (r: number, len: number, x: number, y: number, z: number, rz: number) => g.add(m(new THREE.CapsuleGeometry(r, len, 3, 8), '#ffffff', x, y, z, { rz, ...e }));
+  if (grip === 'thumb') {
+    // Faust von der Seite: Manschette zum Körper hin, vier eingerollte Finger übereinander, Daumen nach oben
+    g.add(m(ico(0.165, 2), '#ffffff', 0, 0, 0, { sx: 1.06, sz: 0.8, ...e }), m(cyl(0.12, 0.135, 0.09, 8), VIOLET, -0.185, -0.03, 0, { rz: Math.PI / 2 }));
+    for (let i = 0; i < 4; i++) finger(0.041, 0.1, 0.045 - i * 0.006, 0.09 - i * 0.068, 0.125 - Math.abs(i - 1.3) * 0.012, Math.PI / 2);
+    finger(0.062, 0.14, -0.035, 0.225, 0.02, 0.1);
+    return g;
+  }
+  g.add(m(ico(0.165, 2), '#ffffff', 0, 0, 0, { sy: 1.04, sz: 0.8, ...e }), m(cyl(0.115, 0.135, 0.09, 8), VIOLET, 0, -0.18, 0));
+  // Eingerollte Finger, der Daumen liegt darüber
+  for (let i = grip === 'index' ? 1 : 0; i < 4; i++) finger(0.04, 0.09, -0.075 + i * 0.066, 0.045 - Math.abs(i - 1.2) * 0.014, 0.125 - Math.abs(i - 1.5) * 0.012, 0);
+  finger(0.044, 0.09, -0.06, -0.045, 0.16, 1.15);
+  if (grip === 'index') finger(0.055, 0.17, -0.03, 0.24, 0.02, 0);
   return g;
 }
 
@@ -144,7 +159,7 @@ export class Konfetti {
   private body = new THREE.Group();
   private faces = {} as Record<Mood, Face>;
   private hat = topHat();
-  private hands: Record<'l' | 'r', THREE.Group>;
+  private hands: Record<'l' | 'r', { g: THREE.Group; grips: Record<Grip, THREE.Object3D>; now: Grip; pop: number }>;
   private micro: THREE.Group;
   private bits: { o: THREE.Mesh; v: THREE.Vector3; spin: number; life: number }[] = [];
   private blinkAt = 2;
@@ -172,14 +187,18 @@ export class Konfetti {
     b.position.set(0, 0.36, front(0, 0.38) + 0.17);
     body.add(b);
     const hand = (k: 'l' | 'r') => {
-      const w = bake(glove());
-      w.scale.setScalar(1.12);
-      if (k === 'l') w.scale.x *= -1;
-      const [x, y, z, a] = POSE[this.pose][k];
+      const w = new THREE.Group();
+      const [x, y, z, a, now] = POSE[this.pose][k];
+      const grips = {} as Record<Grip, THREE.Object3D>;
+      for (const q of GRIPS) {
+        const o = (grips[q] = bake(glove(q)));
+        o.visible = q === now;
+        w.add(o);
+      }
       w.position.set(x, y, z);
       w.rotation.z = a;
       this.group.add(w);
-      return w;
+      return { g: w, grips, now, pop: 1 };
     };
     this.hands = { l: hand('l'), r: hand('r') };
     this.micro = new THREE.Group();
@@ -275,17 +294,28 @@ export class Konfetti {
 
     // Handschuhe
     for (const k of ['l', 'r'] as const) {
-      const [x, y, z, a] = POSE[this.pose][k];
+      const [x, y, z, a, grip] = POSE[this.pose][k];
       const s = k === 'l' ? -1 : 1;
-      const o = this.hands[k];
+      const hd = this.hands[k];
+      const o = hd.g;
+      // Neue Handform: mit einem kleinen Plopp
+      if (hd.now !== grip) {
+        hd.grips[hd.now].visible = false;
+        hd.grips[grip].visible = true;
+        hd.now = grip;
+        hd.pop = 0;
+      }
+      hd.pop = Math.min(1, hd.pop + dt * 5);
+      const size = 1.12 * (1 + Math.sin(hd.pop * Math.PI) * 0.18);
+      o.scale.set(size * s, size, size);
       const e = Math.min(1, dt * 9);
       const gest = this.talking ? 0.07 : 0.025;
-      const wave = this.pose === 'hello' && k === 'r' ? Math.sin(t * 7) * 0.35 : this.pose === 'cheer' ? Math.sin(t * 9 + s) * 0.25 : 0;
+      const wave = this.pose === 'hello' && k === 'r' ? Math.sin(t * 5) * 0.14 : this.pose === 'cheer' ? Math.sin(t * 8 + s) * 0.14 : 0;
       o.position.set(lerp(o.position.x, x + Math.sin(t * 3.1 + s) * gest * 0.6, e), lerp(o.position.y, y + jump * 0.4 + Math.sin(t * 3.7 + s * 1.3) * gest, e), lerp(o.position.z, z, e));
       o.rotation.z = lerp(o.rotation.z, a + wave, e);
     }
     this.micro.visible = this.pose === 'mic';
-    const rh = this.hands.r.position;
+    const rh = this.hands.r.g.position;
     this.micro.position.set(rh.x - 0.03, rh.y + 0.12, rh.z + 0.12);
 
     // Er verliert beim Reden, Lachen und Hüpfen ein paar Schnipsel

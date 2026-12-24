@@ -105,9 +105,14 @@ describe('Hütchenspieler', () => {
     expect(go(sim, 0.2, { [eye]: mixInput(0, 1) }).w[CW.count]).toBe(0);
     const before = s.w.slice(CW.order);
     go(sim, DT, { [mix]: mixInput(pairOf(2, 0), 1) });
-    s = go(sim, CUPS.swap[0] + 0.1, { [mix]: mixInput(pairOf(2, 0), 1) });
+    s = go(sim, CUPS.swap[0] * CUPS.ramp[0] + 0.1, { [mix]: mixInput(pairOf(2, 0), 1) });
     expect(s.w[CW.count]).toBe(1);
     expect(s.w.slice(CW.order)).toEqual([before[2], before[1], before[0]]);
+    // Schnelle Tipps gehen nicht verloren: Das Spiel merkt sie sich
+    go(sim, DT, { [mix]: mixInput(0, 2) });
+    go(sim, DT, { [mix]: mixInput(1, 3) });
+    s = go(sim, CUPS.swap[0] * CUPS.ramp[0] * 2 + 0.1, { [mix]: mixInput(1, 3) });
+    expect(s.w[CW.count]).toBe(3);
     // Mischt keiner, mischt das Spiel
     s = go(sim, CUPS.mix);
     expect(s.w[CW.count]).toBeGreaterThan(2);
@@ -157,32 +162,50 @@ describe('Buddel-Duell', () => {
 
 describe('Schaumstoff-Duell', () => {
   const S = FOAM.wind + FOAM.grace;
-  it('Treffer schiebt eins, Abwehr zwei, zu früh abgewehrt steht man offen da', () => {
+  it('Treffer schiebt eins, Abwehr bringt ins Taumeln, danebengewehrt zählt ein Treffer doppelt', () => {
     const sim = foamSim(DUEL, makeRng(1), {}, FOAM.duration);
     let s = go(sim, S + 0.1, { a: foamInput(true, 1) });
     expect(s.w[FW.pos]).toBe(1);
     expect(s.p.b[0]).toBe(FS.hurt);
     go(sim, 1, { a: foamInput(true, 1) });
-    // b wehrt kurz vor dem Einschlag ab
+    // b wehrt kurz vor dem Einschlag ab: keiner rutscht, aber a taumelt, und der Gegenstich kommt noch an
     go(sim, S - 0.15, { a: foamInput(true, 2) });
     s = go(sim, 0.25, { a: foamInput(true, 2), b: foamInput(false, 1) });
-    expect(s.w[FW.pos]).toBe(-1);
+    expect(s.w[FW.pos]).toBe(1);
     expect(s.p.a[0]).toBe(FS.stun);
-    go(sim, 1.2, { a: foamInput(true, 2), b: foamInput(false, 1) });
-    // zu früh: b wehrt sofort ab, der Stich kommt erst danach
-    go(sim, 0.05, { b: foamInput(false, 2) });
-    s = go(sim, S + 0.05, { a: foamInput(true, 3), b: foamInput(false, 2) });
+    s = go(sim, S + 0.05, { a: foamInput(true, 2), b: foamInput(true, 2) });
     expect(s.w[FW.pos]).toBe(0);
+    go(sim, 1.2, { a: foamInput(true, 2), b: foamInput(true, 2) });
+    // b wehrt ab, obwohl kein Stich kommt, und steht dann offen da
+    s = go(sim, FOAM.guard + FOAM.grace + 0.05, { b: foamInput(false, 3) });
+    expect(s.p.b[0]).toBe(FS.open);
+    s = go(sim, S + 0.05, { a: foamInput(true, 3), b: foamInput(false, 3) });
+    expect(s.w[FW.ev]).toBe(4);
+    expect(s.w[FW.pos]).toBe(FOAM.full);
   });
-  it('täuschen: aus dem Ausholen heraus abwehren; zweimal ins Wasser gewinnt', () => {
+  it('antäuschen lockt die Abwehr hervor, ohne selbst offen dazustehen; zweimal ins Wasser gewinnt', () => {
     const sim = foamSim(DUEL, makeRng(1), {}, FOAM.duration);
     go(sim, 0.15, { a: foamInput(true, 1) });
-    expect(go(sim, 0.1, { a: foamInput(false, 2) }).p.a[0]).toBe(FS.guard);
-    let n = 2;
+    // b fällt darauf herein, a ist gleich wieder bereit und trifft den offenen b
+    expect(go(sim, 0.06, { a: foamInput(false, 2), b: foamInput(false, 1) }).p.a[0]).toBe(FS.fake);
+    expect(go(sim, FOAM.fake + 0.05, { a: foamInput(false, 2), b: foamInput(false, 1) }).p.a[0]).toBe(FS.idle);
+    expect(go(sim, S + 0.05, { a: foamInput(true, 3), b: foamInput(false, 1) }).w[FW.pos]).toBe(FOAM.full);
+    let n = 3;
     for (let k = 0; k < 30 && !sim.done(); k++) go(sim, 1.4, { a: foamInput(true, ++n) });
     expect(sim.done()).toBe(true);
     expect(sim.scores().a).toBeGreaterThanOrEqual(FOAM.need * 20);
     expect(sim.scores().b).toBeLessThan(20);
+  });
+  it('wer nur blind abwehrt oder nur blind sticht, verliert gegen den mittleren Bot meistens', () => {
+    for (const stab of [false, true]) {
+      let lost = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const sim = foamSim(DUEL, makeRng(seed * 5), { b: 'medium' }, FOAM.duration);
+        for (let k = 0; k < 90 && !sim.done(); k++) go(sim, stab ? 0.8 : 1.3, { a: foamInput(stab, k + 1) }, new Set(['b']));
+        if (sim.scores().b > sim.scores().a) lost++;
+      }
+      expect(lost, stab ? 'nur stechen' : 'nur abwehren').toBeGreaterThan(12);
+    }
   });
 });
 

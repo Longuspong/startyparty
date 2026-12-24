@@ -636,7 +636,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Nimmersatt',
     cat: 'ffa',
     shared: true,
-    rules: `Du lenkst eine Schlange, die immer weitergleitet. Friss Streusel, dann wirst du länger; der Stern zählt ${SNAKE.star}. Fährst du mit dem Kopf gegen eine andere Schlange, platzt du: Die Hälfte bleibt als Futter liegen, und du kommst kürzer wieder. Schneide den anderen also den Weg ab! Der Rand und dein eigener Körper tun dir nichts. Mit „Flitzen“ bist du schneller, aber das kostet Länge. Wer nach 60 Sekunden am längsten ist, gewinnt.`,
+    rules: `Du lenkst eine Schlange, die immer weitergleitet. Friss Streusel, dann wirst du länger; der Stern zählt ${SNAKE.star}. Fährst du mit dem Kopf gegen eine andere Schlange, platzt du: Die Hälfte bleibt als Futter liegen, und du kommst kürzer wieder. Stoßen zwei Köpfe zusammen, platzt die kürzere. Schneide den anderen also den Weg ab! Der Rand und dein eigener Körper tun dir nichts. Mit „Flitzen“ bist du schneller, aber das kostet Länge. Wer nach 60 Sekunden am längsten ist, gewinnt.`,
     controls: 'Finger ziehen = lenken · Flitzen gedrückt halten = schneller',
     duration: SNAKE.duration,
     higherBetter: true,
@@ -670,8 +670,8 @@ export const MINIGAMES: MinigameDef[] = [
     cat: '2v2',
     shared: true,
     turnBased: true,
-    rules: `Unter einem von drei gleichen Hüten liegt ein Stern. Einer mischt: Er tippt zwei Hüte an, und sie tauschen die Plätze. Der andere passt auf und zeigt am Ende auf einen Hut. Dann wechselt ihr. ${CUPS.rounds} Runden, und jede ist schneller als die davor. Wer mehr Sterne findet, gewinnt. Bei Gleichstand geht es noch höchstens ${CUPS.extra} Runden weiter.`,
-    controls: 'Mischen: zwei Hüte antippen · Suchen: einen Hut antippen',
+    rules: `Unter einem von drei gleichen Hüten liegt ein Stern. Einer mischt: Er tippt schnell Hut um Hut an, und mit jedem Tipp tauschen zwei Hüte die Plätze. Der andere passt auf und zeigt am Ende auf einen Hut. Dann wechselt ihr. ${CUPS.rounds} Runden, und jede ist schneller als die davor. Wer mehr Sterne findet, gewinnt. Bei Gleichstand geht es noch höchstens ${CUPS.extra} Runden weiter.`,
+    controls: 'Mischen: Hut um Hut antippen · Suchen: einen Hut antippen',
     duration: CUPS.duration,
     higherBetter: true,
     worst: 0,
@@ -705,7 +705,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Schaumstoff-Duell',
     cat: '2v2',
     shared: true,
-    rules: 'Ihr steht auf einem Steg, jeder mit einer Schwimmnudel. Ein Stich schiebt den anderen einen Schritt zurück. Wehrst du ihn genau im richtigen Moment ab, muss der Angreifer sogar zwei Schritte zurück. Wehrst du zu früh ab, stehst du kurz offen da. Kleiner Trick: Stechen und sofort abwehren täuscht einen Stich nur an. Wer den anderen zweimal ins Wasser schubst, gewinnt. Ist vorher die Zeit um, zählt, wer öfter geschubst hat, dann, wer weiter vorn steht.',
+    rules: 'Ihr steht auf einem Steg, jeder mit einer Schwimmnudel. Ein Stich schiebt den anderen einen Schritt zurück. Wehrst du ihn ab, taumelt der Angreifer: deine Chance zum Gegenstich! Abwehren ohne Stich geht daneben, dann stehst du offen da, und ein Treffer schiebt dich gleich zwei Schritte zurück. Kleiner Trick: Stechen und sofort abwehren täuscht den Stich nur an und lockt den anderen aus der Deckung. Wer den anderen zweimal ins Wasser schubst, gewinnt. Ist vorher die Zeit um, zählt, wer öfter geschubst hat, dann, wer weiter vorn steht.',
     controls: 'Kurz antippen: links abwehren, rechts stechen',
     duration: FOAM.duration + FOAM.golden,
     higherBetter: true,
@@ -834,8 +834,8 @@ export const SLOTS: Record<string, Slot[]> = {
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 
-/** So viele müssen mitspielen: „Jeder gegen jeden“ allein (Schatztruhen, Rüber damit!) braucht drei, 2 gegen 2 vier. Gilt auch im Testmodus. */
-const NEED: Record<Slot, number> = { duel: 2, '1v3': 2, ffa: 3, '2v2': 4 };
+/** So viele müssen mitspielen: „Jeder gegen jeden“ allein (Schatztruhen, Rüber damit!) und „Einer gegen alle“ (Maulwurf-Jagd …) brauchen drei, 2 gegen 2 vier. Gilt auch im Testmodus. */
+export const NEED: Record<Slot, number> = { duel: 2, '1v3': 3, ffa: 3, '2v2': 4 };
 export const fitsPlayers = (m: MinigameDef, players: number) => !SLOTS[m.id] || SLOTS[m.id].some((s) => players >= NEED[s]);
 
 /** Kategorie einer Aufstellung */

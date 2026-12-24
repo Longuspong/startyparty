@@ -105,13 +105,14 @@ export const cups: MgStart = (ctx) => {
             if (finding) {
               choice = i;
               sfx.tap();
-            } else if (sel < 0 || sel === i) {
-              sel = sel === i ? -1 : i;
+            } else if (sel < 0) {
+              sel = i;
               sfx.tap();
-            } else {
+            } else if (sel !== i) {
+              // Der Hut bleibt in der Hand: Jeder weitere Tipp ist gleich der nächste Tausch
               pair = pairOf(sel, i);
               req = (req + 1) % 50;
-              sel = -1;
+              sel = i;
               told = true;
             }
             out?.send();
@@ -145,7 +146,7 @@ export const cups: MgStart = (ctx) => {
         if (clock >= 0) sfx.turn();
         hud.say(!me ? `${nameOf(ctx, ids[mix])} mischt` : mix === mine ? 'Du mischst gleich. Bring den anderen durcheinander!' : `${other} mischt. Merk dir den Stern!`, 2300);
         hud.goal(r > CUPS.rounds ? 'Stechen' : `Runde ${r}/${CUPS.rounds}`);
-      } else if (phase === CP.mix) hud.say(!me ? '' : mix === mine ? 'Tipp zwei Hüte an, sie tauschen!' : 'Nicht aus den Augen lassen …', 2600);
+      } else if (phase === CP.mix) hud.say(!me ? '' : mix === mine ? 'Tipp schnell Hut um Hut an: Jeder Tipp tauscht!' : 'Nicht aus den Augen lassen …', 2600);
       else if (phase === CP.pick) {
         sfx.good();
         if (mix !== mine) vibrate(25);
@@ -219,7 +220,7 @@ export const cups: MgStart = (ctx) => {
     });
     if (mixing && !told && w[CW.left] < CUPS.mix - 2.2) {
       told = true;
-      if (pair < 0) hud.say('Tipp erst einen Hut an, dann einen zweiten.', 2200);
+      if (pair < 0) hud.say('Tipp einen Hut an, dann den nächsten, dann wieder einen …', 2200);
     }
     hud.left((phase === CP.mix || phase === CP.pick) && clock >= 0 ? w[CW.left] : null);
   });

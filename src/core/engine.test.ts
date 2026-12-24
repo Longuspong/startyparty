@@ -1126,6 +1126,18 @@ describe('Ruder-Rennen', () => {
 });
 
 describe('Lichtspur', () => {
+  it('Ergebnis ist die echte Fahrzeit, nicht die volle Rundenzeit', async () => {
+    const { trailSim } = await import('../minigames/rt/trailSim');
+    const { makeRng } = await import('./rng');
+    for (let seed = 1; seed <= 8; seed++) {
+      const sim = trailSim([['a'], ['b']], makeRng(seed), { a: 'easy', b: 'hard' }, 45000);
+      let n = 0;
+      for (; n < 45 * 30 + 10 && !sim.done(); n++) sim.step(1 / 30, {}, new Set(['a', 'b']));
+      const v = Object.values(sim.scores());
+      expect(Math.max(...v)).toBeLessThanOrEqual(n / 30 + 0.2);
+      expect(Math.max(...v) - Math.min(...v)).toBeLessThan(4);
+    }
+  });
   it('Bots fahren eine Weile, Crash beendet das Spiel, schwer schlägt leicht meistens', async () => {
     const { trailSim } = await import('../minigames/rt/trailSim');
     const { makeRng } = await import('./rng');
