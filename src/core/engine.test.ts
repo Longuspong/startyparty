@@ -966,6 +966,11 @@ describe('Kategorien', () => {
     const one = ids([['a'], ['b', 'c', 'd']]);
     expect(duel).toContain('rps');
     expect(duel).toContain('hockey');
+    // Reine Duelle: nur, wenn genau zwei gegeneinander spielen
+    for (const g of ['memory', 'cups', 'dig', 'foam', 'volley', 'paint']) {
+      expect(duel).toContain(g);
+      expect([...ffa, ...two, ...one]).not.toContain(g);
+    }
     expect(ffa).not.toContain('rps');
     expect(two).not.toContain('rps');
     expect(two).not.toContain('reaction');

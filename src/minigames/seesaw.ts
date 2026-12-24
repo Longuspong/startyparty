@@ -5,7 +5,7 @@ import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
 import { side } from './backdrop';
 import { figure } from './kit3d';
-import { hudTop, nameTag, pad, ring, sender, versus } from './pad';
+import { hudTop, LIGHTS, nameTag, pad, ring, sender, versus } from './pad';
 import { rawSnap, sampleSnap } from './rt/interp';
 import { flightY, hitQuality, SEE, starsIn, stompInput, SW } from './rt/seesawSim';
 import { Particles, Stage3D } from './stage3d';
@@ -15,12 +15,20 @@ const ARM = 1.05;
 /** Höhe der Platte: Mitte und Ausschlag */
 const MID = 0.83;
 const LIFTED = 0.36;
-const WORDS: [number, string, string, string][] = [
-  [1, 'Perfekt!', '#ffd166', '#1d1b26'],
-  [0.6, 'Gut!', '#8fe388', '#1d1b26'],
-  [0.25, 'Knapp', '#ffffff', '#1d1b26'],
-  [0, 'Daneben!', '#ef476f', '#ffffff'],
+const WORDS: [string, string, string][] = [
+  ['Perfekt!', '#ffd166', '#1d1b26'],
+  ['Gut!', '#8fe388', '#1d1b26'],
+  ['Etwas früh', '#ffffff', '#1d1b26'],
+  ['Etwas spät', '#ffffff', '#1d1b26'],
+  ['Zu früh!', '#ef476f', '#ffffff'],
+  ['Zu spät!', '#ef476f', '#ffffff'],
+  ['Nicht getippt!', '#ef476f', '#ffffff'],
 ];
+/** Welches Wort zu einem Tipp gehört (off = Sekunden neben der Landung, 9 = keiner) */
+const wordOf = (off: number) => {
+  const q = hitQuality(off);
+  return off >= 9 ? 6 : q >= 1 ? 0 : q >= 0.6 ? 1 : (q > 0 ? 2 : 4) + (off > 0 ? 1 : 0);
+};
 
 /** Wippenflug: Darstellung der Host-Simulation (siehe rt/seesawSim.ts) */
 export const seesaw: MgStart = (ctx) => {
@@ -68,7 +76,7 @@ export const seesaw: MgStart = (ctx) => {
       f.g.position.x = i ? ARM : -ARM;
       f.g.rotation.y = i ? -0.25 : 0.25;
       g.add(f.g);
-      const words = WORDS.map(([, t, bg, color]) => {
+      const words = WORDS.map(([t, bg, color]) => {
         const s = textSprite(t, { bg, color, size: 48, scale: 0.42 });
         // Versetzt, damit sich die Schilder der Nachbarn nicht verdecken
         s.position.set(i ? 0.12 : -0.12, i ? 2.45 : 2.95, 0.3);
@@ -97,31 +105,41 @@ export const seesaw: MgStart = (ctx) => {
     cam();
   });
 
-  const hud = hudTop(st.hud, SEE.duration / 1000, mine >= 0 ? 'Bei jeder Landung tippt ihr beide genau dann!' : '');
+  const hud = hudTop(st.hud, SEE.duration / 1000, mine >= 0 ? 'Nur kurz tippen, nicht halten: genau wenn der Knopf grün wird!' : '');
   let clock = 0;
   let land = 0;
   let t0 = 0;
   let cur = 0;
   let sent = -1;
+  let word = 0;
   let off = 0;
-  const show = (k: number, i: number, q: number) => {
+  let lamps = -1;
+  let green = false;
+  let holding: ReturnType<typeof setTimeout> | undefined;
+  const show = (k: number, i: number, word: number) => {
     const f = wips[k].figs[i];
     if (!f) return;
-    f.words.forEach((s, j) => (s.visible = WORDS[j][0] === q));
+    f.words.forEach((s, j) => (s.visible = j === word));
     f.wordT = 0.9;
   };
   const out = mine >= 0 ? sender(ctx, () => (sent >= 0 ? stompInput(off, sent) : null)) : null;
   const btn =
     mine >= 0
-      ? pad(ctx.root, [{ label: 'Abstoßen!', keys: [' ', 'enter', 'arrowup'] }], (_, down) => {
+      ? pad(ctx.root, [{ label: 'Warten …', icon: LIGHTS, look: 'white', keys: [' ', 'enter', 'arrowup'] }], (_, down) => {
+          clearTimeout(holding);
+          if (!down) return;
+          // Halten bringt nichts: kurz sagen, falls es jemand versucht
+          holding = setTimeout(() => hud.say('Nicht halten, nur kurz tippen!', 1800), 450);
+          if (sent === cur || clock < 0) return;
           // Ein Tipp pro Landung, in der ersten Hälfte des Flugs zählt noch keiner
-          if (!down || sent === cur || clock < 0 || clock - t0 < (land - t0) * SEE.open) return;
+          if (clock - t0 < (land - t0) * SEE.open) return hud.say('Noch nicht! Warte auf Grün.', 1100);
           sent = cur;
           off = (clock - land) / 1000;
           out?.send();
           const q = hitQuality(off);
           wips[mine].figs[mySide].seen = cur;
-          show(mine, mySide, q);
+          word = wordOf(off);
+          show(mine, mySide, word);
           if (q >= 1) sfx.item();
           else if (q > 0) sfx.tap();
           else sfx.bad();
@@ -147,6 +165,21 @@ export const seesaw: MgStart = (ctx) => {
         land = to;
         t0 = from;
         cur = n;
+        // Der Knopf zählt mit: drei Lichter im Takt, bei Grün ist die Landung
+        const left = (to - clock) / 1000;
+        const lit = clock < 0 ? 0 : [3, 2, 1].filter((b) => left <= b * SEE.beat).length;
+        const now = clock >= 0 && left < 0.05 && left > -SEE.win[2];
+        const tapped = sent === n;
+        if (lit !== lamps) {
+          if (lit > lamps && lit > 0 && !tapped) sfx.count();
+          lamps = lit;
+          btn?.lights(0, lit);
+        }
+        if (now && !green && !tapped) sfx.good();
+        green = now;
+        btn?.mark(0, 'now', now && !tapped);
+        btn?.off(0, tapped || (!now && !lit));
+        btn?.label(0, tapped ? WORDS[word][0] : now ? 'JETZT tippen!' : lit ? 'Gleich …' : 'Warten …');
       }
       // Nach der Landung kippt das Brett erst langsam, dann schnell: Der andere schießt hoch
       const p = flying ? 0 : Math.min(1, (clock - to) / 1000 / SEE.press);
@@ -167,7 +200,7 @@ export const seesaw: MgStart = (ctx) => {
         const their = i ? o1 : o0;
         if (their < 9 && f.seen !== n && w.ids[i] !== ctx.me) {
           f.seen = n;
-          show(k, i, hitQuality(their));
+          show(k, i, wordOf(their));
         }
       });
       const left = to - clock;
@@ -177,6 +210,8 @@ export const seesaw: MgStart = (ctx) => {
       w.aim.visible = flying && left < 900 && (mine < 0 || k === mine);
       w.spot.visible = flying && (mine < 0 || k === mine);
       w.aim.scale.setScalar(0.88 + near * 2.4);
+      // Ring geschlossen: grün, das ist der Moment
+      (w.aim.material as THREE.MeshBasicMaterial).color.set(left < 90 ? '#2bd46f' : '#ffffff');
       if (flying === w.pressed) {
         w.pressed = !flying;
         if (!flying) {
@@ -192,7 +227,7 @@ export const seesaw: MgStart = (ctx) => {
         w.figs.forEach((f, i) => {
           if (f.seen < n - 1) {
             f.seen = n - 1;
-            show(k, i, 0);
+            show(k, i, 6);
           }
         });
         if (q >= 0.99) fx.burst(w.g.localToWorld(v.set(air ? ARM : -ARM, 1.6, 0.3)), ['#ffd166', '#ef476f', '#3a86ff', '#2bd46f'], 22, 4.5, 7);
@@ -223,6 +258,7 @@ export const seesaw: MgStart = (ctx) => {
 
   return {
     stop() {
+      clearTimeout(holding);
       btn?.destroy();
       out?.stop();
       st.stop();

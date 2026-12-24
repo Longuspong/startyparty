@@ -17,7 +17,7 @@ export const SEE = {
   /** Zuwachs an Höhe, wenn beide perfekt treffen */
   gain: 1.9,
   /** Zeitfenster in Sekunden: perfekt, gut, gerade noch */
-  win: [0.075, 0.16, 0.27],
+  win: [0.09, 0.18, 0.3],
   /** So lange bleibt die Wippe unten (Zeit, bis die Tipps aller Handys beim Host sind) */
   press: 0.42,
   /** Fehlt noch ein Tipp, wartet die Wippe so viel länger (langsame Verbindung) */
@@ -25,6 +25,8 @@ export const SEE = {
   /** Sterne: erster ab dieser Höhe, Abstand */
   star0: 3,
   star: 1.8,
+  /** Drei Lichter zählen die Landung an, so weit liegen sie auseinander (s) */
+  beat: 0.34,
   /** Vor diesem Teil des Flugs zählt ein Tipp noch nicht */
   open: 0.45,
   duration: 32000,

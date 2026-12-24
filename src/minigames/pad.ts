@@ -65,6 +65,15 @@ export function pad(root: HTMLElement, btns: PadBtn[], on: (i: number, down: boo
   return {
     /** Taste ausgrauen (gedrückt werden kann sie trotzdem) */
     off: (i: number, v: boolean) => els[i].classList.toggle('off', v),
+    /** Beschriftung ändern */
+    label: (i: number, t: string) => {
+      const s = els[i].querySelector('span:not(.lights)')!;
+      if (s.textContent !== t) s.textContent = t;
+    },
+    /** Zusatzklasse an- oder ausschalten */
+    mark: (i: number, cls: string, v: boolean) => els[i].classList.toggle(cls, v),
+    /** Drei Lämpchen im Knopf (siehe LIGHTS): So viele leuchten */
+    lights: (i: number, n: number) => els[i].querySelectorAll('.lights i').forEach((l, k) => l.classList.toggle('lit', k < n)),
     /** Kleine Zeile unter der Beschriftung */
     note: (i: number, t: string) => {
       const s = els[i].querySelector('small')!;
@@ -82,6 +91,9 @@ export function pad(root: HTMLElement, btns: PadBtn[], on: (i: number, down: boo
     },
   };
 }
+
+/** Zeichen für einen Knopf mit drei Lämpchen, die einen Moment ankündigen */
+export const LIGHTS = '<span class="lights"><i></i><i></i><i></i></span>';
 
 /** Eingabe an den Host: bei Änderung sofort, sonst alle 100 ms (falls etwas verloren geht) */
 export function sender(ctx: MgCtx, make: () => RtInput | null) {
@@ -138,12 +150,14 @@ export function hudTop(hud: HTMLElement, sec: number, msg = '', bar = false) {
   const put = (e: HTMLElement, t: string) => e.textContent !== t && (e.textContent = t);
   return {
     goal: (t: string) => put(goal, t),
+    /** Restzeit eines Zuges statt der Spielzeit (null = nichts anzeigen) */
+    left: (n: number | null) => put(time, n === null ? '' : String(Math.ceil(n))),
     time: (ms: number) => put(time, String(Math.max(0, Math.min(sec, Math.ceil(sec - ms / 1000))))),
     bar: (k: number) => fill && (fill.style.width = `${Math.round(Math.max(0, Math.min(1, k)) * 100)}%`),
     say(t: string, ms = 1600) {
       clearTimeout(to);
       box.textContent = t;
-      box.hidden = false;
+      box.hidden = !t;
       to = setTimeout(() => (box.hidden = true), ms);
     },
   };

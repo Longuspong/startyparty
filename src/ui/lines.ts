@@ -66,6 +66,12 @@ export const GAME_QUIPS: Record<string, string> = {
   lift: 'Ganz ruhig heben. Wie eine Suppe, nur mit Kugel.',
   lamp: 'Wer hat den Stecker gezogen? Ich frage für mich.',
   seesaw: 'Oben ist die Aussicht toll. Unten auch, nur kürzer.',
+  memory: 'Wo war das noch mal? Ich frage für die Karten.',
+  cups: 'Ich weiß, wo der Stern ist. Ich sag es nur nicht.',
+  dig: 'Wer hier meine Socken findet: bitte melden.',
+  foam: 'Bitte nur mit Schaumstoff. Die Ente guckt zu.',
+  volley: 'Immer schön den Kopf hinhalten!',
+  paint: 'Schuhe ausziehen? Heute mal nicht.',
   bike: 'Zu zweit radeln ist wie heiraten, nur mit Klingel.',
 };
 

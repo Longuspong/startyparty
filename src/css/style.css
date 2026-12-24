@@ -942,6 +942,34 @@ input.code {
   background: #c9c4d6;
   color: #6d6880;
 }
+/* Jetzt tippen! */
+.pillowpad > button.now,
+.pillowpad > button.now[data-up] {
+  background: #2bd46f;
+  color: var(--ink);
+}
+.pillowpad .lights {
+  display: flex;
+  gap: 12px;
+}
+.pillowpad .lights i {
+  width: clamp(22px, 7vw, 30px);
+  aspect-ratio: 1;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+}
+.pillowpad .lights i.lit {
+  background: var(--sun);
+}
+.pillowpad > button.now .lights i {
+  background: #fff;
+}
+/* Knopf mit Lämpchen: Das Wort ist die Anweisung, also groß */
+.pillowpad > button b:has(.lights) + span {
+  margin-top: 8px;
+  font-size: clamp(24px, 7.4vw, 32px);
+}
 .pillowpad > button small {
   font: 800 15px/1.1 var(--body);
 }

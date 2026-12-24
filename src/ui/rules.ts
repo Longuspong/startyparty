@@ -48,7 +48,13 @@ export const STEPS: Record<string, [Step, Step, Step]> = {
   pinball: [['tap', 'Jeder im Team hat einen Arm am Flippertisch.'], ['side', 'Der Einzelne kippt den Tisch.'], ['cup', 'Alle Sterne an: Das Team gewinnt. Kugeln weg: der Einzelne.']],
   lift: [['hold', 'Halten: Deine Seite der Stange steigt.'], ['warn', 'Die Kugel darf in kein Loch rollen.'], ['cup', 'Wer sie zuerst in den Stern rollt, gewinnt.']],
   lamp: [['team', 'Einer hält die Lampe, der andere läuft.'], ['eye', 'Sterne sieht man nur im Licht.'], ['cup', 'Das Team mit den meisten Sternen gewinnt.']],
-  seesaw: [['tap', 'Bei jeder Landung tippt ihr beide genau dann.'], ['team', 'Je besser ihr zusammen trefft, desto höher geht es.'], ['cup', 'Die meisten Sterne gewinnen.']],
+  seesaw: [['eye', 'Drei Lichter auf dem Knopf zählen jede Landung an.'], ['tap', 'Wird er grün, tippt ihr beide einmal kurz. Nicht halten!'], ['cup', 'Gut getroffen fliegt ihr höher. Die meisten Sterne gewinnen.']],
+  memory: [['tap', 'Deck zwei Karten auf.'], ['eye', 'Passen sie, darfst du nochmal. Sonst ist der andere dran.'], ['cup', 'Wer mehr Paare findet, gewinnt.']],
+  cups: [['tap', 'Einer mischt: Zwei Hüte antippen, sie tauschen.'], ['eye', 'Der andere behält den Stern im Blick und zeigt darauf.'], ['cup', 'Wer mehr Sterne findet, gewinnt.']],
+  dig: [['tap', 'Grabt abwechselnd ein Feld auf.'], ['eye', 'Die Zahl sagt, wie viele Schritte es zum Schatz sind.'], ['cup', 'Wer zuerst zwei Schätze hat, gewinnt.']],
+  foam: [['tap', 'Stich: Der andere muss einen Schritt zurück.'], ['warn', 'Im richtigen Moment abwehren: Er muss zwei zurück!'], ['cup', 'Wer den anderen zweimal ins Wasser schubst, gewinnt.']],
+  volley: [['side', 'Zieh den Finger, deine Figur läuft mit.'], ['eye', 'Stell dich unter den Ball. Köpfen geht von allein.'], ['cup', 'Fünf Punkte gewinnen.']],
+  paint: [['stick', 'Zieh und lauf: Du malst mit den Füßen.'], ['eye', 'Umrundest du eine Fläche, füllt sie sich ganz.'], ['cup', 'Wer am Ende mehr vom Blatt hat, gewinnt.']],
   bike: [['hold', 'Rechts Gas, links Bremse. Mehr gibt es nicht.'], ['warn', 'Lande gerade auf beiden Rädern.'], ['cup', 'Wer zuerst im Ziel ist, gewinnt.']],
 };
 

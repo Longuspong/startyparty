@@ -120,7 +120,7 @@ Jedes Minispiel spielt in einer von sechs Welten (Zuordnung in `src/minigames/wo
 - Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
 - Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
 - Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!, Falsche Ente, Ochs am Berg, Flipper-Trio, Kullerlift, Licht an!, Wippenflug): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!, Falsche Ente, Ochs am Berg, Flipper-Trio, Kullerlift, Licht an!, Wippenflug, Memory, Hütchenspieler, Buddel-Duell, Schaumstoff-Duell, Strandball, Klecks-Duell): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
 Minispiele:
 
@@ -155,7 +155,13 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Flipper-Trio | 1 gegen 3 | Jeder im Team hat einen Flipperarm (zu zweit teilen sie sich drei), fünf Sterne müssen leuchten; der Einzelne kippt den Tisch und gewinnt, wenn drei Kugeln weg sind oder die Zeit um ist. Zu langes Kippen sperrt den Tisch kurz |
 | Kullerlift | 2 gegen 2 | Jeder hebt per Knopf ein Ende der Stange, die Kugel darauf rollt zur tieferen Seite und muss an den Löchern vorbei in den Stern; beide Teams haben das gleiche Brett. Im Loch geht es unten wieder los |
 | Licht an! | 2 gegen 2 | Dunkler Keller: Einer zieht den Lichtkreis mit dem Finger, der andere läuft und sammelt Sterne, die man nur im Licht sieht; beide Teams suchen im selben Keller |
-| Wippenflug | 2 gegen 2 | Einer landet, der andere fliegt: Bei jeder Landung tippen beide, wenn sich der Ring schließt. Gemeinsame Genauigkeit bestimmt die Höhe und damit die Sterne |
+| Wippenflug | 2 gegen 2 | Einer landet, der andere fliegt: Der Knopf zählt mit drei Lichtern mit, bei Grün tippen beide einmal kurz. Gemeinsame Genauigkeit bestimmt die Höhe und damit die Sterne |
+| Memory | Duell (1 gegen 1) | Neun Paare liegen verdeckt, abwechselnd zwei Karten aufdecken; ein Paar gehört dir, und du bist gleich noch einmal dran. 7 Sekunden pro Karte. Was unter einer Karte liegt, erfahren die Handys erst beim Aufdecken |
+| Hütchenspieler | Duell (1 gegen 1) | Einer mischt drei gleiche Hüte (zwei antippen, sie tauschen), der andere verfolgt den Stern und zeigt darauf, dann wird gewechselt. Drei Runden, jede schneller; bei Gleichstand höchstens zwei Zusatzrunden |
+| Buddel-Duell | Duell (1 gegen 1) | Abwechselnd ein Feld aufgraben, die Zahl im Loch sagt, wie viele Schritte es zum Schatz sind (alle passenden Felder blinken kurz auf). Der andere liest mit; wer zuerst zwei Schätze hat, gewinnt |
+| Schaumstoff-Duell | Duell (1 gegen 1) | Seitenansicht auf einem Steg: Stechen schiebt den anderen einen Schritt zurück, im richtigen Moment abwehren schiebt ihn zwei zurück, zu früh abwehren öffnet die Deckung. Aus dem Ausholen heraus abwehren = täuschen. Zweimal ins Wasser schubsen gewinnt |
+| Strandball | Duell (1 gegen 1) | Seitenansicht: Finger ziehen = laufen, geköpft wird von allein, die Stelle am Kopf und der Anlauf bestimmen den Flug. Der Ring zeigt, wo der Ball landet; jeder Ballwechsel wird schneller. Bis fünf Punkte oder 60 Sekunden |
+| Klecks-Duell | Duell (1 gegen 1) | Draufsicht auf ein Blatt: Wer läuft, malt. Eine umrundete Fläche füllt sich ganz, auch über der Farbe des anderen (der Blattrand zählt nicht als Linie). Nach 40 Sekunden gewinnt die größere Fläche |
 
 Vorerst aus dem Spiel genommen (Code bleibt für später): Tandem-Tour (Trial-Rennen mit Gas und Bremse).
 

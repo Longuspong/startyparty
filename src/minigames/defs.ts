@@ -31,6 +31,12 @@ import { PIN, pinballSim } from './rt/pinballSim';
 import { LIFT, liftSim } from './rt/liftSim';
 import { LAMP, lampSim } from './rt/lampSim';
 import { SEE, seesawSim } from './rt/seesawSim';
+import { MEM, memorySim } from './rt/memorySim';
+import { CUPS, cupsSim } from './rt/cupsSim';
+import { DIG, digSim } from './rt/digSim';
+import { FOAM, foamSim } from './rt/foamSim';
+import { VOL, volleySim } from './rt/volleySim';
+import { PAINT, paintSim } from './rt/paintSim';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -579,8 +585,8 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'seesaw',
     name: 'Wippenflug',
     cat: '2v2',
-    rules: 'Jedes Team steht auf einer Wippe, und einer fliegt immer. Bei jeder Landung tippt ihr beide genau im richtigen Moment: wenn sich der Ring schließt. Je besser ihr zusammen trefft, desto höher geht der nächste Flug und desto mehr Sterne sammelt ihr. Verpatzt ihr es beide, ist die halbe Höhe weg. Die meisten Sterne gewinnen.',
-    controls: 'Genau bei der Landung tippen',
+    rules: 'Jedes Team steht auf einer Wippe, und einer fliegt immer. Vor jeder Landung gehen auf dem Knopf nacheinander drei Lichter an, dann wird er grün: Genau da landet einer, und ihr tippt beide einmal kurz. Halten bringt nichts. Je besser ihr zusammen trefft, desto höher geht der nächste Flug und desto mehr Sterne sammelt ihr. Verpatzt ihr es beide, ist die halbe Höhe weg. Die meisten Sterne gewinnen.',
+    controls: 'Einmal kurz tippen, wenn der Knopf grün wird',
     duration: SEE.duration,
     higherBetter: true,
     worst: 0,
@@ -588,6 +594,113 @@ export const MINIGAMES: MinigameDef[] = [
     rt: seesawSim,
     needsTwoTeams: true,
     liveFmt: (v) => `${v} ${v === 1 ? 'Stern' : 'Sterne'}`,
+    bot: () => 0,
+  },
+  {
+    id: 'memory',
+    name: 'Memory',
+    cat: '2v2',
+    shared: true,
+    turnBased: true,
+    rules: `${MEM.pairs} Paare liegen verdeckt. Wer dran ist, deckt zwei Karten auf. Ein Paar gehört dir, und du darfst gleich noch einmal. Passen sie nicht, ist der andere dran. Merk dir gut, was wo lag. Du hast ${MEM.think} Sekunden pro Karte. Wer am Ende mehr Paare hat, gewinnt.`,
+    controls: 'Karte antippen',
+    duration: MEM.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Paare',
+    rt: memorySim,
+    needsTwoTeams: true,
+    liveFmt: (v) => `${v} ${v === 1 ? 'Paar' : 'Paare'}`,
+    bot: () => 0,
+  },
+  {
+    id: 'cups',
+    name: 'Hütchenspieler',
+    cat: '2v2',
+    shared: true,
+    turnBased: true,
+    rules: `Unter einem von drei gleichen Hüten liegt ein Stern. Einer mischt: Er tippt zwei Hüte an, und sie tauschen die Plätze. Der andere passt auf und zeigt am Ende auf einen Hut. Dann wechselt ihr. ${CUPS.rounds} Runden, und jede ist schneller als die davor. Wer mehr Sterne findet, gewinnt. Bei Gleichstand geht es noch höchstens ${CUPS.extra} Runden weiter.`,
+    controls: 'Mischen: zwei Hüte antippen · Suchen: einen Hut antippen',
+    duration: CUPS.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Sterne',
+    rt: cupsSim,
+    needsTwoTeams: true,
+    fmt: (v) => `${v} ${v === 1 ? 'Stern' : 'Sterne'} gefunden`,
+    liveFmt: (v) => `${v} ${v === 1 ? 'Stern' : 'Sterne'}`,
+    bot: () => 0,
+  },
+  {
+    id: 'dig',
+    name: 'Buddel-Duell',
+    cat: '2v2',
+    shared: true,
+    turnBased: true,
+    rules: `Irgendwo im Sand liegt ein Schatz. Ihr grabt abwechselnd ein Feld auf. Die Zahl im Loch sagt, wie viele Schritte es von dort bis zum Schatz sind: nach oben, unten, links und rechts, nie schräg. Aber Vorsicht, dein Gegner liest deine Zahlen mit! Wer zuerst ${DIG.need} Schätze hat, gewinnt. Nach ${DIG.think} Sekunden gräbt der Zufall für dich.`,
+    controls: 'Feld antippen',
+    duration: DIG.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Schätze',
+    rt: digSim,
+    needsTwoTeams: true,
+    fmt: (v) => `${v} ${v === 1 ? 'Schatz' : 'Schätze'}`,
+    liveFmt: (v) => `${v} von ${DIG.need}`,
+    bot: () => 0,
+  },
+  {
+    id: 'foam',
+    name: 'Schaumstoff-Duell',
+    cat: '2v2',
+    shared: true,
+    rules: 'Ihr steht auf einem Steg, jeder mit einer Schwimmnudel. Ein Stich schiebt den anderen einen Schritt zurück. Wehrst du ihn genau im richtigen Moment ab, muss der Angreifer sogar zwei Schritte zurück. Wehrst du zu früh ab, stehst du kurz offen da. Kleiner Trick: Stechen und sofort abwehren täuscht einen Stich nur an. Wer den anderen zweimal ins Wasser schubst, gewinnt. Ist vorher die Zeit um, zählt, wer öfter geschubst hat, dann, wer weiter vorn steht.',
+    controls: 'Kurz antippen: links abwehren, rechts stechen',
+    duration: FOAM.duration + FOAM.golden,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: (teams, rng, diffs) => foamSim(teams, rng, diffs, FOAM.duration),
+    needsTwoTeams: true,
+    fmt: (v) => {
+      const adv = (v % 20) - 10;
+      const n = Math.abs(adv);
+      return `${Math.floor(v / 20)}× ins Wasser geschubst${n ? ` · ${n} ${n === 1 ? 'Schritt' : 'Schritte'} ${adv > 0 ? 'vorn' : 'zurück'}` : ''}`;
+    },
+    liveFmt: (v) => `${v} von ${FOAM.need}`,
+    bot: () => 0,
+  },
+  {
+    id: 'volley',
+    name: 'Strandball',
+    cat: '2v2',
+    shared: true,
+    rules: `Kopfball über das Netz! Zieh den Finger nach links und rechts, deine Figur läuft mit. Geköpft wird von allein. Triffst du den Ball mit dem Rand vom Kopf, fliegt er schräg weg. Mit Anlauf wird er schnell und flach. Fällt er bei dir in den Sand, bekommt der andere einen Punkt. Wer zuerst ${VOL.win} Punkte hat oder am Ende führt, gewinnt.`,
+    controls: 'Finger nach links und rechts ziehen',
+    duration: VOL.duration + VOL.golden,
+    higherBetter: true,
+    worst: 0,
+    unit: 'Punkte',
+    rt: (teams, rng, diffs) => volleySim(teams, rng, diffs, VOL.duration),
+    needsTwoTeams: true,
+    liveFmt: (v) => `${v} P.`,
+    bot: () => 0,
+  },
+  {
+    id: 'paint',
+    name: 'Klecks-Duell',
+    cat: '2v2',
+    shared: true,
+    rules: 'Ihr malt mit den Füßen auf ein großes Blatt. Überall, wo du läufst, ist deine Farbe, auch über der des anderen. Läufst du einmal ganz um eine Fläche herum, füllt sie sich von allein. Der Blattrand zählt dabei nicht als Linie. Malt dir jemand über deine Linie, ist der Kreis wieder offen. Wer am Ende mehr vom Blatt hat, gewinnt.',
+    controls: 'Finger ziehen und laufen',
+    duration: PAINT.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '%',
+    rt: paintSim,
+    needsTwoTeams: true,
+    fmt: (v) => `${String(v).replace('.', ',')} % bemalt`,
+    liveFmt: (v) => `${Math.round(v)} %`,
     bot: () => 0,
   },
 ];
@@ -644,7 +757,14 @@ export const SLOTS: Record<string, Slot[]> = {
   chests: ['ffa'],
   // braucht zwei verschiedene Nachbarn
   pass: ['ffa'],
+  // leben davon, dass genau ein Mensch gegenübersitzt
   rps: ['duel'],
+  memory: ['duel'],
+  cups: ['duel'],
+  dig: ['duel'],
+  foam: ['duel'],
+  volley: ['duel'],
+  paint: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
@@ -696,7 +816,7 @@ export function chooseMinigame(cat: MgCat | 'any', teams: string[][], recent: st
 }
 
 /** Ergebnis lesbar machen */
-const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Sterne: 'Stern', Blöcke: 'Block', Reihen: 'Reihe' };
+const SINGULAR: Record<string, string> = { Punkte: 'Punkt', Züge: 'Zug', Sterne: 'Stern', Blöcke: 'Block', Reihen: 'Reihe', Paare: 'Paar' };
 
 export function fmtScore(def: MinigameDef, v: number | undefined) {
   if (v === undefined) return '–';
