@@ -49,6 +49,8 @@ export const STEPS: Record<string, [Step, Step, Step]> = {
   lift: [['hold', 'Halten: Deine Seite der Stange steigt.'], ['warn', 'Die Kugel darf in kein Loch rollen.'], ['cup', 'Wer sie zuerst in den Stern rollt, gewinnt.']],
   lamp: [['team', 'Einer hält die Lampe, der andere läuft.'], ['eye', 'Sterne sieht man nur im Licht.'], ['cup', 'Das Team mit den meisten Sternen gewinnt.']],
   seesaw: [['eye', 'Drei Lichter auf dem Knopf zählen jede Landung an.'], ['tap', 'Wird er grün, tippt ihr beide einmal kurz. Nicht halten!'], ['cup', 'Gut getroffen fliegt ihr höher. Die meisten Sterne gewinnen.']],
+  flap: [['tap', 'Kurz tippen: ein Flügelschlag nach oben.'], ['warn', 'Anstoßen kostet ein Herz. Du hast drei.'], ['cup', 'Wer am weitesten fliegt, gewinnt.']],
+  snake: [['stick', 'Zieh und lenk. Friss Streusel und werde länger.'], ['warn', 'Kopf gegen eine andere Schlange: Du platzt!'], ['cup', 'Wer am Ende am längsten ist, gewinnt.']],
   memory: [['tap', 'Deck zwei Karten auf.'], ['eye', 'Passen sie, darfst du nochmal. Sonst ist der andere dran.'], ['cup', 'Wer mehr Paare findet, gewinnt.']],
   cups: [['tap', 'Einer mischt: Zwei Hüte antippen, sie tauschen.'], ['eye', 'Der andere behält den Stern im Blick und zeigt darauf.'], ['cup', 'Wer mehr Sterne findet, gewinnt.']],
   dig: [['tap', 'Grabt abwechselnd ein Feld auf.'], ['eye', 'Die Zahl sagt, wie viele Schritte es zum Schatz sind.'], ['cup', 'Wer zuerst zwei Schätze hat, gewinnt.']],

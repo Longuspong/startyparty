@@ -37,6 +37,8 @@ import { DIG, digSim } from './rt/digSim';
 import { FOAM, foamSim } from './rt/foamSim';
 import { VOL, volleySim } from './rt/volleySim';
 import { PAINT, paintSim } from './rt/paintSim';
+import { SNAKE, snakeSim } from './rt/snakeSim';
+import { FLAP, flapBot } from './sims/flap';
 import type { RtFactory } from './rt/types';
 
 /**
@@ -597,6 +599,38 @@ export const MINIGAMES: MinigameDef[] = [
     bot: () => 0,
   },
   {
+    id: 'flap',
+    name: 'Flattermann',
+    cat: 'ffa',
+    shared: true,
+    rules: `Alle fliegen gleichzeitig durch dieselben Tore. Einmal tippen ist ein Flügelschlag nach oben, sonst fällst du (bis zum ersten Tipp schwebst du). Stößt du an eine Zuckerstange oder auf den Boden, kostet das ein Herz, und du blinkst kurz: Dann kann dir nichts passieren. Es wird immer schneller und die Lücken werden enger. Du hast ${FLAP.hearts} Herzen. Wer am weitesten fliegt, gewinnt.`,
+    controls: 'Kurz tippen = Flügelschlag',
+    duration: FLAP.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: 'm',
+    fmt: (v) => `${v.toFixed(1).replace('.', ',')} m geflogen`,
+    liveFmt: (v) => `${Math.round(v)} m`,
+    botTrace: flapBot,
+    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 83, 98, 114), 18), 20, 270)),
+  },
+  {
+    id: 'snake',
+    name: 'Nimmersatt',
+    cat: 'ffa',
+    shared: true,
+    rules: `Du lenkst eine Schlange, die immer weitergleitet. Friss Streusel, dann wirst du länger; der Stern zählt ${SNAKE.star}. Fährst du mit dem Kopf gegen eine andere Schlange, platzt du: Die Hälfte bleibt als Futter liegen, und du kommst kürzer wieder. Schneide den anderen also den Weg ab! Der Rand und dein eigener Körper tun dir nichts. Mit „Flitzen“ bist du schneller, aber das kostet Länge. Wer nach 60 Sekunden am längsten ist, gewinnt.`,
+    controls: 'Finger ziehen = lenken · Flitzen gedrückt halten = schneller',
+    duration: SNAKE.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '',
+    rt: snakeSim,
+    fmt: (v) => `Länge ${v}`,
+    liveFmt: (v) => `Länge ${v}`,
+    bot: () => 0,
+  },
+  {
     id: 'memory',
     name: 'Memory',
     cat: '2v2',
@@ -752,6 +786,8 @@ export const SLOTS: Record<string, Slot[]> = {
   climb: ['ffa', 'duel'],
   ice: ['ffa', 'duel', '2v2'],
   trail: ['ffa', 'duel'],
+  flap: ['ffa', 'duel'],
+  snake: ['ffa', 'duel'],
   curling: ['ffa', 'duel'],
   // zu zweit gibt es nichts zu bluffen: lebt davon, dass sich mehrere in die Quere kommen
   chests: ['ffa'],
