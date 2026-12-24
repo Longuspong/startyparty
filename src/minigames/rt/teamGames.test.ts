@@ -231,6 +231,15 @@ describe('Wippenflug', () => {
     expect(starsIn(SEE.star0 - 0.1)).toBe(0);
     expect(starsIn(SEE.star0)).toBe(1);
   });
+  it('ein Tipp zählt auch, wenn er über eine langsame Verbindung kommt', () => {
+    const sim = seesawSim(PAIR, makeRng(1), {}, SEE.duration);
+    const land = sim.snap().w[3] / 1000;
+    run(sim, land + 0.55, { a: stompInput(0, 0) });
+    expect(sim.snap().w[4]).toBe(0);
+    run(sim, 0.3, { b: stompInput(0, 0) });
+    expect(sim.snap().w[4]).toBe(1);
+    expect(sim.snap().w[6]).toBe(1);
+  });
   it('zusammen perfekt geht immer höher, verschlafen halbiert', () => {
     const sim = seesawSim(PAIR, makeRng(1), {}, SEE.duration);
     const top: number[] = [];

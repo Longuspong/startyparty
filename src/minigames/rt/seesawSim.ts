@@ -20,6 +20,8 @@ export const SEE = {
   win: [0.075, 0.16, 0.27],
   /** So lange bleibt die Wippe unten (Zeit, bis die Tipps aller Handys beim Host sind) */
   press: 0.42,
+  /** Fehlt noch ein Tipp, wartet die Wippe so viel länger (langsame Verbindung) */
+  grace: 0.3,
   /** Sterne: erster ab dieser Höhe, Abstand */
   star0: 3,
   star: 1.8,
@@ -85,9 +87,11 @@ export function seesawSim(teams: string[][], rng: Rng, diffs: Record<string, Dif
           const inp = inputs[id];
           if (inp?.b && Math.round(inp.y * 100) === k.n % 50) k.off[i] = inp.x;
         });
-        if (k.press > 0) {
-          k.press -= dt;
-          if (k.press > 0) continue;
+        if (s >= k.land) {
+          k.press += dt;
+          const missing = k.ids.some((_, i) => k.off[i] === null);
+          if (k.press < SEE.press + (missing ? SEE.grace : 0)) continue;
+          k.press = 0;
           // Abheben: Der andere fliegt, so hoch wie beide zusammen getroffen haben
           const qs = k.ids.map((_, i) => (k.off[i] === null ? 0 : hitQuality(k.off[i]!)));
           k.q = qs.reduce<number>((a, b) => a + b, 0) / qs.length;
@@ -101,7 +105,7 @@ export function seesawSim(teams: string[][], rng: Rng, diffs: Record<string, Dif
           aim(k);
           // Sterne zählen beim Vorbeifliegen, der Zähler läuft in der Anzeige mit
           k.stars += t < duration ? starsIn(k.h) : 0;
-        } else if (s >= k.land) k.press = SEE.press;
+        }
       }
     },
     snap(): RtSnap {
