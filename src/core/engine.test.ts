@@ -393,6 +393,25 @@ describe('Engine', () => {
     }
   });
 
+  it('Testmodus zu zweit: Schatztruhen und Rüber damit! kommen nicht vor und lassen sich nicht wählen', () => {
+    for (const mgCat of ['', 'ffa', 'duel'] as const) {
+      const { e, clock } = setup(5, 'ffa', ['h1'], 2);
+      e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgCat, rounds: 25 } }, true);
+      e.dispatch(null, { t: 'start' }, true);
+      e.setConnected('h1', false);
+      const seen = new Set<string>();
+      e.onChange((s: GameState) => s.phase.k === 'mgIntro' && [s.phase.game, ...s.phase.pool].forEach((g) => seen.add(g)));
+      clock.run(() => e.s.phase.k === 'over');
+      expect(seen.size).toBeGreaterThan(10);
+      for (const g of ['chests', 'pass']) expect([...seen]).not.toContain(g);
+    }
+    const { e } = setup(5, 'ffa', ['h1'], 3);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'chests' } }, true);
+    expect(e.s.settings.mgPick).toBe('chests');
+    e.dispatch(null, { t: 'settings', patch: { total: 2 } }, true);
+    expect(e.s.settings.mgPick).toBe('');
+  });
+
   it('Testmodus mit Kategorie: nur Spiele aus deren Pool, in deren Aufstellung', async () => {
     const { slotsOf } = await import('../minigames/defs');
     const shape = { ffa: '1,1,1,1', duel: '1,1', '2v2': '2,2', '1v3': '1,3' } as const;

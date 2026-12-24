@@ -540,6 +540,9 @@ export const SLOTS: Record<string, Slot[]> = {
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 
+/** Spiele nur für „Jeder gegen jeden“ (Schatztruhen, Rüber damit!) brauchen mindestens drei, auch im Testmodus */
+export const fitsPlayers = (m: MinigameDef, players: number) => players > 2 || !SLOTS[m.id] || SLOTS[m.id].some((s) => s !== 'ffa');
+
 /** Kategorie einer Aufstellung */
 export function slotOfTeams(teams: string[][]): Slot {
   if (teams.length === 2 && teams[0].length === 1 && teams[1].length === 1) return 'duel';

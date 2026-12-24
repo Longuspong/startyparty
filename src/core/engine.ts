@@ -36,7 +36,7 @@ import {
   type Settings,
   type TrapKind,
 } from './types';
-import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, minigamePool, SLOT_LABEL, slotsOf, type MinigameDef, type Slot } from '../minigames/defs';
+import { COUNTDOWN_MS, MG_BY_ID, MINIGAMES, catOfTeams, chooseMinigame, evaluate, fitsPlayers, minigamePool, SLOT_LABEL, slotsOf, type MinigameDef, type Slot } from '../minigames/defs';
 import { botTraceOf, traceAt } from '../minigames/botTrace';
 import { RT_HZ, cleanInput, type RtInput, type RtSim, type RtSnap } from '../minigames/rt/types';
 
@@ -364,6 +364,8 @@ export class Engine {
         if (typeof st.mgPick !== 'string' || (st.mgPick && !MG_BY_ID[st.mgPick])) st.mgPick = '';
         // Gewähltes Spiel muss zur Kategorie passen
         if (st.mgPick && st.mgCat && !slotsOf(MG_BY_ID[st.mgPick]).includes(st.mgCat)) st.mgPick = '';
+        // … und zur Zahl der Spieler
+        if (st.mgPick && !fitsPlayers(MG_BY_ID[st.mgPick], st.total)) st.mgPick = '';
         if (!BOARDS[st.board]) st.board = DEFAULT_BOARD;
         s.settings = st;
         setBoard(st.board);
@@ -1396,7 +1398,7 @@ export class Engine {
     if (s.settings.mgOnly) {
       // Testmodus: gewähltes Spiel oder alle (der gewählten Kategorie) der Reihe nach
       const cat = s.settings.mgCat || '';
-      const all = MINIGAMES.filter((m) => !m.needsTwoTeams || ids.length >= 2);
+      const all = MINIGAMES.filter((m) => (!m.needsTwoTeams || ids.length >= 2) && fitsPlayers(m, ids.length));
       const inCat = cat ? all.filter((m) => slotsOf(m).includes(cat)) : all;
       const list = inCat.length ? inCat : all;
       def = (s.settings.mgPick && MG_BY_ID[s.settings.mgPick]) || list[(s.round - 1) % list.length];

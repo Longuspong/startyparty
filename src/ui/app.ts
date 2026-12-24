@@ -6,7 +6,7 @@ import { Engine } from '../core/engine';
 import { ROUNDS, fitRounds, minRounds, recRounds, roundsAfter } from '../core/rounds';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
-import { MINIGAMES, MG_BY_ID, SLOT_LABEL, slotsOf, type Slot } from '../minigames/defs';
+import { MINIGAMES, MG_BY_ID, SLOT_LABEL, fitsPlayers, slotsOf, type Slot } from '../minigames/defs';
 import { GameLogger, cleanRemote, type RemoteLog } from '../log/gameLog';
 import { clearLogs, findOpenLog, loadLogs, logsSize, saveLog, shareOrDownload } from '../log/logStore';
 import { PerfTracker, deviceInfo } from '../log/perf';
@@ -679,12 +679,19 @@ function renderLobby(force: boolean) {
 const soloCfg = store.get<{ mode: string; diff: Difficulty; rounds: number; mgOnly?: boolean; mgPick?: string; mgCat?: Settings['mgCat']; board?: string }>('solo', { mode: '2', diff: 'medium', rounds: recRounds(DEFAULT_BOARD) });
 // Früher gab es auch 5 Runden: gespeicherte Werte auf einen erlaubten Schritt bringen
 soloCfg.rounds = fitRounds(soloCfg.rounds, !!soloCfg.mgOnly);
+/** Nur ein Gegner: Spiele ab drei Spielern sind nicht (mehr) gewählt */
+function fixSoloPick() {
+  const m = soloCfg.mgPick ? MG_BY_ID[soloCfg.mgPick] : undefined;
+  if (soloCfg.mode === '2' && m && !fitsPlayers(m, 2)) soloCfg.mgPick = '';
+}
+fixSoloPick();
 
 /** Testmodus: nur Minispiele, optional eine Kategorie und ein bestimmtes Spiel daraus */
 function testSettings(on: boolean, pick: string, cat: string, players: number) {
   const need: Record<string, number> = { '': 1, ffa: 1, duel: 2, '2v2': 4, '1v3': 3 };
-  const inCat = (c: string) => (c ? MINIGAMES.filter((m) => slotsOf(m).includes(c as Slot)) : MINIGAMES);
-  const cats: [string, string][] = [['', `Alle (${MINIGAMES.length})`], ...(Object.keys(SLOT_LABEL) as Slot[]).map((c) => [c, `${SLOT_LABEL[c]} (${inCat(c).length})`] as [string, string])];
+  const all = MINIGAMES.filter((m) => fitsPlayers(m, players));
+  const inCat = (c: string) => (c ? all.filter((m) => slotsOf(m).includes(c as Slot)) : all);
+  const cats: [string, string][] = [['', `Alle (${all.length})`], ...(Object.keys(SLOT_LABEL) as Slot[]).map((c) => [c, `${SLOT_LABEL[c]} (${inCat(c).length})`] as [string, string])];
   const games: [string, string][] = [['', 'Alle der Reihe nach'], ...inCat(cat).map((m) => [m.id, m.name] as [string, string])];
   return `<h3>Spielart</h3>${opts('mgOnly', [['0', 'Normal mit Brett'], ['1', 'Nur Minispiele (Test)']], on ? '1' : '0')}
     ${
@@ -802,6 +809,7 @@ function go(to: string, msg = '') {
         Object.assign(soloCfg, { [k]: v, rounds });
         // Neue Kategorie: ein Spiel, das nicht dazu gehört, ist nicht mehr gewählt
         if (k === 'mgCat' && soloCfg.mgCat && soloCfg.mgPick && !slotsOf(MG_BY_ID[soloCfg.mgPick]).includes(soloCfg.mgCat)) soloCfg.mgPick = '';
+        fixSoloPick();
         store.set('solo', soloCfg);
         go('solo');
       }),
