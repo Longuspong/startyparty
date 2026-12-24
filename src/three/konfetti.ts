@@ -133,7 +133,7 @@ const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /**
  * Mister Konfetti: eine Kugel aus rund 600 Papierschnipseln mit Zylinder, Fliege und Handschuhen.
- * Er atmet, blinzelt, schaut umher, bewegt beim Reden den Mund und verliert dabei Konfetti.
+ * Füße hat er keine: Er schwebt. Er atmet, blinzelt, schaut umher, bewegt beim Reden den Mund und verliert dabei Konfetti.
  */
 export class Konfetti {
   group = new THREE.Group();
@@ -171,10 +171,6 @@ export class Konfetti {
     const b = bake(bow(PINK, 1.35));
     b.position.set(0, 0.36, front(0, 0.38) + 0.17);
     body.add(b);
-    const shoes = new THREE.Group();
-    for (const s of [-1, 1])
-      shoes.add(m(box(0.24, 0.13, 0.38), INK, s * 0.24, 0.065, 0.09, { ry: s * 0.22 }), m(box(0.245, 0.04, 0.39), '#ffffff', s * 0.24, 0.015, 0.09, { ry: s * 0.22 }), m(cyl(0.05, 0.05, 0.2, 6), INK, s * 0.216, 0.2, 0));
-    this.group.add(bake(shoes));
     const hand = (k: 'l' | 'r') => {
       const w = bake(glove());
       w.scale.setScalar(1.12);
@@ -265,7 +261,9 @@ export class Konfetti {
     const land = h > 0.7 && h < 1 ? Math.sin(((h - 0.7) / 0.3) * Math.PI) * 0.1 : 0;
     const laugh = this.mood === 'laugh' ? Math.abs(Math.sin(t * 9)) * 0.05 : 0;
     const breath = Math.sin(t * 2.2) * 0.012;
-    this.group.position.y = jump;
+    // Keine Füße: Er schwebt und schaukelt dabei leicht
+    const float = Math.sin(t * 1.7) * 0.045;
+    this.group.position.y = jump + float;
     this.body.scale.set(1 - breath + land, 1 + breath - land + laugh * 0.4, 1 - breath + land);
     this.body.position.y = 0.07 + laugh;
     this.body.rotation.z = lerp(this.body.rotation.z, (POSE[this.pose].lean ?? 0) + Math.sin(t * 1.4) * 0.025 + (this.talking ? Math.sin(t * 6) * 0.03 : 0), Math.min(1, dt * 8));

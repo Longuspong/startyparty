@@ -18,7 +18,7 @@ import type { MgRun } from '../minigames/types';
 import { BoardView3D } from '../three/boardView3d';
 import { $, el, esc, vibrate } from './dom';
 import { ICON } from './icons';
-import { GAME_QUIPS, LINES, type Occasion } from './lines';
+import { LINES, gameQuip, type Occasion } from './lines';
 import { mister } from './mister';
 import { hash } from './hash';
 import { Moderator, type Fact } from './moderator';
@@ -191,6 +191,8 @@ export class GameView {
     const b = (e.target as Element).closest('[data-act]') as HTMLElement | null;
     if (!b) return;
     const act = b.dataset.act!;
+    // Schnelles Tippen beim Üben oder auf „Zeig her!“ soll nicht versehentlich „Bereit“ treffen
+    if (act === 'ready' && performance.now() < this.armAt) return;
     sfx.tap();
     // Nach dem Loslassen kommt noch ein Klick hinterher: Der zählt nicht doppelt (Tastatur und Startwürfeln schon)
     if (act === 'roll') {
@@ -510,7 +512,7 @@ export class GameView {
         html = '';
     }
     // Entscheidungen ohne Zeitlimit: Wer dran ist, sieht den Countdown, sobald der Host drängelt; der Host den Knopf dazu
-    if ('hurry' in ph) {
+    if ('hurry' in ph && ph.k !== 'mgIntro') {
       const deciding = ph.k === 'order' ? !!me && ph.need.includes(me) : mine;
       if (deciding) html = this.rushBar(ph.hurry === 'on', 'Der Gastgeber drängelt!') + html;
       else html += this.rushBar(ph.hurry === 'on') + (this.v.isHost && ph.hurry === 'can' ? ((ok = true), HURRY_BTN) : '');
@@ -604,6 +606,12 @@ export class GameView {
     let f: Fact | null = null;
     let q: [Occasion, string?] | null = null;
     const seed = hash(`${s.code}${key}`);
+    /** Zufälliger Satz für eine Ansage */
+    const one = (o: Occasion) => LINES[o].t[Math.abs(seed) % LINES[o].t.length];
+    // Gerade einen Pokal gekauft? (Die Phase selbst verrät es nicht)
+    const cup = this.cupAt;
+    this.cupAt = ph.k === 'trophy' ? { pid, n: s.players[pid].trophies } : null;
+    if (cup && ph.k !== 'trophy' && s.players[cup.pid].trophies > cup.n) q = ['bought'];
     switch (ph.k) {
       case 'order':
         f = ph.ranking
@@ -613,7 +621,7 @@ export class GameView {
             : { title: 'Wer fängt an?', text: 'Alle würfeln. Die höchste Zahl beginnt.', mood: 'happy', pose: 'hello' };
         break;
       case 'roundIntro':
-        if (s.round > 1 && s.round === s.settings.rounds - 2) f = { title: 'Endspurt!', text: LINES.finale.t[seed % LINES.finale.t.length], mood: 'wow', pose: 'cheer', tone: 'red' };
+        if (s.round > 1 && s.round === s.settings.rounds - 2) f = { title: 'Endspurt!', text: one('finale'), mood: 'wow', pose: 'cheer', tone: 'red' };
         else if (BOARD.fixedTrophy !== undefined)
           f = s.trophyBack
             ? { title: 'Kein Pokal auf der Torte', text: `Der nächste kommt in Runde ${s.trophyBack}.`, mood: 'sad', pose: 'shrug' }
@@ -644,7 +652,9 @@ export class GameView {
             pose: ph.stage === 'announce' ? 'show' : ph.tone === 'red' ? 'shrug' : 'cheer',
             tone: ph.kind === 'bee' ? 'sun' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green',
           };
+        else if (ph.text.startsWith('Schnapp-Kirsche')) q = ['cherry'];
         else if (ph.tone === 'red' && seed % 2) q = ['red'];
+        else if (ph.tone === 'blue' && seed % 4 === 0) q = ['blue'];
         break;
       case 'duel':
         f = ph.spun ? { title: `Duell um ${ph.trophy ? 'einen Pokal' : `${ph.stake} Konfetti`}!`, text: `${nm} ${you ? 'darfst' : 'darf'} jemanden herausfordern.`, mood: 'sly', pose: 'point', tone: 'red' } : null;
@@ -652,24 +662,24 @@ export class GameView {
         break;
       case 'shop':
         // Beim eigenen Einkauf sagt das Fenster schon alles
-        if (!mine) f = { title: 'Souvenirladen', text: `${SHOPKEEPER} packt ein. Was drin ist, bleibt geheim.`, mood: 'sly', pose: 'show', tone: 'green' };
+        if (!mine) f = { title: `${SHOPKEEPER} packt ein`, text: one('shop'), mood: 'sly', pose: 'show', tone: 'green' };
         break;
       case 'ferry':
         f = ph.ride
-          ? { title: 'Leinen los!', text: 'Ich bleibe an Land. Nasses Konfetti klebt.', mood: 'happy', pose: 'hello', tone: 'blue' }
+          ? { title: 'Leinen los!', text: one('ferry'), mood: 'happy', pose: 'hello', tone: 'blue' }
           : { title: 'Die Fähre', text: `Für ${FERRY_PRICE} Konfetti geht es ${BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber'}.`, mood: 'talk', pose: 'point', tone: 'blue' };
         break;
       case 'plant':
         f = { title: 'Sahnetupfer', text: `Eine Schnapp-Kirsche kostet ${CHERRY_PRICE}. Wer genau darauf landet, gibt dem Besitzer einen Pokal, sonst ${CHERRY_FINE} Konfetti.`, mood: 'sly', pose: 'show', tone: 'red' };
         break;
       case 'bee':
-        if (!mine) f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
+        if (!mine) f = { title: 'Schummelhummel', text: one('bee'), mood: 'wow', pose: 'shrug' };
         break;
       case 'trophy':
         f = ph.canBuy
           ? mine
-            ? { title: '', text: `${TROPHY_PRICE} Konfetti. Das ist ungefähr mein linkes Ohr.`, mood: 'talk', pose: 'show' }
-            : { title: `${nm} ist am Pokal!`, text: 'Kaufen oder nicht kaufen, das ist hier die Frage.', mood: 'wow', pose: 'point' }
+            ? { title: '', text: `${TROPHY_PRICE} Konfetti. ${one('price')}`, mood: 'talk', pose: 'show' }
+            : { title: `${nm} ist am Pokal!`, text: one('buying'), mood: 'wow', pose: 'point' }
           : { title: 'Ein Pokal! Fast.', text: `Er kostet ${TROPHY_PRICE} Konfetti. Das reicht noch nicht.`, mood: 'sad', pose: 'shrug' };
         break;
     }
@@ -679,9 +689,18 @@ export class GameView {
     if (q) this.mk.quip(q[0], seed, q[1]);
     // Ein Mensch grübelt lange: kleiner Schubser
     if (this.idleT) clearTimeout(this.idleT);
-    if (ph.k === 'turn' && mine) this.idleT = setTimeout(() => this.s.phase === ph || (this.s.phase.k === 'turn' && this.s.phase.pid === pid) ? this.mk.quip('wait', seed) : undefined, 16000);
+    const nudge = (ms: number, left: number) => {
+      this.idleT = setTimeout(() => {
+        if (this.s.phase !== ph && !(this.s.phase.k === 'turn' && this.s.phase.pid === pid)) return;
+        this.mk.quip('wait', seed + left);
+        if (left > 1) nudge(24000, left - 1);
+      }, ms);
+    };
+    if (ph.k === 'turn' && mine) nudge(16000, 3);
   }
   private idleT: ReturnType<typeof setTimeout> | null = null;
+  /** Wer steht am Pokal, und wie viele Pokale waren es vorher? */
+  private cupAt: { pid: string; n: number } | null = null;
 
   // ---------- Overlay über dem Brett ----------
 
@@ -837,6 +856,16 @@ export class GameView {
       .join('<span class="vs">VS</span>')}</div>`;
   }
 
+  /** Der Gastgeber drängelt: Countdown auf dem Regelbildschirm und in der Übung */
+  private showRush() {
+    const ph = this.s.phase;
+    const html = this.rushBar(ph.k === 'mgIntro' && ph.hurry === 'on', 'Der Gastgeber drängelt!');
+    for (const box of [$<HTMLElement>('.introrush', this.full), this.practiceRush]) if (box && !box.innerHTML !== !html) box.innerHTML = html;
+  }
+
+  /** Ab wann „Bereit“ zählt (kurz nachdem der Knopf unter dem Finger aufgetaucht ist) */
+  private armAt = 0;
+
   /** Ziehung zu Ende (oder weggetippt): Regeln zeigen */
   private revealRules() {
     const d = $<HTMLElement>('.draw', this.full);
@@ -845,12 +874,13 @@ export class GameView {
     if (this.wheelTimer) clearTimeout(this.wheelTimer);
     if (d) d.remove();
     r.hidden = false;
+    this.armAt = performance.now() + 600;
     this.full.classList.add('onrules');
     const fig = $<HTMLElement>('.stfig', r);
     const ph = this.s.phase;
     if (!fig || ph.k !== 'mgIntro') return;
     mister.mount(fig, 'talk', 'show');
-    mister.say($<HTMLElement>('.bubx', r)!, GAME_QUIPS[ph.game] ?? 'Viel Spaß! Ich schaue zu.');
+    mister.say($<HTMLElement>('.bubx', r)!, gameQuip(ph.game, hash(`${this.s.code}${this.s.round}${ph.game}`)));
   }
 
   /**
@@ -888,7 +918,7 @@ export class GameView {
         <div class="rules" ${spinGame ? 'hidden' : ''}>
           <div class="rpic w-${worldOf(def.id)}" ${pic ? `style="background-image:url(${pic})"` : ''}><span class="cat">${esc(cat)}</span></div>
           <div class="rbody"><h1>${esc(def.name)}</h1>${stepsHtml(def.id)}<details class="more"><summary>Genauer erklärt</summary><p>${esc(def.rules)}</p><p><b>Steuerung:</b> ${esc(def.controls)}</p></details></div>
-          <div class="rfoot"><div class="rsay"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div><div class="introteams"></div><div class="introbtns"></div></div>
+          <div class="rfoot"><div class="rsay"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div><div class="introteams"></div><div class="introrush"></div><div class="introbtns"></div></div>
         </div>`;
       const slots = [...this.full.querySelectorAll<HTMLElement>('.slot')];
       const alive = () => this.introKey === key && !!$('.draw', this.full);
@@ -934,11 +964,14 @@ export class GameView {
     const inGame = !!me && ph.teams.flat().includes(me);
     const ready = !!me && ph.ready.includes(me);
     const teams = this.teamsHtml(s, ph.teams, ph.ready, ph.practicing);
+    const late = ph.teams.flat().filter((i) => !ph.ready.includes(i) && !s.players[i].bot);
+    const missing = late.length > 2 ? 'die anderen' : late.map((i) => esc(s.players[i].name)).join(' und ');
     this.full.querySelectorAll('.introteams').forEach((t) => (t.innerHTML = teams));
     const html =
       (inGame ? `<button class="btn white" data-act="practice">Üben</button>` : '') +
       (inGame && !ready ? '<button class="btn big green" data-act="ready">Bereit!</button>' : '') +
-      (this.v.isHost && (!inGame || ready) ? '<button class="btn big white" data-act="skip">Sofort starten</button>' : inGame && ready ? '<div class="statuspill">Warte auf die anderen …</div>' : '');
+      (inGame && !ready ? '' : this.v.isHost && ph.hurry === 'can' ? `<button class="btn white" data-act="hurry">Drängeln: noch ${RUSH_MS / 1000} s</button>` : missing ? `<div class="statuspill">Warte auf ${missing}</div>` : '');
+    this.showRush();
     const btns = $<HTMLElement>('.introbtns', this.full);
     if (btns && btns.dataset.k !== html) {
       btns.dataset.k = html;
@@ -1384,6 +1417,7 @@ export class GameView {
   // ---------- Üben (zählt nicht) ----------
 
   private practice: { stop(): void } | null = null;
+  private practiceRush: HTMLElement | null = null;
 
   /**
    * Übungsrunde vor dem Minispiel: läuft nur auf diesem Gerät, die anderen spielen als Bots mit,
@@ -1417,14 +1451,18 @@ export class GameView {
     const wrap = el(
       'div',
       'full practice play',
-      `<div class="mgstage w-${worldOf(ph.game)}"></div><div class="mgtop"><div class="pracbar"><span>Übung, zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div></div>`,
+      `<div class="mgstage w-${worldOf(ph.game)}"></div><div class="mgtop"><div class="pracbar"><span>Übung, zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div><div class="introrush"></div></div>`,
     );
     this.root.append(wrap);
+    this.practiceRush = $<HTMLElement>('.introrush', wrap);
+    this.showRush();
     const stage = $('.mgstage', wrap)!;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const intervals: ReturnType<typeof setInterval>[] = [];
     let game: MgRun | null = null;
     let done = false;
+    /** Wann die Karte „Übung vorbei“ kam: Wer noch wild tippt, trifft ihre Knöpfe nicht aus Versehen */
+    let cardAt = -1e9;
     const finish = (score: number) => {
       if (done) return;
       done = true;
@@ -1434,7 +1472,12 @@ export class GameView {
         `<div class="banner"><h2>Übung vorbei!</h2><p>${esc(fmtScore(def, score))}</p><div class="row" style="justify-content:center;gap:10px;margin-top:8px"><button class="btn green" data-pr="again">Nochmal</button><button class="btn white" data-pr="quit">Zurück</button></div></div>`,
       );
       // Rundenbasiert: kurz weiterschauen lassen, dann die Karte
-      timers.push(setTimeout(() => stage.append(w), def.turnBased ? 1200 : 300));
+      timers.push(
+        setTimeout(() => {
+          stage.append(w);
+          cardAt = performance.now();
+        }, def.turnBased ? 1200 : 300),
+      );
     };
     // Echtzeit: Simulation läuft hier auf dem Handy
     const buf: { at: number; s: RtSnap }[] = [];
@@ -1517,7 +1560,7 @@ export class GameView {
     );
     const onClick = (e: Event) => {
       const b = (e.target as Element).closest('[data-pr]') as HTMLElement | null;
-      if (!b) return;
+      if (!b || performance.now() - cardAt < 600) return;
       sfx.tap();
       if (b.dataset.pr === 'again') this.startPractice();
       else this.stopPractice();
@@ -1536,8 +1579,10 @@ export class GameView {
   private stopPractice() {
     const p = this.practice;
     this.practice = null;
+    this.practiceRush = null;
     if (!p) return;
     p.stop();
+    this.armAt = performance.now() + 600;
     if (this.s.phase.k === 'mgIntro') this.v.send({ t: 'practice', on: false });
   }
 

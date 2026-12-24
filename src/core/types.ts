@@ -242,10 +242,9 @@ export type Phase =
       duel?: number;
       /** Duell um einen Pokal */
       trophy?: boolean;
-      /** Wer gerade übt (dann startet das Spiel nicht automatisch) */
+      /** Wer gerade übt */
       practicing?: string[];
-      /** Wer geübt hat und noch nicht „Bereit“ getippt hat: ohne ihn geht es nicht von allein los */
-      practiced?: string[];
+      hurry?: Hurry;
     }
   | {
       k: 'mgPlay';
