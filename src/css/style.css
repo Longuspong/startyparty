@@ -1232,3 +1232,93 @@ input.code {
     width: min(38vh, 190px);
   }
 }
+
+/* Minigolf: Schlagzettel nach jedem Loch */
+.golfcard {
+  position: absolute;
+  left: 50%;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: #fffbf0;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3);
+  padding: 8px 12px;
+  color: var(--ink);
+  pointer-events: none;
+  animation: golfcard 0.35s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.golfcard[hidden] {
+  display: none;
+}
+.golfcard table {
+  border-collapse: collapse;
+  font: 800 16px var(--body);
+}
+.golfcard th {
+  font: 400 17px/1 var(--head);
+  padding: 3px 9px 5px;
+}
+.golfcard th small {
+  display: block;
+  white-space: nowrap;
+  font: 700 11px var(--body);
+  opacity: 0.65;
+}
+.golfcard th.now {
+  background: #ffe9a8;
+  border-radius: 9px 9px 0 0;
+}
+.golfcard td {
+  text-align: center;
+  padding: 4px 9px;
+  border-top: 2px solid #eadfc8;
+}
+.golfcard .pl {
+  text-align: left;
+  white-space: nowrap;
+}
+.golfcard .pl span {
+  display: inline-block;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.golfcard .pl i {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.golfcard .me td {
+  background: #fff1c4;
+}
+.golfcard .ace {
+  color: #b07800;
+}
+.golfcard .good {
+  color: #1d8a4c;
+}
+.golfcard .bad {
+  color: #c43a4f;
+}
+.golfcard .sum {
+  font: 400 18px var(--head);
+}
+@keyframes golfcard {
+  from {
+    transform: translateX(-50%) translateY(40px) scale(0.9);
+    opacity: 0;
+  }
+}
+@media (orientation: landscape) {
+  .golfcard {
+    left: auto;
+    right: 24px;
+    transform: none;
+  }
+}

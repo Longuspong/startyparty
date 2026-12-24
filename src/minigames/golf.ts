@@ -11,7 +11,9 @@ import {
   BALL_R,
   CUP_R,
   GOLF,
+  PIPE_R,
   V_MAX,
+  aimPath,
   golfCourse,
   golfScore,
   holeWalls,
@@ -28,13 +30,15 @@ import { light, meadow, tent, tree } from './backdrop';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
-import { golfBot, golfBotAt } from './sims/golf';
+import { golfBot, golfBotAt, SINK_SHOW } from './sims/golf';
 
 /** Abstand der Bahnen in der Welt (nebeneinander) */
 const GAP = 14;
-const SINK_SHOW = 1.7;
 /** Blickwinkel über dem Boden: flach genug, dass man Hindernisse von vorn sieht */
 const ELEV = (50 * Math.PI) / 180;
+
+/** Ausschnitt einer Bahn, den die Kamera zeigt */
+type View = { x0: number; x1: number; z0: number; z1: number };
 
 const holeText = (s: number, par: number) => {
   if (s === 1) return 'Ass! Mit einem Schlag!';
@@ -72,6 +76,9 @@ export const golf: MgStart = (ctx) => {
   const spinners: { obj: THREE.Group; h: Hole }[] = [];
   const mills: { obj: THREE.Group; h: Hole; k: number; mats: THREE.Material[] }[] = [];
   const flags: THREE.Group[] = [];
+  const belts: THREE.Texture[] = [];
+  /** Rohr je Bahn: Weg des Balls hindurch und die leuchtende Beule, die ihn zeigt */
+  const pipes = new Map<number, { curve: THREE.CatmullRomCurve3; bulge: THREE.Mesh; rims: THREE.Mesh[] }>();
   holes.forEach((h, k) => {
     const g = new THREE.Group();
     g.position.x = OX(k);
@@ -212,6 +219,60 @@ export const golf: MgStart = (ctx) => {
       knob.position.z = s.z;
       spinners.push({ obj: arm, h });
     }
+    if (h.belt) {
+      // Schnellband: Pfeile laufen in Fahrtrichtung
+      const { r: [x0, z0, x1, z1], dir } = h.belt;
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const q = c.getContext('2d')!;
+      q.fillStyle = '#2f3a63';
+      q.fillRect(0, 0, 64, 64);
+      q.strokeStyle = '#ffd166';
+      q.lineWidth = 11;
+      q.lineJoin = 'round';
+      q.beginPath();
+      q.moveTo(12, 44);
+      q.lineTo(32, 22);
+      q.lineTo(52, 44);
+      q.stroke();
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      const along = dir[0] ? x1 - x0 : z1 - z0;
+      const across = dir[0] ? z1 - z0 : x1 - x0;
+      tex.repeat.set(1, Math.round(along / across));
+      const band = new THREE.Mesh(new THREE.PlaneGeometry(across, along), new THREE.MeshBasicMaterial({ map: tex }));
+      band.rotation.set(-Math.PI / 2, 0, -Math.atan2(dir[0], -dir[1]));
+      band.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2);
+      g.add(band);
+      for (const s of [-1, 1]) {
+        const edge = mesh(new THREE.BoxGeometry(dir[0] ? along : 0.06, 0.05, dir[0] ? 0.06 : along), '#ffd166', false);
+        edge.position.set((x0 + x1) / 2 + (dir[0] ? 0 : (s * across) / 2), 0.025, (z0 + z1) / 2 + (dir[0] ? (s * across) / 2 : 0));
+        g.add(edge);
+      }
+      belts.push(tex);
+    }
+    if (h.pipe) {
+      const { a, b, dir } = h.pipe;
+      const A = new THREE.Vector3(a[0], 0.02, a[1]);
+      const B = new THREE.Vector3(b[0], 0.16, b[1]);
+      const curve = new THREE.CatmullRomCurve3([A, new THREE.Vector3(a[0], 0.5, a[1] - 0.12), new THREE.Vector3((a[0] + b[0]) / 2, 0.86, (a[1] + b[1]) / 2), new THREE.Vector3(b[0] - dir[0] * 0.7, 0.5, b[1] - dir[1] * 0.7), B]);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 0.17, 12), new THREE.MeshLambertMaterial({ color: '#ff8fb1', transparent: true, opacity: 0.72, emissive: '#ff5d8f', emissiveIntensity: 0.18 }));
+      tube.castShadow = true;
+      const mouth = mesh(new THREE.CylinderGeometry(PIPE_R, PIPE_R, 0.012, 22), '#1d1b26', false);
+      mouth.position.set(a[0], 0.012, a[1]);
+      const rims = [A, B].map((p, i) => {
+        const o = mesh(new THREE.TorusGeometry(i ? 0.2 : PIPE_R + 0.03, 0.05, 8, 22), '#ffffff');
+        o.position.copy(p);
+        if (i) o.rotation.y = Math.atan2(dir[0], dir[1]);
+        else o.rotation.x = Math.PI / 2;
+        return o;
+      });
+      const bulge = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
+      bulge.visible = false;
+      g.add(tube, mouth, ...rims, bulge);
+      pipes.set(k, { curve, bulge, rims });
+    }
     // Abschlag und Loch mit Fahne
     const tee = mesh(new THREE.BoxGeometry(0.5, 0.01, 0.3), '#e8f6ff', false);
     tee.position.set(h.tee[0], 0.004, h.tee[1]);
@@ -294,8 +355,8 @@ export const golf: MgStart = (ctx) => {
     hero.add(club);
     sc.add(myBall, hero);
   }
-  // Ziel-Vorschau: Punkte in Schlagrichtung, Länge = Stärke
-  const DOTS = 10;
+  // Ziel-Vorschau: der wirkliche Weg bis zum ersten Anstoß (höchstens ein halbes Feld weit)
+  const DOTS = 16;
   const dotM = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthTest: false });
   const dots = Array.from({ length: DOTS }, () => {
     const d = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 4), dotM);
@@ -321,6 +382,11 @@ export const golf: MgStart = (ctx) => {
     msgEl.hidden = false;
     msgUntil = performance.now() + ms;
   };
+  // Schlagzettel nach jedem Loch
+  const card = document.createElement('div');
+  card.className = 'golfcard';
+  card.hidden = true;
+  ctx.root.append(card);
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', 'archdrag');
@@ -346,6 +412,10 @@ export const golf: MgStart = (ctx) => {
     wait: 0,
     after: null as null | (() => void),
     sinkT: -1,
+    /** So lange steckt der Ball noch im Rohr (s) */
+    pipe: 0,
+    /** Bei diesem Schlag schon übers Loch gerollt */
+    lip: false,
     hide: false,
     done: false,
   };
@@ -354,7 +424,7 @@ export const golf: MgStart = (ctx) => {
   const moving = () => S.ball.vx !== 0 || S.ball.vz !== 0;
   const send = (force: boolean) => {
     if (!me) return;
-    ctx.mirror.send({ sc: liveStrokes(), h: S.h, x: Math.round(S.ball.x * 100) / 100, z: Math.round(S.ball.z * 100) / 100, d: S.done ? 1 : 0, k: S.sinkT >= 0 ? 1 : 0 }, force);
+    ctx.mirror.send({ sc: liveStrokes(), h: S.h, x: Math.round(S.ball.x * 100) / 100, z: Math.round(S.ball.z * 100) / 100, d: S.done ? 1 : 0, k: S.sinkT >= 0 ? 1 : 0, r: S.strokes }, force);
   };
   const startHole = () => {
     const h = holes[S.h];
@@ -362,13 +432,35 @@ export const golf: MgStart = (ctx) => {
     S.ball = { x: h.tee[0], z: h.tee[1], vx: 0, vz: 0 };
     S.last = [h.tee[0], h.tee[1]];
     S.sinkT = -1;
-    if (me) flash(`Loch ${S.h + 1} von ${holes.length}: ${h.name} · Par ${h.par}`, 2200);
+    if (me) flash(`${h.name} · Par ${h.par}`, 2200);
     send(true);
+  };
+  /** Beendete Löcher eines Mitspielers */
+  const strokesOf = (id: string, ms: number): number[] =>
+    id === me ? S.strokes : isBot(id) ? botTr(id).extra!.done.filter((d) => d[0] <= ms).map((d) => d[1]) : ((ctx.mirror.get(id)?.d as { r?: number[] } | undefined)?.r ?? []);
+  const showCard = () => {
+    const ms = Math.max(0, gtime() * 1000);
+    const rows = ids
+      .map((id) => ({ id, r: strokesOf(id, ms) }))
+      .sort((a, b) => b.r.length - a.r.length || a.r.reduce((x, y) => x + y, 0) - b.r.reduce((x, y) => x + y, 0));
+    const cell = (n: number | undefined, par: number) => `<td class="${n === undefined ? '' : n === 1 ? 'ace' : n < par ? 'good' : n > par ? 'bad' : ''}">${n ?? '·'}</td>`;
+    card.innerHTML = `<table><tr><th></th>${holes.map((h, k) => `<th class="${k === S.h ? 'now' : ''}">${k + 1}<small>Par ${h.par}</small></th>`).join('')}<th>Σ</th></tr></table>`;
+    const table = card.firstElementChild!;
+    for (const { id, r } of rows) {
+      const tr = document.createElement('tr');
+      if (id === me) tr.className = 'me';
+      tr.innerHTML = `<td class="pl"><i style="background:${colOf(id)}"></i><span></span></td>${holes.map((h, k) => cell(r[k], h.par)).join('')}<td class="sum">${r.length ? r.reduce((a, b) => a + b, 0) : '·'}</td>`;
+      tr.querySelector('span')!.textContent = id === me ? 'Du' : (ctx.players[id]?.name ?? '?');
+      table.append(tr);
+    }
+    card.hidden = false;
   };
   const endHole = (n: number) => {
     S.strokes.push(n);
     S.wait = SINK_SHOW;
+    showCard();
     S.after = () => {
+      card.hidden = true;
       if (S.h + 1 < holes.length) {
         S.h++;
         startHole();
@@ -448,6 +540,7 @@ export const golf: MgStart = (ctx) => {
       return;
     }
     S.s++;
+    S.lip = false;
     S.last = [S.ball.x, S.ball.z];
     const v = drag.pw * V_MAX;
     S.ball.vx = Math.cos(drag.ang) * v;
@@ -493,8 +586,7 @@ export const golf: MgStart = (ctx) => {
   });
   const probe = new THREE.PerspectiveCamera();
   const pv = new THREE.Vector3();
-  const fitCam = (k: number) => {
-    const b = bounds[k];
+  const fitCam = (k: number, b: View) => {
     const cx = OX(k) + (b.x0 + b.x1) / 2;
     const w = (b.x1 - b.x0) / 2 + 0.2;
     // Alles, was zu sehen sein muss: die vier Ecken und die Fahnenspitze
@@ -533,15 +625,28 @@ export const golf: MgStart = (ctx) => {
     look.set(cx, 0, z);
     return { pos: new THREE.Vector3(cx, far * Math.sin(ELEV), z + far * Math.cos(ELEV)), look };
   };
-  // Nur neu rechnen, wenn sich das Bildformat ändert
-  let cams: ReturnType<typeof fitCam>[] = [];
-  let camsFor = 0;
+  /**
+   * Kameraführung: Liegt der eigene Ball näher am Loch, rückt sie an Ball und Loch heran.
+   * Beim Abschlag, für Zuschauer und wenn der Ball aus dem Ausschnitt rollt, zeigt sie die ganze Bahn.
+   */
+  const views: (View | null)[] = holes.map(() => null);
+  const closeUp = (k: number, x: number, z: number): View | null => {
+    const b = bounds[k];
+    const [cx, cz] = holes[k].cup;
+    const v = { x0: Math.max(b.x0, Math.min(x, cx) - 1.5), x1: Math.min(b.x1, Math.max(x, cx) + 1.5), z0: Math.max(b.z0, Math.min(z, cz) - 1.1), z1: Math.min(b.z1, Math.max(z, cz) + 1.5) };
+    return v.z1 - v.z0 < (b.z1 - b.z0) * 0.78 ? v : null;
+  };
+  // Nur neu rechnen, wenn sich Bildformat oder Ausschnitt ändern
+  const cams = new Map<string, ReturnType<typeof fitCam>>();
   const camAt = (k: number) => {
-    if (camsFor !== aspect) {
-      cams = holes.map((_, i) => fitCam(i));
-      camsFor = aspect;
+    const v = views[k] ?? bounds[k];
+    const key = `${k}|${aspect}|${v.x0.toFixed(2)}|${v.x1.toFixed(2)}|${v.z0.toFixed(2)}|${v.z1.toFixed(2)}`;
+    let c = cams.get(key);
+    if (!c) {
+      if (cams.size > 40) cams.clear();
+      cams.set(key, (c = fitCam(k, v)));
     }
-    return cams[k];
+    return c;
   };
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
@@ -551,10 +656,17 @@ export const golf: MgStart = (ctx) => {
     camLook.copy(c.look);
   }
 
+  if (me) flash('Zieh zurück wie eine Schleuder und lass los!', 99999);
+  let greeted = false;
   st.start((dt) => {
     fx.update(dt);
     const t = gtime();
     const tw = Math.max(0, t);
+    if (me && !greeted && t > 2.6) {
+      greeted = true;
+      flash(`${holes[0].name} · Par ${holes[0].par}`, 2000);
+    }
+    for (const b of belts) b.offset.y = -((tw * 1.6) % 1);
     for (const s of spinners) {
       const [ax, az, bx, bz] = spinnerEnds(s.h.spinner!, tw);
       s.obj.rotation.y = -Math.atan2(bz - az, bx - ax);
@@ -577,6 +689,17 @@ export const golf: MgStart = (ctx) => {
           const f = S.after;
           S.after = null;
           f();
+        }
+      } else if (S.pipe > 0) {
+        // Unterwegs im Rohr: Die Beule wandert mit
+        S.pipe = Math.max(0, S.pipe - dt);
+        const p = pipes.get(S.h)!;
+        p.bulge.visible = S.pipe > 0;
+        p.curve.getPoint(1 - S.pipe / 0.55, p.bulge.position);
+        if (!S.pipe) {
+          S.hide = false;
+          sfx.good();
+          fx.burst(new THREE.Vector3(OX(S.h) + S.ball.x, 0.25, S.ball.z), ['#ff8fb1', '#ffffff'], 12, 2.4, 6);
         }
       } else if (moving() && S.sinkT < 0) {
         const ev = stepBall(h, wallsOf[S.h], S.ball, dt, tw);
@@ -602,9 +725,23 @@ export const golf: MgStart = (ctx) => {
           };
           S.hide = true;
           send(true);
+        } else if (ev === 'pipe') {
+          S.pipe = 0.55;
+          S.hide = true;
+          sfx.item();
+          vibrate(25);
+        } else if (ev === 'lip' && !S.lip) {
+          S.lip = true;
+          sfx.tap();
+          vibrate(20);
+          flash('Zu schnell, drüber gerollt!', 1300);
         } else if (ev === 'sink') {
           S.sinkT = 0;
-          sfx.good();
+          if (S.s === 1) {
+            // Ass: großes Konfetti
+            sfx.win();
+            for (let i = 0; i < 4; i++) fx.burst(new THREE.Vector3(OX(S.h) + h.cup[0] + (i - 1.5) * 0.5, 0.4 + i * 0.2, h.cup[1]), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f', '#ffffff'], 26, 4.5, 5);
+          } else sfx.good();
           vibrate([30, 30, 90]);
           fx.burst(new THREE.Vector3(OX(S.h) + h.cup[0], 0.3, h.cup[1]), ['#ffd166', '#ff5d8f', '#3a86ff', '#2bd46f'], 30, 3.5, 6);
           flash(holeText(S.s, h.par), 1700);
@@ -640,11 +777,12 @@ export const golf: MgStart = (ctx) => {
       // Vorschau
       if (drag.on) {
         powBar.style.width = `${Math.round(drag.pw * 100)}%`;
-        const len = 0.25 + drag.pw * 2.6;
+        const path = drag.pw > 0.03 ? aimPath(holes[S.h], wallsOf[S.h], S.ball.x, S.ball.z, drag.ang, drag.pw, DOTS * 0.3, 0.3) : [];
         dots.forEach((d, i) => {
-          const f = (i + 1) / DOTS;
-          d.visible = drag.pw > 0.03;
-          d.position.set(OX(S.h) + S.ball.x + Math.cos(drag.ang) * len * f, 0.06, S.ball.z + Math.sin(drag.ang) * len * f);
+          d.visible = i < path.length;
+          if (!d.visible) return;
+          d.position.set(OX(S.h) + path[i][0], 0.06, path[i][1]);
+          d.scale.setScalar(1.25 - (i / DOTS) * 0.65);
         });
         dotM.color.set(drag.pw > 0.8 ? '#ff8f5a' : '#ffffff');
       }
@@ -661,7 +799,10 @@ export const golf: MgStart = (ctx) => {
       }
       o.x += (s.x - o.x) * Math.min(1, dt * 12);
       o.z += (s.z - o.z) * Math.min(1, dt * 12);
-      o.ball.visible = s.vis;
+      // Liegt ein anderer genau auf dem eigenen Ball (am Abschlag alle), sieht man nur den eigenen
+      o.ball.visible = s.vis && !(me && !S.done && o.h === S.h && Math.hypot(o.x - S.ball.x, o.z - S.ball.z) < 0.2);
+      // Schilder der anderen nur, wo sie den eigenen Ball und das Zielen nicht verdecken
+      o.tag.visible = !me || (o.h === S.h && Math.hypot(o.x - S.ball.x, o.z - S.ball.z) > 1.1 && !drag.on);
       o.ball.position.set(OX(o.h) + o.x, BALL_R * 1.3, o.z);
     }
     // Fahnen wehen
@@ -675,8 +816,16 @@ export const golf: MgStart = (ctx) => {
     if (me && over() && !S.done && performance.now() > msgUntil) flash('Zeit um!', 99999);
     if (performance.now() > msgUntil) msgEl.hidden = true;
     // Kamera
+    if (me && !S.done) {
+      const { x, z } = S.ball;
+      const v = views[S.h];
+      if (S.sinkT < 0 && !S.pipe && !S.hide) {
+        if (!moving() && S.wait <= 0 && !drag.on) views[S.h] = S.s ? closeUp(S.h, x, z) : null;
+        else if (v && (x < v.x0 - 0.1 || x > v.x1 + 0.1 || z < v.z0 - 0.1 || z > v.z1 + 0.1)) views[S.h] = null;
+      }
+    }
     const c = camAt(viewH);
-    const kk = Math.min(1, dt * 3);
+    const kk = Math.min(1, dt * 2.6);
     camPos.lerp(c.pos, kk);
     camLook.lerp(c.look, kk);
     st.camera.position.copy(camPos);
@@ -691,6 +840,7 @@ export const golf: MgStart = (ctx) => {
       ctx.root.removeEventListener('pointercancel', onUp);
       ctx.root.style.touchAction = prevTouch;
       svg.remove();
+      card.remove();
       st.stop();
     },
     score,

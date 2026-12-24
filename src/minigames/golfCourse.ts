@@ -27,6 +27,10 @@ export type Hole = {
    * Vier Flügel drehen sich vor dem Tunnel (speed rad/s) und versperren ihn immer wieder.
    */
   mill?: { x: number; z: number; w: number; d: number; gap: number; speed: number };
+  /** Schnellband: Feld, das den Ball in Pfeilrichtung (Einheitsvektor) mitnimmt */
+  belt?: { r: Rect; dir: P };
+  /** Rohr: Rollt der Ball in den Eingang, kommt er am Ausgang in Richtung dir wieder heraus */
+  pipe?: { a: P; b: P; dir: P };
   tee: P;
   cup: P;
   /** Weg für Bots (vom Abschlag zum Loch) */
@@ -264,7 +268,61 @@ export const HOLES: Hole[] = [
       [0, -3.9],
     ],
   },
+  {
+    name: 'Rohrpost',
+    par: 3,
+    poly: rect(-2, -5, 2, 5),
+    walls: [
+      [-2, 0.4, 0.9, 0.4],
+      [-0.9, -1.7, 2, -1.7],
+    ],
+    bumpers: [
+      [-0.1, 2.1, 0.28],
+      [0.1, -3.5, 0.26],
+    ],
+    sand: [[0.9, -1.0, 2, 0]],
+    water: [],
+    // Wer das Rohr trifft, spart sich den ganzen Umweg
+    pipe: { a: [-1.35, 1.1], b: [-1.2, -2.3], dir: [0, -1] },
+    tee: [0.7, 4.1],
+    cup: [1.2, -3.7],
+    route: [
+      [0.7, 4.1],
+      [-1.35, 1.1],
+      [-1.2, -2.3],
+      [1.2, -3.7],
+    ],
+  },
+  {
+    name: 'Schnellband',
+    par: 2,
+    poly: rect(-1.8, -5, 1.8, 5),
+    walls: [],
+    bumpers: [
+      [-1.0, 2.2, 0.28],
+      [-0.3, -3.6, 0.3],
+    ],
+    // Neben dem Band liegt tiefer Sand
+    sand: [
+      [-1.8, -1.6, -0.45, 1.2],
+      [0.45, -1.6, 1.8, 1.2],
+    ],
+    water: [],
+    belt: { r: [-0.45, -1.6, 0.45, 1.2], dir: [0, -1] },
+    tee: [-1, 4.1],
+    cup: [1.15, -2.7],
+    route: [
+      [-1, 4.1],
+      [0, 1.3],
+      [0.1, -1.6],
+      [1.15, -2.7],
+    ],
+  },
 ];
+
+export const PIPE_R = 0.26;
+/** Das Band beschleunigt bis zu diesem Tempo */
+const BELT_V = 6;
 
 /** Drei Bahnen für eine Partie (abhängig vom Seed, für alle gleich) */
 export const golfCourse = (rng: Rng): Hole[] => {
@@ -328,7 +386,7 @@ export const millWalls = (m: NonNullable<Hole['mill']>): [number, number, number
 };
 
 export type Ball = { x: number; z: number; vx: number; vz: number };
-export type BallEvent = 'sink' | 'water' | 'wall' | 'bump' | null;
+export type BallEvent = 'sink' | 'water' | 'wall' | 'bump' | 'pipe' | 'belt' | 'lip' | null;
 
 /** Abstand Punkt–Strecke; liefert nächsten Punkt */
 const closest = (x: number, z: number, ax: number, az: number, bx: number, bz: number) => {
@@ -440,6 +498,29 @@ export const stepBall = (h: Hole, walls: [number, number, number, number][], b: 
         b.z = gz + BALL_R;
       }
     }
+    // Schnellband: nimmt den Ball in Pfeilrichtung mit
+    if (h.belt && inRect(h.belt.r, b.x, b.z)) {
+      const [ax, az] = h.belt.dir;
+      if (b.vx * ax + b.vz * az < BELT_V) {
+        b.vx += ax * 13 * d;
+        b.vz += az * 13 * d;
+      }
+      // und zieht ihn zur Mitte, damit er nicht gleich wieder herunterkullert
+      const mx = (h.belt.r[0] + h.belt.r[2]) / 2 - b.x;
+      const mz = (h.belt.r[1] + h.belt.r[3]) / 2 - b.z;
+      const side = mx * -az + mz * ax;
+      b.vx += -az * side * 5 * d;
+      b.vz += ax * side * 5 * d;
+      ev ??= 'belt';
+    }
+    // Rohr: hinein und am anderen Ende heraus
+    if (h.pipe && Math.hypot(b.x - h.pipe.a[0], b.z - h.pipe.a[1]) < PIPE_R) {
+      const v = Math.max(2.4, Math.min(4.4, Math.hypot(b.vx, b.vz)));
+      [b.x, b.z] = h.pipe.b;
+      b.vx = h.pipe.dir[0] * v;
+      b.vz = h.pipe.dir[1] * v;
+      return 'pipe';
+    }
     // Sicherheitsnetz: nie aus der Bahn fallen
     if (!inPoly(h.poly, b.x, b.z)) {
       b.x = lx;
@@ -466,6 +547,7 @@ export const stepBall = (h: Hole, walls: [number, number, number, number][], b: 
       }
       b.vx *= 0.985;
       b.vz *= 0.985;
+      ev ??= 'lip';
     } else if (cd < 0.4 && s2 < 1.4) {
       // leichte Mulde ums Loch
       b.vx += (cdx / cd) * 1.6 * d;
@@ -491,6 +573,32 @@ export const simShot = (h: Hole, x: number, z: number, ang: number, pw: number, 
     if (b.vx === 0 && b.vz === 0) break;
   }
   return { b, ev: null as BallEvent, t: t - t0 };
+};
+
+/**
+ * Zielhilfe: der Weg des Balls bis zum ersten Anstoß und ein kleines Stück danach, höchstens max Einheiten lang.
+ * Mühlen bewegen sich weiter und zählen nicht mit. Punkte in gleichen Abständen.
+ */
+export const aimPath = (h: Hole, walls: [number, number, number, number][], x: number, z: number, ang: number, pw: number, max = 4.6, every = 0.3): P[] => {
+  const still: Hole = { ...h, spinner: undefined, mill: undefined };
+  const b: Ball = { x, z, vx: Math.cos(ang) * pw * V_MAX, vz: Math.sin(ang) * pw * V_MAX };
+  const out: P[] = [];
+  let len = 0;
+  let next = every;
+  let end = max;
+  for (let k = 0; k < 480 && len < end && (b.vx || b.vz); k++) {
+    const [px, pz] = [b.x, b.z];
+    const ev = stepBall(still, walls, b, 1 / 60, 0, 1 / 120);
+    if (ev === 'pipe' || ev === 'water') break;
+    len += Math.hypot(b.x - px, b.z - pz);
+    if ((ev === 'wall' || ev === 'bump') && end === max) end = Math.min(max, len + 0.75);
+    while (len >= next && next <= end) {
+      out.push([b.x, b.z]);
+      next += every;
+    }
+    if (ev === 'sink') break;
+  }
+  return out;
 };
 
 /** Punktzahl: Schläge gesamt, offene Löcher zählen 7 */

@@ -871,6 +871,56 @@ describe('Minigolf', () => {
       expect(best, h.name).toBeGreaterThan(0);
     }
   }, 60000);
+  it('Schnellband schiebt an, das Rohr führt zum Ausgang, zu schnell rollt der Ball übers Loch', async () => {
+    const { HOLES, holeWalls, stepBall } = await import('../minigames/golfCourse');
+    const roll = (name: string, x: number, z: number, vx: number, vz: number) => {
+      const h = HOLES.find((q) => q.name === name)!;
+      const b = { x, z, vx, vz };
+      const seen: string[] = [];
+      for (let i = 0; i < 900 && (b.vx || b.vz); i++) {
+        const ev = stepBall(h, holeWalls(h), b, 1 / 60, i / 60);
+        if (ev && seen.at(-1) !== ev) seen.push(ev);
+        if (ev === 'sink' || ev === 'water' || ev === 'pipe') break;
+      }
+      return { b, seen, h };
+    };
+    // Sanft aufs Band gerollt: Ohne Band käme der Ball kaum zwei Einheiten weit
+    const belt = roll('Schnellband', 0.1, 1.5, 0, -1.4);
+    expect(belt.seen).toContain('belt');
+    expect(belt.b.z).toBeLessThan(-1.5);
+    expect(belt.b.vx || belt.b.vz).toBe(0);
+    const pipe = roll('Rohrpost', -1.35, 2, 0, -2);
+    expect(pipe.seen.at(-1)).toBe('pipe');
+    expect([pipe.b.x, pipe.b.z]).toEqual(pipe.h.pipe!.b);
+    expect(pipe.b.vz).toBeLessThan(-2);
+    const cup = HOLES.find((q) => q.name === 'Drehmühle')!.cup;
+    expect(roll('Drehmühle', cup[0], cup[1] + 1, 0, -7).seen).toContain('lip');
+    expect(roll('Drehmühle', cup[0], cup[1] + 1, 0, -2.6).seen.at(-1)).toBe('sink');
+  });
+  it('auf jeder Bahn kommt jeder Schlag bald zur Ruhe', async () => {
+    const { HOLES, simShot } = await import('../minigames/golfCourse');
+    for (const h of HOLES)
+      for (const [x, z] of [h.tee, ...h.route.slice(1, -1)])
+        for (let a = 0; a < 40; a++)
+          for (const pw of [0.35, 0.7, 1]) expect(simShot(h, x, z, (a / 40) * Math.PI * 2, pw, a * 0.3).t, `${h.name} ${x}/${z} ${a} ${pw}`).toBeLessThan(11);
+  }, 30000);
+  it('Zielhilfe zeigt den wirklichen Weg, aber nur bis kurz nach dem ersten Anstoß', async () => {
+    const { HOLES, aimPath, holeWalls, simShot } = await import('../minigames/golfCourse');
+    const h = HOLES.find((q) => q.name === 'Bande')!;
+    const w = holeWalls(h);
+    const up = -Math.PI / 2;
+    // Freie Bahn: gleichmäßige Punkte bis zur Ruhelage
+    const soft = aimPath(h, w, 1.4, 4, up, 0.2);
+    const end = simShot(h, 1.4, 4, up, 0.2).b;
+    expect(Math.abs(soft.at(-1)![1] - end.z)).toBeLessThan(0.35);
+    // Volle Kraft: nach 4,6 Einheiten ist Schluss
+    const far = aimPath(h, w, 1.4, 4, up, 1);
+    expect(4 - far.at(-1)![1]).toBeLessThan(4.7);
+    // Gegen die nahe Wand: höchstens drei Punkte nach dem Abprall
+    const side = aimPath(h, w, 1.4, 4, 0, 1);
+    expect(side.length).toBeLessThan(6);
+    expect(Math.max(...side.map((p) => p[0]))).toBeLessThan(2);
+  });
   it('Wertung: offene Löcher zählen 7, Bots verteilen ihre Schläge', async () => {
     const { golfScore, splitStrokes } = await import('../minigames/golfCourse');
     expect(golfScore([2, 3], 2)).toBe(12);
