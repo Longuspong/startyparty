@@ -191,6 +191,8 @@ export class GameView {
     const b = (e.target as Element).closest('[data-act]') as HTMLElement | null;
     if (!b) return;
     const act = b.dataset.act!;
+    // Schnelles Tippen beim Üben oder auf „Zeig her!“ soll nicht versehentlich „Bereit“ treffen
+    if (act === 'ready' && performance.now() < this.armAt) return;
     sfx.tap();
     // Nach dem Loslassen kommt noch ein Klick hinterher: Der zählt nicht doppelt (Tastatur und Startwürfeln schon)
     if (act === 'roll') {
@@ -510,7 +512,7 @@ export class GameView {
         html = '';
     }
     // Entscheidungen ohne Zeitlimit: Wer dran ist, sieht den Countdown, sobald der Host drängelt; der Host den Knopf dazu
-    if ('hurry' in ph) {
+    if ('hurry' in ph && ph.k !== 'mgIntro') {
       const deciding = ph.k === 'order' ? !!me && ph.need.includes(me) : mine;
       if (deciding) html = this.rushBar(ph.hurry === 'on', 'Der Gastgeber drängelt!') + html;
       else html += this.rushBar(ph.hurry === 'on') + (this.v.isHost && ph.hurry === 'can' ? ((ok = true), HURRY_BTN) : '');
@@ -854,6 +856,16 @@ export class GameView {
       .join('<span class="vs">VS</span>')}</div>`;
   }
 
+  /** Der Gastgeber drängelt: Countdown auf dem Regelbildschirm und in der Übung */
+  private showRush() {
+    const ph = this.s.phase;
+    const html = this.rushBar(ph.k === 'mgIntro' && ph.hurry === 'on', 'Der Gastgeber drängelt!');
+    for (const box of [$<HTMLElement>('.introrush', this.full), this.practiceRush]) if (box && !box.innerHTML !== !html) box.innerHTML = html;
+  }
+
+  /** Ab wann „Bereit“ zählt (kurz nachdem der Knopf unter dem Finger aufgetaucht ist) */
+  private armAt = 0;
+
   /** Ziehung zu Ende (oder weggetippt): Regeln zeigen */
   private revealRules() {
     const d = $<HTMLElement>('.draw', this.full);
@@ -862,6 +874,7 @@ export class GameView {
     if (this.wheelTimer) clearTimeout(this.wheelTimer);
     if (d) d.remove();
     r.hidden = false;
+    this.armAt = performance.now() + 600;
     this.full.classList.add('onrules');
     const fig = $<HTMLElement>('.stfig', r);
     const ph = this.s.phase;
@@ -905,7 +918,7 @@ export class GameView {
         <div class="rules" ${spinGame ? 'hidden' : ''}>
           <div class="rpic w-${worldOf(def.id)}" ${pic ? `style="background-image:url(${pic})"` : ''}><span class="cat">${esc(cat)}</span></div>
           <div class="rbody"><h1>${esc(def.name)}</h1>${stepsHtml(def.id)}<details class="more"><summary>Genauer erklärt</summary><p>${esc(def.rules)}</p><p><b>Steuerung:</b> ${esc(def.controls)}</p></details></div>
-          <div class="rfoot"><div class="rsay"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div><div class="introteams"></div><div class="introbtns"></div></div>
+          <div class="rfoot"><div class="rsay"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div><div class="introteams"></div><div class="introrush"></div><div class="introbtns"></div></div>
         </div>`;
       const slots = [...this.full.querySelectorAll<HTMLElement>('.slot')];
       const alive = () => this.introKey === key && !!$('.draw', this.full);
@@ -951,11 +964,14 @@ export class GameView {
     const inGame = !!me && ph.teams.flat().includes(me);
     const ready = !!me && ph.ready.includes(me);
     const teams = this.teamsHtml(s, ph.teams, ph.ready, ph.practicing);
+    const late = ph.teams.flat().filter((i) => !ph.ready.includes(i) && !s.players[i].bot);
+    const missing = late.length > 2 ? 'die anderen' : late.map((i) => esc(s.players[i].name)).join(' und ');
     this.full.querySelectorAll('.introteams').forEach((t) => (t.innerHTML = teams));
     const html =
       (inGame ? `<button class="btn white" data-act="practice">Üben</button>` : '') +
       (inGame && !ready ? '<button class="btn big green" data-act="ready">Bereit!</button>' : '') +
-      (this.v.isHost && (!inGame || ready) ? '<button class="btn big white" data-act="skip">Sofort starten</button>' : inGame && ready ? '<div class="statuspill">Warte auf die anderen …</div>' : '');
+      (inGame && !ready ? '' : this.v.isHost && ph.hurry === 'can' ? `<button class="btn white" data-act="hurry">Drängeln: noch ${RUSH_MS / 1000} s</button>` : missing ? `<div class="statuspill">Warte auf ${missing}</div>` : '');
+    this.showRush();
     const btns = $<HTMLElement>('.introbtns', this.full);
     if (btns && btns.dataset.k !== html) {
       btns.dataset.k = html;
@@ -1401,6 +1417,7 @@ export class GameView {
   // ---------- Üben (zählt nicht) ----------
 
   private practice: { stop(): void } | null = null;
+  private practiceRush: HTMLElement | null = null;
 
   /**
    * Übungsrunde vor dem Minispiel: läuft nur auf diesem Gerät, die anderen spielen als Bots mit,
@@ -1434,14 +1451,18 @@ export class GameView {
     const wrap = el(
       'div',
       'full practice play',
-      `<div class="mgstage w-${worldOf(ph.game)}"></div><div class="mgtop"><div class="pracbar"><span>Übung, zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div></div>`,
+      `<div class="mgstage w-${worldOf(ph.game)}"></div><div class="mgtop"><div class="pracbar"><span>Übung, zählt nicht</span><button class="btn white small" data-pr="quit">Beenden</button></div><div class="introrush"></div></div>`,
     );
     this.root.append(wrap);
+    this.practiceRush = $<HTMLElement>('.introrush', wrap);
+    this.showRush();
     const stage = $('.mgstage', wrap)!;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const intervals: ReturnType<typeof setInterval>[] = [];
     let game: MgRun | null = null;
     let done = false;
+    /** Wann die Karte „Übung vorbei“ kam: Wer noch wild tippt, trifft ihre Knöpfe nicht aus Versehen */
+    let cardAt = -1e9;
     const finish = (score: number) => {
       if (done) return;
       done = true;
@@ -1451,7 +1472,12 @@ export class GameView {
         `<div class="banner"><h2>Übung vorbei!</h2><p>${esc(fmtScore(def, score))}</p><div class="row" style="justify-content:center;gap:10px;margin-top:8px"><button class="btn green" data-pr="again">Nochmal</button><button class="btn white" data-pr="quit">Zurück</button></div></div>`,
       );
       // Rundenbasiert: kurz weiterschauen lassen, dann die Karte
-      timers.push(setTimeout(() => stage.append(w), def.turnBased ? 1200 : 300));
+      timers.push(
+        setTimeout(() => {
+          stage.append(w);
+          cardAt = performance.now();
+        }, def.turnBased ? 1200 : 300),
+      );
     };
     // Echtzeit: Simulation läuft hier auf dem Handy
     const buf: { at: number; s: RtSnap }[] = [];
@@ -1534,7 +1560,7 @@ export class GameView {
     );
     const onClick = (e: Event) => {
       const b = (e.target as Element).closest('[data-pr]') as HTMLElement | null;
-      if (!b) return;
+      if (!b || performance.now() - cardAt < 600) return;
       sfx.tap();
       if (b.dataset.pr === 'again') this.startPractice();
       else this.stopPractice();
@@ -1553,8 +1579,10 @@ export class GameView {
   private stopPractice() {
     const p = this.practice;
     this.practice = null;
+    this.practiceRush = null;
     if (!p) return;
     p.stop();
+    this.armAt = performance.now() + 600;
     if (this.s.phase.k === 'mgIntro') this.v.send({ t: 'practice', on: false });
   }
 

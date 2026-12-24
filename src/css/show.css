@@ -541,6 +541,17 @@
   gap: 12px;
   align-items: center;
 }
+.introrush .rush {
+  margin: 0 auto;
+}
+.practice .introrush .rush {
+  margin-top: 8px;
+  padding: 6px 14px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+}
+.introrush:empty,
 .introbtns:empty {
   display: none;
 }

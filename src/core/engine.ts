@@ -94,9 +94,8 @@ export const T = {
   rush: RUSH_MS,
   /** Notbremse, falls bei Textboxen/Auswertung niemand tippt */
   afkRead: 90000,
-  mgIntroMax: 40000,
-  /** Länger wird höchstens auf Übende gewartet */
-  mgPracticeMax: 180000,
+  /** So lange wartet der Minispiel-Start auf jemanden, dessen Verbindung gerade abgerissen ist */
+  mgAway: 15000,
   /** Slot-Räder: nur das Spiel-Rad bzw. erst Modus, dann Spiel */
   wheel: 4400,
   wheel2: 7400,
@@ -143,8 +142,8 @@ export class Engine {
   /** Wann (ms Spielzeit) die Ergebnisse der Menschen ankamen (für Wettlauf-Spiele, def.race) */
   private scoreAt: Record<string, number> = {};
   private wheelDone = false;
-  /** Wie lange der Start schon auf Übende wartet (ms, beginnt nach jedem Üben neu) */
-  private practiceWait = 0;
+  /** Gerade erst weg (Handy kurz gesperrt, Funkloch): zählt vor einem Minispiel noch nicht als abwesend */
+  private justLeft = new Set<string>();
   private rt: RtSim | null = null;
   private rtInputs: Record<string, RtInput> = {};
   private rtListeners = new Set<(s: RtSnap) => void>();
@@ -324,6 +323,7 @@ export class Engine {
         if (!from) return;
         if (me) {
           me.connected = true;
+          this.justLeft.delete(from);
           if (ph.k === 'lobby') {
             me.name = cleanName(a.name);
             if (!this.charTaken(a.char, from)) me.char = a.char;
@@ -432,10 +432,8 @@ export class Engine {
             // Wer übt, ist nicht (mehr) bereit: Nach dem Üben tippt er selbst auf „Bereit“
             list.push(from);
             ph.ready = ph.ready.filter((i) => i !== from);
-            ph.practiced = [...(ph.practiced ?? []).filter((i) => i !== from), from];
           }
           ph.practicing = list;
-          if (!a.on) this.practiceWait = 0;
           this.emit();
         }
         return;
@@ -444,7 +442,7 @@ export class Engine {
           ph.ready.push(from);
           this.emit();
           this.checkReady();
-        } else if (ph.k === 'mgIntro' && isHost && !from) this.startMg();
+        }
         return;
       case 'score':
         if (ph.k === 'mgPlay' && from && ph.teams.flat().includes(from) && !(from in ph.scores)) {
@@ -468,7 +466,6 @@ export class Engine {
       case 'skip':
         if (!isHost) return;
         if (ph.k === 'mgResult') this.afterMg(ph.duel);
-        else if (ph.k === 'mgIntro') this.startMg();
         else if (ph.k === 'final') this.finishGame();
         else if (ph.k === 'show') this.setPhase({ k: 'roundIntro' });
         return;
@@ -483,7 +480,10 @@ export class Engine {
     if (!p || p.bot || p.connected === c) return;
     p.connected = c;
     this.emit();
+    this.justLeft.delete(pid);
     if (c) return;
+    this.justLeft.add(pid);
+    if (this.s.phase.k === 'mgIntro') this.waitAway(pid);
     // In der Pause übernimmt der Bot erst danach (die eingefrorenen Timer laufen dann weiter)
     if (this.s.paused) return;
     const ph = this.s.phase;
@@ -703,25 +703,13 @@ export class Engine {
         else this.waitHuman(ph, () => this.startDuel(ph.pid, this.rng.pick(ph.options)));
         break;
       case 'mgIntro':
-        // Erst dreht das Glücksrad, dann darf gestartet werden
+        // Erst dreht das Glücksrad, dann darf gestartet werden. Von allein geht es nie los:
+        // Alle tippen auf „Bereit“, oder der Host drängelt (sichtbarer Countdown für alle).
         this.wheelDone = false;
-        {
-          // Wer nicht reagiert, hält nicht ewig auf; wer gerade übt, darf fertig üben (höchstens 3 Minuten)
-          // Danach startet es nicht von allein, sondern erst mit seinem „Bereit“ (Notnagel: noch einmal 3 Minuten)
-          this.practiceWait = T.mgIntroMax;
-          const auto = () => {
-            const cur = this.s.phase;
-            const wait = cur.k === 'mgIntro' && cur.practiced?.some((i) => !cur.ready.includes(i) && !this.botLike(i));
-            if (wait && this.practiceWait < T.mgPracticeMax) {
-              this.practiceWait += 5000;
-              this.after(5000, auto);
-            }
-            else this.startMg();
-          };
-          this.after(T.mgIntroMax, auto);
-        }
+        this.justLeft.forEach((id) => this.waitAway(id));
         this.after((ph.modes?.length ?? 0) > 1 ? T.wheel2 : ph.pool.length > 1 ? T.wheel : 0, () => {
           this.wheelDone = true;
+          this.waitHuman(ph, () => this.startMg());
           this.checkReady();
         });
         break;
@@ -748,7 +736,10 @@ export class Engine {
       if (ph.k === 'event') this.setPhase({ ...ph, stage: 'result' });
       else this.setPhase(this.turnPhase());
     } else if (ph.k === 'mgPlay') {
-      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: [], pool: [ph.game], duel: ph.duel, trophy: ph.trophy });
+      this.setPhase({ k: 'mgIntro', game: ph.game, teams: ph.teams, ready: this.botsOf(ph.teams), pool: [ph.game], duel: ph.duel, trophy: ph.trophy });
+    } else if (ph.k === 'mgIntro') {
+      // Die anderen verbinden sich erst wieder: Alle tippen noch einmal auf „Bereit“
+      this.setPhase({ ...ph, ready: this.botsOf(ph.teams), practicing: [], hurry: undefined });
     } else if (ph.k !== 'lobby' && ph.k !== 'over') {
       this.setPhase(ph);
     }
@@ -1431,7 +1422,7 @@ export class Engine {
       mode = modeLabel(cat, n, false);
     }
     s.lastGames = [def.id, ...s.lastGames].slice(0, 3);
-    const ready = teams.flat().filter((i) => this.botLike(i));
+    const ready = this.botsOf(teams);
     this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes, mode });
   }
 
@@ -1464,16 +1455,28 @@ export class Engine {
     const pool = minigamePool('ffa', teams);
     const fresh = pool.filter((m) => !this.s.lastGames.includes(m.id));
     const def = this.rng.pick(fresh.length ? fresh : pool);
-    const ready = teams.flat().filter((i) => this.botLike(i));
+    const ready = this.botsOf(teams);
     this.setPhase({ k: 'mgIntro', game: def.id, teams, ready, pool: wheelPool(pool, def, this.rng), modes: ['Duell'], mode: 'Duell', duel: ph.stake, trophy: ph.trophy });
   }
 
   private checkReady() {
     const ph = this.s.phase;
     if (ph.k !== 'mgIntro' || !this.wheelDone) return;
-    const all = ph.teams.flat().every((i) => ph.ready.includes(i) || this.botLike(i));
+    const all = () => ph.teams.flat().every((i) => ph.ready.includes(i) || (this.botLike(i) && !this.justLeft.has(i)));
     // Kurz warten; wer in der Zwischenzeit doch noch üben will, hält den Start an
-    if (all) this.after(600, () => this.s.phase === ph && ph.teams.flat().every((i) => ph.ready.includes(i) || this.botLike(i)) && this.startMg());
+    if (all()) this.after(600, () => this.s.phase === ph && all() && this.startMg());
+  }
+
+  /** Wer gerade erst weg ist, bekommt etwas Zeit zum Zurückkommen, dann springt der Bot ein */
+  private waitAway(pid: string) {
+    this.after(T.mgAway, () => {
+      if (this.justLeft.delete(pid)) this.checkReady();
+    });
+  }
+
+  /** Bots sind immer bereit. Wer nur weg ist, tippt nach dem Zurückkommen selbst auf „Bereit“ */
+  private botsOf(teams: string[][]) {
+    return teams.flat().filter((i) => this.s.players[i]?.bot);
   }
 
   private startMg() {

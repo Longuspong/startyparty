@@ -807,46 +807,92 @@ describe('Hüpf-Parcours: Bots und freies Hüpfen', () => {
   });
 });
 
-describe('Übungsmodus', () => {
-  const toIntro = (practice: boolean) => {
-    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
+describe('Bereit: Ein Minispiel startet nie von allein', () => {
+  const HOUR = 3600000;
+  const intro = (humans = ['h1', 'h2'], seed = 5) => {
+    const { e, clock } = setup(seed, 'ffa', humans, 4);
     e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
     e.dispatch(null, { t: 'start' }, true);
     clock.run(() => e.s.phase.k === 'mgIntro');
-    if (practice) e.dispatch('h1', { t: 'practice', on: true });
-    const t0 = clock.now();
-    clock.run(() => e.s.phase.k === 'mgPlay');
-    return { e, waited: clock.now() - t0 };
+    /** Zeit vergehen lassen, bis etwas startet oder ms um sind */
+    const wait = (ms: number) => {
+      let over = false;
+      clock.sched.set(ms, () => (over = true));
+      clock.run(() => over || e.s.phase.k !== 'mgIntro');
+      return e.s.phase.k;
+    };
+    return { e, clock, wait };
   };
-  it('startet ohne Übende nach dem normalen Autostart', () => {
-    const { waited } = toIntro(false);
-    expect(waited).toBeLessThan(45000);
+  it('niemand tippt: Es wartet auch nach einer Stunde noch', () => {
+    for (const humans of [['h1'], ['h1', 'h2']]) expect(intro(humans).wait(HOUR)).toBe('mgIntro');
   });
-  it('wartet auf Übende, aber höchstens 3 Minuten', () => {
-    const { waited, e } = toIntro(true);
-    expect(waited).toBeGreaterThanOrEqual(180000);
-    expect(waited).toBeLessThan(190000);
-    expect(e.s.phase.k).toBe('mgPlay');
+  it('einer fehlt noch: Es wartet; mit dem letzten „Bereit“ geht es gleich los', () => {
+    const { e, wait } = intro();
+    e.dispatch('h1', { t: 'ready' });
+    expect(wait(HOUR)).toBe('mgIntro');
+    e.dispatch('h2', { t: 'ready' });
+    expect(wait(2000)).toBe('mgPlay');
   });
-  it('nach dem Üben startet nichts von allein: erst „Bereit“ zählt', () => {
-    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 3);
-    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
-    e.dispatch(null, { t: 'start' }, true);
-    clock.run(() => e.s.phase.k === 'mgIntro');
-    const t0 = clock.now();
-    // Erst bereit, dann doch noch üben: Das „Bereit“ gilt nicht mehr
+  it('Üben hebt „Bereit“ auf, und danach startet nichts ohne neues „Bereit“', () => {
+    const { e, wait } = intro();
     e.dispatch('h1', { t: 'ready' });
     e.dispatch('h1', { t: 'practice', on: true });
     e.dispatch('h2', { t: 'ready' });
-    clock.run(() => clock.now() - t0 > 60000 || e.s.phase.k !== 'mgIntro');
-    expect(e.s.phase.k).toBe('mgIntro');
+    expect(wait(HOUR)).toBe('mgIntro');
     e.dispatch('h1', { t: 'practice', on: false });
-    clock.run(() => clock.now() - t0 > 160000 || e.s.phase.k !== 'mgIntro');
-    expect(e.s.phase.k).toBe('mgIntro');
+    expect(wait(HOUR)).toBe('mgIntro');
     e.dispatch('h1', { t: 'ready' });
-    const t1 = clock.now();
-    clock.run(() => e.s.phase.k === 'mgPlay');
-    expect(clock.now() - t1).toBeLessThan(2000);
+    expect(wait(2000)).toBe('mgPlay');
+  });
+  it('Nur der Gastgeber kann drängeln, erst nach einer Weile und mit Countdown', () => {
+    const { e, wait } = intro();
+    e.dispatch('h1', { t: 'ready' });
+    e.dispatch(null, { t: 'hurry' }, true);
+    e.dispatch(null, { t: 'skip' }, true);
+    e.dispatch(null, { t: 'ready' }, true);
+    expect(wait(5000)).toBe('mgIntro');
+    expect(wait(30000)).toBe('mgIntro');
+    e.dispatch('h1', { t: 'hurry' });
+    expect(wait(60000)).toBe('mgIntro');
+    e.dispatch(null, { t: 'hurry' }, true);
+    expect((e.s.phase as { hurry?: string }).hurry).toBe('on');
+    expect(wait(9000)).toBe('mgIntro');
+    expect(wait(2000)).toBe('mgPlay');
+  });
+  it('Kurz weg zählt nicht als bereit; wer zurückkommt, tippt selbst', () => {
+    const { e, wait } = intro();
+    e.dispatch('h1', { t: 'ready' });
+    expect(wait(20000)).toBe('mgIntro');
+    e.setConnected('h2', false);
+    expect(wait(5000)).toBe('mgIntro');
+    e.setConnected('h2', true);
+    expect(wait(HOUR)).toBe('mgIntro');
+    // Länger weg: Der Bot springt ein
+    e.setConnected('h2', false);
+    expect(wait(20000)).toBe('mgPlay');
+  });
+  it('War jemand schon vorher weg und kommt beim Erklären zurück, wartet das Spiel auf ihn', () => {
+    const { e, clock } = setup(5, 'ffa', ['h1', 'h2'], 4);
+    e.dispatch(null, { t: 'settings', patch: { mgOnly: true, mgPick: 'tower', rounds: 3 } }, true);
+    e.dispatch(null, { t: 'start' }, true);
+    e.setConnected('h2', false);
+    clock.run(() => e.s.phase.k === 'mgIntro');
+    e.setConnected('h2', true);
+    e.dispatch('h1', { t: 'ready' });
+    const t0 = clock.now();
+    clock.run(() => e.s.phase.k !== 'mgIntro' || clock.now() - t0 > 60000);
+    expect(e.s.phase.k).toBe('mgIntro');
+  });
+  it('Nach dem Neuladen des Gastgebers tippen alle noch einmal', () => {
+    const { e } = intro();
+    e.dispatch('h1', { t: 'ready' });
+    e.dispatch('h2', { t: 'ready' });
+    const c2 = fakeClock();
+    const e2 = new Engine({ code: 'TEST', display: 'tv', scheduler: c2.sched }, JSON.parse(JSON.stringify(e.s)));
+    e2.setConnected('h1', true);
+    e2.setConnected('h2', true);
+    c2.run(() => e2.s.phase.k !== 'mgIntro' || c2.now() > 60000);
+    expect(e2.s.phase.k).toBe('mgIntro');
   });
 });
 
