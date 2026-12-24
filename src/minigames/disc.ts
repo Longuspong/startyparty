@@ -7,18 +7,24 @@ import { around, tree } from './backdrop';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
 import { figure } from './kit3d';
 import { colorOf, hudTop, nameTag, ring } from './pad';
-import { courseOf, DISC, discBot, discFly, layoutAt, POINTS, type Flight, type Layout, type Toss } from './sims/disc';
+import { courseOf, DISC, discBot, discFly, discThrow, laps, layoutAt, POINTS, roundThrow, strokeOf, throwOf, tossOf, type Flight, type Layout, type Pt, type Throw, type Toss } from './sims/disc';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
-/** Farbe der Drehrichtung: links herum, rechts herum */
-const TURN = ['#3a9bff', '#ff9550'];
+/** Weicher Bogen, straffer Schuss */
+const LOOK = ['#3a9bff', '#ef476f'];
+/** So weit lässt sich die Scheibe vom Werfer wegziehen, bevor sie losfliegt */
+const LEASH = 3.4;
+/** In der Hand ist sie größer als im Flug, damit man sie wabbeln sieht */
+const HELD = 1.75;
+/** Hier hängt sie, solange keiner zieht: vor der Figur */
+const REST = DISC.z0 - 0.75;
 const BASKET = ['#2bb673', '#3a86ff', '#ef476f'];
 const START_X = [0, -2.1, 2.1, -4];
 /** Quer stehen alle über der eigenen Figur, darunter liegt das Kreisfeld */
 const START_WIDE = [0, 1.9, 3.7, -1.9];
 
-/** Kreiselwurf: Jeder wirft auf dieselben Körbe, der Flug steht beim Abwurf fest (siehe sims/disc.ts) */
+/** Kreiselwurf: Jeder wirft auf dieselben Körbe. Die Handbewegung formt den Flug, er steht beim Abwurf fest (siehe sims/disc.ts) */
 export const disc: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const me = ctx.watch || !ids.includes(ctx.me) ? '' : ctx.me;
@@ -53,9 +59,9 @@ export const disc: MgStart = (ctx) => {
     sc.add(g);
     return { g, label, shake: 0 };
   });
-  const trees = [0, 1].map((i) => {
+  const trees = [0, 1, 2].map((i) => {
     const g = new THREE.Group();
-    const t = tree(i ? '#3f9d56' : '#4aa95f');
+    const t = tree(i % 2 ? '#3f9d56' : '#4aa95f');
     t.scale.setScalar(1.35);
     g.add(bake(new THREE.Group().add(t)));
     sc.add(g);
@@ -82,6 +88,8 @@ export const disc: MgStart = (ctx) => {
     const top = m(new THREE.TorusGeometry(0.24, 0.045, 5, 18), '#ffffff', 0, 0.07, 0, { rx: Math.PI / 2, ...lit('#ffffff', 0.4) });
     const mark = m(box(0.3, 0.03, 0.08), '#ffffff', 0.12, 0.075, 0, lit('#ffffff', 0.4));
     g.add(m(discGeo, color, 0, 0, 0, lit(color, 0.25)), top, mark);
+    // Erst drehen, dann kippen: So eiert sie um eine feste Achse
+    g.rotation.order = 'XZY';
     g.visible = false;
     sc.add(g);
     return g;
@@ -90,9 +98,11 @@ export const disc: MgStart = (ctx) => {
     id: string;
     t: number;
     fl: Flight;
-    l: number;
+    w: Throw;
     g: THREE.Group;
-    from: number;
+    /** Wo sie beim Abwurf war: Versatz zur Bahn, und welches Stück der Bahn schon geschafft ist */
+    from: THREE.Vector3;
+    u0: number;
     big: boolean;
     down: boolean;
     k: number;
@@ -100,21 +110,46 @@ export const disc: MgStart = (ctx) => {
   }
   const flies: Fly[] = [];
   const spare = new Map<string, THREE.Group[]>();
-  const launch = (id: string, t: number, l: number, a: number) => {
+  const launch = (id: string, t: number, w: Throw, at?: THREE.Vector3) => {
     const p = people.find((q) => q.id === id)!;
     const lay = layoutAt(course, t);
-    const fl = discFly(lay, l, a);
+    const fl = discFly(lay, w);
+    const from = at ?? new THREE.Vector3(p.x, 1.05, DISC.z0);
+    // Die Scheibe hing schon ein Stück weiter vorn: von dort auf die Bahn einschwenken
+    let u0 = 0;
+    if (at) {
+      let near = Infinity;
+      fl.path.forEach((q, i) => {
+        const d = Math.hypot(q.x - at.x, q.z - at.z);
+        if (d < near && i < fl.path.length * 0.6) [near, u0] = [d, i / (fl.path.length - 1 || 1)];
+      });
+    }
+    const s0 = fl.path[Math.round(u0 * (fl.path.length - 1))];
     const g = spare.get(id)?.pop() ?? makeDisc(p.color);
     g.scale.setScalar(id === me ? 1 : 0.75);
-    flies.push({ id, t, fl, l, g, from: p.x, big: id === me, down: false, k: fl.hit, lay });
+    flies.push({ id, t, fl, w, g, from: from.clone().sub(new THREE.Vector3(s0.x, 1.05, s0.z)), u0, big: id === me, down: false, k: fl.hit, lay });
     p.swing = 1;
     return fl;
   };
   const inHand = me ? makeDisc(colorOf(ctx, me)) : null;
+  /** Wo die eigene Scheibe hängt, wohin sie will, wie schnell sie schwingt */
+  const hold = { p: new THREE.Vector3(0, 1.05, REST), to: new THREE.Vector3(), v: new THREE.Vector3() };
 
-  // Vorschau: So weit und so krumm fliegt die Scheibe, wenn man geradeaus wischt
-  const dots = Array.from({ length: 16 }, () => {
-    const d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
+  // Drall: Drei Bögen um die Scheibe leuchten nacheinander auf
+  const spinRing = new THREE.Group();
+  const arcs = [0, 1, 2].map((i) => {
+    const k = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.11, 6, 16, Math.PI * 0.56), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
+    k.rotation.set(-Math.PI / 2, 0, (i * Math.PI * 2) / 3);
+    spinRing.add(k);
+    return k;
+  });
+  spinRing.visible = false;
+  sc.add(spinRing);
+
+  // Spur des letzten eigenen Wurfs: So sieht man, was die Bewegung bewirkt hat
+  const trail: { p: { x: number; z: number }[]; from: number; ms: number; u0: number; c: string } = { p: [], from: -1e9, ms: 1, u0: 0, c: LOOK[0] };
+  const dots = Array.from({ length: 26 }, () => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
     d.visible = false;
     sc.add(d);
     return d;
@@ -132,8 +167,9 @@ export const disc: MgStart = (ctx) => {
   st.fit((aspect) => {
     turned = aspect > 1.05;
     const d = turned ? st.fitDistance(17.6, DISC.W * 2 - 0.4) : st.fitDistance(DISC.W * 2 - 1.2, 18.6);
-    const c = new THREE.Vector3(0, 0, turned ? 0 : 0.9);
-    // Quer liegt die Bahn von rechts nach links, das Kreisfeld ist rechts neben der Figur
+    // Hochkant etwas tiefer: Oben liegen die Hinweise, sie sollen den fernen Korb nicht verdecken
+    const c = new THREE.Vector3(0, 0, turned ? 0 : -0.5);
+    // Quer liegt die Bahn von rechts nach links
     st.camera.up.set(turned ? 1 : 0, 0, turned ? 0 : -1);
     st.camera.position.copy(c).add(turned ? new THREE.Vector3(-d * 0.42, d * 0.9, 0) : new THREE.Vector3(0, d * 0.9, d * 0.42));
     st.camera.lookAt(c);
@@ -146,35 +182,34 @@ export const disc: MgStart = (ctx) => {
     for (const b of baskets) b.label.position.set(back.x * 0.6, 2.35, back.z * 0.6);
   });
 
-  const hud = hudTop(st.hud, DISC.duration / 1000, me ? 'Kreise mit dem Finger, dann wisch zum Korb!' : '');
+  const hud = hudTop(st.hud, DISC.duration / 1000, me ? 'Zieh die Scheibe zum Korb und lass los!' : '');
 
-  // ---------- Eingabe: kreisen lädt auf, wischen wirft ----------
+  // ---------- Eingabe: Die Scheibe hängt am Finger, loslassen wirft ----------
   const t0 = ctx.start ?? performance.now();
   const gtime = () => performance.now() - t0;
-  let wind: HTMLElement | null = null;
+  let help: HTMLElement | null = null;
   let pid: number | null = null;
-  /** Letzte Fingerpunkte (für die Wurfrichtung) */
+  /** Letzte Fingerpunkte auf dem Bildschirm */
   let pts: { x: number; y: number; t: number }[] = [];
   let anchor = { x: 0, y: 0 };
   let dir: number | null = null;
-  /** Bisher gekreist (Bogenmaß, plus = rechts herum) */
+  /** Bisher gedreht (Bogenmaß, plus = rechts herum) und seit dem letzten Richtungswechsel */
   let sum = 0;
-  /** Seit dem letzten Richtungswechsel gekreist */
   let run = 0;
+  let still = 0;
   let last = -9999;
-  let shownLevel = 0;
+  let shownLaps = 0;
   const tosses: Toss[] = [];
   let landed = 0;
-  /** Volle Runden mit Vorzeichen. Das letzte Stückchen schenken wir her */
-  const level = () => Math.sign(sum) * Math.min(3, Math.floor(Math.abs(sum) / (Math.PI * 2) + 0.14));
-  const total = () => tosses.reduce((s, q) => s + (q[3] >= 0 ? POINTS[q[3]] : 0), 0);
+  const spin = () => Math.abs(sum) / (Math.PI * 2);
+  const total = () => tosses.reduce((n, q) => n + (q[1] >= 0 ? POINTS[q[1]] : 0), 0);
   const send = (force = false) => me && ctx.mirror.send({ sc: landed, q: tosses.slice(-3) }, force);
 
   const reset = () => {
     sum = run = 0;
     dir = null;
     pts = [];
-    shownLevel = 0;
+    shownLaps = 0;
   };
   const down = (e: PointerEvent) => {
     if ((e.target as Element).closest?.('button') || pid !== null) return;
@@ -187,31 +222,32 @@ export const disc: MgStart = (ctx) => {
   };
   const track = (x: number, y: number, t: number) => {
     pts.push({ x, y, t });
-    if (pts.length > 40) pts.shift();
+    if (pts.length > 160) pts.shift();
     const dx = x - anchor.x;
     const dy = y - anchor.y;
     if (Math.hypot(dx, dy) < 9) return;
+    still = performance.now();
     const d = Math.atan2(dy, dx);
     if (dir !== null) {
       const turn = Math.atan2(Math.sin(d - dir), Math.cos(d - dir));
-      // Spitze Kehrtwenden sind kein Kreisen
+      // Spitze Kehrtwenden sind kein Drehen
       if (Math.abs(turn) < 2) {
         if (run && Math.sign(turn) !== Math.sign(run) && Math.abs(turn) > 0.05) run = 0;
         run += turn;
         sum += turn;
-        // Anders herum gekreist: neu aufladen
+        // Anders herum gedreht: neu anfangen
         if (Math.sign(run) !== Math.sign(sum) && Math.abs(run) > 2.2) sum = run;
       }
     }
     dir = d;
     anchor = { x, y };
-    const l = Math.abs(level());
-    if (l > shownLevel) {
+    const n = laps(spin());
+    if (n > shownLaps) {
       sfx.count();
-      vibrate(14 + l * 8);
+      vibrate(14 + n * 8);
       people[0].swing = 0.5;
     }
-    shownLevel = l;
+    shownLaps = n;
   };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
@@ -221,49 +257,62 @@ export const disc: MgStart = (ctx) => {
   };
   const ray = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  /** Wischrichtung auf dem Bildschirm als Winkel auf der Wiese, gesehen von der Abwurfstelle */
-  const aimOf = (dx: number, dy: number) => {
-    const box_ = ctx.root.getBoundingClientRect();
-    const o = new THREE.Vector3(0, 0, DISC.z0).project(st.camera);
-    const len = Math.hypot(dx, dy);
-    const ndc = new THREE.Vector2(o.x + ((dx / len) * 60 * 2) / box_.width, o.y - ((dy / len) * 60 * 2) / box_.height);
-    ray.setFromCamera(ndc, st.camera);
-    const p = new THREE.Vector3();
-    if (!ray.ray.intersectPlane(ground, p)) return null;
-    return Math.atan2(p.x, DISC.z0 - p.z);
+  const chest = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.05);
+  const px = (x: number, z: number) => {
+    const p = new THREE.Vector3(x, 0, z).project(st.camera);
+    const r = ctx.root.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  };
+  /** Punkt des Bildschirms auf einer Ebene über der Wiese */
+  const under = (x: number, y: number, plane: THREE.Plane) => {
+    const r = ctx.root.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2), st.camera);
+    return ray.ray.intersectPlane(plane, new THREE.Vector3());
+  };
+  /** Die Wiese auf dem Bildschirm: Abwurfstelle, Richtung zum Ziel und ihre Länge in Pixeln */
+  const field = () => {
+    const [o, f] = [px(0, DISC.z0), px(0, DISC.z0 - 16)];
+    const len = Math.hypot(f.x - o.x, f.y - o.y);
+    return { o, len, fx: (f.x - o.x) / len, fy: (f.y - o.y) / len };
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     pid = null;
-    // Wurfrichtung: das letzte Stück Weg vor dem Loslassen (etwa 80 ms, bei wenigen Punkten etwas mehr)
-    const b = pts.at(-1);
-    let a = b;
-    if (b && e.timeStamp - b.t < 140)
-      for (let i = pts.length - 2; i >= 0; i--) {
-        const q = pts[i];
-        if (b.t - q.t > 170 || (b.t - q.t > 80 && Math.hypot(b.x - a!.x, b.y - a!.y) >= 24)) break;
-        a = q;
-      }
-    const l = level();
-    const dx = a && b ? b.x - a.x : 0;
-    const dy = a && b ? b.y - a.y : 0;
     const T = gtime();
-    const wound = Math.abs(sum) > 1;
+    const f = field();
+    const turns = spin();
+    const list: Pt[] = pts.map((q) => ({ u: (q.x * -f.fy + q.y * f.fx) / f.len, v: (q.x * f.fx + q.y * f.fy) / f.len, t: q.t }));
+    const end = pts.at(-1);
+    const moved = pts.length > 2 && end && Math.hypot(end.x - pts[0].x, end.y - pts[0].y) + Math.abs(sum) * 20 > 14;
     reset();
-    if (T < 0 || T >= DISC.duration || (!wound && Math.hypot(dx, dy) < 12)) return;
-    if (Math.hypot(dx, dy) < 18) return hud.say('Beim Loslassen zum Korb wischen!', 1500);
-    const ang = aimOf(dx, dy);
-    if (ang === null || Math.abs(ang) > 1.35) return hud.say('Nach vorn wischen, zum Korb!', 1500);
+    if (T < 0 || T >= DISC.duration || !end || !moved) return;
+    if (e.timeStamp - end.t > 160) return hud.say('Loslassen, solange der Finger noch zieht!', 1500);
+    const k = strokeOf(list, turns);
+    if (!k) return hud.say('Zieh sie in Richtung der Körbe!', 1500);
+    // Richtung auf dem Bildschirm, gesehen von der Abwurfstelle, als Winkel auf der Wiese
+    const g = Math.hypot(k.du, k.dv);
+    const at = under(f.o.x + ((k.dv * f.fx - k.du * f.fy) / g) * 60, f.o.y + ((k.dv * f.fy + k.du * f.fx) / g) * 60, ground);
+    const ang = at && Math.atan2(at.x, DISC.z0 - at.z);
+    if (ang === null || Math.abs(ang) > 1.2) return hud.say('Zieh sie in Richtung der Körbe!', 1500);
     if (T - last < DISC.again) return;
     last = T;
-    const aa = Math.round(ang * 1000) / 1000;
-    const fl = launch(me, T, l, aa);
-    tosses.push([Math.round(T), l, aa, fl.hit]);
+    const w = roundThrow(discThrow(k, ang));
+    const fl = launch(me, T, w, hold.p);
+    tosses.push(tossOf(T, fl.hit, w));
     sfx.step();
     vibrate(24);
     send(true);
-    if (!l) hud.say('Ohne Kreisen fliegt sie nicht weit!', 1500);
+    // Zeigen, was es geworden ist
+    const kind = w.e > 0.35 ? 'Sie eiert!' : w.s > 0.6 ? 'Straffer Schuss!' : Math.abs(w.b) > 0.7 ? 'Weiter Bogen!' : '';
+    const tight = w.s > 0.6;
+    if (kind) pop(turned ? new THREE.Vector3(2.4, 2.6, DISC.z0 - 3) : new THREE.Vector3(0, 2.6, DISC.z0), kind, w.e > 0.35 ? '#ffffff' : tight ? '#ff8fab' : '#8fd3ff', false);
+    help?.classList.toggle('a', !tight && Math.abs(w.b) > 0.4);
+    help?.classList.toggle('b', tight);
+    Object.assign(trail, { p: fl.path, from: T, ms: fl.ms, u0: flies.at(-1)!.u0, c: LOOK[tight ? 1 : 0] });
+    if (w.e > 0.35 && ++shaky < 4) hud.say('Erst drehen, dann schnell ziehen: So fliegt sie ruhig.', 1900);
+    else if (w.r < 6 && fl.hit < 0) hud.say('Zu kurz! Weiter oder schneller ziehen.', 1500);
   };
+  let shaky = 0;
   const lost = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     pid = null;
@@ -274,10 +323,10 @@ export const disc: MgStart = (ctx) => {
   };
   const prevTouch = ctx.root.style.touchAction;
   if (me) {
-    wind = document.createElement('div');
-    wind.className = 'windpad';
-    wind.innerHTML = '<i></i><b>↻</b><span></span>';
-    ctx.root.append(wind);
+    help = document.createElement('div');
+    help.className = 'tosshelp';
+    help.innerHTML = `<div><svg viewBox="0 0 44 44"><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="${LOOK[0]}" stroke-width="4.500" stroke-linecap="round"/><path d="M24 1l11 5-9 8z" fill="${LOOK[0]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Im Bogen ziehen<b>weiter Bogen</b></span></div><div><svg viewBox="0 0 44 44"><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#1d1b26" stroke-width="7.500" stroke-linecap="round"/><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#ffd166" stroke-width="3.500" stroke-linecap="round"/><path d="M22 26V10" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M22 26V10" stroke="${LOOK[1]}" stroke-width="4.500" stroke-linecap="round"/><path d="M15 11l7-9 7 9z" fill="${LOOK[1]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Drehen, dann schnell<b>straffer Schuss</b></span></div>`;
+    ctx.root.append(help);
     ctx.root.style.touchAction = 'none';
     ctx.root.addEventListener('pointerdown', down);
     addEventListener('pointermove', move, { passive: false });
@@ -292,6 +341,8 @@ export const disc: MgStart = (ctx) => {
 
   let lay: Layout | null = null;
   let rise = 1;
+  let whirl = 0;
+  let grow = 1;
   const v = new THREE.Vector3();
   st.start((dt, time) => {
     fx.update(dt);
@@ -329,28 +380,33 @@ export const disc: MgStart = (ctx) => {
     // Würfe der anderen einreihen
     for (const p of people) {
       if (p.id === me) continue;
-      for (const [t, l, a] of tossesOf(p.id)) {
+      for (const q of tossesOf(p.id)) {
+        const t = q[0];
         if (t <= p.seen || t > ms) continue;
         p.seen = t;
         // Wer erst jetzt dazukommt, sieht alte Würfe nicht noch einmal
-        if (ms - t < 1500) launch(p.id, t, l, a);
+        if (ms - t < 1500) launch(p.id, t, throwOf(q));
       }
     }
     for (let i = flies.length - 1; i >= 0; i--) {
       const f = flies[i];
       const u = (T - f.t) / f.fl.ms;
       const path = f.fl.path;
-      const k = Math.min(1, u) * (path.length - 1);
+      const k = (f.u0 + (1 - f.u0) * Math.min(1, u)) * (path.length - 1);
       const p0 = path[Math.floor(k)];
       const p1 = path[Math.min(path.length - 1, Math.floor(k) + 1)];
       const w = k - Math.floor(k);
-      // Die anderen stehen daneben: Ihre Scheibe schwenkt nach dem Abwurf auf die wahre Bahn ein
-      const off = f.from * Math.max(0, 1 - Math.min(1, u) * 2.2) ** 2;
+      // Die anderen stehen daneben, die eigene hing am Finger: Sie schwenkt nach dem Abwurf auf die wahre Bahn ein
+      const off = Math.max(0, 1 - Math.min(1, u) * 2.2) ** 2;
       const miss = f.fl.hit < 0;
-      const high = 1.05 + Math.sin(Math.min(1, u) * Math.PI) * 0.7;
+      // Ein weicher Bogen steigt, ein straffer Schuss bleibt flach
+      const high = 1.05 + Math.sin(Math.min(1, u) * Math.PI) * (1.5 - f.w.s * 1.35);
+      const air = u < 1 ? 1 : 0;
       f.g.visible = true;
-      f.g.position.set(p0.x + (p1.x - p0.x) * w + off, u < 1 ? high : miss ? Math.max(0.12, 1.05 - (u - 1) * f.fl.ms * 0.004) : 1, p0.z + (p1.z - p0.z) * w);
-      f.g.rotation.set(0, u < 1.3 ? -Math.sign(f.l || 1) * T * 0.02 : f.g.rotation.y, -Math.sign(f.l) * Math.abs(f.l) * 0.12 * (u < 1 ? 1 : 0));
+      f.g.scale.setScalar(f.big ? 1.1 + (HELD - 1.1) * off : 0.75);
+      f.g.position.set(p0.x + (p1.x - p0.x) * w + f.from.x * off, (u < 1 ? high : miss ? Math.max(0.12, 1.05 - (u - 1) * f.fl.ms * 0.004) : 1) + f.from.y * off, p0.z + (p1.z - p0.z) * w + f.from.z * off);
+      const shake = air * (f.w.e * 0.75 + (1 - f.w.s) * 0.14);
+      f.g.rotation.set(Math.sin(T * 0.027) * shake, u < 1.3 ? -Math.sign(f.w.b || 1) * T * (0.012 + f.w.s * 0.016) : f.g.rotation.y, Math.cos(T * 0.027) * shake - air * f.w.b * 0.22);
       if (u >= 1 && !f.down) {
         f.down = true;
         v.copy(f.g.position);
@@ -373,7 +429,7 @@ export const disc: MgStart = (ctx) => {
           fx.burst(v, ['#5bb75b', '#3f9d56'], f.big ? 12 : 5, 2.4, 6, 0.8);
           if (f.big) {
             sfx.thud();
-            hud.say('Baum! Kreise für einen Bogen drum herum.', 1500);
+            if (Math.abs(f.w.b) < 0.6) hud.say('Baum! Zieh im Bogen, dann geht es außen herum.', 1700);
           }
         } else if (f.big) sfx.tap();
       }
@@ -403,35 +459,67 @@ export const disc: MgStart = (ctx) => {
       p.f.body.position.y = Math.abs(Math.sin(time * 2.4 + p.x)) * 0.05;
     }
 
-    // Eigene Scheibe in der Hand, Vorschau und Kreisfeld
-    if (me && inHand && wind) {
-      const l = level();
-      const n = Math.abs(l);
-      const ready = T - last >= DISC.again;
-      const active = pid !== null;
-      inHand.visible = ready && ms < DISC.duration;
-      inHand.position.set(0, 1.05 + n * 0.12, DISC.z0);
-      const side_ = sum < 0 ? 0 : 1;
-      inHand.rotation.y -= dt * (active ? (Math.sign(sum) || 1) * (3 + Math.min(3, Math.abs(sum) / 6.28) * 9) : 0.8);
-      const path = n && active ? discFly({ baskets: [], trees: [] }, l, 0).path : [];
+    // Eigene Scheibe: hängt wabbelig am Finger
+    if (me && inHand) {
+      const active = pid !== null && pts.length > 0;
+      const ready = T - last >= DISC.again && ms < DISC.duration;
+      if (active && performance.now() - still > 350) sum *= Math.exp(-dt * 1.6);
+      const n = laps(spin());
+      hold.to.set(0, 1.05, REST);
+      if (active) {
+        const q = pts[pts.length - 1];
+        const g = under(q.x, q.y, chest);
+        if (g) {
+          v.copy(g).sub(hold.to);
+          const d = v.length();
+          if (d > 0.01) hold.to.addScaledVector(v, (LEASH * Math.tanh(d / LEASH)) / d);
+        }
+      }
+      if (!ready) {
+        hold.p.set(0, 1.05, REST);
+        grow = 0;
+        hold.v.set(0, 0, 0);
+      } else {
+        // Feder: Ohne Drall schwappt sie nach, mit Drall liegt sie ruhig
+        const damp = 13 + n * 5;
+        for (let i = 0; i < 2; i++) {
+          v.copy(hold.to).sub(hold.p).multiplyScalar(300).addScaledVector(hold.v, -damp);
+          hold.v.addScaledVector(v, dt / 2);
+          hold.p.addScaledVector(hold.v, dt / 2);
+        }
+      }
+      inHand.visible = ready;
+      grow = Math.min(1, grow + dt * 6);
+      inHand.scale.setScalar(HELD * grow * (1 + Math.sin(grow * Math.PI) * 0.25));
+      inHand.position.copy(hold.p);
+      const lim = (k: number) => Math.max(-0.9, Math.min(0.9, k));
+      const wob = 1 / (1 + n * 0.8);
+      inHand.rotation.x += (lim(hold.v.z * 0.05) * wob + Math.sin(time * 11) * 0.16 * wob - inHand.rotation.x) * Math.min(1, dt * 16);
+      inHand.rotation.z += (lim(-hold.v.x * 0.05) * wob + Math.cos(time * 9) * 0.16 * wob - inHand.rotation.z) * Math.min(1, dt * 16);
+      whirl += dt * (active ? 2 + Math.min(3, spin()) * 9 : 0.8) * (Math.sign(sum) || 1);
+      inHand.rotation.y = -whirl;
+      spinRing.visible = ready && active && spin() > 0.3;
+      if (spinRing.visible) {
+        spinRing.position.copy(hold.p);
+        spinRing.rotation.y = -whirl * 0.35;
+        arcs.forEach((k, i) => {
+          const on = i < n;
+          const mat = k.material as THREE.MeshBasicMaterial;
+          mat.color.set(on ? '#ffc928' : '#ffffff');
+          mat.opacity = on ? 1 : 0.35 + (i === n ? 0.4 * (spin() % 1) : 0);
+        });
+      }
+      const gone = (T - trail.from - trail.ms) / 1900;
       dots.forEach((d, i) => {
-        const at = path[Math.round(((i + 1.5) / (dots.length + 0.5)) * (path.length - 1))];
-        d.visible = !!at;
-        if (!at) return;
-        d.position.set(at.x, 0.35, at.z);
+        const u = (i + 0.5) / dots.length;
+        const at = trail.p[Math.round(u * (trail.p.length - 1))];
+        d.visible = !!at && u > trail.u0 && gone < 1 && (T - trail.from) / trail.ms > (u - trail.u0) / (1 - trail.u0);
+        if (!d.visible) return;
+        d.position.set(at.x, 0.2, at.z);
         const mat = d.material as THREE.MeshBasicMaterial;
-        mat.color.set(TURN[side_]);
-        mat.opacity = 0.9 - (i / dots.length) * 0.55;
+        mat.color.set(trail.c);
+        mat.opacity = 0.85 * Math.min(1, 1 - Math.max(0, gone));
       });
-      const part = Math.min(3, Math.abs(sum) / (Math.PI * 2) + (n ? 0.14 : 0));
-      wind.style.setProperty('--p', String(n >= 3 ? 1 : Math.max(0, part - Math.floor(part))));
-      wind.style.setProperty('--c', TURN[side_]);
-      wind.classList.toggle('on', active);
-      wind.classList.toggle('left', active && sum < -0.6);
-      wind.dataset.n = String(n);
-      const cap = wind.lastElementChild!;
-      const text = !active || !n ? 'Kreisen' : `${n} ${n === 1 ? 'Runde' : 'Runden'}\nwisch!`;
-      if (cap.textContent !== text) cap.textContent = text;
       hud.goal(`${landed} ${landed === 1 ? 'Punkt' : 'Punkte'}`);
       send();
     }
@@ -440,7 +528,7 @@ export const disc: MgStart = (ctx) => {
 
   return {
     stop() {
-      wind?.remove();
+      help?.remove();
       ctx.root.style.touchAction = prevTouch;
       ctx.root.removeEventListener('pointerdown', down);
       removeEventListener('pointermove', move);
