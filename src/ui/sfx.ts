@@ -70,6 +70,16 @@ export const sfx = {
   count: () => tone(520, 0.12, 'square', 0.04),
   /** Schummelhummel: tiefes Summen */
   buzz: () => [0, 0.16, 0.32].forEach((d, i) => tone(150 + i * 25, 0.18, 'sawtooth', 0.035, d, 40)),
+  /** Pupskissen: flatternder, absinkender Ton */
+  whoopee: () => {
+    for (let i = 0; i < 9; i++) tone(150 - i * 9 + (i % 2) * 22, 0.09, 'sawtooth', 0.07 - i * 0.004, i * 0.062, -30);
+    tone(95, 0.28, 'sawtooth', 0.045, 0.56, -45);
+  },
+  /** Kaugummi: ziehen und Plopp */
+  gum: () => {
+    tone(210, 0.32, 'triangle', 0.08, 0, 260);
+    tone(880, 0.07, 'sine', 0.09, 0.34, -500);
+  },
   /** Mister Konfetti brabbelt: ein kurzer Laut je Silbe, Vokale klingen heller */
   babble: (ch: string) => {
     const v = 'aeiouäöüy'.indexOf(ch.toLowerCase());
@@ -77,6 +87,15 @@ export const sfx = {
     tone(f, 0.075, 'triangle', 0.05, 0, v % 2 ? 90 : -60);
     tone(f * 2.02, 0.05, 'sine', 0.018, 0.01);
   },
+  /** Würfel in der Hand: klappert, je wilder, desto heller */
+  rattle: (p: number) => tone(260 + p * 260 + Math.random() * 90, 0.035, 'square', 0.022 + p * 0.014),
+  /** Würfel springt auf den Kopf (n = wievielter Hüpfer) */
+  bonk: (n: number) => {
+    tone(330 - n * 40, 0.12, 'triangle', 0.1 / n, 0, 160);
+    tone(120, 0.07, 'square', 0.03 / n);
+  },
+  /** Der Würfel liegt: je mehr Augen, desto höher */
+  settle: (v: number) => [0, 0.07].forEach((d, i) => tone(440 + v * 70 + i * 220, 0.16, 'triangle', 0.07, d)),
   good: () => tone(1046, 0.08, 'triangle', 0.05),
   /** Dumpfer Schlag: etwas Schweres prallt auf */
   thud: () => [170, 95].forEach((f) => tone(f, 0.16, 'triangle', 0.09, 0, -50)),

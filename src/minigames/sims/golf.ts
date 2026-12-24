@@ -4,14 +4,15 @@ import { bySkill, simRng, type BotTrace } from '../botTrace';
 import { GOLF, V_MAX, golfCourse, golfScore, holeWalls, simShot, stepBall, type Ball, type Hole, type P } from '../golfCourse';
 
 /** Pause nach versenktem Ball (wie im Spiel) und nach Wasser */
-export const SINK_SHOW = 1.7;
+export const SINK_SHOW = 2.3;
 const WATER_WAIT = 0.9;
 
 /**
  * Ballweg eines Bots zum Anzeigen: je Eintrag ms Spielzeit, Bahn, x, z, sichtbar (0/1).
  * Zwischen zwei Einträgen rollt der Ball geradlinig weiter.
+ * done: beendete Löcher als [ms, Schläge].
  */
-export type GolfTrack = { t: number[]; h: number[]; x: number[]; z: number[]; v: number[] };
+export type GolfTrack = { t: number[]; h: number[]; x: number[]; z: number[]; v: number[]; done: [number, number][] };
 
 /** Restweg bis zum Loch entlang der Bot-Linie (Abkürzungen durch Wände zählen nicht) */
 function restWay(route: P[], x: number, z: number) {
@@ -79,7 +80,7 @@ export function golfBot(diff: Difficulty, seed: number, id: string): BotTrace<Go
   const pwSd = bySkill(diff, 0.16, 0.1, 0.07);
   const tSd = bySkill(diff, 0.35, 0.2, 0.1);
   const dur = GOLF.duration / 1000;
-  const track: GolfTrack = { t: [], h: [], x: [], z: [], v: [] };
+  const track: GolfTrack = { t: [], h: [], x: [], z: [], v: [], done: [] };
   const mark = (t: number, k: number, b: Ball, vis: boolean) => {
     track.t.push(Math.round(t * 1000));
     track.h.push(k);
@@ -125,6 +126,7 @@ export function golfBot(diff: Difficulty, seed: number, id: string): BotTrace<Go
       mark(t, k, b, ev !== 'water');
       if (ev === 'sink') {
         strokes.push(s);
+        track.done.push([Math.round(t * 1000), s]);
         steps.push([Math.round(t * 1000), live(0)]);
         t += SINK_SHOW;
         mark(t, k, b, false);
@@ -141,6 +143,7 @@ export function golfBot(diff: Difficulty, seed: number, id: string): BotTrace<Go
       }
       if (s >= GOLF.maxStrokes) {
         strokes.push(GOLF.giveUp);
+        track.done.push([Math.round(t * 1000), GOLF.giveUp]);
         steps.push([Math.round(t * 1000), live(0)]);
         t += SINK_SHOW;
         mark(t, k, b, false);

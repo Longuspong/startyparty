@@ -1,9 +1,12 @@
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type GameMode = 'ffa' | 'teams';
 export type CharId = 'fox' | 'frog' | 'penguin' | 'bunny' | 'bear' | 'chick';
-export type ItemId = 'double' | 'mini' | 'magnet';
-export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'bee' | 'ferry' | 'cream';
-export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee' | 'cherry';
+/** gift = nur Anzeige: ein fremdes Souvenir, von dem man nicht wissen darf, was es ist (siehe secret.ts) */
+export type ItemId = 'double' | 'mini' | 'magnet' | 'whoopee' | 'gum' | 'itch' | 'umbrella' | 'gift';
+/** Fallen aus dem Souvenirladen: Pupskissen (wer darauf landet, zahlt) und Kaugummi (wer darüber läuft, klebt fest) */
+export type TrapKind = 'whoopee' | 'gum';
+export type SpaceType = 'start' | 'plus' | 'minus' | 'event' | 'item' | 'duel' | 'ferry' | 'cream';
+export type EventKind = 'rain' | 'swap' | 'trophy' | 'donate' | 'cannon' | 'bee' | 'cherry' | 'whoopee' | 'gum';
 export type MgCat = 'ffa' | '2v2' | '1v3';
 export type SpaceColor = 'blue' | 'red' | 'green';
 
@@ -42,6 +45,21 @@ export interface Decor {
   s: number;
 }
 
+/**
+ * Stand am Weg: kein eigenes Feld, sondern ein Halt auf dem Weg von Feld from nach to.
+ * Die Figur bleibt am Haltepunkt (Brettkoordinaten, hop = Index im Wegpunkt-Array von from nach to oder -1 für
+ * die Wegmitte) stehen und dreht sich zum Stand (Weltkoordinaten, rot = Blickrichtung des Händlers).
+ */
+export interface Stop {
+  from: number;
+  to: number;
+  at: [number, number];
+  hop: number;
+  x: number;
+  z: number;
+  rot: number;
+}
+
 export interface BoardDef {
   id: string;
   name: string;
@@ -67,12 +85,10 @@ export interface BoardDef {
   marks: { kind: 'hive' | 'market' | 'umbrella' | 'tent' | 'pier' | 'waterfall' | 'bigtree' | 'fence' | 'hut' | 'castle' | 'ruin'; x: number; z: number; rot?: number; len?: number; scale?: number }[];
   /** Hinweis unter der Wegwahl */
   hint?: string;
-  /**
-   * Geschenkeladen: kein eigenes Feld, sondern ein Halt auf dem Weg von Feld from nach to.
-   * Die Figur bleibt am Haltepunkt (Brettkoordinaten, hop = Index im Wegpunkt-Array von from nach to oder -1 für
-   * die Wegmitte) stehen und dreht sich zum Stand (Weltkoordinaten, rot = Blickrichtung des Händlers).
-   */
-  shop?: { from: number; to: number; at: [number, number]; hop: number; x: number; z: number; rot: number };
+  /** Souvenirladen von Papagei Pepe */
+  shop?: Stop;
+  /** Stand der Schummelhummel */
+  bee?: Stop;
   /** Halbe Breite der Welt (Standard 10): für Kamera-Übersicht, Gelände und Deko */
   extent?: number;
   /**
@@ -122,6 +138,8 @@ export interface Player {
   confetti: number;
   trophies: number;
   items: ItemId[];
+  /** Juckpulver erwischt: Der nächste Wurf zählt nur 1 bis 3 */
+  itch?: boolean;
   color: SpaceColor | null;
   stats: PlayerStats;
 }
@@ -164,19 +182,20 @@ export type Phase =
   /** Eröffnung: Mister Konfetti begrüßt alle und zieht die Bonus-Kategorie (ok = wer fertig geschaut hat) */
   | { k: 'show'; ok?: string[] }
   | { k: 'roundIntro' }
-  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; hurry?: Hurry }
-  | { k: 'roll'; pid: string; value: number | null; dice: number; max: number }
+  /** shake = der Würfel wird gerade geschüttelt; power = Schwung beim Loslassen (0 bis 1, nur fürs Auge) */
+  | { k: 'turn'; pid: string; usedItem: boolean; dice: number; max: number; shake?: boolean; hurry?: Hurry }
+  | { k: 'roll'; pid: string; value: number | null; dice: number; max: number; power?: number }
   | { k: 'move'; pid: string; left: number }
   | { k: 'branch'; pid: string; left: number; options: number[]; hurry?: Hurry }
   | { k: 'trophy'; pid: string; left: number; canBuy: boolean; hurry?: Hurry }
   /** Sahnetupfer: hier eine Schnapp-Kirsche pflanzen? (Feld = aktuelles Feld des Spielers) */
   | { k: 'plant'; pid: string; left: number; hurry?: Hurry }
-  /** Geschenkeladen: beim Vorbeilaufen ein Würfel-Item kaufen (to = nächstes Feld, der Schritt dorthin zählt erst danach) */
+  /** Souvenirladen: beim Vorbeilaufen einkaufen, jedes Teil höchstens einmal (to = nächstes Feld, der Schritt dorthin zählt erst danach) */
   | { k: 'shop'; pid: string; left: number; to: number; hurry?: Hurry }
   /** Fähre am Steg: gegen Konfetti zur gegenüberliegenden Insel (ride = gerade unterwegs) */
   | { k: 'ferry'; pid: string; left: number; from: number; to: number; ride?: boolean; hurry?: Hurry }
-  /** Schummelhummel: „Pssst … brauchst du einen Pokal?“ (options = gültige Opfer) */
-  | { k: 'bee'; pid: string; options: string[]; hurry?: Hurry }
+  /** Stand der Schummelhummel: Sie klaut für dich (options = wem sie einen Pokal, loot = wem sie Konfetti klauen kann) */
+  | { k: 'bee'; pid: string; left: number; to: number; options: string[]; loot: string[]; hurry?: Hurry }
   | {
       k: 'event';
       pid: string;
@@ -190,8 +209,10 @@ export type Phase =
       other?: string;
       /** Einfache Meldung (z. B. „+3 Konfetti“): geht auch mit Menschen von selbst weiter */
       quick?: boolean;
-      /** Schnapp-Kirsche: Es wandert ein Pokal (sonst Konfetti) */
+      /** Schnapp-Kirsche und Hummel: Es wandert ein Pokal (sonst Konfetti) */
       loot?: 'trophy';
+      /** Danach geht der Zug weiter (Halt am Stand der Hummel) statt zu enden */
+      then?: { to: number; left: number };
     }
   | {
       k: 'duel';
@@ -223,6 +244,8 @@ export type Phase =
       trophy?: boolean;
       /** Wer gerade übt (dann startet das Spiel nicht automatisch) */
       practicing?: string[];
+      /** Wer geübt hat und noch nicht „Bereit“ getippt hat: ohne ihn geht es nicht von allein los */
+      practiced?: string[];
     }
   | {
       k: 'mgPlay';
@@ -281,6 +304,8 @@ export interface GameState {
   trophyBack?: number;
   /** Schnapp-Kirschen auf Sahnetupfern: Feld-ID → Besitzer */
   cherries?: Record<number, string>;
+  /** Heimliche Fallen: Feld-ID → Art und Besitzer. Nur der Besitzer sieht sie (siehe secret.ts) */
+  traps?: Record<number, { kind: TrapKind; by: string }>;
   /** Wofür es am Ende den einen Bonus-Pokal gibt (zu Beginn ausgelost) */
   bonus?: BonusId;
   phase: Phase;
@@ -301,20 +326,23 @@ export type Action =
   | { t: 'settings'; patch: Partial<Settings> }
   | { t: 'setTeam'; pid: string; team: 0 | 1 }
   | { t: 'start' }
-  | { t: 'roll' }
-  | { t: 'item'; item: ItemId }
+  /** Würfel schütteln (Knopf gehalten) und werfen */
+  | { t: 'shake'; on: boolean }
+  | { t: 'roll'; power?: number }
+  /** Item benutzen (pid = Ziel beim Juckpulver) */
+  | { t: 'item'; item: ItemId; pid?: string }
   | { t: 'branch'; to: number }
   | { t: 'buy'; yes: boolean }
-  /** Geschenkeladen: Item kaufen oder (null) weitergehen */
-  | { t: 'shop'; item: ItemId | null }
+  /** Souvenirladen: alles aus der Tüte kaufen (leer = nichts) und weitergehen */
+  | { t: 'shop'; items: ItemId[] }
   /** Nur der Host: Wer bei einer Entscheidung trödelt, bekommt einen Countdown */
   | { t: 'hurry' }
   /** Fähre nehmen oder weiterlaufen */
   | { t: 'ferry'; yes: boolean }
   /** Schnapp-Kirsche pflanzen oder weitergehen */
   | { t: 'plant'; yes: boolean }
-  /** Schummelhummel: Opfer wählen oder (null) ablehnen */
-  | { t: 'bee'; pid: string | null }
+  /** Schummelhummel: Wem soll sie einen Pokal oder Konfetti klauen? (null = nichts) */
+  | { t: 'bee'; pid: string | null; what?: 'trophy' | 'confetti' }
   | { t: 'ready' }
   /** Übungsrunde vor dem Minispiel an/aus */
   | { t: 'practice'; on: boolean }
@@ -332,20 +360,31 @@ export type Action =
 
 export const TROPHY_PRICE = 20;
 export const START_CONFETTI = 10;
-export const MAX_ITEMS = 3;
+export const MAX_ITEMS = 6;
 export const DUEL_STAKE = 10;
-/** Angebot im Geschenkeladen (bisher Würfel; später können weitere Dinge dazukommen) */
+/** Angebot im Souvenirladen: jedes Teil höchstens einmal pro Besuch */
 export const SHOP: { item: ItemId; price: number }[] = [
   { item: 'mini', price: 10 },
   { item: 'double', price: 15 },
+  { item: 'whoopee', price: 8 },
+  { item: 'gum', price: 6 },
+  { item: 'itch', price: 8 },
+  { item: 'umbrella', price: 8 },
 ];
+/** Souvenirs sind geheim: Die anderen sehen nur ein Päckchen */
+export const SECRET_ITEMS: ItemId[] = ['whoopee', 'gum', 'itch', 'umbrella'];
+/** Wer auf einem Pupskissen landet, zahlt dem Besitzer so viel */
+export const WHOOPEE_FINE = 10;
 /** Entscheidungen ohne Zeitlimit: Nach so vielen ms darf der Host drängeln, dann bleibt noch der Countdown */
 export const HURRY_MS = 15000;
 export const RUSH_MS = 10000;
-/** Der Händler am Geschenkeladen */
+/** Der Händler am Souvenirladen */
 export const SHOPKEEPER = 'Papagei Pepe';
-/** Die Schummelhummel klaut für diesen Preis einen Pokal */
+/** Die Schummelhummel klaut für diesen Preis einen Pokal … */
 export const BEE_PRICE = 20;
+/** … oder für diesen Preis Konfetti (zufällig zwischen den beiden Mengen) */
+export const BEE_SNACK = 5;
+export const BEE_LOOT: [number, number] = [6, 14];
 /** Schnapp-Kirsche: Preis, höchstens so viele je Spieler, Ersatz in Konfetti, wenn das Opfer keinen Pokal hat */
 export const CHERRY_PRICE = 10;
 export const CHERRY_MAX = 2;

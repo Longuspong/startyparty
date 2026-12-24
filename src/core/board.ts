@@ -1,17 +1,18 @@
-import type { BoardDef, Space, SpaceType } from './types';
+import type { BoardDef, Space, SpaceType, Stop } from './types';
 
 /**
  * Brett "Small Lake Island": eine Insel mit großem See in der Mitte, Wasserfall im Norden,
  * Marktstand im Westen, Strand im Südwesten, Steg im Südosten und Hummelbaum im Nordosten.
  * Ein Rundkurs (0–19, im Uhrzeigersinn) windet sich um den See. Der Hummelgang (20–24) zweigt bei Feld 5
  * am Markt ab, führt über eine Holzbrücke und einen Trampelpfad den Hügel hinauf und mündet bei Feld 15
- * am Hummelbaum wieder ein. Am Außenweg steht der Geschenkeladen (zwischen Feld 6 und 7), im Hummelgang die Schummelhummel (Feld 23).
+ * am Hummelbaum wieder ein. Am Außenweg steht der Souvenirladen (zwischen Feld 6 und 7), am Hummelbaum der Stand der Schummelhummel (hinter Feld 15,
+ * dort kommen beide Wege vorbei).
  */
 const MAIN: SpaceType[] = [
   'start', 'plus', 'plus', 'event', 'plus', 'minus', 'plus', 'plus', 'item', 'minus',
   'plus', 'duel', 'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'plus',
 ];
-const SHORTCUT: SpaceType[] = ['minus', 'item', 'plus', 'bee', 'minus'];
+const SHORTCUT: SpaceType[] = ['minus', 'item', 'plus', 'event', 'minus'];
 const TROPHY_SPOTS = new Set([4, 8, 12, 17, 22, 1]);
 /** So weit darf ein einzelner Hüpfer höchstens gehen (Welt); längere Wege bekommen Zwischenhüpfer */
 const HOP = 2.45;
@@ -55,10 +56,10 @@ const toBoard = ([x, z]: P2): P2 => [Math.round(x * 50 + 500), Math.round(z * 50
 const toWorld = ([x, y]: readonly number[]): P2 => [(x - 500) / 50, (y - 500) / 50];
 
 /**
- * Geschenkeladen als Halt auf dem Weg von Feld from zum nächsten: Haltepunkt in der Wegmitte, der Stand daneben
- * auf der Seite, die näher an toward liegt (Weltkoordinaten). Setzt b.shop und stellt den Marktstand auf.
+ * Stand als Halt auf dem Weg von Feld from zum nächsten: Haltepunkt in der Wegmitte, der Stand daneben
+ * auf der Seite, die näher an toward liegt (Weltkoordinaten). what: Souvenirladen oder Schummelhummel.
  */
-function placeShop(b: BoardDef, from: number, toward: P2, dist = 1.75) {
+function placeStop(b: BoardDef, what: 'shop' | 'bee', from: number, toward: P2, dist = 1.75) {
   const a = b.spaces[from];
   const to = a.next[0];
   const via = (a.via?.[0] ?? []).map((v) => toWorld([v[0], v[1]]));
@@ -84,8 +85,9 @@ function placeShop(b: BoardDef, from: number, toward: P2, dist = 1.75) {
   const x = at[0] + n[0] * dist;
   const z = at[1] + n[1] * dist;
   const rot = Math.atan2(-n[0], -n[1]);
-  b.shop = { from, to, at: toBoard(at), hop, x, z, rot };
-  b.marks.push({ kind: 'market', x, z, rot });
+  const stop: Stop = { from, to, at: toBoard(at), hop, x, z, rot };
+  b[what] = stop;
+  b.marks.push({ kind: what === 'shop' ? 'market' : 'hive', x, z, rot });
 }
 
 /**
@@ -164,6 +166,8 @@ function buildLake(): BoardDef {
       { x: 6.2, z: 5.6, rx: 3.2, rz: 2.8, area: 0 },
       { x: -8.4, z: 0.2, rx: 2.4, rz: 3.6, area: 0 },
       { x: 6.4, z: -6.0, rx: 3.3, rz: 3.0, area: 0 },
+      // Platz für den Stand der Hummel
+      { x: 8.1, z: -4.2, rx: 2.3, rz: 1.9, area: 0 },
       { x: -5.6, z: -6.2, rx: 3.4, rz: 2.9, area: 0 },
       { x: -5.0, z: 6.6, rx: 3.6, rz: 2.8, area: 0 },
       { x: 0.2, z: -8.4, rx: 3.2, rz: 1.8, area: 0 },
@@ -171,9 +175,8 @@ function buildLake(): BoardDef {
     ],
     areas: [{ name: 'Small Lake Island', theme: 'classic' }],
     marks: [
-      // Hummelnest unter dem großen Baum oben rechts
+      // Hummelbaum oben rechts
       { kind: 'bigtree', x: 7.9, z: -6.4 },
-      { kind: 'hive', x: 7.6, z: -4.9, rot: -0.9 },
       // Wasserfall ins obere Becken: schmal genug für das Ufer zwischen See und Weg
       { kind: 'waterfall', x: -0.9, z: -4.95, scale: 0.85 },
       // Steg mit Ruderboot unten rechts
@@ -181,7 +184,7 @@ function buildLake(): BoardDef {
       // Holzzaun am Hang zum Hummelbaum, außen am Weg entlang
       { kind: 'fence', x: 7.65, z: -2.2, rot: 1.42, len: 2.0 },
     ],
-    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder (und die Schummelhummel). Außen steht der Geschenkeladen.',
+    hint: 'Der Hummelgang führt über die Brücke und ist kürzer, hat aber mehr rote Felder. Außen steht der Souvenirladen.',
     hills: [
       // x, z (Welt), Radius, Höhe
       [-7.4, -6.6, 2.4, 1.4],
@@ -192,14 +195,16 @@ function buildLake(): BoardDef {
       [1.4, -3.9, 1.6, 0.9],
     ],
   };
-  // Geschenkeladen außen am Weg, kurz hinter dem Abzweig
-  placeShop(lake, 6, [-14, -2]);
+  // Souvenirladen außen am Weg, kurz hinter dem Abzweig
+  placeStop(lake, 'shop', 6, [-14, -2]);
+  // Schummelhummel am Hummelbaum, wo Außenweg und Hummelgang wieder zusammenlaufen
+  placeStop(lake, 'bee', 15, [12, -4], 1.6);
   return lake;
 }
 
 /**
  * Brett "Konfetti-Inseln": vier Inseln in den Ecken, im Uhrzeigersinn durch lange Brücken verbunden.
- * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Geschenkeladen zwischen Feld 13 und 14),
+ * Unten links: Startbucht, oben links: Palmenhain (Wasserfall), oben rechts: Konfetti-Markt (Souvenirladen zwischen Feld 13 und 14),
  * unten rechts: Hummelhügel (Schummelhummel).
  * Jede Insel hat einen Abzweig nach innen zum Steg: Dort fährt für Konfetti eine Fähre zur gegenüberliegenden Insel.
  *
@@ -220,7 +225,7 @@ const ARCH_RING: SpaceType[] = [
   // Konfetti-Markt
   'plus', 'plus', 'item', 'event', 'minus', 'plus', 'minus', 'event',
   // Hummelhügel
-  'plus', 'minus', 'item', 'plus', 'bee', 'plus', 'duel', 'minus',
+  'plus', 'minus', 'item', 'plus', 'event', 'plus', 'duel', 'minus',
   // Startbucht (−3 … −1)
   'plus', 'plus', 'minus',
 ];
@@ -295,7 +300,6 @@ const ARCH_ISLANDS: {
     spur: [[1.0, -0.8], [-2.6, -2.8], [-0.9, 0.5]],
     land: [[0, 0, 4.6, 4.0], [3.2, 3.2, 3.2, 2.8], [5.0, 5.0, 2.2, 1.9], [-2.4, -2.2, 2.0, 1.9]],
     hills: [[4.5, 4.1, 2.9, 1.5], [5.4, 5.4, 1.4, 0.8]],
-    marks: [{ kind: 'hive', x: 4.5, z: 4.1, rot: -0.8 }],
   },
 ];
 
@@ -396,8 +400,10 @@ function buildArchipel(): BoardDef {
     hills,
     marks,
   };
-  // Geschenkeladen zwischen den beiden blauen Feldern am Marktplatz, der Stand zur Inselmitte hin
-  placeShop(arch, 13, ARCH_ISLANDS[2].c, 1.5);
+  // Souvenirladen zwischen den beiden blauen Feldern am Marktplatz, der Stand zur Inselmitte hin
+  placeStop(arch, 'shop', 13, ARCH_ISLANDS[2].c, 1.5);
+  // Schummelhummel am Fuß des Hummelhügels
+  placeStop(arch, 'bee', 23, [14, 14]);
   return arch;
 }
 
@@ -572,13 +578,13 @@ function buildCake(): BoardDef {
     hills: [],
     marks: [
       ...CAKE_TENTS.map(([i, r]) => mk('tent', i, r)),
-      mk('umbrella', 2.5, 8.0),
       mk('umbrella', 17, 8.1),
       mk('umbrella', 12.5, 8.2),
     ],
   };
-  // Geschenkeladen außen am Rundweg zwischen zwei blauen Feldern
-  placeShop(cakeBoard, 14, beside(14.5, 14));
+  // Souvenirladen außen am Rundweg zwischen zwei blauen Feldern
+  placeStop(cakeBoard, 'shop', 14, beside(14.5, 14));
+  // Bewusst ohne Schummelhummel: Hier klauen schon die Schnapp-Kirschen Pokale
   return cakeBoard;
 }
 
@@ -624,6 +630,17 @@ export function setBoard(id: string | undefined) {
   if (b === BOARD) return false;
   BOARD = b;
   return true;
+}
+
+/** Felder, auf denen man nach n Schritten steht (bis max, an Abzweigungen alle Wege; das nächste n zählt) */
+export function reach(board: BoardDef, from: number, max: number): { id: number; n: number }[] {
+  const out = new Map<number, number>();
+  let ids = [from];
+  for (let n = 1; n <= max; n++) {
+    ids = [...new Set(ids.flatMap((id) => board.spaces[id].next))];
+    for (const id of ids) if (!out.has(id) && id !== from) out.set(id, n);
+  }
+  return [...out].map(([id, n]) => ({ id, n }));
 }
 
 /**

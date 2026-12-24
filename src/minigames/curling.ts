@@ -98,19 +98,21 @@ export const curling: MgStart = (ctx) => {
   // danach fährt sie mit dem Stein bis über die Zielscheibe. Breite Bildschirme zeigen immer alles.
   let tall = true;
   let aimDist = 14;
+  let aimZ = 1;
   let topDist = 14;
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const wantPos = new THREE.Vector3();
   const wantLook = new THREE.Vector3();
+  const v3 = new THREE.Vector3();
   /** follow = null: Zielen, sonst Höhe (z), über der die Kamera steht */
   const moveCam = (follow: number | null, k: number) => {
     if (!tall) {
       wantLook.set(0, 0, -0.3);
       wantPos.set(0, topDist, topDist * 0.22);
     } else if (follow === null) {
-      wantLook.set(0, 0, 1);
-      wantPos.set(0, aimDist * 0.8, 1 + aimDist * 0.6);
+      wantLook.set(0, 0, aimZ);
+      wantPos.set(0, aimDist * 0.8, aimZ + aimDist * 0.6);
     } else {
       wantLook.set(0, 0, follow);
       wantPos.set(0, topDist, follow + topDist * 0.22);
@@ -120,9 +122,32 @@ export const curling: MgStart = (ctx) => {
     st.camera.position.copy(camPos);
     st.camera.lookAt(camLook);
   };
+  // Zielen: die ganze Zielscheibe unter den Köpfen, der eigene Stein unten mit Platz für den Finger
+  const fitAim = () => {
+    const h = ctx.root.clientHeight || 1;
+    const cam = st.camera;
+    cam.updateProjectionMatrix();
+    const yOf = (z: number) => {
+      cam.position.set(0, aimDist * 0.8, aimZ + aimDist * 0.6);
+      cam.lookAt(0, 0, aimZ);
+      cam.updateMatrixWorld();
+      return ((1 - v3.set(0, 0, z).project(cam).y) / 2) * h;
+    };
+    const top = st.top + 10;
+    for (aimDist = st.fitDistance(CURL.W * 2 + 1.6, 8); aimDist < 60; aimDist *= 1.03) {
+      let [lo, hi] = [-12, 6];
+      for (let i = 0; i < 16; i++) {
+        aimZ = (lo + hi) / 2;
+        // weiter hinten hinschauen (kleineres z) rückt die Scheibe nach unten
+        if (yOf(CURL.targetZ - 2.3) < top) hi = aimZ;
+        else lo = aimZ;
+      }
+      if (yOf(CURL.startZ + 0.5) < h * 0.84) break;
+    }
+  };
   st.fit((aspect) => {
     tall = aspect < 0.8;
-    aimDist = st.fitDistance(CURL.W * 2 + 3, 8);
+    if (tall) fitAim();
     topDist = tall ? st.fitDistance(CURL.W * 2 + 0.9, 6) : st.fitDistance(CURL.W * 2 + 0.7, CURL.L * 2 + 3);
     moveCam(null, 1);
   });
@@ -193,7 +218,6 @@ export const curling: MgStart = (ctx) => {
 
   let lastHits = 0;
   let lastTurn = -1;
-  const v3 = new THREE.Vector3();
   st.start((dt, t) => {
     fx.update(dt);
     const buf = ctx.rt.snaps();

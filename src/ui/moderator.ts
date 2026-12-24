@@ -11,13 +11,6 @@ export interface Fact {
   tone?: 'blue' | 'red' | 'green' | 'sun' | 'violet';
 }
 
-/** Zahl aus Text: Alle Geräte ziehen damit denselben Spruch */
-export function hash(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 /**
  * Mister Konfetti auf dem Brett: kommt mit seiner Sprechblase von links herein.
  * Ansagen (was gerade passiert) bleiben stehen, solange es passiert. Sprüche verschwinden von selbst.

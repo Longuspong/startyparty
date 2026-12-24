@@ -6,7 +6,7 @@ export const NOTE_TAGS = ['Lustig', 'Nochmal!', 'Unklar', 'Steuerung hakt', 'Unf
 export function noteSheet(onSend: (tags: string[], text: string) => void) {
   if (document.querySelector('.notesheet')) return;
   const d = document.createElement('div');
-  d.className = 'overlay notesheet';
+  d.className = 'overlay modal notesheet';
   d.innerHTML = `<div class="banner">
     <h2>Notiz</h2>
     <p>Was ist dir gerade aufgefallen?</p>

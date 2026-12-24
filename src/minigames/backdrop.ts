@@ -339,11 +339,13 @@ interface AroundOpts {
   /** Wie weit die Deko hinausreicht */
   reach?: number;
   z?: number;
+  /** Das Feld liegt auf dem quer gehaltenen Handy auf der Seite: auch diesen Platz frei lassen */
+  turned?: boolean;
 }
 
 /** Boden und Deko rund um ein Feld mit halber Breite w und halber Tiefe d */
 export function around(st: Stage3D, world: World, w: number, d: number, o: AroundOpts = {}) {
-  const { y = 0, s = 1, seed = 5, water = true, gap = 0.4, round = false, floor = true, reach = 10, z: cz = 0 } = o;
+  const { y = 0, s = 1, seed = 5, water = true, gap = 0.4, round = false, floor = true, reach = 10, z: cz = 0, turned = false } = o;
   light(st, world);
   const r = rnd(seed);
   const g = new THREE.Group();
@@ -412,6 +414,7 @@ export function around(st: Stage3D, world: World, w: number, d: number, o: Aroun
       const x = (r() - 0.5) * 2 * (w + reach);
       const z = (r() - 0.5) * 2 * (d + reach);
       if (round ? Math.hypot(x, z) < w + R + gap : Math.abs(x) < w + R + gap && Math.abs(z) < d + R + gap) continue;
+      if (turned && Math.abs(x) < d + R + gap && Math.abs(z) < w + R + gap) continue;
       if (used.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + R)) continue;
       used.push([x, z, R]);
       g.add(at(make(), x, 0, z, s, world === 'neon' ? 0 : (r() - 0.5) * 1.4));

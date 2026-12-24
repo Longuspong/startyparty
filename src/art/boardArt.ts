@@ -9,7 +9,6 @@ export const SPACE_COLORS: Record<SpaceType, [string, string]> = {
   event: ['#2bb673', '#1d8a55'],
   item: ['#9b5de5', '#7139b8'],
   duel: ['#ff9f1c', '#d07a0a'],
-  bee: ['#ffc23d', '#3a2f1e'],
   ferry: ['#c8955a', '#94643a'],
   cream: ['#ff8fb8', '#d9628e'],
 };
@@ -36,8 +35,6 @@ function icon(type: SpaceType, x: number, y: number) {
       return `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="24" font-weight="900" fill="${w}" font-family="inherit">?</text>`;
     case 'item':
       return `<rect x="${x - 10}" y="${y - 4}" width="20" height="14" fill="${w}"/><rect x="${x - 12}" y="${y - 9}" width="24" height="6" fill="#f3ecff"/><rect x="${x - 2.5}" y="${y - 9}" width="5" height="19" fill="#ff5d8f"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x - 10},${y - 16} ${x - 8},${y - 8}"/><polygon fill="#ff5d8f" points="${x},${y - 9} ${x + 10},${y - 16} ${x + 8},${y - 8}"/>`;
-    case 'bee':
-      return `<rect x="${x - 12}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x - 2.5}" y="${y - 8}" width="5" height="16" fill="#2b2340"/><rect x="${x + 7}" y="${y - 8}" width="5" height="16" fill="#2b2340"/>`;
     case 'ferry':
       return `<path d="M${x - 12} ${y + 3}h24l-5 7h-14z" fill="${w}"/><path d="M${x} ${y - 13}v14h9z" fill="${w}"/>`;
     case 'cream':

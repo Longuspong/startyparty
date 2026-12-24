@@ -10,6 +10,9 @@ import './css/board.css';
 import './css/show.css';
 import './css/mg.css';
 import { boot } from './ui/app';
+import { keepFullView } from './ui/viewport';
+
+keepFullView();
 
 // Doppeltipp-Zoom und Kontextmenü im Spiel verhindern
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });

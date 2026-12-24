@@ -2,10 +2,12 @@ import { unitHtml } from '../minigames/rtChips';
 import { botDiff, botTraceOf, traceAt } from '../minigames/botTrace';
 import { cookieBot, cookieShape, cookieSvg, decodeLines, type Pt } from '../minigames/cookieShapes';
 import { artImg, artUrl, charFig, charHead } from '../art/img';
-import { BOARD, distance } from '../core/board';
+import { BOARD, distance, reach } from '../core/board';
 import { BONUS, bonusValue } from '../core/bonus';
+import { foes, trapOk } from '../core/bots';
 import { CHAR_BY_ID, ITEMS } from '../core/chars';
-import { BEE_PRICE, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
+import { visibleTo } from '../core/secret';
+import { BEE_LOOT, BEE_PRICE, BEE_SNACK, CHERRY_FINE, CHERRY_MAX, CHERRY_PRICE, FERRY_PRICE, MAX_ITEMS, RUSH_MS, SECRET_ITEMS, SHOP, SHOPKEEPER, TROPHY_PRICE, type Action, type GameState, type ItemId, type Player } from '../core/types';
 import { COUNTDOWN_MS, MG_BY_ID, catOfTeams, fmtScore } from '../minigames/defs';
 import { RtDelay } from '../net/delay';
 import { RT_HZ, cleanInput, type RtInput, type RtSnap } from '../minigames/rt/types';
@@ -18,7 +20,8 @@ import { $, el, esc, vibrate } from './dom';
 import { ICON } from './icons';
 import { GAME_QUIPS, LINES, type Occasion } from './lines';
 import { mister } from './mister';
-import { Moderator, hash, type Fact } from './moderator';
+import { hash } from './hash';
+import { Moderator, type Fact } from './moderator';
 import { stepsHtml } from './rules';
 import { sfx } from './sfx';
 import { Show, rain, showOnTv, stageHtml } from './show';
@@ -99,7 +102,11 @@ export class GameView {
     const fit = () => {
       const side = getComputedStyle(this.root).getPropertyValue('--side').trim() === '1';
       this.root.style.setProperty('--pb', `${side ? 0 : this.panel.offsetHeight}px`);
-      if (side) this.board.setInsets(0, 0, hud.offsetWidth, this.panel.offsetWidth * 0.8);
+      // Mister Konfetti steht unter dem Bedienfeld: Ist es hoch, macht er sich klein
+      const below = this.root.clientHeight - this.panel.offsetTop - this.panel.offsetHeight;
+      this.root.classList.toggle('mkslim', side && below < 330);
+      this.root.classList.toggle('mknone', side && below < 132);
+      if (side) this.board.setInsets(0, 0, hud.offsetWidth, this.panel.offsetWidth + 26);
       else this.board.setInsets(hud.offsetHeight, this.panel.offsetHeight);
     };
     this.ro = new ResizeObserver(fit);
@@ -108,8 +115,44 @@ export class GameView {
     this.ro.observe(this.root);
     hud.addEventListener('click', (e) => this.onClick(e));
     this.panel.addEventListener('click', (e) => this.onClick(e));
+    this.holdToShake();
     this.overlay.addEventListener('click', (e) => this.onClick(e));
     this.full.addEventListener('click', (e) => this.onClick(e));
+  }
+
+  private shaking: { at: number; id: number; timer: ReturnType<typeof setInterval> } | null = null;
+  private thrown = 0;
+  private onLift: (e: PointerEvent) => void = () => {};
+
+  /** Würfeln: Knopf halten schüttelt den Würfel, loslassen wirft ihn. Kurz antippen geht genauso. */
+  private holdToShake() {
+    const stop = (e: PointerEvent, roll: boolean) => {
+      const h = this.shaking;
+      if (!h || h.id !== e.pointerId) return;
+      clearInterval(h.timer);
+      this.shaking = null;
+      this.panel.querySelector('.rollbtn')?.classList.remove('held');
+      if (this.s.phase.k !== 'turn' || this.s.phase.pid !== this.v.me) return;
+      if (!roll) return this.v.send({ t: 'shake', on: false });
+      this.thrown = performance.now();
+      vibrate(60);
+      this.v.send({ t: 'roll', power: Math.min(1, (this.thrown - h.at) / 1300) });
+    };
+    this.panel.addEventListener('pointerdown', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('.rollbtn');
+      if (!b || this.shaking || e.button) return;
+      b.setPointerCapture(e.pointerId);
+      b.classList.add('held');
+      const at = performance.now();
+      this.shaking = { at, id: e.pointerId, timer: setInterval(() => vibrate(8 + Math.min(20, (performance.now() - at) / 60)), 110) };
+      vibrate(12);
+      this.v.send({ t: 'shake', on: true });
+    });
+    // Am Fenster statt am Knopf: Loslassen zählt auch neben dem Knopf
+    this.onLift = (e) => stop(e, e.type === 'pointerup');
+    addEventListener('pointerup', this.onLift);
+    addEventListener('pointercancel', this.onLift);
+    this.panel.addEventListener('contextmenu', (e) => (e.target as HTMLElement).closest('.rollbtn') && e.preventDefault());
   }
 
   /** Echtzeit-Schnappschuss vom Host */
@@ -127,6 +170,10 @@ export class GameView {
   }
 
   destroy() {
+    removeEventListener('pointerup', this.onLift);
+    removeEventListener('pointercancel', this.onLift);
+    if (this.shaking) clearInterval(this.shaking.timer);
+    if (this.landT) clearTimeout(this.landT);
     document.body.classList.remove('fullon');
     this.stopRun();
     if (this.wheelTimer) clearTimeout(this.wheelTimer);
@@ -145,17 +192,34 @@ export class GameView {
     if (!b) return;
     const act = b.dataset.act!;
     sfx.tap();
-    if (act === 'roll') this.v.send({ t: 'roll' });
-    else if (act === 'item') this.v.send({ t: 'item', item: b.dataset.item as ItemId });
+    // Nach dem Loslassen kommt noch ein Klick hinterher: Der zählt nicht doppelt (Tastatur und Startwürfeln schon)
+    if (act === 'roll') {
+      if (performance.now() - this.thrown > 700) this.v.send({ t: 'roll' });
+    }
+    else if (act === 'item') this.pickItem(b.dataset.item as ItemId);
+    else if (act === 'itch') {
+      this.aim = null;
+      if (b.dataset.pid) this.v.send({ t: 'item', item: 'itch', pid: b.dataset.pid });
+      else this.renderPanel(this.s);
+    } else if (act === 'pack') this.pack(b.dataset.item as ItemId);
     else if (act === 'branch') this.v.send({ t: 'branch', to: Number(b.dataset.to) });
     else if (act === 'buy') this.v.send({ t: 'buy', yes: b.dataset.yes === '1' });
     else if (act === 'duel') this.v.send({ t: 'duel', pid: b.dataset.pid! });
-    else if (act === 'shop') this.v.send({ t: 'shop', item: (b.dataset.item || null) as ItemId | null });
+    else if (act === 'shop') {
+      this.v.send({ t: 'shop', items: [...this.bag] });
+      this.bag.clear();
+    }
     else if (act === 'hurry') this.v.send({ t: 'hurry' });
     else if (act === 'ferry') this.v.send({ t: 'ferry', yes: b.dataset.yes === '1' });
     else if (act === 'plant') this.v.send({ t: 'plant', yes: b.dataset.yes === '1' });
     else if (act === 'map') this.toggleMap();
-    else if (act === 'bee') this.v.send({ t: 'bee', pid: b.dataset.pid || null });
+    else if (act === 'job') {
+      this.job = (b.dataset.what || null) as typeof this.job;
+      this.renderPanel(this.s);
+    } else if (act === 'bee') {
+      this.v.send({ t: 'bee', pid: b.dataset.pid || null, what: this.job ?? undefined });
+      this.job = null;
+    }
     else if (act === 'ready') this.v.send({ t: 'ready' });
     else if (act === 'practice') this.startPractice();
     else if (act === 'skip') this.v.send({ t: 'skip' });
@@ -170,8 +234,48 @@ export class GameView {
     }
   }
 
-  update(s: GameState) {
+  /** Einkaufstüte im Souvenirladen (jedes Teil höchstens einmal) */
+  private bag = new Set<ItemId>();
+  /** Was die Schummelhummel klauen soll, solange das Opfer noch fehlt */
+  private job: 'trophy' | 'confetti' | null = null;
+  /** Juckpulver in der Hand: jetzt das Opfer antippen */
+  private aim: 'itch' | null = null;
+
+  private pack(item: ItemId) {
+    if (!this.bag.delete(item)) this.bag.add(item);
+    this.renderPanel(this.s);
+  }
+
+  private pickItem(item: ItemId) {
+    if (item === 'itch') {
+      this.aim = 'itch';
+      this.renderPanel(this.s);
+      return;
+    }
+    this.v.send({ t: 'item', item });
+    if (item === 'whoopee' || item === 'gum') this.v.toast(`Psst: ${ITEMS[item].name} liegt. Nur du siehst es.`);
+  }
+
+  /** Neues Päckchen gefunden: Was drin ist, erfährt nur der Besitzer */
+  private hadItems: ItemId[] | null = null;
+  private peek(s: GameState) {
+    const mine = this.v.me ? s.players[this.v.me]?.items : null;
+    const had = this.hadItems;
+    this.hadItems = mine ? [...mine] : null;
+    if (!mine || !had || s.phase.k !== 'event' || mine.length <= had.length) return;
+    const it = mine.at(-1)!;
+    if (SECRET_ITEMS.includes(it)) this.v.toast(`Psst, nur für dich: ${ITEMS[it].name}!`);
+  }
+
+  update(full: GameState) {
+    // Geheime Fallen und fremde Päckchen kommen gar nicht erst in die Anzeige
+    const s = visibleTo(full, this.v.me);
     this.s = s;
+    this.peek(s);
+    this.landing(s);
+    if (s.phase.k !== 'shop') this.bag.clear();
+    if (s.phase.k !== 'bee') this.job = null;
+    if (s.phase.k !== 'turn') this.aim = null;
     // Übung endet, sobald es wirklich losgeht
     if (this.practice && s.phase.k !== 'mgIntro') this.stopPractice();
     const ph = s.phase;
@@ -183,7 +287,7 @@ export class GameView {
     this.players.innerHTML = s.order.map((id) => this.pcard(s, s.players[id], id === active)).join('');
     this.board.update(s, me);
     const fin = s.round > s.settings.rounds - 3;
-    this.pill.textContent = `Runde ${Math.min(s.round, s.settings.rounds)} von ${s.settings.rounds}${fin ? ' · Endspurt' : ''}`;
+    this.pill.textContent = `${fin ? 'Endspurt:' : 'Runde'} ${Math.min(s.round, s.settings.rounds)} von ${s.settings.rounds}`;
     this.pill.classList.toggle('final', fin);
     // Bis zur Eröffnung weiß noch niemand, wofür es den Bonus-Pokal gibt
     const bonus = s.bonus && ph.k !== 'order' && ph.k !== 'show' ? BONUS[s.bonus].title : '';
@@ -209,7 +313,7 @@ export class GameView {
       <div class="nm">${esc(p.name)}</div>
       <div class="nums${p.confetti > 99 ? ' wide' : ''}"><span>${ICON.trophy}${p.trophies}</span><span>${ICON.confetti}${p.confetti}</span></div>
       ${!p.bot && !p.connected ? '<span class="off">weg</span>' : ''}
-      <div class="items">${p.items.map((i) => `<i class="it-${i}"></i>`).join('')}</div>
+      <div class="items">${p.items.map((i) => `<i class="it-${i}"></i>`).join('')}${p.itch ? '<b>juckt</b>' : ''}</div>
     </div>`;
   }
 
@@ -231,12 +335,13 @@ export class GameView {
           vibrate([40, 60, 40]);
         }
       }
-      if (ph.k === 'roll') sfx.dice();
       if (ph.k === 'order' && ph.ranking) sfx.win();
       if (ph.k === 'bee' || (ph.k === 'event' && ph.kind === 'bee')) sfx.buzz();
       else if (ph.k === 'shop') sfx.item();
       else if (ph.k === 'ferry') sfx.go();
       else if (ph.k === 'plant') sfx.item();
+      else if (ph.k === 'event' && ph.kind === 'whoopee') ph.stage === 'announce' ? setTimeout(sfx.whoopee, 700) : undefined;
+      else if (ph.k === 'event' && ph.kind === 'gum') setTimeout(sfx.gum, 500);
       else if (ph.k === 'event' && ph.stage !== 'result') ph.tone === 'blue' ? sfx.plus() : ph.tone === 'red' ? sfx.minus() : sfx.item();
       if (ph.k === 'mgResult' && this.v.me && ph.winners.includes(this.v.me)) sfx.win();
       if (ph.k === 'over') sfx.win();
@@ -271,7 +376,7 @@ export class GameView {
     const me = this.v.me;
     const mine = 'pid' in ph && ph.pid === me;
     const p = me ? s.players[me] : undefined;
-    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, 'hurry' in ph ? ph.hurry : 0, this.mapOn]);
+    const key = JSON.stringify([ph.k, 'pid' in ph ? ph.pid : '', ph.k === 'turn' ? [ph.usedItem, ph.dice, ph.max] : 0, p?.items, p?.confetti, p?.trophies, ph.k === 'move' ? ph.left : 0, ph.k === 'trophy' ? ph.canBuy : 0, ph.k === 'event' ? ph.text + ph.stage : '', ph.k === 'mgResult' ? ph.step : '', s.round, ph.k === 'duel' ? [ph.options, ph.spun] : 0, ph.k === 'ferry' ? ph.ride : 0, ph.k === 'order' ? [ph.need, ph.ranking, me ? ph.rolls[me] : 0] : 0, 'hurry' in ph ? ph.hurry : 0, this.mapOn, [...this.bag], this.job, this.aim, ph.k === 'turn' && !mine && ph.shake, this.landed]);
     if (key === this.keys.panel) return;
     this.keys.panel = key;
     let html = '';
@@ -308,20 +413,26 @@ export class GameView {
         break;
       case 'turn':
         if (mine) {
+          const lay = trapOk(s, me!);
           const items =
             !ph.usedItem && p!.items.length
               ? `<div class="itemrow">${p!.items
-                  .map((i) => `<button class="itemcard" data-act="item" data-item="${i}">${i === 'magnet' ? `<span class="mag">${ICON.confetti}</span>` : artImg('item_' + i)}<span><b>${ITEMS[i].name}</b>${ITEM_SHORT[i]}</span></button>`)
+                  .map((i) => {
+                    // Der Regenschirm geht von allein auf, Fallen brauchen einen freien Platz
+                    const off = i === 'umbrella' || ((i === 'whoopee' || i === 'gum') && !lay);
+                    return this.itemCard(i, 'item', off && i !== 'umbrella' ? 'hier nicht' : ITEM_SHORT[i], off);
+                  })
                   .join('')}</div>`
               : '';
-          const extra = ph.dice > 1 ? 'Mit zwei Würfeln: 2 bis 12' : ph.max < 6 ? 'Mit dem Mini-Würfel: 1 bis 3' : 'Erst ein Item?';
-          html = ask('Du bist dran!', p!.items.length || ph.usedItem ? extra : this.trophyHint(s, me!)) + items + btn('Würfeln', 'roll', '', 'big pink huge');
-        } else html = status(`${nm} ist dran`);
+          const extra = ph.dice > 1 ? 'Mit zwei Würfeln: 2 bis 12' : p!.itch ? 'Juckpulver! Dein Wurf zählt nur 1 bis 3.' : ph.max < 6 ? 'Mit dem Mini-Würfel: 1 bis 3' : ph.usedItem ? this.trophyHint(s, me!) : 'Erst ein Item?';
+          if (this.aim === 'itch' && !ph.usedItem) html = ask('Wen soll es jucken?', 'Der nächste Wurf zählt dann nur 1 bis 3.') + who(foes(s, me!), 'itch', cups) + btn('Doch nicht', 'itch', 'data-pid=""', 'white');
+          else html = ask('Du bist dran!', p!.items.length || ph.usedItem || p!.itch ? extra : this.trophyHint(s, me!)) + items + '<button class="btn big pink huge rollbtn" data-act="roll"><i></i><span>Würfeln</span><em>Halten zum Schütteln</em></button>';
+        } else html = ph.shake ? status(`${nm} schüttelt …`, this.dream(s, ph)) : status(`${nm} ist dran`, this.dream(s, ph));
         break;
       case 'roll':
         html =
-          ph.value === null
-            ? status(you ? 'Du würfelst …' : `${nm} würfelt …`)
+          ph.value === null || !this.landed
+            ? status(you ? 'Du würfelst …' : `${nm} würfelt …`, this.dream(s, ph))
             : `<div class="rollplate"><b>${ph.value}</b><span>${ph.value === 1 ? 'Feld' : 'Felder'}<br>nach vorn</span></div>`;
         break;
       case 'move':
@@ -341,14 +452,19 @@ export class GameView {
         break;
       case 'shop':
         if (mine) {
-          const full = p!.items.length >= MAX_ITEMS;
+          const bag = SHOP.filter((o) => this.bag.has(o.item));
+          const sum = bag.reduce((n, o) => n + o.price, 0);
+          const room = MAX_ITEMS - p!.items.length - bag.length;
           html =
-            ask('Möchtest du was kaufen?', full ? 'Deine Taschen sind schon voll.' : `Du hast ${p!.confetti} Konfetti.`) +
-            `<div class="itemrow">${SHOP.map(
-              (o) =>
-                `<button class="itemcard" data-act="shop" data-item="${o.item}"${p!.confetti < o.price || full ? ' disabled' : ''}>${artImg('item_' + o.item)}<span><b>${ITEMS[o.item].name}</b>${ITEM_SHORT[o.item]}<em>${ICON.confetti}${o.price}</em></span></button>`,
-            ).join('')}</div>${btn('Nichts kaufen', 'shop', 'data-item=""', 'white')}`;
-        } else html = status(`${nm} stöbert im Geschenkeladen`);
+            ask('Was darf es sein?', 'Jedes Teil gibt es einmal. Souvenirs bleiben dein Geheimnis.') +
+            `<div class="itemrow shoprow">${SHOP.map((o) => {
+              const on = this.bag.has(o.item);
+              return this.itemCard(o.item, 'pack', ITEM_SHORT[o.item], !on && (p!.confetti - sum < o.price || room <= 0), o.price, on);
+            }).join('')}</div>` +
+            (bag.length
+              ? btn(`${bag.length === 1 ? 'Ein Teil' : `${bag.length} Teile`} kaufen<span class="cost">${ICON.confetti}${sum}</span>`, 'shop', '', 'big sun')
+              : btn('Nichts kaufen, weiter', 'shop', '', 'white'));
+        } else html = status(`${nm} stöbert im Souvenirladen`);
         break;
       case 'ferry': {
         const where = esc(BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber');
@@ -370,11 +486,19 @@ export class GameView {
           : status(`${nm} steht am Sahnetupfer`, 'und überlegt');
         break;
       }
-      case 'bee':
-        html = mine
-          ? ask('„Pssst … brauchst du einen Pokal?“', `Die Schummelhummel klaut für ${BEE_PRICE} Konfetti einen. Bei wem?`) + who(ph.options, 'bee', cups) + btn('Nein danke', 'bee', 'data-pid=""', 'white')
-          : status(`${nm} flüstert mit der Schummelhummel`);
+      case 'bee': {
+        const job = (what: 'trophy' | 'confetti', art: string, name: string, sub: string, price: number, off: boolean) =>
+          `<button class="itemcard" data-act="job" data-what="${what}"${off ? ' disabled' : ''}>${art}<span><b>${name}</b>${sub}<em>${ICON.confetti}${price}</em></span></button>`;
+        if (!mine) html = status(`${nm} flüstert mit der Schummelhummel`);
+        else if (this.job === 'trophy') html = ask('Wem soll sie einen Pokal klauen?') + who(ph.options, 'bee', cups) + btn('Zurück', 'job', 'data-what=""', 'white');
+        else if (this.job === 'confetti') html = ask('Wem soll sie Konfetti stibitzen?') + who(ph.loot, 'bee', (q) => `${ICON.confetti}${q.confetti}`) + btn('Zurück', 'job', 'data-what=""', 'white');
+        else
+          html =
+            ask('„Pssst … was brauchst du?“', `Du hast ${p!.confetti} Konfetti.`) +
+            `<div class="itemrow">${job('confetti', `<span class="mag">${ICON.confetti}</span>`, 'Konfetti stibitzen', `${BEE_LOOT[0]} bis ${BEE_LOOT[1]} Stück`, BEE_SNACK, !ph.loot.length || p!.confetti < BEE_SNACK)}${job('trophy', artImg('cup'), 'Pokal klauen', ph.options.length ? 'von jemandem mit mehr' : p!.confetti < BEE_PRICE ? 'zu wenig Konfetti' : 'gerade keiner zu holen', BEE_PRICE, !ph.options.length)}</div>` +
+            btn('Nein danke, weiter', 'bee', 'data-pid=""', 'white');
         break;
+      }
       case 'event':
         ok = ph.stage !== 'announce' && this.mayOk(s, ph.pid);
         html = (ph.quick || !ph.title ? status(esc(ph.text)) : '') + (ok ? OK_BTN : '');
@@ -401,6 +525,11 @@ export class GameView {
     this.root.classList.toggle('buying', ph.k === 'trophy' && ph.canBuy && mine);
   }
 
+  /** Karte mit Bild, Name und Wirkung (price nur im Laden, on = liegt in der Tüte) */
+  private itemCard(i: ItemId, act: string, sub: string, off = false, price?: number, on?: boolean) {
+    return `<button class="itemcard${on ? ' on' : ''}" data-act="${act}" data-item="${i}"${off ? ' disabled' : ''}${on === undefined ? '' : ` aria-pressed="${on}"`} aria-label="${ITEMS[i].name}: ${ITEMS[i].text}">${artImg('item_' + i)}<span><b>${ITEMS[i].name}</b>${sub}${price ? `<em>${ICON.confetti}${price}</em>` : ''}</span></button>`;
+  }
+
   /** Controller-Handy zeigt die Karte (wie im Handy-Modus, mit Selbst-Umschauen) */
   private mapOn = false;
   private toggleMap() {
@@ -418,6 +547,33 @@ export class GameView {
     if (!this.rushAt) this.rushAt = performance.now();
     const gone = Math.min(RUSH_MS, performance.now() - this.rushAt);
     return `<div class="rush">${label ? `<b>${label}</b>` : ''}<div class="rushbar"><i style="animation-duration:${RUSH_MS}ms;animation-delay:-${Math.round(gone)}ms"></i></div></div>`;
+  }
+
+  /** Der Würfel kippelt noch: Die Zahl zeigen wir erst, wenn er liegt */
+  private landed = false;
+  private landing(s: GameState) {
+    const up = s.phase.k === 'roll' && s.phase.value !== null;
+    if (!up) this.landed = false;
+    else if (!this.landed && !this.landT)
+      this.landT = setTimeout(() => {
+        this.landT = null;
+        if (this.s.phase.k !== 'roll') return;
+        this.landed = true;
+        this.renderPanel(this.s);
+        this.announce(this.s);
+      }, 900);
+  }
+  private landT: ReturnType<typeof setTimeout> | null = null;
+
+  /** Worum es bei diesem Wurf geht (für alle, die zuschauen) */
+  private dream(s: GameState, ph: { pid: string; dice: number; max: number }) {
+    const p = s.players[ph.pid];
+    const hit = reach(BOARD, p.pos, ph.max * ph.dice).find((r) => r.id === s.trophyAt)?.n;
+    if (hit && !s.trophyBack && p.confetti >= TROPHY_PRICE) return hit === ph.max * ph.dice ? `Nur mit einer ${hit} zum Pokal` : `Ab ${hit} geht es zum Pokal!`;
+    const mine = Object.entries(s.traps ?? {}).find(([, t]) => t.by === this.v.me && t.by !== ph.pid);
+    const trap = mine && reach(BOARD, p.pos, ph.max * ph.dice).find((r) => r.id === Number(mine[0]))?.n;
+    if (trap) return mine[1].kind === 'gum' ? `Dein Kaugummi liegt ${trap} vor ${esc(p.name)}!` : `Mit ${trap} sitzt ${esc(p.name)} auf deinem Kissen!`;
+    return '';
   }
 
   private trophyHint(s: GameState, me: string) {
@@ -439,7 +595,7 @@ export class GameView {
       return;
     }
     const pid = 'pid' in ph ? ph.pid : '';
-    const key = JSON.stringify([ph.k, pid, s.round, ph.k === 'event' ? [ph.text, ph.stage] : 0, ph.k === 'roll' ? ph.value : 0, ph.k === 'order' ? [ph.tie, !!ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0, ph.k === 'ferry' ? ph.ride : 0]);
+    const key = JSON.stringify([ph.k, pid, s.round, ph.k === 'event' ? [ph.text, ph.stage] : 0, ph.k === 'roll' && this.landed ? ph.value : 0, ph.k === 'order' ? [ph.tie, !!ph.ranking] : 0, ph.k === 'duel' ? ph.spun : 0, ph.k === 'ferry' ? ph.ride : 0]);
     if (key === this.said && !again) return;
     this.said = key;
     const nm = pid ? this.name(pid) : '';
@@ -475,6 +631,7 @@ export class GameView {
         break;
       }
       case 'roll':
+        if (!this.landed) break;
         if (ph.dice === 1 && ph.value === 1) q = ['one'];
         else if (ph.dice === 1 && ph.max === 6 && ph.value === 6) q = ['six'];
         break;
@@ -494,7 +651,8 @@ export class GameView {
         if (!f) q = ['duel'];
         break;
       case 'shop':
-        f = { title: 'Geschenkeladen', text: `${SHOPKEEPER} verkauft: ${SHOP.map((o) => `${ITEMS[o.item].name} für ${o.price}`).join(', ')}.`, mood: 'happy', pose: 'show', tone: 'green' };
+        // Beim eigenen Einkauf sagt das Fenster schon alles
+        if (!mine) f = { title: 'Souvenirladen', text: `${SHOPKEEPER} packt ein. Was drin ist, bleibt geheim.`, mood: 'sly', pose: 'show', tone: 'green' };
         break;
       case 'ferry':
         f = ph.ride
@@ -505,7 +663,7 @@ export class GameView {
         f = { title: 'Sahnetupfer', text: `Eine Schnapp-Kirsche kostet ${CHERRY_PRICE}. Wer genau darauf landet, gibt dem Besitzer einen Pokal, sonst ${CHERRY_FINE} Konfetti.`, mood: 'sly', pose: 'show', tone: 'red' };
         break;
       case 'bee':
-        f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
+        if (!mine) f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
         break;
       case 'trophy':
         f = ph.canBuy
@@ -659,8 +817,9 @@ export class GameView {
       if (!ph.winners.length) return say('tie');
       if (ph.duel) return say('duelWon');
       const def = MG_BY_ID[ph.game];
-      const v = ph.teams.flat().map((id) => ph.scores[id]).sort((a, b) => (def.higherBetter ? b - a : a - b));
-      const close = v.length > 1 && v[0] !== 0 && Math.abs(v[0] - v[1]) <= Math.abs(v[0]) * 0.04;
+      // Teams vergleichen, nicht einzelne: Zwei aus demselben Team liegen immer gleichauf. Bei 1 gegen 3 sagen die Werte nichts über den Abstand.
+      const v = ph.teams.map((t) => t.reduce((n, id) => n + (ph.scores[id] ?? def.worst), 0) / t.length).sort((a, b) => (def.higherBetter ? b - a : a - b));
+      const close = v.length > 1 && ph.teams.every((t) => t.length === ph.teams[0].length) && v[0] !== 0 && Math.abs(v[0] - v[1]) <= Math.abs(v[0]) * 0.04;
       say(close ? 'close' : 'won', s.players[ph.winners[0]].name);
     }
   }
@@ -872,6 +1031,14 @@ export class GameView {
         : ph.duel
           ? 'Der Sieger bekommt den Einsatz vom Verlierer.'
           : '';
+    // Zu zweit oder zu dritt ist viel Platz: alle Figuren groß auf die Bühne (der Keks-Vergleich füllt sie schon selbst)
+    if (order.length <= 3 && def.id !== 'cookie')
+      return `${this.resBg(def.id)}<div class="reswrap few">
+      <div class="reshead"><h1 class="ttl">${title}</h1><small>${esc(def.name)}</small></div>
+      <div class="restop"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div>
+      ${this.cast(s, order, (id) => ph.winners.includes(id))}
+      <div class="fewlist">${note ? `<p class="resnote">${note}</p>` : ''}<div class="results">${rows}</div></div>
+    </div>`;
     return `${this.resBg(def.id)}<div class="reswrap">
       <div class="reshead"><h1 class="ttl">${title}</h1><small>${esc(def.name)}</small></div>
       <div class="restop">${ph.winners.length ? `<div class="winfigs n${Math.min(3, ph.winners.length)}">${ph.winners.slice(0, 3).map((w) => charFig(s.players[w].char, true)).join('')}</div>` : ''}
@@ -880,6 +1047,17 @@ export class GameView {
       <div class="results">${rows}</div>
       ${def.id === 'cookie' ? this.cookieGallery(s, order) : ''}
     </div>`;
+  }
+
+  /** Große Figuren nebeneinander: Wer vorn liegt, jubelt und steht größer da */
+  private cast(s: GameState, ids: string[], front: (id: string) => boolean) {
+    const some = ids.some(front);
+    return `<div class="cast"><div>${ids
+      .map((id) => {
+        const on = front(id);
+        return `<span data-pid="${id}" class="${on || !some ? 'front' : ''}">${charFig(s.players[id].char, true, 'yay')}${charFig(s.players[id].char, false, 'calm')}</span>`;
+      })
+      .join('')}</div></div>`;
   }
 
   /** Hintergrund der Auswertung: das Spiel von eben, unscharf */
@@ -941,11 +1119,12 @@ export class GameView {
       : left > 0
         ? `Noch ${left} ${left === 1 ? 'Runde' : 'Runden'}`
         : 'Gleich kommt das Finale';
-    return `${this.resBg(ph.game)}<div class="reswrap stand">
+    const few = rank.length <= 3;
+    return `${this.resBg(ph.game)}<div class="reswrap stand${few ? ' few' : ''}">
       <div class="reshead"><h1 class="ttl leadh">Vor dem Minispiel …</h1><small>${sub}</small></div>
       <div class="restop"><div class="stfig"></div><div class="bub left"><p class="bubx"></p></div></div>
-      ${head}
-      <div class="results">${rows}</div>
+      ${few ? this.cast(s, rank.map((p) => p.id), () => false).replaceAll('class="front"', 'class=""') : ''}
+      <div class="fewlist">${head}<div class="results">${rows}</div></div>
     </div>`;
   }
 
@@ -1045,6 +1224,7 @@ export class GameView {
         h.textContent = lead.id === this.v.me ? 'Du führst!' : `${lead.name} führt!`;
         h.classList.add('pop');
       }
+      for (const f of this.full.querySelectorAll<HTMLElement>('.cast [data-pid]')) f.classList.toggle('front', f.dataset.pid === rank[0].id);
       setTimeout(() => {
         if (!alive()) return;
         const top = byPid.get(rank[0].id);
@@ -1688,7 +1868,16 @@ function confettiBurst(from: Element, n = 18, target?: Element) {
 }
 
 /** Was ein Item tut, in drei Wörtern */
-const ITEM_SHORT: Record<ItemId, string> = { double: 'zwei Würfel', mini: 'nur 1 bis 3', magnet: 'klaut 5 Konfetti' };
+const ITEM_SHORT: Record<ItemId, string> = {
+  double: 'zwei Würfel',
+  mini: 'nur 1 bis 3',
+  magnet: 'klaut 5 Konfetti',
+  whoopee: 'wer landet, zahlt dir 10',
+  gum: 'wer vorbeikommt, klebt fest',
+  itch: 'einer würfelt nur bis 3',
+  umbrella: 'schützt von allein',
+  gift: 'geheim',
+};
 
 const HURRY_BTN = `<div class="okrow"><button class="btn white" data-act="hurry">Drängeln: noch ${RUSH_MS / 1000} s</button></div>`;
 const OK_BTN = '<div class="okrow"><button class="btn green" data-act="ok">Weiter</button></div>';

@@ -1,5 +1,6 @@
 import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
 import type { Action, CharId, GameState } from '../core/types';
+import { visibleTo } from '../core/secret';
 import type { RtSnap } from '../minigames/rt/types';
 import { FastLink, clogged } from './fast';
 import { hasRelay, iceServers } from './ice';
@@ -147,7 +148,7 @@ export class NetHost {
           this.grace.delete(m.pid);
         }
         this.onAction(m.pid, { t: 'hello', name: m.name, char: m.char });
-        if (this.last) this.send(conn, { t: 'state', s: this.last });
+        if (this.last) this.send(conn, { t: 'state', s: visibleTo(this.last, m.pid) });
       } else if (m.t === 'act' && info.pid) {
         // Eingaben kommen doppelt (schneller und normaler Kanal): Nur die jeweils neueste zählt
         if (typeof m.n === 'number') {
@@ -214,9 +215,10 @@ export class NetHost {
     }
   }
 
+  /** Jeder bekommt den Stand, wie er ihn sehen darf (geheime Fallen und Souvenirs der anderen fehlen) */
   broadcast(s: GameState) {
     this.last = s;
-    for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'state', s });
+    for (const [c, i] of this.conns) if (i.pid) this.send(c, { t: 'state', s: visibleTo(s, i.pid) });
   }
 
   /** Echtzeit-Schnappschuss (nur Positionen, sehr klein) */

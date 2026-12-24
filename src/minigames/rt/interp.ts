@@ -1,5 +1,11 @@
 import type { RtEnt, RtSnap } from './types';
 
+/** Der Schnappschuss, der gerade zu sehen ist, ohne Überblenden (für Zustände und Zähler) */
+export function rawSnap(buf: { at: number; s: RtSnap }[], t: number): RtSnap | null {
+  for (let i = buf.length - 1; i >= 0; i--) if (buf[i].s.t <= t) return buf[i].s;
+  return buf[0]?.s ?? null;
+}
+
 /**
  * Ruckelfreie Darstellung: Wir zeigen den Zustand von "kurz vorher" und
  * blenden zwischen zwei Schnappschüssen weich über.

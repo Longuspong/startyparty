@@ -70,13 +70,6 @@ export function buildSpace(type: SpaceType) {
     bow.position.y = 0.52;
     bow.scale.set(1.6, 0.7, 0.8);
     ic.add(box, r1, r2, bow);
-  } else if (type === 'bee') {
-    // Schummelhummel-Feld: schwarze Streifen
-    for (const x of [-0.24, 0, 0.24]) {
-      const st = mesh(new THREE.BoxGeometry(0.1, 0.05, 0.6 - Math.abs(x) * 0.9), '#2b2340', false);
-      st.position.set(x, y, 0);
-      ic.add(st);
-    }
   } else if (type === 'cream') {
     // Sahnetupfer: ein weißer Tupfer mit Spitze
     const t1 = mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.1, 10), W, false);
@@ -366,23 +359,43 @@ export function animBee(g: THREE.Group, t: number) {
 /** Bienenkorb (Hummelnest) auf dem Hummelhügel, mit Eingang des Hummelgangs */
 export function buildHive(): THREE.Group {
   const g = new THREE.Group();
+  // Der Korb auf einer Kiste, davor eine kleine Theke mit Honigtöpfen, darüber ein gestreiftes Tuch
   const cols = ['#e0a542', '#d39432', '#e8b456', '#cc8a2a'];
+  const hive = new THREE.Group();
   for (let i = 0; i < 4; i++) {
-    const r = 0.62 - i * 0.12;
-    const ring = mesh(new THREE.TorusGeometry(r, 0.13, 5, 10), cols[i]);
+    const r = 0.5 - i * 0.1;
+    const ring = mesh(new THREE.TorusGeometry(r, 0.115, 5, 10), cols[i]);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.12 + i * 0.22;
-    g.add(ring);
+    ring.position.y = 0.1 + i * 0.19;
+    hive.add(ring);
   }
-  const top = mesh(new THREE.IcosahedronGeometry(0.2, 0), cols[0]);
-  top.position.y = 0.95;
-  const hole = mesh(new THREE.CircleGeometry(0.15, 8), '#2b2340', false);
-  hole.position.set(0, 0.3, 0.66);
-  g.add(top, hole);
+  const top = mesh(new THREE.IcosahedronGeometry(0.17, 0), cols[0]);
+  top.position.y = 0.82;
+  const hole = mesh(new THREE.CircleGeometry(0.13, 8), '#2b2340', false);
+  hole.position.set(0, 0.26, 0.55);
+  hive.add(top, hole);
+  hive.position.set(0, 0.02, -0.35);
+  hive.scale.setScalar(1.05);
+  g.add(hive);
+  const counter = mesh(new THREE.BoxGeometry(1.2, 0.36, 0.34), '#8a5a2b');
+  counter.position.set(0, 0.18, 0.42);
+  g.add(counter);
+  for (let i = 0; i < 6; i++) {
+    const cloth = mesh(new THREE.BoxGeometry(0.205, 0.18, 0.37), i % 2 ? '#2b2340' : '#ffc23d', false);
+    cloth.position.set(-0.51 + i * 0.204, 0.3, 0.42);
+    g.add(cloth);
+  }
+  for (const [x, h] of [[-0.42, 0.2], [0.4, 0.16]] as const) {
+    const jar = mesh(new THREE.CylinderGeometry(0.1, 0.085, h, 8), '#ffb31a');
+    jar.position.set(x, 0.39 + h / 2, 0.42);
+    const lid = mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.05, 8), '#fffaf0', false);
+    lid.position.set(x, 0.41 + h, 0.42);
+    g.add(jar, lid);
+  }
   return g;
 }
 
-/** Geschenkeladen: Marktstand mit Geschenken als Ladenschild, auf der Theke Geschenke und Würfel */
+/** Souvenirladen: Marktstand mit Geschenken als Ladenschild, auf der Theke Geschenke und Würfel */
 export function buildMarket(): THREE.Group {
   const g = new THREE.Group();
   const counter = mesh(new THREE.BoxGeometry(1.3, 0.45, 0.55), '#b9773f');
@@ -428,7 +441,7 @@ export function buildMarket(): THREE.Group {
   return g;
 }
 
-/** Händler am Geschenkeladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
+/** Händler am Souvenirladen: ein bunter Papagei, schaut Richtung +z (etwa 1.2 hoch wie die Spielfiguren) */
 export function buildShopkeeper(): THREE.Group {
   const g = new THREE.Group();
   const red = '#e63946';

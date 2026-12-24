@@ -2,6 +2,7 @@ import type { Mood, Pose } from '../three/konfetti';
 
 /**
  * Drehbuch von Mister Konfetti. Er lacht mit den Leuten, nie über sie, höchstens zwei kurze Sätze.
+ * Keine Zaubersprüche (Hokuspokus und Ähnliches).
  * {n} wird durch den Namen ersetzt.
  */
 export type Occasion =
@@ -26,7 +27,7 @@ export const LINES: Record<Occasion, { mood: Mood; pose?: Pose; t: string[] }> =
   finale: { mood: 'wow', pose: 'cheer', t: ['Noch drei Runden! Blau und Rot zählen jetzt doppelt.', 'Endspurt! Drei Runden, und Blau und Rot zählen doppelt.'] },
   round: { mood: 'happy', pose: 'hello', t: ['Neue Runde, neues Glück. Altes Glück geht auch.', 'Weiter geht’s! Ich bin schon ganz fusselig.', 'Frische Runde! Bitte alle einmal strecken.', 'Ich habe die Runden gezählt. Es waren mehr als null.'] },
   wait: { mood: 'sleepy', pose: 'rest', t: ['Lass dir Zeit. Ich bin aus Papier, ich verrotte langsam.', 'Kleiner Tipp: der große bunte Knopf.', 'Ich zähle solange meine Schnipsel. Eins, zwei …'] },
-  draw: { mood: 'sly', pose: 'show', t: ['Ich greife in den Hut. Bitte lächeln, das Spiel sieht euch schon.', 'Dieses hier! Nein, dieses. Ja, das war Absicht.', 'Hokus, pokus … da bewegt sich was!', 'Moment, das ist mein Pausenbrot. So, jetzt aber!'] },
+  draw: { mood: 'sly', pose: 'show', t: ['Ich greife in den Hut. Bitte lächeln, das Spiel sieht euch schon.', 'Dieses hier! Nein, dieses. Ja, das war Absicht.', 'Der Hut wackelt … da bewegt sich was!', 'Moment, das ist mein Pausenbrot. So, jetzt aber!'] },
   won: { mood: 'laugh', pose: 'cheer', t: ['Applaus! Ich würde klatschen, aber dann verliere ich Finger.', 'Ganz großes Kino, {n}!', 'Ich habe Gänsehaut. Auf Papier!', '{n} macht das nicht zum ersten Mal. Oder doch?'] },
   close: { mood: 'wow', pose: 'cheer', t: ['So knapp, da passt nicht mal ein Schnipsel dazwischen!', 'Puh, war das eng! Mir ist der Hut hochgeflogen.'] },
   tie: { mood: 'sly', pose: 'shrug', t: ['Unentschieden. Alle gewinnen. Oder keiner. Philosophisch!', 'Gleichstand! Ich teile ungern, aber gut.'] },
@@ -59,6 +60,21 @@ export const GAME_QUIPS: Record<string, string> = {
   mole: 'Die Maulwürfe machen das freiwillig. Sagen sie.',
   pillow: 'Kissen sind weich. Bis sie ankommen.',
   frost: 'Wer friert, ist es nicht. Oder doch?',
+  decoy: 'Quak. Das war ich. Oder doch nicht?',
+  statue: 'Ich kann super stillstehen. Außer es zieht.',
+  pinball: 'Wer den Tisch umwirft, räumt ihn auch auf.',
+  lift: 'Ganz ruhig heben. Wie eine Suppe, nur mit Kugel.',
+  lamp: 'Wer hat den Stecker gezogen? Ich frage für mich.',
+  seesaw: 'Oben ist die Aussicht toll. Unten auch, nur kürzer.',
+  flap: 'Fliegen kann jeder. Landen auch.',
+  disc: 'Mir wird vom Zusehen schwindelig. Weiter so!',
+  snake: 'Mit vollem Mund lenkt man nicht. Oder doch?',
+  memory: 'Wo war das noch mal? Ich frage für die Karten.',
+  cups: 'Ich weiß, wo der Stern ist. Ich sag es nur nicht.',
+  dig: 'Wer hier meine Socken findet: bitte melden.',
+  foam: 'Bitte nur mit Schaumstoff. Die Ente guckt zu.',
+  volley: 'Immer schön den Kopf hinhalten!',
+  paint: 'Schuhe ausziehen? Heute mal nicht.',
   bike: 'Zu zweit radeln ist wie heiraten, nur mit Klingel.',
 };
 
