@@ -90,7 +90,7 @@ Der Konfetti-Magnet (klaut dem Reichsten 5 Konfetti) kommt nur von lila Feldern,
 
 ## Mister Konfetti
 
-Der Spielleiter: ein runder Wuschel aus Konfetti mit Zylinder, als animierte 3D-Figur (`src/three/konfetti.ts`). Er blinzelt, bewegt den Mund, winkt, jubelt und verliert Konfetti.
+Der Spielleiter: ein runder Wuschel aus Konfetti mit Zylinder, als animierte 3D-Figur (`src/three/konfetti.ts`). Er hat keine Füße, sondern schwebt, blinzelt, bewegt den Mund, winkt, jubelt und verliert Konfetti.
 
 - **Eröffnung:** Er begrüßt alle, zeigt das Brett und zieht die Kategorie für den Bonus-Pokal.
 - **Ziehung:** Er holt das nächste Minispiel aus dem Hut und erklärt es in drei kurzen Schritten.

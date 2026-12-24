@@ -374,6 +374,7 @@
 }
 .practice .mgtop {
   z-index: 8;
+  padding-top: calc(3px + env(safe-area-inset-top));
 }
 .practice .waiting .btn {
   min-width: 120px;

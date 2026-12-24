@@ -3,6 +3,8 @@ import { BONUS, bonusPool } from '../core/bonus';
 import { TROPHY_PRICE, type GameState } from '../core/types';
 import type { Mood, Pose } from '../three/konfetti';
 import { $, el, esc, store } from './dom';
+import { hash } from './hash';
+import { LINES } from './lines';
 import { mister } from './mister';
 import { sfx } from './sfx';
 
@@ -44,7 +46,7 @@ export class Show {
       { mood: 'laugh' as Mood, pose: 'show' as Pose, label: 'Alles klar', kind: 'result' as const },
     ];
     this.steps = known
-      ? [{ text: 'Da seid ihr ja wieder! Ich bin fusselfrei und bereit. Mal sehen, wofür es heute den Bonus-Pokal gibt.', mood: 'happy', pose: 'hello', label: 'Hut auf!' }, ...draw, last]
+      ? [{ text: `${LINES.again.t[Math.abs(hash(s.code + s.order.join())) % LINES.again.t.length]} Mal sehen, wofür es heute den Bonus-Pokal gibt.`, mood: 'happy', pose: 'hello', label: 'Hut auf!' }, ...draw, last]
       : [
           { text: 'Willkommen, willkommen! Ich bin Mister Konfetti. Ich habe alles im Griff. Außer mich.', mood: 'happy', pose: 'hello', label: 'Weiter' },
           { text: 'Würfeln, laufen, Minispiel. Wer am Ende die meisten Pokale hat, gewinnt.', mood: 'talk', pose: 'show', label: 'Weiter' },

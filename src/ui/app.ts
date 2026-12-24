@@ -14,7 +14,8 @@ import { noteSheet } from './notes';
 import { $, esc, store } from './dom';
 import { GameView } from './gameView';
 import { ICON } from './icons';
-import { TALK_NAMES, getTalk, setTalk, type Talk } from './lines';
+import type { Mood, Pose } from '../three/konfetti';
+import { LinePicker, TALK_NAMES, getTalk, setTalk, type Talk } from './lines';
 import { mister } from './mister';
 import { musicState, onMusic, playMusic, setSoundLevel, soundLevel, trackFor } from './music';
 import { canScan, scanRoom } from './scan';
@@ -738,6 +739,30 @@ function editMe(changed: () => void) {
 const PICK_TV = '<svg viewBox="0 0 92 92" aria-hidden="true"><rect x="5" y="12" width="82" height="54" rx="9" fill="#1d1b26"/><rect x="11" y="18" width="70" height="42" rx="4" fill="#8fd3f4"/><path d="M11 60V46q35-14 70 0v14z" fill="#7cc464"/><circle cx="46" cy="38" r="9" fill="#ffd166" stroke="#1d1b26" stroke-width="3"/><rect x="28" y="74" width="16" height="16" rx="4" fill="#ef476f" stroke="#1d1b26" stroke-width="3"/><rect x="50" y="74" width="16" height="16" rx="4" fill="#3a86ff" stroke="#1d1b26" stroke-width="3"/></svg>';
 const PICK_PHONE = '<svg viewBox="0 0 92 92" aria-hidden="true"><g stroke="#1d1b26" stroke-width="4"><rect x="8" y="16" width="36" height="62" rx="8" fill="#8fd3f4" transform="rotate(-8 26 47)"/><rect x="48" y="16" width="36" height="62" rx="8" fill="#ffd166" transform="rotate(8 66 47)"/></g><circle cx="26" cy="45" r="8" fill="#ef476f" stroke="#1d1b26" stroke-width="3"/><circle cx="66" cy="45" r="8" fill="#43d08a" stroke="#1d1b26" stroke-width="3"/></svg>';
 
+const homeLines = new LinePicker();
+const HOME_MOODS: [Mood, Pose][] = [['laugh', 'cheer'], ['sly', 'show'], ['happy', 'hello'], ['wink', 'point'], ['wow', 'shrug']];
+let homeT: ReturnType<typeof setTimeout> | undefined;
+/** Startbildschirm: Mister Konfetti angetippt */
+function homeQuip() {
+  const box = $('.homescene');
+  if (!box || mister.finish()) return;
+  const seed = Math.floor(Math.random() * 1e9);
+  const l = homeLines.pick('home', seed)!;
+  let b = $<HTMLElement>('.homesay', box);
+  if (!b) {
+    b = document.createElement('div');
+    b.className = 'bub down homesay';
+    b.innerHTML = '<p class="bubx"></p>';
+    box.append(b);
+  }
+  sfx.tap();
+  mister.set(...HOME_MOODS[seed % HOME_MOODS.length]);
+  mister.hop();
+  mister.say($<HTMLElement>('.bubx', b)!, l.text);
+  clearTimeout(homeT);
+  homeT = setTimeout(() => b.remove(), 2600 + l.text.length * 75);
+}
+
 function go(to: string, msg = '') {
   const again = screen === to;
   screen = to;
@@ -765,6 +790,8 @@ function go(to: string, msg = '') {
       </div>
     </div>`;
     mister.mount($('.homescene .stfig')!, 'laugh', 'cheer');
+    // Antippen: Er erzählt etwas
+    $('.homescene .stfig')!.addEventListener('click', homeQuip);
     $('[data-me]')!.addEventListener('click', () => {
       sfx.tap();
       editMe(() => {

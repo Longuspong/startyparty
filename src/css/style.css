@@ -32,8 +32,16 @@ body {
   font: 16px/1.45 var(--body);
   overscroll-behavior: none;
 }
-body {
+html {
   overflow: hidden;
+}
+body {
+  position: relative;
+  overflow: hidden;
+  /* --apph setzt src/ui/viewport.ts, wenn sich das Handy bei 100dvh verrechnet */
+  height: var(--apph, 100dvh);
+  /* Fenster mit position: fixed richten sich damit nach dieser Höhe */
+  contain: layout;
   /* Ein Spiel, keine Webseite: Texte lassen sich nicht markieren (langes Drücken öffnet kein Kopieren-Menü) */
   user-select: none;
   -webkit-user-select: none;
@@ -61,10 +69,18 @@ h3 {
   line-height: 1.05;
 }
 #app {
-  height: 100dvh;
-  width: 100vw;
+  height: 100%;
   position: relative;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  /* Platz für die Kamera: seitlich hier, oben und unten in jeder Ansicht selbst (der Hintergrund geht bis zum Rand) */
+  margin: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  /* Nichts ragt in den Rand neben der Kamera */
+  contain: layout;
+  overflow: hidden;
+}
+@media (orientation: landscape) and (pointer: coarse) {
+  body {
+    background: var(--ink);
+  }
 }
 .btn:focus-visible,
 .chip:focus-visible,
@@ -993,6 +1009,9 @@ input.code {
 /* Fenster über dem Spiel zum Antippen (.overlay allein lässt Tipps durch) */
 .overlay.modal {
   position: fixed;
+  /* Quer auf dem Handy ist das Fenster höher als der Bildschirm: dann scrollen */
+  align-items: safe center;
+  overflow-y: auto;
   z-index: 95;
   background: rgba(0, 0, 0, 0.45);
   pointer-events: auto;
@@ -1047,8 +1066,8 @@ input.code {
   position: fixed;
   left: 0;
   top: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   visibility: hidden;
   pointer-events: none;
   z-index: -1;

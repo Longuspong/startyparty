@@ -18,7 +18,7 @@ import type { MgRun } from '../minigames/types';
 import { BoardView3D } from '../three/boardView3d';
 import { $, el, esc, vibrate } from './dom';
 import { ICON } from './icons';
-import { GAME_QUIPS, LINES, type Occasion } from './lines';
+import { LINES, gameQuip, type Occasion } from './lines';
 import { mister } from './mister';
 import { hash } from './hash';
 import { Moderator, type Fact } from './moderator';
@@ -604,6 +604,12 @@ export class GameView {
     let f: Fact | null = null;
     let q: [Occasion, string?] | null = null;
     const seed = hash(`${s.code}${key}`);
+    /** Zufälliger Satz für eine Ansage */
+    const one = (o: Occasion) => LINES[o].t[Math.abs(seed) % LINES[o].t.length];
+    // Gerade einen Pokal gekauft? (Die Phase selbst verrät es nicht)
+    const cup = this.cupAt;
+    this.cupAt = ph.k === 'trophy' ? { pid, n: s.players[pid].trophies } : null;
+    if (cup && ph.k !== 'trophy' && s.players[cup.pid].trophies > cup.n) q = ['bought'];
     switch (ph.k) {
       case 'order':
         f = ph.ranking
@@ -613,7 +619,7 @@ export class GameView {
             : { title: 'Wer fängt an?', text: 'Alle würfeln. Die höchste Zahl beginnt.', mood: 'happy', pose: 'hello' };
         break;
       case 'roundIntro':
-        if (s.round > 1 && s.round === s.settings.rounds - 2) f = { title: 'Endspurt!', text: LINES.finale.t[seed % LINES.finale.t.length], mood: 'wow', pose: 'cheer', tone: 'red' };
+        if (s.round > 1 && s.round === s.settings.rounds - 2) f = { title: 'Endspurt!', text: one('finale'), mood: 'wow', pose: 'cheer', tone: 'red' };
         else if (BOARD.fixedTrophy !== undefined)
           f = s.trophyBack
             ? { title: 'Kein Pokal auf der Torte', text: `Der nächste kommt in Runde ${s.trophyBack}.`, mood: 'sad', pose: 'shrug' }
@@ -644,7 +650,9 @@ export class GameView {
             pose: ph.stage === 'announce' ? 'show' : ph.tone === 'red' ? 'shrug' : 'cheer',
             tone: ph.kind === 'bee' ? 'sun' : ph.tone === 'blue' ? 'blue' : ph.tone === 'red' ? 'red' : 'green',
           };
+        else if (ph.text.startsWith('Schnapp-Kirsche')) q = ['cherry'];
         else if (ph.tone === 'red' && seed % 2) q = ['red'];
+        else if (ph.tone === 'blue' && seed % 4 === 0) q = ['blue'];
         break;
       case 'duel':
         f = ph.spun ? { title: `Duell um ${ph.trophy ? 'einen Pokal' : `${ph.stake} Konfetti`}!`, text: `${nm} ${you ? 'darfst' : 'darf'} jemanden herausfordern.`, mood: 'sly', pose: 'point', tone: 'red' } : null;
@@ -652,24 +660,24 @@ export class GameView {
         break;
       case 'shop':
         // Beim eigenen Einkauf sagt das Fenster schon alles
-        if (!mine) f = { title: 'Souvenirladen', text: `${SHOPKEEPER} packt ein. Was drin ist, bleibt geheim.`, mood: 'sly', pose: 'show', tone: 'green' };
+        if (!mine) f = { title: `${SHOPKEEPER} packt ein`, text: one('shop'), mood: 'sly', pose: 'show', tone: 'green' };
         break;
       case 'ferry':
         f = ph.ride
-          ? { title: 'Leinen los!', text: 'Ich bleibe an Land. Nasses Konfetti klebt.', mood: 'happy', pose: 'hello', tone: 'blue' }
+          ? { title: 'Leinen los!', text: one('ferry'), mood: 'happy', pose: 'hello', tone: 'blue' }
           : { title: 'Die Fähre', text: `Für ${FERRY_PRICE} Konfetti geht es ${BOARD.areas[BOARD.spaces[ph.to].area ?? 0]?.to ?? 'hinüber'}.`, mood: 'talk', pose: 'point', tone: 'blue' };
         break;
       case 'plant':
         f = { title: 'Sahnetupfer', text: `Eine Schnapp-Kirsche kostet ${CHERRY_PRICE}. Wer genau darauf landet, gibt dem Besitzer einen Pokal, sonst ${CHERRY_FINE} Konfetti.`, mood: 'sly', pose: 'show', tone: 'red' };
         break;
       case 'bee':
-        if (!mine) f = { title: 'Schummelhummel', text: LINES.bee.t[seed % LINES.bee.t.length], mood: 'wow', pose: 'shrug' };
+        if (!mine) f = { title: 'Schummelhummel', text: one('bee'), mood: 'wow', pose: 'shrug' };
         break;
       case 'trophy':
         f = ph.canBuy
           ? mine
-            ? { title: '', text: `${TROPHY_PRICE} Konfetti. Das ist ungefähr mein linkes Ohr.`, mood: 'talk', pose: 'show' }
-            : { title: `${nm} ist am Pokal!`, text: 'Kaufen oder nicht kaufen, das ist hier die Frage.', mood: 'wow', pose: 'point' }
+            ? { title: '', text: `${TROPHY_PRICE} Konfetti. ${one('price')}`, mood: 'talk', pose: 'show' }
+            : { title: `${nm} ist am Pokal!`, text: one('buying'), mood: 'wow', pose: 'point' }
           : { title: 'Ein Pokal! Fast.', text: `Er kostet ${TROPHY_PRICE} Konfetti. Das reicht noch nicht.`, mood: 'sad', pose: 'shrug' };
         break;
     }
@@ -679,9 +687,18 @@ export class GameView {
     if (q) this.mk.quip(q[0], seed, q[1]);
     // Ein Mensch grübelt lange: kleiner Schubser
     if (this.idleT) clearTimeout(this.idleT);
-    if (ph.k === 'turn' && mine) this.idleT = setTimeout(() => this.s.phase === ph || (this.s.phase.k === 'turn' && this.s.phase.pid === pid) ? this.mk.quip('wait', seed) : undefined, 16000);
+    const nudge = (ms: number, left: number) => {
+      this.idleT = setTimeout(() => {
+        if (this.s.phase !== ph && !(this.s.phase.k === 'turn' && this.s.phase.pid === pid)) return;
+        this.mk.quip('wait', seed + left);
+        if (left > 1) nudge(24000, left - 1);
+      }, ms);
+    };
+    if (ph.k === 'turn' && mine) nudge(16000, 3);
   }
   private idleT: ReturnType<typeof setTimeout> | null = null;
+  /** Wer steht am Pokal, und wie viele Pokale waren es vorher? */
+  private cupAt: { pid: string; n: number } | null = null;
 
   // ---------- Overlay über dem Brett ----------
 
@@ -850,7 +867,7 @@ export class GameView {
     const ph = this.s.phase;
     if (!fig || ph.k !== 'mgIntro') return;
     mister.mount(fig, 'talk', 'show');
-    mister.say($<HTMLElement>('.bubx', r)!, GAME_QUIPS[ph.game] ?? 'Viel Spaß! Ich schaue zu.');
+    mister.say($<HTMLElement>('.bubx', r)!, gameQuip(ph.game, hash(`${this.s.code}${this.s.round}${ph.game}`)));
   }
 
   /**

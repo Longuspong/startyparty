@@ -240,7 +240,7 @@
 .topbar {
   position: absolute;
   top: calc(10px + env(safe-area-inset-top));
-  right: calc(10px + env(safe-area-inset-right));
+  right: 10px;
   z-index: 60;
   display: flex;
   gap: 6px;
@@ -566,6 +566,25 @@
   height: min(100%, 420px);
   aspect-ratio: 1;
   transform: translateX(-50%);
+}
+.homescene .stfig {
+  cursor: pointer;
+}
+.homesay {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  /* knapp über dem Hut */
+  bottom: calc(min(100%, 420px) * 0.88 + 3%);
+  width: max-content;
+  max-width: min(320px, 82vw);
+  transform: translateX(-50%);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+.homescene:has(.homesay) {
+  z-index: 3;
 }
 .homescene .fig {
   position: absolute;
