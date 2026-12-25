@@ -3,11 +3,11 @@ import { bake, box, cyl, lit, m, SUN } from '../three/kit';
 import { textSprite } from '../three/world';
 import { sfx } from '../ui/sfx';
 import { vibrate } from '../ui/dom';
-import { around, tree } from './backdrop';
+import { around, meadow, tree } from './backdrop';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
 import { figure } from './kit3d';
 import { colorOf, hudTop, nameTag, ring } from './pad';
-import { courseOf, DISC, discBot, discFly, discThrow, layoutAt, POINTS, roundThrow, strokeOf, throwOf, tossOf, type Flight, type Layout, type Pt, type Stroke, type Throw, type Toss } from './sims/disc';
+import { courseOf, DISC, discBot, discFly, discScore, discThrow, roundThrow, strokeOf, throwOf, tossOf, type Flight, type LaneKind, type Pt, type Stroke, type Throw, type Toss } from './sims/disc';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
@@ -21,66 +21,87 @@ const HIGH = 1.05;
 const HELD = 1.75;
 /** Hier hängt sie, solange keiner zieht: vor der Figur */
 const REST = DISC.z0 - 0.6;
-const BASKET = ['#2bb673', '#3a86ff', '#ef476f'];
+const GOLD = '#ff9f1c';
 const START_X = [0, -2.1, 2.1, -4];
 /** Quer stehen alle über der eigenen Figur, darunter liegt das Kreisfeld */
 const START_WIDE = [0, 1.9, 3.7, -1.9];
+/** So weit liegen die Bahnen hintereinander: sechs Paar Rasenstreifen */
+const FAR = 22.8;
+/** Was es auf der Bahn zu tun gibt */
+const HINT: Record<LaneKind, string> = {
+  frei: 'Wirf die Scheibe in den Korb!',
+  baum: 'Bäume im Weg: im Bogen außen herum!',
+  schneise: 'Drehen, dann schnell gerade hindurch!',
+  aussen: 'Nur eine Seite ist frei!',
+  versteckt: 'Gut versteckt: im weiten Bogen dahinter!',
+  nadel: 'Nadelöhr: straff mitten hindurch!',
+};
 
-/** Kreiselwurf: Jeder wirft auf dieselben Körbe. Sie fliegt die gezogene Linie, doppelt so groß (siehe sims/disc.ts) */
+/** Kreiselwurf: fünf Bahnen hintereinander, jeder wirft auf seiner, bis der Korb getroffen ist (siehe sims/disc.ts) */
 export const disc: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const me = ctx.watch || !ids.includes(ctx.me) ? '' : ctx.me;
+  /** Wessen Bahn hier zu sehen ist */
+  const eye = me || ctx.watch || ids[0];
   const course = courseOf(ctx.seed);
   const st = new Stage3D(ctx.root, { shadow: 13, pad: me ? 1 : 0, top: 46 });
   const sc = st.scene;
   const Z = -0.6;
   around(st, 'wiese', DISC.W, me ? 12.4 : 9.8, { seed: 31, reach: 6, gap: 0.7, z: me ? 1.9 : Z, turned: true });
-  // Gemähte Bahn mit Streifen
+  // Gemähte Bahn mit Streifen: Sie läuft beim Wechsel zur nächsten Bahn mit
   const lawn = new THREE.Group();
-  for (let i = 0; i < 10; i++) lawn.add(m(box(DISC.W * 2, 0.06, 1.9), i % 2 ? '#a5e07f' : '#97d771', 0, 0.02, Z - 8.55 + i * 1.9, lit('#97d771', 0.08)));
-  sc.add(bake(lawn));
+  for (let i = -2; i < 10; i++) lawn.add(m(box(DISC.W * 2, 0.06, 1.9), i % 2 ? '#a5e07f' : '#97d771', 0, 0.02, Z - 8.55 + i * 1.9, lit('#97d771', 0.08)));
+  const grass = bake(lawn);
+  sc.add(grass);
   const fx = new Particles();
   sc.add(fx.group);
 
-  // Körbe: Pfosten, Schale und Ketten, dazu die Punkte
-  const baskets = POINTS.map((p, k) => {
-    const c = BASKET[k];
+  // Fünf Bahnen: Abwurfmatte, Bäume und ein Korb mit Pfosten, Schale und Ketten
+  const lanes = course.map((L, k) => {
+    const all = new THREE.Group();
     const g = new THREE.Group();
     const chains = Array.from({ length: 9 }, (_, i) => {
       const a = (i / 9) * Math.PI * 2;
       return m(cyl(0.03, 0.03, 0.8, 4), '#8d86a3', Math.cos(a) * 0.27, 1.2, Math.sin(a) * 0.27, { rz: Math.cos(a) * -0.55, rx: Math.sin(a) * 0.55 });
     });
     g.add(
-      bake(new THREE.Group().add(m(cyl(0.09, 0.09, 1.7, 8), '#6b6478', 0, 0.85, 0), m(cyl(0.95, 0.72, 0.4, 20), c, 0, 0.62, 0, lit(c, 0.18)), m(cyl(0.8, 0.8, 0.04, 20), '#fff6e4', 0, 0.81, 0, lit('#fff6e4', 0.12)), m(new THREE.TorusGeometry(0.88, 0.09, 6, 24), c, 0, 0.86, 0, { rx: Math.PI / 2, ...lit(c, 0.25) }), m(new THREE.TorusGeometry(0.5, 0.07, 6, 20), c, 0, 1.58, 0, { rx: Math.PI / 2, ...lit(c, 0.25) }), ...chains)),
+      bake(new THREE.Group().add(m(cyl(0.09, 0.09, 1.7, 8), '#6b6478', 0, 0.85, 0), m(cyl(0.95, 0.72, 0.4, 20), GOLD, 0, 0.62, 0, lit(GOLD, 0.18)), m(cyl(0.8, 0.8, 0.04, 20), '#fff6e4', 0, 0.81, 0, lit('#fff6e4', 0.12)), m(new THREE.TorusGeometry(0.88, 0.09, 6, 24), GOLD, 0, 0.86, 0, { rx: Math.PI / 2, ...lit(GOLD, 0.25) }), m(new THREE.TorusGeometry(0.5, 0.07, 6, 20), GOLD, 0, 1.58, 0, { rx: Math.PI / 2, ...lit(GOLD, 0.25) }), ...chains)),
     );
-    const label = textSprite(String(p), { size: 80, color: '#ffffff', bg: c, scale: 0.85 });
-    label.position.set(0, 2.5, 0);
-    const spot = ring(DISC.basket, c, 0.12, 0.7);
+    const label = textSprite(String(k + 1), { size: 80, color: '#ffffff', bg: '#ef476f', scale: 0.85 });
+    const spot = ring(DISC.basket + 0.12, '#ffffff', 0.12, 0.8);
     spot.position.y = 0.08;
     g.add(label, spot);
-    sc.add(g);
-    return { g, label, shake: 0 };
+    g.position.set(L.basket.x, 0, L.basket.z);
+    const woods = L.trees.map((t, i) => {
+      const w = new THREE.Group();
+      const q = tree(i % 2 ? '#3f9d56' : '#4aa95f');
+      q.scale.setScalar(1.35);
+      w.add(bake(new THREE.Group().add(q)));
+      w.position.set(t.x, 0, t.z);
+      return { g: w, shake: 0 };
+    });
+    const mat = m(cyl(0.95, 1, 0.08, 24), '#f7f1e6', 0, 0.06, DISC.z0 + 0.5, lit('#f7f1e6', 0.1));
+    // Blumen am Rand: Sie ziehen beim Wechsel mit vorbei
+    const blooms = bake(new THREE.Group().add(...[-1, 1].map((x) => meadow(9, [x * 5.4 - 0.35, x * 5.4 + 0.35, DISC.z0 - 17, DISC.z0 + 1], ctx.seed + k * 7 + x, 1.25))));
+    all.add(g, mat, blooms, ...woods.map((w) => w.g));
+    all.position.z = -k * FAR;
+    sc.add(all);
+    return { L, all, g, label, woods, shake: 0 };
   });
-  const trees = [0, 1, 2].map((i) => {
-    const g = new THREE.Group();
-    const t = tree(i % 2 ? '#3f9d56' : '#4aa95f');
-    t.scale.setScalar(1.35);
-    g.add(bake(new THREE.Group().add(t)));
-    sc.add(g);
-    return { g, shake: 0 };
-  });
+  /** Welche Bahn gerade im Bild ist (gleitet beim Wechsel) */
+  let view = 0;
+  const ahead = (lane: number) => (view - lane) * FAR;
 
   // Wer wirft: Die eigene Figur steht in der Mitte
-  const order = me ? [me, ...ids.filter((i) => i !== me)] : ids;
-  const span = ids.length;
+  const order = [eye, ...ids.filter((i) => i !== eye)];
   const people = order.map((id, k) => {
-    const f = figure(ctx.players[id].char, id === me ? 1.05 : 0.85);
-    const x = me ? START_X[k] : (k - (span - 1) / 2) * 2.1;
-    f.g.position.set(x, 0.05, DISC.z0 + (id === me ? 0.7 : 0.9));
+    const f = figure(ctx.players[id].char, id === eye ? 1.05 : 0.85);
+    const x = START_X[k];
+    f.g.position.set(x, 0.05, DISC.z0 + (id === eye ? 0.7 : 0.9));
     f.g.rotation.y = Math.PI;
     const tag = nameTag(ctx, id, 0.52);
     sc.add(f.g, tag);
-    return { id, f, tag, x, color: colorOf(ctx, id), swing: 0, seen: -1 };
+    return { id, f, tag, x, color: colorOf(ctx, id), swing: 0, seen: -1, lane: 0, cheer: -1 };
   });
 
   /** Scheibe zum Wiederverwenden */
@@ -107,15 +128,13 @@ export const disc: MgStart = (ctx) => {
     u0: number;
     big: boolean;
     down: boolean;
-    k: number;
-    lay: Layout;
+    lane: number;
   }
   const flies: Fly[] = [];
   const spare = new Map<string, THREE.Group[]>();
-  const launch = (id: string, t: number, w: Throw, at?: THREE.Vector3) => {
+  const launch = (id: string, t: number, lane: number, w: Throw, at?: THREE.Vector3) => {
     const p = people.find((q) => q.id === id)!;
-    const lay = layoutAt(course, t);
-    const fl = discFly(lay, w);
+    const fl = discFly(course[lane], w);
     const from = at ?? new THREE.Vector3(p.x, HIGH, DISC.z0);
     // Die Scheibe hing schon ein Stück weiter vorn: von dort auf die Bahn einschwenken
     let u0 = 0;
@@ -128,8 +147,8 @@ export const disc: MgStart = (ctx) => {
     }
     const s0 = fl.path[Math.round(u0 * (fl.path.length - 1))];
     const g = spare.get(id)?.pop() ?? makeDisc(p.color);
-    g.scale.setScalar(id === me ? 1 : 0.75);
-    flies.push({ id, t, fl, w, g, from: from.clone().sub(new THREE.Vector3(s0.x, HIGH, s0.z)), u0, big: id === me, down: false, k: fl.hit, lay });
+    g.scale.setScalar(id === eye ? 1 : 0.75);
+    flies.push({ id, t, fl, w, g, from: from.clone().sub(new THREE.Vector3(s0.x, HIGH, s0.z)), u0, big: id === eye, down: false, lane });
     p.swing = 1;
     return fl;
   };
@@ -149,7 +168,7 @@ export const disc: MgStart = (ctx) => {
   sc.add(spinRing);
 
   // Spur des letzten eigenen Wurfs: So sieht man, was die Bewegung bewirkt hat
-  const trail: { p: { x: number; z: number }[]; from: number; ms: number; u0: number; c: string } = { p: [], from: -1e9, ms: 1, u0: 0, c: LOOK[0] };
+  const trail: { p: { x: number; z: number }[]; from: number; ms: number; u0: number; c: string; hit: boolean } = { p: [], from: -1e9, ms: 1, u0: 0, c: LOOK[0], hit: false };
   const dots = Array.from({ length: 26 }, () => {
     const d = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
     d.visible = false;
@@ -157,19 +176,14 @@ export const disc: MgStart = (ctx) => {
     return d;
   });
 
-  // Vorschau: Dort fliegt sie hin, wenn man jetzt loslässt
-  const plan = Array.from({ length: 24 }, () => {
+  // Vorschau: Sie deutet nur an, wie der Flug losgeht
+  const plan = Array.from({ length: 6 }, () => {
     const d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false }));
     d.visible = false;
     d.renderOrder = 6;
     sc.add(d);
     return d;
   });
-  const goalRing = ring(0.55, '#ffffff', 0.16);
-  (goalRing.material as THREE.MeshBasicMaterial).depthTest = false;
-  goalRing.renderOrder = 6;
-  goalRing.visible = false;
-  sc.add(goalRing);
   let planned = 0;
 
   const pops: { s: THREE.Sprite; t: number }[] = [];
@@ -181,6 +195,7 @@ export const disc: MgStart = (ctx) => {
   };
 
   let turned = false;
+  const tagAt = new THREE.Vector3();
   st.fit((aspect) => {
     turned = aspect > 1.05;
     const d = turned ? st.fitDistance(17.6, DISC.W * 2 - 0.4) : st.fitDistance(DISC.W * 2 - 1.2, 18.6);
@@ -192,11 +207,11 @@ export const disc: MgStart = (ctx) => {
     st.camera.lookAt(c);
     const back = turned ? new THREE.Vector3(1.05, 1.5, 0) : new THREE.Vector3(0, 1.5, -1.05);
     people.forEach((p, k) => {
-      if (me) p.x = (turned ? START_WIDE : START_X)[k];
+      p.x = (turned ? START_WIDE : START_X)[k];
       p.f.g.position.x = p.x;
     });
-    for (const p of people) p.tag.position.copy(p.f.g.position).add(turned ? new THREE.Vector3(1.2, 1.4, 0) : new THREE.Vector3(0, 0.2, 1.05));
-    for (const b of baskets) b.label.position.set(back.x * 0.6, 2.35, back.z * 0.6);
+    tagAt.set(turned ? 1.2 : 0, turned ? 1.4 : 0.2, turned ? 0 : 1.05);
+    for (const b of lanes) b.label.position.set(back.x * 0.6, 2.35, back.z * 0.6);
   });
 
   const hud = hudTop(st.hud, DISC.duration / 1000, me ? 'Sie fliegt deine Linie, doppelt so weit!' : '');
@@ -214,15 +229,27 @@ export const disc: MgStart = (ctx) => {
   let sum = 0;
   let run = 0;
   let still = 0;
-  let last = -9999;
+  /** Ab wann die nächste Scheibe da ist */
+  let free = 0;
   /** So viel wurde in diesem Zug höchstens gedreht */
   let most = 0;
   let lit3 = 0;
   const tosses: Toss[] = [];
+  /** Eigene Körbe, und die Wertung, sobald feststeht, dass Schluss ist */
   let landed = 0;
+  let done = false;
+  let final = 0;
+  let myFin = 0;
   const spin = () => Math.abs(sum) / (Math.PI * 2);
-  const total = () => tosses.reduce((n, q) => n + (q[1] >= 0 ? POINTS[q[1]] : 0), 0);
-  const send = (force = false) => me && ctx.mirror.send({ sc: landed, q: tosses.slice(-3) }, force);
+  const score = () => (done ? final : landed);
+  const send = (force = false) => me && ctx.mirror.send({ sc: score(), q: tosses.slice(-3) }, force);
+  const end = (value: number) => {
+    if (done) return;
+    done = true;
+    final = value;
+    send(true);
+    ctx.finish(value);
+  };
 
   const reset = () => {
     sum = run = 0;
@@ -233,7 +260,7 @@ export const disc: MgStart = (ctx) => {
   const down = (e: PointerEvent) => {
     if ((e.target as Element).closest?.('button') || pid !== null) return;
     e.preventDefault();
-    if (gtime() < 0) return;
+    if (gtime() < 0 || done) return;
     pid = e.pointerId;
     reset();
     // Der Hinweis vom Anfang soll beim Zielen keinen Korb verdecken
@@ -320,13 +347,13 @@ export const disc: MgStart = (ctx) => {
     const shot = aim(e.timeStamp);
     const loaded = spin() >= DISC.loaded;
     reset();
-    if (T < 0 || T >= DISC.duration) return;
-    if (!shot) return hud.say('Zieh sie nach oben, zu den Körben!', 1500);
-    if (T - last < DISC.again) return;
-    last = T;
+    if (T < 0 || T >= DISC.duration || done || T < free) return;
+    if (!shot) return hud.say('Zieh sie nach oben, zum Korb!', 1500);
     const { w } = shot;
-    const fl = launch(me, T, w, hold.p);
-    tosses.push(tossOf(T, fl.hit, w));
+    const L = course[landed];
+    const fl = launch(me, T, landed, w, hold.p);
+    tosses.push(tossOf(T, landed, w));
+    free = T + fl.ms + (fl.hit ? DISC.next : DISC.again);
     sfx.step();
     vibrate(24);
     send(true);
@@ -336,9 +363,9 @@ export const disc: MgStart = (ctx) => {
     if (tight || wide) pop(turned ? new THREE.Vector3(2.4, 2.6, DISC.z0 - 3) : new THREE.Vector3(0, 2.6, DISC.z0), tight ? 'Straffer Schuss!' : 'Weiter Bogen!', tight ? '#ff8fab' : '#8fd3ff', false);
     help?.classList.toggle('a', !tight && wide);
     help?.classList.toggle('b', tight);
-    Object.assign(trail, { p: fl.path, from: T, ms: fl.ms, u0: flies.at(-1)!.u0, c: LOOK[tight ? 1 : 0] });
+    Object.assign(trail, { p: fl.path, from: T, ms: fl.ms, u0: flies.at(-1)!.u0, c: LOOK[tight ? 1 : 0], hit: fl.hit });
     if (loaded && !tight && !wide && ++slow < 4) hud.say('Für den straffen Schuss nach dem Drehen schneller ziehen!', 1900);
-    else if (w.r < 5 && fl.hit < 0) hud.say('Zu kurz! Zieh etwas weiter nach oben.', 1500);
+    else if (!fl.hit && !fl.tree && w.r < Math.hypot(L.basket.x, DISC.z0 - L.basket.z) - 0.6) hud.say('Zu kurz! Zieh etwas weiter nach oben.', 1500);
   };
   let slow = 0;
   const lost = (e: PointerEvent) => {
@@ -367,42 +394,75 @@ export const disc: MgStart = (ctx) => {
   const trace = (id: string) => botTraceOf('disc', discBot, botDiff(ctx.players[id]), ctx.seed, id);
   const tossesOf = (id: string): Toss[] => (isBot(id) ? trace(id).extra! : ((ctx.mirror.get(id)?.d as { q?: Toss[] } | undefined)?.q ?? []));
 
-  let lay: Layout | null = null;
-  let rise = 1;
+  /** So viele Körbe hat jemand schon */
+  const basketsOf = (id: string, ms: number) => {
+    if (id === me) return landed;
+    if (isBot(id)) return trace(id).steps.filter(([t]) => t <= ms).length;
+    const sc = (ctx.mirror.get(id)?.d as { sc?: number } | undefined)?.sc ?? 0;
+    return sc >= 1000 ? DISC.lanes : Math.floor(sc);
+  };
+  /** Wer zuerst alle Körbe hat, und wann das war (performance.now) */
+  const first = () => {
+    let best: { id: string; at: number } | null = null;
+    const seen = ctx.doneAt?.() ?? {};
+    for (const id of ids) {
+      const f = isBot(id) ? trace(id).fin : DISC.duration;
+      const at = id === me && myFin ? myFin : isBot(id) ? (f < DISC.duration ? t0 + f : undefined) : seen[id];
+      if (at !== undefined && at <= performance.now() && (!best || at < best.at)) best = { id, at };
+    }
+    return best;
+  };
+
   let whirl = 0;
   let grow = 1;
+  let shown = 0;
+  let told = -1;
   const v = new THREE.Vector3();
   st.start((dt, time) => {
     fx.update(dt);
     const T = gtime();
     const ms = Math.max(0, Math.min(T, DISC.duration));
-    // Neue Aufstellung: alles versinkt kurz und taucht woanders wieder auf
-    const cur = layoutAt(course, ms);
-    if (cur !== lay) {
-      const first = !lay;
-      lay = cur;
-      rise = first ? 1 : 0;
-      cur.baskets.forEach((b, k) => baskets[k].g.position.set(b.x, 0, b.z));
-      trees.forEach((t, k) => {
-        t.g.visible = !!cur.trees[k];
-        if (cur.trees[k]) t.g.position.set(cur.trees[k].x, 0, cur.trees[k].z);
-      });
-      if (!first && T < DISC.duration) {
-        sfx.item();
-        if (me) hud.say('Neu aufgestellt!', 1000);
+    // Ist jemand fertig, dürfen die anderen noch kurz weiterwerfen
+    const f1 = ms > 0 ? first() : null;
+    if (f1 && !done) {
+      const left = Math.max(0, Math.ceil((f1.at + DISC.race - performance.now()) / 1000));
+      if (left !== told) hud.say(`${ctx.players[f1.id]?.name ?? '?'} ist fertig! Noch ${left} s`, 1200);
+      told = left;
+      if (!left && me) end(landed);
+    }
+    if (me && !done && T >= DISC.duration) end(landed);
+    // Jeder läuft nach einem Treffer zur nächsten Bahn, die Ansicht läuft mit
+    for (const p of people) {
+      const to = basketsOf(p.id, ms);
+      if (p.lane >= to) continue;
+      // Erst kurz jubeln, dann los
+      const from = Math.floor(p.lane + 1e-6);
+      if (p.lane === from && p.cheer < 0) p.cheer = 0.45;
+      p.cheer = Math.max(0, p.cheer - dt);
+      if (p.cheer) continue;
+      p.lane = Math.min(from + 1, p.lane + dt * 2.2);
+      if (p.lane === from + 1) p.cheer = -1;
+    }
+    view = Math.min(DISC.lanes - 1, people[0].lane);
+    // Sanft anfahren und abbremsen
+    const part = view - Math.floor(view);
+    view = Math.floor(view) + part * part * (3 - 2 * part);
+    grass.position.z = (view * FAR) % 3.8;
+    lanes.forEach((l, k) => {
+      l.all.position.z = ahead(k);
+      l.all.visible = Math.abs(view - k) < 1;
+      l.shake = Math.max(0, l.shake - dt * 1.6);
+      l.g.scale.setScalar(1 + l.shake * 0.16 * Math.abs(Math.sin(time * 22)));
+      l.g.rotation.z = Math.sin(time * 26) * 0.14 * l.shake;
+      for (const t of l.woods) {
+        t.shake = Math.max(0, t.shake - dt * 2);
+        t.g.rotation.z = Math.sin(time * 30) * 0.13 * t.shake;
       }
-    }
-    rise = Math.min(1, rise + dt * 2.6);
-    const pump = rise < 1 ? Math.sin(rise * Math.PI * 0.5) * (1 + Math.sin(rise * Math.PI) * 0.25) : 1;
-    for (const b of baskets) {
-      b.shake = Math.max(0, b.shake - dt * 1.6);
-      b.g.scale.setScalar(Math.max(0.01, pump) * (1 + b.shake * 0.16 * Math.abs(Math.sin(time * 22))));
-      b.g.rotation.z = Math.sin(time * 26) * 0.14 * b.shake;
-    }
-    for (const t of trees) {
-      t.shake = Math.max(0, t.shake - dt * 2);
-      t.g.scale.setScalar(Math.max(0.01, pump));
-      t.g.rotation.z = Math.sin(time * 30) * 0.13 * t.shake;
+    });
+    const lane = Math.min(DISC.lanes - 1, Math.floor(view + 0.001));
+    if (me && lane === landed && lane !== shown && !part && !done) {
+      shown = lane;
+      hud.say(HINT[course[lane].kind], 2000);
     }
 
     // Würfe der anderen einreihen
@@ -413,7 +473,7 @@ export const disc: MgStart = (ctx) => {
         if (t <= p.seen || t > ms) continue;
         p.seen = t;
         // Wer erst jetzt dazukommt, sieht alte Würfe nicht noch einmal
-        if (ms - t < 1500) launch(p.id, t, throwOf(q));
+        if (ms - t < 1500 && course[q[1]]) launch(p.id, t, q[1], throwOf(q));
       }
     }
     for (let i = flies.length - 1; i >= 0; i--) {
@@ -426,40 +486,45 @@ export const disc: MgStart = (ctx) => {
       const w = k - Math.floor(k);
       // Die anderen stehen daneben, die eigene hing am Finger: Sie schwenkt nach dem Abwurf auf die wahre Bahn ein
       const off = Math.max(0, 1 - Math.min(1, u) * 2.2) ** 2;
-      const miss = f.fl.hit < 0;
+      const miss = !f.fl.hit;
+      const dz = ahead(f.lane);
       // Ein weicher Bogen steigt, ein straffer Schuss bleibt flach
       const high = HIGH + Math.sin(Math.min(1, u) * Math.PI) * (f.w.s ? 0.15 : 0.9);
       const air = u < 1 ? 1 : 0;
-      f.g.visible = true;
+      f.g.visible = Math.abs(view - f.lane) < 0.6;
       f.g.scale.setScalar(f.big ? 1.1 + (HELD - 1.1) * off : 0.75);
-      f.g.position.set(p0.x + (p1.x - p0.x) * w + f.from.x * off, (u < 1 ? high : miss ? Math.max(0.12, HIGH - (u - 1) * f.fl.ms * 0.004) : 1) + f.from.y * off, p0.z + (p1.z - p0.z) * w + f.from.z * off);
+      f.g.position.set(p0.x + (p1.x - p0.x) * w + f.from.x * off, (u < 1 ? high : miss ? Math.max(0.12, HIGH - (u - 1) * f.fl.ms * 0.004) : 1) + f.from.y * off, p0.z + (p1.z - p0.z) * w + f.from.z * off + dz);
       const shake = air * (1 - f.w.s) * 0.12;
       f.g.rotation.set(Math.sin(T * 0.027) * shake, u < 1.3 ? -Math.sign(f.w.b || 1) * T * (0.012 + f.w.s * 0.016) : f.g.rotation.y, Math.cos(T * 0.027) * shake - air * f.w.b * 0.22);
       if (u >= 1 && !f.down) {
         f.down = true;
         v.copy(f.g.position);
         const person = people.find((q) => q.id === f.id)!;
+        const near = f.g.visible;
         if (!miss) {
-          const pts_ = POINTS[f.k];
-          if (f.lay === lay) baskets[f.k].shake = 1;
-          fx.burst(v, [person.color, '#ffffff', '#ffd166'], f.big ? 20 : 8, 3.4, 8, f.big ? 1 : 0.7);
-          pop(new THREE.Vector3(v.x, 2.9, v.z), `+${pts_}`, f.big ? SUN : person.color, f.big);
-          if (f.big) {
-            landed += pts_;
-            (pts_ === 3 ? sfx.win : sfx.good)();
-            vibrate(pts_ === 3 ? [25, 25, 60] : 30);
-            if (pts_ === 3) hud.say('Volltreffer!', 1000);
+          if (near) {
+            lanes[f.lane].shake = 1;
+            fx.burst(v, [person.color, '#ffffff', '#ffd166'], f.big ? 22 : 8, 3.4, 8, f.big ? 1 : 0.7);
+            pop(new THREE.Vector3(v.x, 2.9, v.z), 'Drin!', f.big ? SUN : person.color, f.big);
+          }
+          if (f.id === me) {
+            landed = Math.min(DISC.lanes, landed + 1);
+            vibrate(landed === DISC.lanes ? [25, 25, 60] : 30);
+            if (landed === DISC.lanes) {
+              sfx.win();
+              myFin = performance.now();
+              hud.say('Alle fünf Körbe!', 1500);
+              end(discScore(landed, f.t + f.fl.ms));
+            } else sfx.good();
             send(true);
           }
         } else if (f.fl.tree) {
-          const n = f.lay.trees.findIndex((t) => Math.hypot(t.x - path.at(-1)!.x, t.z - path.at(-1)!.z) < 1);
-          if (f.lay === lay && trees[n]) trees[n].shake = 1;
-          fx.burst(v, ['#5bb75b', '#3f9d56'], f.big ? 12 : 5, 2.4, 6, 0.8);
-          if (f.big) {
-            sfx.thud();
-            if (Math.abs(f.w.b) < 0.55) hud.say('Baum! Zieh im Bogen, dann geht es außen herum.', 1700);
-          }
-        } else if (f.big) sfx.tap();
+          const woods = lanes[f.lane].woods;
+          const n = course[f.lane].trees.findIndex((t) => Math.hypot(t.x - path.at(-1)!.x, t.z - path.at(-1)!.z) < 1);
+          if (woods[n]) woods[n].shake = 1;
+          if (near) fx.burst(v, ['#5bb75b', '#3f9d56'], f.big ? 12 : 5, 2.4, 6, 0.8);
+          if (f.id === me) sfx.thud();
+        } else if (f.id === me) sfx.tap();
       }
       const gone = miss ? 500 : 60;
       if (T - f.t > f.fl.ms + gone) {
@@ -484,13 +549,16 @@ export const disc: MgStart = (ctx) => {
     for (const p of people) {
       p.swing = Math.max(0, p.swing - dt * 3.5);
       p.f.body.rotation.y = Math.sin(p.swing * Math.PI) * 0.9;
-      p.f.body.position.y = Math.abs(Math.sin(time * 2.4 + p.x)) * 0.05;
+      const run = p.lane % 1 > 0 ? 1 : 0;
+      p.f.body.position.y = run || p.cheer > 0 ? Math.abs(Math.sin(time * 11)) * (run ? 0.35 : 0.6) : Math.abs(Math.sin(time * 2.4 + p.x)) * 0.05;
+      p.f.g.position.z = DISC.z0 + (p.id === eye ? 0.7 : 0.9) + (p.id === eye ? 0 : ahead(p.lane));
+      p.tag.position.copy(p.f.g.position).add(tagAt);
     }
 
     // Eigene Scheibe: hängt wabbelig am Finger
     if (me && inHand) {
       const active = pid !== null && pts.length > 0;
-      const ready = T - last >= DISC.again && ms < DISC.duration;
+      const ready = T >= free && ms < DISC.duration && !done;
       if (active && performance.now() - still > 350) sum *= Math.exp(-dt * 1.6);
       const load = Math.min(1, spin() / DISC.loaded);
       hold.to.set(0, HIGH, REST);
@@ -538,31 +606,26 @@ export const disc: MgStart = (ctx) => {
           mat.opacity = on ? 1 : 0.4;
         });
       }
-      // Vorschau: beim Kreisen verschwindet sie, sonst zeigt sie den ganzen Flug
+      // Vorschau: beim Kreisen verschwindet sie, sonst deutet sie den Anfang des Flugs an
       const now = active && ready ? aim(performance.now()) : null;
       planned = now && now.k.len > 0.09 && Math.abs(now.w.b) < 2.4 ? Math.min(1, planned + dt * 7) : now ? Math.max(0, planned - dt * 12) : 0;
-      const seen = now && planned > 0.25 ? discFly(cur, now.w) : null;
+      const seen = now && planned > 0.25 ? discFly({ basket: { x: 99, z: 99 }, trees: [] }, now.w) : null;
       const tint = LOOK[now?.w.s ? 1 : 0];
-      const len = seen ? seen.path.length - 1 : 0;
       plan.forEach((d, i) => {
         // Gleicher Abstand, egal wie weit sie fliegt; die ersten Punkte lägen unter der Scheibe
-        const at = seen?.path[4 + i * 3];
-        d.visible = !!at && 4 + i * 3 < len;
+        const k = 4 + i * 3;
+        const at = seen?.path[k];
+        const far = (k * 0.25) / DISC.hint;
+        d.visible = !!at && far < 1;
         if (!d.visible || !at) return;
         d.position.set(at.x, HIGH, at.z);
+        d.scale.setScalar(1.25 - far * 0.6);
         const mat = d.material as THREE.MeshBasicMaterial;
         mat.color.set(tint);
-        mat.opacity = planned;
+        mat.opacity = planned * (1 - far * far * 0.85);
       });
-      goalRing.visible = !!seen && !seen.tree;
-      if (seen && goalRing.visible) {
-        const at = seen.hit >= 0 ? cur.baskets[seen.hit] : seen.path[len];
-        goalRing.position.set(at.x, HIGH, at.z);
-        goalRing.scale.setScalar((seen.hit >= 0 ? 1.9 : 1) * (1 + Math.sin(time * 9) * 0.06));
-        (goalRing.material as THREE.MeshBasicMaterial).color.set(seen.hit >= 0 ? '#ffc928' : tint);
-        (goalRing.material as THREE.MeshBasicMaterial).opacity = planned;
-      }
-      const gone = (T - trail.from - trail.ms) / 1900;
+      // Die Spur bleibt bis zum nächsten Wurf liegen: So sieht man, wie viel gefehlt hat
+      const gone = T < trail.from + trail.ms ? 0 : trail.hit ? (T - trail.from - trail.ms) / 500 : Math.min(0.55, (T - trail.from - trail.ms) / 900);
       dots.forEach((d, i) => {
         const u = (i + 0.5) / dots.length;
         const at = trail.p[Math.round(u * (trail.p.length - 1))];
@@ -573,9 +636,9 @@ export const disc: MgStart = (ctx) => {
         mat.color.set(trail.c);
         mat.opacity = 0.85 * Math.min(1, 1 - Math.max(0, gone));
       });
-      hud.goal(`${landed} ${landed === 1 ? 'Punkt' : 'Punkte'}`);
       send();
     }
+    hud.goal(`Bahn ${Math.min(DISC.lanes, basketsOf(eye, ms) + 1)} von ${DISC.lanes}`);
     hud.time(ms);
   });
 
@@ -590,10 +653,10 @@ export const disc: MgStart = (ctx) => {
       ctx.root.removeEventListener('touchstart', noGesture);
       st.stop();
     },
-    score: total,
+    score,
     live: () => {
       const T = Math.max(0, gtime());
-      return Object.fromEntries(ids.map((id) => [id, id === me ? landed : isBot(id) ? traceAt(trace(id), T) : ((ctx.mirror.get(id)?.d as { sc?: number } | undefined)?.sc ?? 0)]));
+      return Object.fromEntries(ids.map((id) => [id, id === me ? score() : isBot(id) ? traceAt(trace(id), T) : ((ctx.mirror.get(id)?.d as { sc?: number } | undefined)?.sc ?? 0)]));
     },
   };
 };

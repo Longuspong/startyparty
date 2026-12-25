@@ -38,7 +38,7 @@ import { FOAM, foamSim } from './rt/foamSim';
 import { VOL, volleySim } from './rt/volleySim';
 import { PAINT, paintSim } from './rt/paintSim';
 import { SNAKE, snakeSim } from './rt/snakeSim';
-import { DISC, discBot } from './sims/disc';
+import { DISC, discBot, discScore } from './sims/disc';
 import { FLAP, flapBot } from './sims/flap';
 import type { RtFactory } from './rt/types';
 
@@ -619,17 +619,20 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'disc',
     name: 'Kreiselwurf',
     cat: 'ffa',
-    shared: true,
-    rules: 'Wirf die Scheibe in die Körbe: nah 1, mittel 2, fern 3 Punkte. Zieh sie mit dem Finger nach oben und lass los: Sie fliegt genau deine Linie, nur doppelt so weit. Die Punkte zeigen dir vorher den Weg. Ziehst du im Bogen, fliegt sie einen weiten Bogen, außen um Bäume herum. Drehst du sie erst einmal ganz im Kreis und ziehst dann schnell und gerade nach oben, wird es ein straffer Schuss quer über die ganze Wiese, auch mitten zwischen Bäumen hindurch. Alle 9 Sekunden steht alles neu. Nach 45 Sekunden gewinnen die meisten Punkte.',
+    rules: 'Fünf Bahnen, auf jeder ein Korb. Geworfen wird immer von derselben Stelle: Triffst du, geht es zur nächsten Bahn, sonst wirfst du noch einmal. Zieh die Scheibe mit dem Finger nach oben und lass los. Sie fliegt genau deine Linie, nur doppelt so weit; ein paar Punkte deuten an, wie es losgeht, und die Spur zeigt dir den letzten Wurf. Ziehst du im Bogen, fliegt sie einen weiten Bogen, außen um Bäume herum. Drehst du sie erst einmal ganz im Kreis und ziehst dann schnell und gerade nach oben, wird es ein straffer Schuss quer über die ganze Wiese, auch durch enge Lücken. Wer zuerst alle fünf Körbe hat, gewinnt.',
     controls: 'Linie ziehen und loslassen = werfen · vorher drehen, dann schnell hoch = straffer Schuss',
     duration: DISC.duration,
+    race: DISC.race,
     higherBetter: true,
     worst: 0,
-    unit: 'Punkte',
-    fmt: (v) => `${v} ${v === 1 ? 'Punkt' : 'Punkte'}`,
-    liveFmt: (v) => `${Math.round(v)} P.`,
+    unit: 'Körbe',
+    fmt: (v) => (v >= 1000 ? `alle Körbe in ${((DISC.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} ${v === 1 ? 'Korb' : 'Körbe'}`),
+    liveFmt: (v) => (v >= 1000 ? 'fertig!' : `${Math.floor(v)}/${DISC.lanes}`),
     botTrace: discBot,
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 17, 23, 41), 5), 0, 70)),
+    bot: (d, r) => {
+      const t = r.gauss(pick(d, 52000, 40000, 28000), pick(d, 9000, 7000, 5000));
+      return discScore(DISC.lanes, Math.max(16000, Math.min(DISC.duration, t)));
+    },
   },
   {
     id: 'snake',
