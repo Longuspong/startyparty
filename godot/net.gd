@@ -40,7 +40,9 @@ var _udp: PacketPeerUDP
 ## Zum Prüfen lassen sich mehrere Partien auf einem Rechner trennen
 var _shift := 0
 var _ask := 0.0
-var _sweep := 0
+## Adressen, die reihum einzeln gerufen werden, und die Zeit bis zur nächsten
+var _round: Array[String] = []
+var _next := 0.0
 
 # Uhr und Verbindung
 var _offset := 0.0
@@ -126,6 +128,8 @@ func search() -> void:
 	_udp.bind(0)
 	_udp.set_broadcast_enabled(true)
 	_ask = 0.0
+	_round = []
+	_next = 0.5
 
 func leave(why := "") -> void:
 	if _udp:
@@ -333,12 +337,12 @@ func _roster(p: Dictionary) -> void:
 
 # ---------- Finden im Funknetz ----------
 
-## Nur echte Funk- und Kabelnetze, nie das Mobilfunknetz
+## Die eigenen Adressen, nur aus echten Funk- und Kabelnetzen, nie aus dem Mobilfunknetz
 func own_nets() -> Array[String]:
 	var out: Array[String] = []
 	# Nur zum Prüfen: zwei Programme auf demselben Rechner
 	if OS.get_cmdline_user_args().has("lo"):
-		return ["127.0.0."]
+		return ["127.0.0.1"]
 	for n: Dictionary in IP.get_local_interfaces():
 		var name_ := str(n.name).to_lower()
 		var fine := false
@@ -348,7 +352,7 @@ func own_nets() -> Array[String]:
 			continue
 		for a: String in n.addresses:
 			if a.count(".") == 3 and (a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172.")):
-				out.append(a.substr(0, a.rfind(".") + 1))
+				out.append(a)
 	return out
 
 func _process(dt: float) -> void:
@@ -377,25 +381,43 @@ func _process(dt: float) -> void:
 					found[_udp.get_packet_ip()] = { n = v[0].to_int(), open = v[1] == "1", at = Time.get_ticks_msec() }
 					found_changed.emit()
 		for ip: String in found.keys():
-			if Time.get_ticks_msec() - int(found[ip].at) > 6500:
+			if Time.get_ticks_msec() - int(found[ip].at) > 4500:
 				found.erase(ip)
 				found_changed.emit()
 		_ask -= dt
 		if _ask <= 0:
-			_ask = 0.1
+			_ask = 1.0
 			_knock()
+		_next -= dt
+		if _next <= 0:
+			_next = STEP
+			_knock_one()
 
-## Erst der Ruf an alle, dazu reihum jede Adresse einzeln: Manche Geräte verschlucken Rufe an alle
+func _call_out(ip: String) -> void:
+	_udp.set_dest_address(ip, FIND + _shift)
+	_udp.put_packet("PARTY?".to_utf8_buffer())
+
+## Jede Sekunde: ein Ruf an alle, und einer an jede Partie, die schon in der Liste steht
 func _knock() -> void:
-	var msg := "PARTY?".to_utf8_buffer()
-	for net in own_nets():
-		if _sweep == 0:
-			for ip: String in ["255.255.255.255", net + "255"]:
-				_udp.set_dest_address(ip, FIND + _shift)
-				_udp.put_packet(msg)
-		for k in 16:
-			var last := _sweep * 16 + k
-			if last > 0 and last < 255:
-				_udp.set_dest_address(net + str(last), FIND + _shift)
-				_udp.put_packet(msg)
-	_sweep = (_sweep + 1) % 16
+	for own in own_nets():
+		_call_out("255.255.255.255")
+		_call_out(own.substr(0, own.rfind(".") + 1) + "255")
+	for ip: String in found:
+		_call_out(ip)
+
+## Manche Geräte verschlucken Rufe an alle. Darum dazu reihum jede Adresse einzeln, die nächstliegenden zuerst.
+## Bewusst langsam: Rufe an Adressen, die es nicht gibt, hebt das System drei Sekunden auf. Sind es zu viele, steht das Bild
+const STEP := 0.03
+func _knock_one() -> void:
+	if _round.is_empty():
+		for own in own_nets():
+			var dot := own.rfind(".") + 1
+			var mine := own.substr(dot).to_int()
+			var ends := range(1, 255)
+			# Die 1 ist meist der Hotspot
+			ends.sort_custom(func(a: int, b: int) -> bool: return (0 if a == 1 else absi(a - mine)) < (0 if b == 1 else absi(b - mine)))
+			for k: int in ends:
+				if k != mine or own == "127.0.0.1":
+					_round.append(own.substr(0, dot) + str(k))
+	if _round.size():
+		_call_out(_round.pop_front())

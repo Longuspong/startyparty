@@ -102,8 +102,10 @@ func add(what: String) -> void:
 	if _size > MOST * 1.3:
 		_trim()
 	elif _file:
+		var from := Time.get_ticks_usec()
 		_file.store_line(l)
 		_file.flush()
+		Meter.took("Buch", from)
 	changed.emit()
 
 ## Ist das Buch voll, fallen die ältesten Seiten heraus

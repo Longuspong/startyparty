@@ -57,6 +57,13 @@ var _built := 0
 var spot: Callable
 var _since := 0
 var _stuck := 0
+## Wohin die Zeit des letzten Bildes ging: Beginn und Ende des Zeichnens, Beginn des nächsten Bildes
+var _draws := 0
+var _drawn := 0
+var _woke := 0
+## Der längste einzelne Handgriff in diesem Bild, und der letzte Klang: Er verrät, was gerade geschah
+var _long := ["", 0.0]
+var _heard := ["", 0]
 
 ## So viele Grafikprogramme hat das Handy bisher gebaut. Kommt mitten im Spiel eines dazu, steht das Bild kurz
 func _programs() -> int:
@@ -100,6 +107,9 @@ func _ready() -> void:
 	var stop := Stop.new()
 	stop.process_priority = 1000
 	add_child(stop)
+	get_tree().physics_frame.connect(_step)
+	RenderingServer.frame_pre_draw.connect(func() -> void: _draws = Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(func() -> void: _drawn = Time.get_ticks_usec())
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 class Stop extends Node:
@@ -107,17 +117,19 @@ class Stop extends Node:
 		Meter.stop()
 
 ## Die Physik läuft vor dem Bild, manchmal mehrmals: vom ersten Schritt bis zum Bild zählt alles
-func _physics_process(_dt: float) -> void:
+func _step() -> void:
 	if _steps == 0:
 		_steps = Time.get_ticks_usec()
+		_woke = _steps
 
 func _process(_dt: float) -> void:
 	var t := Time.get_ticks_usec()
 	physics_ms = (t - _steps) / 1000.0 if _steps else 0.0
+	if _steps == 0:
+		_woke = t
 	_steps = 0
 	frame_ms = (t - _last) / 1000.0 if _last else 16.0
 	_last = t
-	_script = t
 	var v := get_viewport().get_viewport_rid()
 	gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(v)
 	# Das erste Bild nach einer Pause der App ist so lang wie die Pause und zählt nicht mit
@@ -126,8 +138,28 @@ func _process(_dt: float) -> void:
 	# Steht das Bild, gehört auch das ins Buch, mit Ort und Zeit
 	if frame_ms > 150 and _since > 5 and _stuck < 60:
 		_stuck += 1
-		Buch.add("Hänger %d ms: %s" % [frame_ms, spot.call() if spot.is_valid() else "?"])
+		Buch.add("Hänger %d ms: %s (%s)" % [frame_ms, spot.call() if spot.is_valid() else "?", _why(t)])
+	_long = ["", 0.0]
+	_script = t
 	_since += 1
+
+## Welcher Teil hat gebremst: das Spiel selbst, das Zeichnen (mit Warten auf die Grafik) oder das Handy drumherum
+func _why(t: int) -> String:
+	var out := "Spiel %d, Zeichnen %d, davon Vorbereiten %d, Handy %d, Physik und Netz %d" % [(_draws - _script) / 1000, (_drawn - _draws) / 1000, RenderingServer.get_frame_setup_time_cpu() + RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()), (_woke - _drawn) / 1000, physics_ms]
+	if _long[1] > 3:
+		out += "; am längsten %s %d" % _long
+	if _heard[1]:
+		out += "; zuletzt Klang %s vor %d" % [_heard[0], (t - _heard[1]) / 1000]
+	return out
+
+## Ein Handgriff, der stocken könnte, meldet hier, wann er angefangen hat
+func took(what: String, from: int) -> void:
+	var ms := (Time.get_ticks_usec() - from) / 1000.0
+	if ms > _long[1]:
+		_long = [what, ms]
+
+func heard(key: String) -> void:
+	_heard = [key, Time.get_ticks_usec()]
 
 ## Beim Aufbau einer Szene und nach einer Pause der App darf das erste Bild lang sein
 func fresh() -> void:

@@ -63,7 +63,9 @@ func _process(dt: float) -> void:
 
 ## Was das Handy gerade gibt
 func hz() -> float:
+	var t := Time.get_ticks_usec()
 	var v := DisplayServer.screen_get_refresh_rate()
+	Meter.took("Takt lesen", t)
 	return v if v > 1 and v < 1000 else 0.0
 
 ## Bildschirm und App getrennt: Gibt Android der App weniger, als der Bildschirm zeigt, bremst das System die App

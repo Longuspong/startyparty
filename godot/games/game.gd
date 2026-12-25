@@ -43,6 +43,9 @@ func warm(at: Vector3) -> void:
 	# Das erste Bild nach dem Aufbau dauert lang, danach wäre alles schon wieder abgelaufen
 	for k in 3:
 		await get_tree().process_frame
+	# Auch die jubelnden Figuren einmal zeigen, sonst sieht das Handy sie erst mitten im Spiel zum ersten Mal
+	for id: int in figs:
+		figs[id].set_meta("joy", 0.4)
 	burst(at, [Color.WHITE], 2, 0.01, 0.002, 0.0, 34.0, 3.0)
 	pulse(at, Color(1, 1, 1, 0.02), 0.002, 3.0)
 	pop(at, "0", Color(1, 1, 1, 0.02), 0.00001)

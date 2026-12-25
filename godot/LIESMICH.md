@@ -27,7 +27,8 @@ Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ 
 
 ## Der Bericht
 
-- `Buch.add("…")` schreibt eine Zeile ins Sammelbuch, sofort und über Starts und Versionen hinweg (höchstens etwa 60 000 Zeichen, das Älteste fällt heraus). Drin stehen Runden, Ergebnisse, Gefühl, Hänger ab 150 ms, Fehler, Abstürze und jedes Herunterregeln.
+- `Buch.add("…")` schreibt eine Zeile ins Sammelbuch, sofort und über Starts und Versionen hinweg (höchstens etwa 60 000 Zeichen, das Älteste fällt heraus). Drin stehen Runden, Ergebnisse, Gefühl, Hänger ab 150 ms, Fehler, Abstürze und jedes Herunterregeln. Bei einem Hänger steht dabei, wer gebremst hat: „Spiel“ (eigener Code), „Zeichnen“ (Grafik, samt Warten darauf), „Handy“ (System drumherum) oder „Physik und Netz“, dazu der längste Handgriff und der letzte Klang.
+- `net.gd`: `put_packet` wartet, bis Platz ist, und Rufe an unbenutzte Adressen hebt das System etwa 3 Sekunden auf. Darum ruft die Suche höchstens 33 Adressen je Sekunde einzeln, sonst steht das Bild bis zu 1,4 Sekunden.
 - Handys, die im WLAN zusammen spielen, geben sich ihre Bücher von selbst weiter: beim Verbinden, im Warteraum und nach jeder Runde, nie mitten im Spiel. „Alles teilen“ auf einem Handy enthält also beide.
 - Was von einem anderen Handy kommt, wird in `_take()` geprüft (Name, Größe). IP-Adressen gehören nicht ins Buch.
 

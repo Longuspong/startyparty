@@ -54,6 +54,11 @@ func _ready() -> void:
 		return v * 0.24)
 	_s.count = _make(0.16, func(t: float) -> float: return sin(TAU * 620 * t) * exp(-t * 18) * 0.5)
 	_s.go = _make(0.4, func(t: float) -> float: return (sin(TAU * 930 * t) + 0.4 * sin(TAU * 1860 * t)) * exp(-t * 9) * 0.45)
+	for k in 3:
+		var f0 := 2600.0 + k * 420
+		_s["bird%d" % k] = _make(0.16 * (2 + k), func(t: float) -> float:
+			var u := fmod(t, 0.16)
+			return sin(TAU * (f0 * u + 2600 * u * u * (1 if k % 2 else -1))) * sin(PI * minf(1.0, u / 0.11)) * 0.5 * (1.0 if u < 0.11 else 0.0))
 	for k in 14:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
@@ -118,10 +123,15 @@ func play(key: String, vol := 1.0, pitch := 1.0) -> void:
 	p.stream = _s[key]
 	p.volume_db = linear_to_db(clampf(vol, 0.02, 1.0))
 	p.pitch_scale = pitch
+	var t := Time.get_ticks_usec()
 	p.play()
+	Meter.took("Klang", t)
+	Meter.heard(key)
 
 func buzz(ms: int, strength := 0.5) -> void:
+	var t := Time.get_ticks_usec()
 	Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
+	Meter.took("Vibrieren", t)
 
 ## Rollgeräusch: lauter und heller mit dem Tempo
 func roll(speed: float, on: bool) -> void:
@@ -143,11 +153,4 @@ func _process(dt: float) -> void:
 		_chirp()
 
 func _chirp() -> void:
-	if not _s.has("bird0"):
-		for k in 3:
-			var f0 := 2600.0 + k * 420
-			var n := 2 + k
-			_s["bird%d" % k] = _make(0.16 * n, func(t: float) -> float:
-				var u := fmod(t, 0.16)
-				return sin(TAU * (f0 * u + 2600 * u * u * (1 if k % 2 else -1))) * sin(PI * minf(1.0, u / 0.11)) * 0.5 * (1.0 if u < 0.11 else 0.0))
 	play("bird%d" % (randi() % 3), randf_range(0.03, 0.09), randf_range(0.9, 1.15))
