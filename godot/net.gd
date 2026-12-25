@@ -67,8 +67,11 @@ var _late: Array = []
 func me() -> int:
 	return multiplayer.get_unique_id() if online and not alone else 1
 
+## Nur zum Prüfen: eigene Uhr, damit eine Runde so schnell laufen kann wie der Rechner
+var fake := -1.0
+
 func clock() -> float:
-	return Time.get_ticks_usec() / 1000000.0
+	return fake if fake >= 0 else Time.get_ticks_usec() / 1000000.0
 
 ## Auf allen Handys (fast) dieselbe Zeit
 func now() -> float:

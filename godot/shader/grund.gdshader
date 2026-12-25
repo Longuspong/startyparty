@@ -12,7 +12,7 @@ void fragment() {
 	float n = texture(noise_tex, w.xz * 0.055).r;
 	float f = texture(noise_tex, w.xz * 1.3).r;
 	vec3 c = mix(dunkel, hell, smoothstep(0.32, 0.68, n)) * (1.0 - korn * 0.5 + korn * f);
-	ALBEDO = c * (sterne > 0.0 ? 1.0 : cloud(w.xz));
+	ALBEDO = c * (sterne > 0.0 ? 1.0 : mix(1.0, cloud(w.xz), 0.55));
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;
 	EMISSION = c * 0.25 * sterne;

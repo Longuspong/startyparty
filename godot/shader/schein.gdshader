@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#include "ecke.gdshaderinc"
 // Lichtscheine im Finale: Laternen, Kerzen, Glühwürmchen, Sterne, leuchtende Felder. Bewegt sich ganz auf der Grafikkarte.
 // INSTANCE_CUSTOM: Größe, Eigenzeit, Art (0 ruhig, 1 Flackern, 2 Glühwürmchen, 3 Stern, 4 Pulsieren), Stärke
 uniform float an = 0.0;
@@ -33,6 +34,6 @@ void vertex() {
 void fragment() {
 	float r = length(UV - 0.5) * 2.0;
 	float s = pow(max(0.0, 1.0 - r), 2.2);
-	ALBEDO = pow(farbe, vec3(2.2));
+	ALBEDO = ecke(farbe);
 	ALPHA = s * hell;
 }

@@ -101,8 +101,21 @@ static func turn(n: Node3D, rx: float, ry := 0.0, rz := 0.0) -> void:
 
 static func _keep(key: Array, make: Callable) -> Array:
 	if not _geo.has(key):
-		_geo[key] = make.call()
+		_geo[key] = _outside(make.call())
 	return _geo[key]
+
+## Dreiecke so herum, dass man sie von außen sieht
+static func _outside(g: Array) -> Array:
+	var v: PackedVector3Array = g[0]
+	var n: PackedVector3Array = g[1]
+	var i: PackedInt32Array = g[2]
+	for k in range(0, i.size(), 3):
+		var a := v[i[k]]
+		if (v[i[k + 1]] - a).cross(v[i[k + 2]] - a).dot(n[i[k]] + n[i[k + 1]] + n[i[k + 2]]) > 0:
+			var x := i[k + 1]
+			i[k + 1] = i[k + 2]
+			i[k + 2] = x
+	return [v, n, i]
 
 static func _of(p: Mesh) -> Array:
 	var a := p.surface_get_arrays(0)
@@ -258,6 +271,13 @@ static func star(r: float, inner := 0.46, depth := 0.05) -> Array:
 		p.append(Vector2(cos(a), sin(a)) * q)
 	return shape(p, depth)
 
+static func heart(r: float, depth := 0.05) -> Array:
+	var p := []
+	for i in 28:
+		var a := i / 28.0 * TAU
+		p.append(Vector2(16 * pow(sin(a), 3), 13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) / 16.0 * r)
+	return shape(p, depth)
+
 ## Rohr entlang von Punkten
 static func tube(pts: Array, r: float, seg := 6, closed := false) -> Array:
 	var v := PackedVector3Array()
@@ -282,7 +302,7 @@ static func tube(pts: Array, r: float, seg := 6, closed := false) -> Array:
 			var p := a * (seg + 1) + b
 			var q := p + seg + 1
 			i.append_array([p, q, p + 1, q, q + 1, p + 1])
-	return [v, nn, i]
+	return _outside([v, nn, i])
 
 ## Punkte auf einer weichen Linie durch p (geschlossen oder offen)
 static func curve(p: Array, n: int, closed := false) -> Array:

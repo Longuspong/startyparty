@@ -238,6 +238,86 @@ func rules() -> void:
 			press("Zeig her!", true)
 	await wait(0.75)
 
+## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand]
+## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
+func szene() -> void:
+	var which := a[2]
+	var form := a[3] if a.size() > 3 else "4"
+	var n: int = {"2": 2, "3": 3}.get(form, 4)
+	var kinds := [5, 1, 0, 3] if which.length() % 2 else [0, 1, 2, 3]
+	var cast := {}
+	for i in n:
+		var id := 1 if i == 0 else -1 - i
+		cast[id] = {char = kinds[i], slot = i, name = "Ronny" if i == 0 else Net.ANIMALS[kinds[i]][1], bot = i > 0, diff = ["medium", "hard", "medium", "easy"][i]}
+	var l := cast.keys()
+	var sides: Array = l.map(func(id: int) -> Array: return [id])
+	match form:
+		"2v2": sides = [[l[0], l[2]], [l[1], l[3]]]
+		"1v3": sides = [[l[0]], [l[1], l[2], l[3]]]
+		"3v1": sides = [[l[1]], [l[0], l[2], l[3]]]
+	main._page(null)
+	Net.solo()
+	Net.alone = true
+	Net.fake = 1.0
+	Net.stage(cast, which, 4711, Net.now() + 1.2, sides)
+	main._open(which)
+	main._play("play")
+	var g: Game = main.game
+	var hand := a.size() > 5 and a[5] == "hand"
+	if g is RtGame and not hand:
+		g.lauf.bots[1] = true
+	var score := [{}]
+	Net.done.connect(func(sc: Dictionary) -> void: score[0] = sc)
+	var times := (a[4] if a.size() > 4 else "2,8").split(",")
+	var k := 0
+	var t := -1.0
+	var beat := 0.0
+	while score[0].is_empty() and t < 200:
+		await get_tree().process_frame
+		Net.fake += get_process_delta_time()
+		t = Net.now() - Net.start_at
+		if k < times.size() and (t >= times[k].to_float() or times[k] == "e" and g.closing > 0 and g.closing < 0.9):
+			await shot("%s-%s-%d" % [which, form, k])
+			k += 1
+			if k == times.size() and not hand and times[-1] != "e":
+				break
+		if hand and t > beat:
+			beat = t + 0.07
+			var at := Vector2(randf(), randf()) * main.get_viewport().get_visible_rect().size * Vector2(1, 0.88) + Vector2(0, 160)
+			var i := randi() % 2
+			if randf() < 0.5:
+				finger(at, true, i)
+			elif randf() < 0.7:
+				pull(at, i)
+			else:
+				finger(at, false, i)
+	if g is RtGame:
+		print("%s %s: %d Eingaben, Punkte %s, Ergebnis %s" % [which, form, g.lauf.logs[1].size(), g.points(), score[0]])
+	else:
+		print("%s %s: Punkte %s, Ergebnis %s" % [which, form, g.points(), score[0]])
+
+## Alle Formen aus dem Baukasten nebeneinander: Sieht man außen statt innen, stimmen die Farben?
+func formen() -> void:
+	main._page(null)
+	main._clear()
+	main.world("wiese")
+	main.cam.current = true
+	main.ui.visible = false
+	var hold := Node3D.new()
+	add_child(hold)
+	var l := [Bau.box(0.8, 0.8, 0.8), Bau.rbox(0.8, 0.8, 0.8), Bau.cyl(0.3, 0.5, 0.8), Bau.cone(0.5, 0.8), Bau.ball(0.45), Bau.ico(0.45, 0), Bau.dome(0.5), Bau.gem(0.5), Bau.torus(0.35, 0.12), Bau.plate(0.45, 0.2), Bau.card(0.8, 0.6), Bau.star(0.5), Bau.shape([[-0.4, -0.4], [0.4, -0.4], [0, 0.4]], 0.3), Bau.tube([Vector3(-0.4, -0.3, 0), Vector3(0, 0.4, 0.2), Vector3(0.4, -0.3, 0)], 0.1), Bau.torus(0.35, 0.12, 8, 14, PI)]
+	for i in l.size():
+		for k in 2:
+			Bau.one(l[i], ["ffd166", "ef476f"][k], {ry = [0.5, 0.5][k], sx = [1, -1][k]}).node(hold, (i % 5) * 1.3 - 2.6, -k * 1.3, (i / 5) * 2.0 - 2)
+	var k := Bau.new().put(Bau.duck(), -1, 0, 0).put(Bau.tree(), 0.4).put(Bau.pine(true), 1.8).put(Bau.cloud(), 3.4, 1.0, 0, 0.5)
+	k.node(hold, -1, 0, 3.4)
+	var w := Kulisse.model("um_mole")
+	w.position = Vector3(0, -30, 0)
+	hold.add_child(w)
+	main.aim(Vector3.ZERO, 50, 0, [Vector3(-3.4, 0.5, -2), Vector3(3.4, 0.5, -2), Vector3(-3.4, 0, 4), Vector3(3.4, 0, 4)], 0.02, 0.02, true)
+	await wait(0.3)
+	await shot("formen")
+
 func hockey() -> void:
 	await only("hockey")
 	await shot("h1-regeln")

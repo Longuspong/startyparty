@@ -174,6 +174,46 @@ func burst(at: Vector3, colors: Array, n: int, force: float, size := 0.09, fall 
 	p.emitting = true
 	get_tree().create_timer(sec + 0.6).timeout.connect(p.queue_free)
 
+## Schnipsel nach allen Seiten, Maße wie in der Web-Version (Particles.burst)
+func puff(at: Vector3, colors: Array, n := 24, speed := 4.0, fall := 9.0, size := 1.0) -> void:
+	burst(at, colors.map(func(c: Variant) -> Color: return Color(c) if c is String else c), n, speed * 1.15, 0.13 * size, fall, 62.0, 1.7)
+
+## Schwebendes Schild mit Rand in der Farbe des Spielers
+func tag(id: int, size := 0.0055) -> Label3D:
+	var l := name_tag("Du" if id == me else Net.animal(id)[1], size * (1.2 if id == me else 1.0))
+	l.modulate = Kit.SUN if id == me else Color.WHITE
+	return l
+
+## Eigene Anzeige über der Szene. Verschwindet mit dem Spiel
+func overlay(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if main.small:
+		c.visible = false
+		add_child(c)
+		return
+	main.ui.add_child(c)
+	main.ui.move_child(c, 0)
+	tree_exiting.connect(c.queue_free)
+
+## Laufende Figur: hüpfen, je nachdem wie weit sie gerade gekommen ist
+func trot(f: Node3D, moved: float, k := 3.0, high := 0.12) -> float:
+	var p: float = f.get_meta("trot", 0.0) + moved * k
+	f.set_meta("trot", p)
+	return absf(sin(p)) * high
+
+## Flacher Kreis am Boden in der Farbe des Spielers
+func mark(id: int, r: float, thick := 0.04) -> MeshInstance3D:
+	var g := Kit.ring(r, thick * (1.5 if id == me else 1.0), Kit.glow(Color(tint(id), 0.95 if id == me else 0.6)))
+	add_child(g)
+	return g
+
+## Dunkler runder Schatten für Dinge in der Luft
+func blot(r: float, a := 0.3) -> MeshInstance3D:
+	var g := Kit.add(self, Kit.cyl(r, r, 0.004, 24), Kit.glow(Color(Color("1d1b26"), a)))
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
+
 ## Gastgeber: Spiel aus, nach einem Moment zum Ergebnis
 func close(dt: float, sc: Dictionary, wait := 1.6) -> void:
 	if closing < 0:

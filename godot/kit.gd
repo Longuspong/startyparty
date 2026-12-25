@@ -318,6 +318,7 @@ static func glow(c: Color, by_corner := false, on_top := false) -> StandardMater
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = c
 	m.vertex_color_use_as_albedo = by_corner
+	m.vertex_color_is_srgb = by_corner
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.no_depth_test = on_top
 	if not _glows.has([by_corner, on_top]):

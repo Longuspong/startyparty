@@ -9,7 +9,6 @@ const FLOOR := {
 	neon = [Color("2b1b66"), Color("44309a"), 0.2],
 	back = [Color("c98550"), Color("dc9c66"), 0.2],
 }
-const MOOD := {wiese = "wiese", hafen = "hafen", winter = "eis", neon = "neon", back = "back", zelt = "zelt"}
 
 static func ground(to: Node3D, world: String, y := 0.0, size := 160.0) -> MeshInstance3D:
 	var p := PlaneMesh.new()
@@ -32,7 +31,7 @@ static func model(name_: String) -> Node3D:
 	return o
 
 static func around(g: Game, id: String, world: String, y := 0.0, own_floor := false) -> Node3D:
-	g.main.mood(MOOD[world])
+	g.main.world(world)
 	if world != "back" and not own_floor:
 		ground(g, world, y)
 	var o := model("um_" + id)
@@ -42,7 +41,7 @@ static func around(g: Game, id: String, world: String, y := 0.0, own_floor := fa
 
 ## o: y, back (so weit hinten steht sie), tall und front (Zelt: Höhe des Vorhangs, Vorderkante der Bühne), floor
 static func side(g: Game, world: String, o := {}) -> Node3D:
-	g.main.mood(MOOD[world])
+	g.main.world(world)
 	var root := Node3D.new()
 	root.position.y = o.get("y", 0.0)
 	g.add_child(root)

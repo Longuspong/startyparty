@@ -45,6 +45,7 @@ var _wide := false
 ## Szene, die gerade aufgebaut ist: Minispiel und wer mitmacht
 var _scene_key := ""
 var _exit: Button
+var _info: PanelContainer
 ## Zuschauen in mehreren Fenstern: der Fernseher, Gäste, und wer schon fertig ist
 var zu: Zuschauen
 
@@ -199,6 +200,7 @@ func _clear() -> void:
 	pad.reset()
 	tasten.clear()
 	big.visible = false
+	info("")
 	if zu:
 		zu.queue_free()
 		zu = null
@@ -724,6 +726,15 @@ func _hud() -> void:
 	big.add_theme_constant_override("outline_size", 56)
 	big.visible = false
 	ui.add_child(big)
+	_info = Ui.chip("", Kit.CREAM, 32)
+	_info.visible = false
+	hud.add_child(_info)
+	_info.draw.connect(func() -> void:
+		var b: Array = _info.get_meta("bar", [-1.0, Kit.SUN])
+		if b[0] >= 0:
+			var r := Rect2(8, _info.size.y - 20, _info.size.x - 16, 10)
+			_info.draw_rect(r, Color(Kit.INK, 0.18))
+			_info.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(b[0], 0, 1), r.size.y)), b[1]))
 	_note = Ui.chip("", Color("ef476f"), 28)
 	(_note.get_node("T") as Label).add_theme_color_override("font_color", Color.WHITE)
 	_note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -731,6 +742,20 @@ func _hud() -> void:
 	_note.offset_top = top_ + 6
 	_note.visible = false
 	ui.add_child(_note)
+
+func info(text: String, part := -1.0, c := Kit.SUN) -> void:
+	_info.visible = text != ""
+	if text == "":
+		return
+	var t: Label = _info.get_node("T")
+	if t.text != text:
+		t.text = text
+		_info.reset_size()
+	_info.position = Vector2((hud.size.x - _info.size.x) / 2, top_ + 108)
+	var old: Array = _info.get_meta("bar", [-1.0, c])
+	if old[0] != part or old[1] != c:
+		_info.set_meta("bar", [part, c])
+		_info.queue_redraw()
 
 func say(text: String, sec: float) -> void:
 	(msg.get_node("T") as Label).text = text

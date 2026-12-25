@@ -490,17 +490,22 @@ func _apply(e: float) -> void:
 	var q := smoothstep(0.0, 1.0, e)
 	var d: Array = DAY[id]
 	var n: Array = NIGHT[id]
+	# Wie in buehne3d.gd: Der Browser zählt Sonne und Umgebung anders zusammen
 	var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var s: ProceduralSkyMaterial = env.sky.sky_material
 	s.sky_top_color = d[0].lerp(n[0], q)
 	s.sky_horizon_color = d[1].lerp(n[1], q)
 	s.ground_horizon_color = d[1].lerp(n[1], q)
 	s.ground_bottom_color = d[0].lerp(n[0], q)
-	env.ambient_light_energy = lerpf(d[2], n[2], q) * (0.75 if simple else 1.0)
-	env.adjustment_saturation = 0.95 if simple else 1.06
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if simple else Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if simple else Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if simple else Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_color = d[1].lerp(Color.WHITE, 0.6).lerp(n[1], q)
+	env.ambient_light_energy = lerpf(0.36, 0.34, q) if simple else lerpf(d[2], n[2], q)
+	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.0 if simple else 1.04
 	env.fog_light_color = s.sky_horizon_color
-	sun.light_energy = lerpf(d[3], n[3], q) * (0.72 if simple else 1.0)
+	sun.light_energy = lerpf(d[3], n[3], q) * (lerpf(0.42, 0.18, q) if simple else 1.0)
 	sun.light_color = d[4].lerp(n[4], q)
 	sun.rotation_degrees = Vector3(lerpf(-54, -40, q), -42, 0)
 	for m: ShaderMaterial in ([_sea, _lakes] if _lakes else [_sea]):

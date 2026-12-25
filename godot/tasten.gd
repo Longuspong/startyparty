@@ -7,7 +7,8 @@ signal released(i: int)
 
 const LOOKS := {pink = Color("ef476f"), white = Color("fffbf0"), sun = Color("ffd166"), blue = Color("3a86ff"), green = Color("2bb673"), violet = Color("9b5de5")}
 const KEYS := [[KEY_LEFT, KEY_A], [KEY_RIGHT, KEY_D], [KEY_UP, KEY_W]]
-## {label, look, icon (Bild aus art/bild), off, note, lights (-1 = keine), fill (0..1), rect}
+const ARROWS := {auf = 0.0, rechts = PI / 2, ab = PI, links = -PI / 2}
+## {label, look, icon (Pfeil oder Bild aus art/bild), off, note, lights (-1 = keine), fill (0..1), rect}
 var list: Array = []
 ## Taste -> Finger, der sie hält (-1 = Tastatur)
 var held := {}
@@ -119,7 +120,13 @@ func _draw() -> void:
 		var y := mid.y + 17
 		if b.icon != "" or b.lights >= 0:
 			y = mid.y + 62
-		if b.icon != "":
+		if ARROWS.has(b.icon):
+			var a: float = ARROWS[b.icon]
+			var p := PackedVector2Array()
+			for q: Vector2 in [Vector2(0, -36), Vector2(40, 4), Vector2(16, 4), Vector2(16, 36), Vector2(-16, 36), Vector2(-16, 4), Vector2(-40, 4)]:
+				p.append(mid + Vector2(0, -40) + q.rotated(a))
+			draw_colored_polygon(p, ink)
+		elif b.icon != "":
 			var t: Texture2D = load("res://art/bild/%s" % b.icon)
 			draw_texture_rect(t, Rect2(mid + Vector2(-46, -86), Vector2(92, 92)), false, ink if b.icon.ends_with(".svg") else Color.WHITE)
 		if b.lights >= 0:

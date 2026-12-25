@@ -30,6 +30,10 @@ func _exit_tree() -> void:
 func say(_text: String, _sec: float) -> void:
 	pass
 
+## Zweite Zeile unter den Köpfen: gemeinsamer Stand, auf Wunsch mit Balken (0..1). Leer = weg
+func info(_text: String, _part := -1.0, _c := Color("ffd166")) -> void:
+	pass
+
 func size() -> Vector2:
 	return get_viewport().get_visible_rect().size
 
@@ -86,32 +90,67 @@ const MOODS := {
 	halle = [Color("7a6cc4"), Color("b9a4ee"), 0.85, 1.15, Color("fff3e0"), Color("3a2a66")],
 	eis = [Color("3f9be6"), Color("d6f1fb"), 0.5, 1.08, Color("fff4e0"), Color("cfeefa")],
 	wiese = [Color("4aa9ec"), Color("cdeefb"), 0.5, 1.12, Color("fff1d6"), Color("cfeefa")],
-	zelt = [Color("4a1838"), Color("8f4a6c"), 1.0, 1.1, Color("fff0d0"), Color("6a2a50")],
-	hafen = [Color("5aa7e8"), Color("ffe0ae"), 0.55, 1.14, Color("ffe6bd"), Color("ffe3b8")],
-	back = [Color("e9c79c"), Color("fff0dc"), 0.62, 0.95, Color("fff1da"), Color("f6dcb8")],
-	neon = [Color("2a1a63"), Color("6a4fc4"), 1.05, 0.95, Color("ffe9ff"), Color("2a1a63")],
-	keller = [Color("0c0a1c"), Color("1c1838"), 0.35, 0.18, Color("b8c4ff"), Color("0c0a1c")],
+}
+
+## Welten der übrigen Minispiele: Farben kommen so auf den Schirm, wie sie angegeben sind (wie in der Web-Version).
+## Himmel oben, Himmel unten, Umgebungslicht, Sonnenfarbe, Dunst, Helligkeit
+const WORLDS := {
+	wiese = [Color("4aa9ec"), Color("cdeefb"), Color("eaf4ff"), Color("fff3dc"), Color("cfeefa"), 1.0],
+	hafen = [Color("5aa7e8"), Color("ffe0ae"), Color("fff0e6"), Color("ffeccb"), Color("ffe3b8"), 1.0],
+	winter = [Color("3f9be6"), Color("d6f1fb"), Color("e6f2ff"), Color("fff6e4"), Color("cfeefa"), 0.98],
+	zelt = [Color("4a1838"), Color("8f4a6c"), Color("ffeef2"), Color("fff0d6"), Color("6a2a50"), 1.0],
+	back = [Color("e9c79c"), Color("fff0dc"), Color("fff4ea"), Color("fff3df"), Color("f6dcb8"), 1.0],
+	neon = [Color("2a1a63"), Color("6a4fc4"), Color("ece6ff"), Color("ffeeff"), Color("2a1a63"), 1.0],
+	keller = [Color("0c0a1c"), Color("1c1838"), Color("8f86c8"), Color("b8c4ff"), Color("0c0a1c"), 0.3],
 }
 
 func mood(k: String) -> void:
 	var m: Array = MOODS[k]
-	var s: ProceduralSkyMaterial = env.sky.sky_material
-	s.sky_top_color = m[0]
-	s.sky_horizon_color = m[1]
-	s.ground_horizon_color = m[1]
-	s.ground_bottom_color = m[0]
 	# Im Browser zeichnet Godot mit einem einfacheren Verfahren, dort wird es sonst zu grell
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		_mood(k, m[0], m[1], m[4], m[5])
+		_plain(m[1].lerp(Color.WHITE, 0.6), 1.25)
+		return
+	_mood(k, m[0], m[1], m[4], m[5])
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_energy = m[2]
+	env.adjustment_saturation = 1.14
+	env.adjustment_contrast = 1.04
+	sun.light_energy = m[3]
+
+func world(k: String) -> void:
+	var m: Array = WORLDS[k]
+	_mood({winter = "eis"}.get(k, k), m[0], m[1], m[3], m[4])
+	_plain(m[2], m[5])
+
+## Licht, bei dem Farben so auf den Schirm kommen, wie sie angegeben sind
+func _plain(around: Color, much: float) -> void:
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_color = around
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.0
+	# Das einfache Verfahren zählt Sonne und Umgebung erst nach dem Umrechnen für den Bildschirm zusammen, darum andere Zahlen
 	var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	env.ambient_light_energy = m[2] * (0.75 if simple else 1.0)
-	env.adjustment_saturation = 0.95 if simple else 1.14
-	env.adjustment_contrast = 1.0 if simple else 1.04
-	sun.light_energy = m[3] * (0.72 if simple else 1.0)
-	sun.light_color = m[4]
+	env.ambient_light_energy = (0.25 if simple else 0.34) * much
+	sun.light_energy = (0.25 if simple else 0.86) * much
+
+func _mood(k: String, top: Color, low: Color, light: Color, mist: Color) -> void:
+	var s: ProceduralSkyMaterial = env.sky.sky_material
+	s.sky_top_color = top
+	s.sky_horizon_color = low
+	s.ground_horizon_color = low
+	s.ground_bottom_color = top
+	sun.light_color = light
 	# Das Brett stellt Sonne und Abendglühen selbst ein, hier gilt wieder der Tag
 	sun.rotation_degrees = Vector3(-52, 34, 0)
 	sun.directional_shadow_max_distance = 40
 	RenderingServer.global_shader_parameter_set("glut", 0.0)
-	env.fog_light_color = m[5]
+	env.fog_light_color = mist
+	cam.fov = 30
 	if get_viewport() == get_tree().root:
 		Sfx.nature = k in ["eis", "wiese", "hafen"]
 
@@ -160,6 +199,19 @@ func aim(center: Vector3, pitch: float, yaw: float, points: Array, top: float, b
 	d = maxf(d, need.call(e))
 	var want := Transform3D(b, center + back * d + b.y * (e - mid * d))
 	_cam = want if snap else _cam.interpolate_with(want, 0.08)
+
+## Kamera frei hingestellt: von wo, wohin, und wie weit der Blick ist
+func eye(from: Vector3, to: Vector3, fov := 30.0, soft := 1.0) -> void:
+	cam.fov = fov
+	var want := Transform3D(Basis.looking_at(to - from, Vector3.UP), from)
+	_cam = want if soft >= 1.0 else _cam.interpolate_with(want, soft)
+
+## Anteil des Bildes, den die großen Tasten unten brauchen
+func foot() -> float:
+	if tasten.list.is_empty() and not pad.auto:
+		return 0.03
+	var v := size()
+	return (v.y - tasten.rect(0).position.y + 14) / v.y if tasten.list.size() and upright() else 0.2 if upright() else 0.05
 
 func _look() -> void:
 	shake = maxf(0.0, shake - get_process_delta_time() * 0.9)
