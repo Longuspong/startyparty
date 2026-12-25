@@ -1299,9 +1299,6 @@ func _start_mg_intro() -> void:
 			cats = ["ffa", "ffa", "2v2", "1v3"]
 		elif n == 3:
 			cats = ["ffa", "ffa", "ffa", "1v3", "1v3"]
-		# Solange noch nicht alle Spiele umgezogen sind: nur Kategorien, für die es schon eines gibt
-		if Spiele.moved.size():
-			cats = cats.filter(func(c: String) -> bool: return Spiele.all().any(func(m: Dictionary) -> bool: return c in m.slots))
 		var cat: String = rng.pick(cats)
 		teams = _split_teams(cat)
 		pool = Spiele.pool(teams)

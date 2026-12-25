@@ -1,11 +1,22 @@
 class_name SpieleTest
 ## Rechnet die Runden aus test/spiele.json nach: Jedes Echtzeit-Spiel muss sich genau wie in der Web-Version entwickeln.
 
+## Runden zum Nachrechnen. only: ein Spiel, oder „1/4“ = das zweite Viertel der Spiele
+static func _list(file: String, only: String) -> Array:
+	var all: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if only == "":
+		return all
+	if not only.contains("/"):
+		return all.filter(func(g: Dictionary) -> bool: return g.game == only)
+	var names := []
+	for g: Dictionary in all:
+		if not names.has(g.game):
+			names.append(g.game)
+	return all.filter(func(g: Dictionary) -> bool: return names.find(g.game) % int(only.get_slice("/", 1)) == int(only.get_slice("/", 0)))
+
 static func run(ok: Callable, only := "", file := "res://test/spiele.json") -> void:
 	var seen := {}
-	for g: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(file)):
-		if (only != "" and g.game != only) or not ResourceLoader.exists("res://games/%s_sim.gd" % g.game):
-			continue
+	for g: Dictionary in _list(file, only):
 		if not (load("res://games/%s_sim.gd" % g.game) as GDScript).can_instantiate():
 			ok.call(false, "%s lädt nicht" % g.game)
 			continue
@@ -132,8 +143,8 @@ static func _near(a: float, b: float) -> bool:
 ## Mit fremd = true rechnet das zweite Gerät minimal anders, wie es zwischen Handy und Browser vorkommt
 static func lauf(ok: Callable, wire: Callable, nets: Array, only := "") -> void:
 	var games := {}
-	for g: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://test/spiele.json")):
-		if not games.has(g.game) and (only == "" or g.game == only):
+	for g: Dictionary in _list("res://test/spiele.json", only):
+		if not games.has(g.game):
 			games[g.game] = g
 	for game: String in games:
 		var g: Dictionary = games[game]

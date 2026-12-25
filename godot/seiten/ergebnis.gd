@@ -17,14 +17,6 @@ var _todo: Array = []
 var _last := "?"
 var _counts: Array = []
 
-static func score(def: Dictionary, v: Variant) -> String:
-	if v == null:
-		return "–"
-	match def.id:
-		"ice": return "%s s" % str(snappedf(v, 0.1)).replace(".", ",")
-		"disc": return "%d %s" % [int(v), "Korb" if int(v) == 1 else "Körbe"]
-	return "%s %s" % [str(snappedf(v, 0.1)).trim_suffix(".0").replace(".", ","), {"Tore": "Tor"}.get(def.unit, def.unit) if v == 1 else def.unit]
-
 func _ready() -> void:
 	_ph = Party.s.phase
 	step = _ph.get("step", "")
@@ -155,7 +147,7 @@ func _result() -> void:
 	var at := 0.9
 	for i in order.size():
 		var id: String = order[i]
-		var c := _line(id, i + 1, id in win, Ui.one_line(score(def, _ph.scores.get(id)), 25, false, Ui.SOFT))
+		var c := _line(id, i + 1, id in win, Ui.one_line(Spiele.text_of(def, _ph.scores.get(id)), 25, false, Ui.SOFT))
 		c.custom_minimum_size.y = ROW - 12
 		var tm: Dictionary = _ph.get("trophyMove") if _ph.get("trophyMove") else {}
 		_gain(c, int(_ph.rewards.get(id, 0)), 1 if tm.get("to") == id else -1 if tm.get("from") == id else 0)

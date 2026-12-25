@@ -30,6 +30,7 @@ var page: Control
 var hud: Control
 var t_time: Label
 var chips: HBoxContainer
+var _names := true
 var t_fps: Label
 var msg: PanelContainer
 var msg_t := 0.0
@@ -761,15 +762,23 @@ func info(text: String, part := -1.0, c := Kit.SUN) -> void:
 		_info.queue_redraw()
 
 func say(text: String, sec: float) -> void:
-	(msg.get_node("T") as Label).text = text
+	var l: Label = msg.get_node("T")
+	l.text = text
+	# Lange Sätze brechen um, statt an den Rändern zu verschwinden
+	var room := size().x - 90
+	var long := Ui.head.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x > room
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.custom_minimum_size.x = room if long else 0.0
 	msg_t = sec
 	msg.visible = true
 	msg.modulate.a = 1.0
 	msg.reset_size()
 	msg.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	msg.offset_top = top_ + 124
+	msg.offset_top = top_ + (184 if _info.visible else 124)
 
 func _chips() -> void:
+	_names = Net.ids().size() < 4
 	for c in chips.get_children():
 		chips.remove_child(c)
 		c.queue_free()
@@ -789,7 +798,11 @@ func _bar(t: float) -> void:
 		var id: int = c.get_meta("id")
 		var text: String = p.get(id, "")
 		var name_: String = "Du" if id == Net.me() else Net.animal(id)[1]
-		(c.get_node("T") as Label).text = (name_ + " " + text).strip_edges() if chips.get_child_count() < 4 else (text if text != "" else name_)
+		(c.get_node("T") as Label).text = (name_ + " " + text).strip_edges() if _names else (text if text != "" else name_)
+	# Wird es zu breit, reichen die Farben. Sonst schieben die Namen den Menüknopf aus dem Bild
+	if _names and chips.get_combined_minimum_size().x > size().x - 64 - _exit.custom_minimum_size.x - t_time.get_parent_control().size.x:
+		_names = false
+		_bar(t)
 
 func _page(c: Control) -> void:
 	if page:

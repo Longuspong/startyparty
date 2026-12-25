@@ -238,7 +238,7 @@ func rules() -> void:
 			press("Zeig her!", true)
 	await wait(0.75)
 
-## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand]
+## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand[:<Startwert>]]
 ## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
 func szene() -> void:
 	var which := a[2]
@@ -259,7 +259,7 @@ func szene() -> void:
 	Net.solo()
 	Net.alone = true
 	Net.fake = 1.0
-	Net.stage(cast, which, 4711, Net.now() + 1.2, sides)
+	Net.stage(cast, which, int(a[6]) if a.size() > 6 else 4711, Net.now() + 1.2, sides)
 	main._open(which)
 	main._play("play")
 	var g: Game = main.game

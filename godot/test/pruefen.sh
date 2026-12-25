@@ -3,11 +3,13 @@
 # Die Teile mit Code brauchen „npm install“ im Hauptordner. Mit LOGS=<Ordner> bleiben alle Ausgaben liegen
 G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=${LOGS:-$(mktemp -d)}; mkdir -p "$T"
 $G --headless --path . --import > "$T/import.txt" 2>&1
-# Rechenteile mit gedachtem Netz, Kreiselwurf gegen Zahlen aus der Web-Version
-for t in hockey ice disc buch; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+# Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots der Solo-Spiele gegen Zahlen aus der Web-Version
+for t in laden hockey ice disc buch bots; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+# Die übrigen Echtzeit-Spiele: Schritt für Schritt wie in der Web-Version, und zwei Handys mit gedachtem Netz
+for k in 0 1 2 3; do for t in spiele lauf; do timeout 110 $G --headless --path . res://test/sims.tscn -- $t $k/4 > "$T/$t-$k.txt" 2>&1 & done; done
 # Spielregeln: dieselben Partien wie in der Web-Version, und passen die Daten noch zu ihr?
 for k in 0 1 2; do timeout 60 $G --headless --path . res://test/sims.tscn -- regeln $k 3 > "$T/regeln-$k.txt" 2>&1 & done
-[ -d ../node_modules ] && (cd .. && node godot/test/partien.mjs --pruefen > "$T/regeldaten.txt" 2>&1) &
+[ -d ../node_modules ] && (cd .. && for d in partien spiele bots; do node godot/test/$d.mjs --pruefen; done > "$T/regeldaten.txt" 2>&1) &
 # Auf jedem Brett eine ganze Partie allein, im Zeitraffer mit Tipps auf die echten Knöpfe
 for k in insel:3 torte:4 konfetti:4 torte:3:1:teams; do
 	timeout 60 $G --headless --fixed-fps 30 --path . -- demo=partie:x:$k handy=p-${k//:/-} port=90 > "$T/partie-${k//:/-}.txt" 2>&1 &
@@ -26,6 +28,7 @@ if [ -d $B ]; then
 	los absage absage:x $C port=80
 fi
 wait
+for f in "$T"/sim-*.txt "$T"/spiele-*.txt "$T"/lauf-*.txt "$T"/regeln-*.txt; do grep -q "alles gut\|FEHLER" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 grep -h "FEHLER\|^Regeln:\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Sammelbericht\|^\[absage\|Verbindung w" "$T"/*.txt | cut -c1-300
 for k in wlan code; do
 	n=$(grep -ho "Ende: .*" "$T"/runde-$k-*.txt 2>/dev/null | sort -u | wc -l)

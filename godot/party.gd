@@ -11,9 +11,7 @@ signal closed(why: String)
 signal link
 
 ## Nur Geräte mit derselben Zahl verstehen sich
-const V := 10
-## Spiele, die es in Godot schon gibt
-const READY := ["hockey", "ice", "disc"]
+const V := 11
 const SAVE := "partie.dat"
 const TRIES := 25
 
@@ -158,10 +156,9 @@ func _opened() -> void:
 		_start()
 
 func _start() -> void:
-	Spiele.moved = READY.duplicate()
 	# In Godot rechnet der Gastgeber jedes Spiel zu Ende, auch die Bots
-	for g: String in READY:
-		Spiele.by_id(g).rt = true
+	for m: Dictionary in Spiele.all():
+		m.rt = true
 	p = Partie.new(Net.code if role == "host" else "", "tv" if tv else "player", -1, _old)
 	p.s.code = Net.code
 	p.changed.connect(func() -> void: _dirty = true)
