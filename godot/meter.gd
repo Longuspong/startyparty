@@ -120,7 +120,8 @@ func _process(_dt: float) -> void:
 	_script = t
 	var v := get_viewport().get_viewport_rid()
 	gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(v)
-	if _on:
+	# Das erste Bild nach einer Pause der App ist so lang wie die Pause und zählt nicht mit
+	if _on and _since > 0:
 		_span.push()
 	# Steht das Bild, gehört auch das ins Buch, mit Ort und Zeit
 	if frame_ms > 150 and _since > 5 and _stuck < 60:

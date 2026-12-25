@@ -141,7 +141,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		_clean = true
 		if lines.size() and lines[-1].contains("[zu]"):
-			add("App wieder offen")
+			add("App wieder offen, " + Takt.brief())
 
 # ---------- Bücher austauschen ----------
 
