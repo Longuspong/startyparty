@@ -54,6 +54,27 @@ func _ready() -> void:
 		return v * 0.24)
 	_s.count = _make(0.16, func(t: float) -> float: return sin(TAU * 620 * t) * exp(-t * 18) * 0.5)
 	_s.go = _make(0.4, func(t: float) -> float: return (sin(TAU * 930 * t) + 0.4 * sin(TAU * 1860 * t)) * exp(-t * 9) * 0.45)
+	# Brett: Würfel klappert, springt auf den Kopf und liegt; Münzen, Items, Pokal, Hummel, Streiche
+	_s.rattle = _make(0.05, func(t: float) -> float: return (sin(TAU * 480 * t) + 0.5 * sin(TAU * 1270 * t)) * exp(-t * 90) * 0.4 + randf_range(-1, 1) * exp(-t * 300) * 0.35)
+	_s.bonk = _make(0.2, func(t: float) -> float: return sin(TAU * (290 + 420 * t) * t) * exp(-t * 22) * 0.75 + sin(TAU * 120 * t) * exp(-t * 34) * 0.4)
+	_s.settle = _tune([[0.0, 440.0], [0.07, 660.0]], 0.4, 9.0)
+	_s.step = _make(0.09, func(t: float) -> float: return sin(TAU * (330 + 700 * t) * t) * exp(-t * 46) * 0.6 + randf_range(-1, 1) * exp(-t * 240) * 0.15)
+	_s.plus = _tune([[0.0, 880.0], [0.08, 1210.0]], 0.4, 11.0)
+	_s.minus = _make(0.42, func(t: float) -> float: return sin(TAU * (300 * t - 190 * t * t)) * exp(-t * 6) * 0.45 + sin(TAU * (450 * t - 285 * t * t)) * exp(-t * 9) * 0.2)
+	_s.item = _tune([[0.0, 600.0], [0.07, 800.0], [0.14, 1000.0]], 0.45, 12.0)
+	_s.trophy = _tune([[0.0, 523.0], [0.12, 659.0], [0.24, 784.0], [0.36, 1046.0]], 1.1, 5.0)
+	_s.turn = _tune([[0.0, 523.0], [0.1, 783.0]], 0.4, 10.0)
+	_s.hum = _make(0.6, func(t: float) -> float: return (sin(TAU * 158 * t + 1.6 * sin(TAU * 22 * t)) + 0.4 * sin(TAU * 316 * t)) * sin(PI * minf(1.0, t / 0.6)) * 0.4)
+	_s.pups = _make(0.85, func(t: float) -> float: return signf(sin(TAU * (150 * t - 45 * t * t))) * (0.55 + 0.45 * sin(TAU * 17 * t)) * exp(-t * 2.2) * minf(1.0, (0.85 - t) * 8) * 0.4, 0.4)
+	_s.gum = _make(0.45, func(t: float) -> float: return sin(TAU * (210 * t + 330 * t * t)) * minf(1.0, t * 9) * exp(-maxf(0.0, t - 0.3) * 60) * 0.55 + (sin(TAU * 700 * t) * exp(-(t - 0.33) * 50) * 0.7 if t > 0.33 else 0.0))
+	_s.good = _tune([[0.0, 1046.0]], 0.2, 16.0)
+	_s.bad = _make(0.24, func(t: float) -> float: return sin(TAU * (190 - 160 * t) * t) * exp(-t * 11) * 0.7)
+	_s.thud = _make(0.24, func(t: float) -> float: return (sin(TAU * (150 - 120 * t) * t) + 0.6 * sin(TAU * 88 * t)) * exp(-t * 17) * 0.6)
+	_s.boom = _make(0.8, func(t: float) -> float: return randf_range(-1, 1) * exp(-t * 7) * 0.7 + sin(TAU * (90 - 45 * t) * t) * exp(-t * 6) * 0.9, 0.3)
+	# Mister Konfetti brabbelt: ein kurzer Laut je Silbe
+	for v in 3:
+		var f := [300.0, 390.0, 500.0][v] as float
+		_s["babble%d" % v] = _make(0.085, func(t: float) -> float: return (sin(TAU * (f * t + 300 * t * t * (1 if v % 2 else -1))) + 0.3 * sin(TAU * f * 2.02 * t)) * sin(PI * minf(1.0, t / 0.085)) * 0.4)
 	for k in 3:
 		var f0 := 2600.0 + k * 420
 		_s["bird%d" % k] = _make(0.16 * (2 + k), func(t: float) -> float:
@@ -83,6 +104,16 @@ func _make(dur: float, f: Callable, soft := 1.0) -> AudioStreamWAV:
 	w.mix_rate = RATE
 	w.data = b
 	return w
+
+## Kleine Tonfolge: [Beginn, Tonhöhe]
+func _tune(notes: Array, dur: float, fade: float) -> AudioStreamWAV:
+	return _make(dur, func(t: float) -> float:
+		var v := 0.0
+		for q: Array in notes:
+			var u: float = t - q[0]
+			if u > 0:
+				v += (sin(TAU * q[1] * u) + 0.3 * sin(TAU * q[1] * 2 * u) + 0.12 * sin(TAU * q[1] * 3 * u)) * exp(-u * fade) * minf(1.0, u * 200)
+		return v * 0.34)
 
 func _loop(dur: float, soft: float) -> AudioStreamPlayer:
 	var n := int(dur * RATE)

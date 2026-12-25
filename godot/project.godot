@@ -49,3 +49,21 @@ lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=2
+
+[shader_globals]
+blick_von={
+"type": "vec3",
+"value": Vector3(0, 20, 0)
+}
+blick_auf={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+blick_weite={
+"type": "float",
+"value": 2.0
+}
+glut={
+"type": "float",
+"value": 0.0
+}
