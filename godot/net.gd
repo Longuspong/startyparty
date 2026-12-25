@@ -43,8 +43,9 @@ var found := {}
 ## Partie per Code, auch mit Browsern (raum.gd). Leer: nur im WLAN
 var code := ""
 var room: Raum
-## Anderer Vermittler zum Prüfen
+## Anderer Vermittler und fester Code zum Prüfen
 var _broker := ""
+var _code := ""
 var _udp: PacketPeerUDP
 ## Zum Prüfen lassen sich mehrere Partien auf einem Rechner trennen
 var _shift := 0
@@ -92,6 +93,8 @@ func _ready() -> void:
 			_shift = a.substr(5).to_int()
 		elif a.begins_with("peer="):
 			_broker = "ws://%s/peerjs" % a.substr(5)
+		elif a.begins_with("code="):
+			_code = a.substr(5)
 	multiplayer.peer_connected.connect(_joined)
 	multiplayer.peer_disconnected.connect(_left)
 	multiplayer.connection_failed.connect(func() -> void: leave("Verbinden hat nicht geklappt."))
@@ -159,7 +162,7 @@ func host_room(want := "") -> void:
 			_udp = PacketPeerUDP.new()
 			_udp.bind(FIND + _shift)
 		opened.emit())
-	room.host(want)
+	room.host(want if want != "" else _code)
 
 func join_room(which: String) -> void:
 	leave()

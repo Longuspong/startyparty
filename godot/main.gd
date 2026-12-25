@@ -486,6 +486,7 @@ func _play(as_: String) -> void:
 	where = as_
 	_page(null)
 	hud.visible = true
+	_banner()
 	_exit.text = "Übung beenden" if as_ == "practice" else "≡"
 	_exit.custom_minimum_size.x = 230 if as_ == "practice" else 84
 	_exit.add_theme_font_size_override("font_size", 28 if as_ == "practice" else 46)
@@ -622,6 +623,9 @@ func _banner() -> void:
 	_note.visible = text != ""
 	(_note.get_node("T") as Label).text = text
 	_note.reset_size()
+	# Im Minispiel stehen oben die Punkte
+	_note.offset_top = top_ + (108 if hud.visible else 6)
+	_note.offset_bottom = _note.offset_top + _note.size.y
 
 func quit() -> void:
 	Meter.end("abgebrochen")

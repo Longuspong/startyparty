@@ -83,7 +83,7 @@ func build() -> void:
 		for key: String in woods:
 			Kit.multi(self, plants[key], leaf, woods[key], not key.begins_with("f"))
 	var order := ([me] if plays else []) + ids.filter(func(i: int) -> bool: return i != me)
-	var spots := START_X if plays else [-0.9, 0.9, -2.7, 2.7]
+	var spots := START_X if plays else [-1.5, 1.5, -4.5, 4.5]
 	for k in order.size():
 		var id: int = order[k]
 		var f := fig(id, 0.98 if id == me else 0.8)
@@ -260,7 +260,7 @@ func _throw(t: float) -> void:
 	var w := _aim(t)
 	var loaded := spin() >= DiscSim.LOADED
 	_reset()
-	if now < next_at or landed >= DiscSim.LANES or closing >= 0:
+	if now < next_at or landed >= DiscSim.LANES or closing >= 0 or seconds_left(now) <= 0:
 		return
 	if w.is_empty():
 		main.say("Zieh sie nach oben, zum Korb!", 1.4)
@@ -334,7 +334,7 @@ func frame(dt: float, t: float) -> void:
 	view = lerpf(view, minf(landed, DiscSim.LANES - 1), 1.0 - exp(-dt * 5)) if t > next_at - 0.75 else view
 	for id: int in bots:
 		var l: Array = bots[id]
-		while l.size() and l[0][0] <= t:
+		while l.size() and l[0][0] <= t and seconds_left(t) > 0:
 			var q: Array = l.pop_front()
 			launch(id, q[0], q[1], q[2])
 			if Net.online:

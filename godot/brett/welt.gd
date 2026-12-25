@@ -260,8 +260,12 @@ func _life() -> void:
 		for i in 3:
 			var g := piece("moewe")
 			_orbit(g, coast + 0.6 + i * 0.9, i * 2.1, 1.1, func(t: float) -> float: return 5 + sin(t * 0.7 + i) * 0.4)
-			g.scale = Vector3.ONE * 0.62
 			_movers.append(func(t: float) -> void:
+				# Dicht vor der Kamera sähe man nur weiße Zacken
+				var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+				var size := 0.62 * smoothstep(9.0, 12.0, g.position.distance_to(eye.position)) if eye else 0.62
+				g.visible = size > 0.05
+				g.scale = Vector3.ONE * maxf(size, 0.05)
 				var a := 0.15 + sin(t * 5 + i * 2) * 0.4
 				g.get_node("fluegel_l").rotation.z = -a
 				g.get_node("fluegel_r").rotation.z = a)
