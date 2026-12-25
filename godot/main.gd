@@ -370,7 +370,10 @@ func _play(as_: String) -> void:
 	tasten.visible = tasten.list.size() > 0
 	tasten.low_ = low_
 	if as_ == "play" and not game.plays and game is SoloGame and not Spiele.by_id(Net.game).get("shared", false):
-		watch(Net.ids())
+		# Bots stehen nur in der Leiste oben, ihre Runde läuft nirgends auf einem Handy
+		var who := Net.ids().filter(func(id: int) -> bool: return id > 0)
+		if who.size():
+			watch(who)
 	game.look(true)
 
 ## Diese Spieler in Fenstern zeigen

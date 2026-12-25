@@ -219,6 +219,12 @@ func _look() -> void:
 	t.origin += t.basis * Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.3
 	cam.transform = t
 
+## Punkt auf dem Bildschirm → Punkt auf der senkrechten Wand bei z
+func wall(at: Vector2, z: float) -> Vector3:
+	var o := cam.project_ray_origin(at)
+	var d := cam.project_ray_normal(at)
+	return o + d * ((z - o.z) / minf(-0.001, d.z))
+
 ## Punkt auf dem Bildschirm → Punkt in dieser Höhe
 func under(at: Vector2, y: float) -> Vector3:
 	var o := cam.project_ray_origin(at)

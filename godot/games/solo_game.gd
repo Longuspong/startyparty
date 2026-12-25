@@ -24,9 +24,17 @@ func scene() -> void:
 	pass
 func draw(_dt: float, _t: float) -> void:
 	pass
-## {score, fin, steps} für einen Bot
-func bot(_id: int) -> Dictionary:
-	return {score = float(def.get("worst", 0)), fin = 0.0, steps = []}
+## Eine ganze Runde eines Bots: {score, fin (ms), steps = [[ms, Stand], …], extra}. Rechnet auf allen Geräten dasselbe
+static func trace(_diff: String, _sd: int, _id: String) -> Dictionary:
+	return {score = 0.0, fin = 0.0, steps = []}
+static var _kept := {}
+func bot(id: int) -> Dictionary:
+	var key := "%s|%s|%d|%d" % [Net.game, diff(id), Net.game_seed, id]
+	if not _kept.has(key):
+		if _kept.size() > 32:
+			_kept.clear()
+		_kept[key] = get_script().trace(diff(id), Net.game_seed, str(id))
+	return _kept[key]
 ## Der eigene Stand, falls die Zeit abläuft
 func my_score() -> float:
 	return live.get(me, float(def.get("worst", 0)))
@@ -36,22 +44,37 @@ func fmt(v: float) -> String:
 ## Einmal, wenn für alle Schluss ist
 func ending() -> void:
 	Sfx.play("win", 0.8)
+	var low: bool = not def.get("higherBetter", true)
+	var best: float = ids.map(func(id: int) -> float: return -value(id) if low else value(id)).max()
+	for id: int in figs:
+		if (-value(id) if low else value(id)) >= best:
+			figs[id].set_meta("joy", 9.0)
 
 func diff(id: int) -> String:
 	return Net.players[id].get("diff", "medium") if Net.players.has(id) else "medium"
 
-func by(id: int, easy: Variant, medium: Variant, hard: Variant) -> Variant:
-	var d := diff(id)
+static func skill(d: String, easy: Variant, medium: Variant, hard: Variant) -> Variant:
 	return easy if d == "easy" else medium if d == "medium" else hard
 
-## Eigener Zufall je Bot und Spiel
-func bot_rng(id: int, salt := "") -> Rng:
-	return sim_rng(Net.game_seed, salt + str(id))
+## Runden wie im Browser: halbe immer nach oben
+static func r(v: float, k := 1.0) -> float:
+	return floorf(v * k + 0.5) / k
+
+## Sekunden seit dem Start, genau jetzt (nicht erst beim nächsten Bild)
+func clock() -> float:
+	return Net.now() - Net.start_at
 
 static func sim_rng(sd: int, salt: String) -> Rng:
 	var h := 2166136261
 	for i in salt.length():
 		h = Rng._imul(h ^ salt.unicode_at(i), 16777619)
+	return Rng.new((sd ^ h) & 0xFFFFFFFF)
+
+## Zufall der Bots in Kescher und Parcours: Dort zählt die Web-Version die Zeichen anders zusammen
+static func old_rng(sd: int, salt: String) -> Rng:
+	var h := 7
+	for i in salt.length():
+		h = (h * 31 + salt.unicode_at(i)) & 0xFFFFFFFF
 	return Rng.new((sd ^ h) & 0xFFFFFFFF)
 
 func build() -> void:

@@ -276,7 +276,7 @@ func szene() -> void:
 		await get_tree().process_frame
 		Net.fake += get_process_delta_time()
 		t = Net.now() - Net.start_at
-		if k < times.size() and (t >= times[k].to_float() or times[k] == "e" and g.closing > 0 and g.closing < 0.9):
+		if k < times.size() and (times[k] != "e" and t >= times[k].to_float() or times[k] == "e" and g.closing > 0 and g.closing < 0.9):
 			await shot("%s-%s-%d" % [which, form, k])
 			k += 1
 			if k == times.size() and not hand and times[-1] != "e":

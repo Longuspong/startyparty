@@ -22,7 +22,7 @@ func _init() -> void:
 func setup(b: Array) -> void:
 	clear()
 	for q: Dictionary in b:
-		list.append({label = q.get("label", ""), look = q.get("look", "pink"), icon = q.get("icon", ""), off = false, note = "", lights = q.get("lights", -1), fill = 1.0, sink = 0.0})
+		list.append({label = q.get("label", ""), look = q.get("look", "pink"), icon = q.get("icon", ""), pic = _pic(q.get("icon", "")), off = false, note = "", lights = q.get("lights", -1), fill = 1.0, sink = 0.0})
 	visible = list.size() > 0
 
 func clear() -> void:
@@ -73,6 +73,10 @@ func touch(finger: int, at: Vector2, on: bool) -> bool:
 			_press(i, finger)
 			return true
 	return false
+
+## Das Bild muss die Liste behalten: Was nur beim Zeichnen geladen wird, ist gleich danach wieder weg, und man sieht Weiß
+static func _pic(icon: String) -> Texture2D:
+	return null if icon == "" or ARROWS.has(icon) else load("res://art/bild/%s" % icon)
 
 func _press(i: int, by_: int) -> void:
 	if held.has(i):
@@ -127,8 +131,7 @@ func _draw() -> void:
 				p.append(mid + Vector2(0, -40) + q.rotated(a))
 			draw_colored_polygon(p, ink)
 		elif b.icon != "":
-			var t: Texture2D = load("res://art/bild/%s" % b.icon)
-			draw_texture_rect(t, Rect2(mid + Vector2(-46, -86), Vector2(92, 92)), false, ink if b.icon.ends_with(".svg") else Color.WHITE)
+			draw_texture_rect(b.pic, Rect2(mid + Vector2(-46, -86), Vector2(92, 92)), false, ink if b.icon.ends_with(".svg") and not b.icon.begins_with("b_") else Color.WHITE)
 		if b.lights >= 0:
 			for k in 3:
 				var p := mid + Vector2((k - 1) * 58, -40)

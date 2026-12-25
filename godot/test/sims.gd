@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | lauf
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | bots | lauf
 
 class Wire:
 	var delay := 0.0
@@ -44,6 +44,8 @@ func _ready() -> void:
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
 	if what in ["spiele", "alle"]:
 		SpieleTest.run(ok, a[1] if a.size() > 1 else "", a[2] if a.size() > 2 else "res://test/spiele.json")
+	if what in ["bots", "alle"]:
+		BotsTest.run(ok, a[1] if a.size() > 1 else "")
 	if what in ["lauf", "alle"]:
 		SpieleTest.lauf(ok, func(net: Array) -> Wire:
 			var w := Wire.new()
