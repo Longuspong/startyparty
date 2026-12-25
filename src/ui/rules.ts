@@ -50,7 +50,7 @@ export const STEPS: Record<string, [Step, Step, Step]> = {
   lamp: [['team', 'Einer hält die Lampe, der andere läuft.'], ['eye', 'Sterne sieht man nur im Licht.'], ['cup', 'Das Team mit den meisten Sternen gewinnt.']],
   seesaw: [['eye', 'Drei Lichter auf dem Knopf zählen jede Landung an.'], ['tap', 'Wird er grün, tippt ihr beide einmal kurz. Nicht halten!'], ['cup', 'Gut getroffen fliegt ihr höher. Die meisten Sterne gewinnen.']],
   flap: [['tap', 'Kurz tippen: ein Flügelschlag nach oben.'], ['warn', 'Anstoßen kostet ein Herz. Du hast drei.'], ['cup', 'Wer am weitesten fliegt, gewinnt.']],
-  disc: [['sling', 'Zieh die Scheibe im Bogen nach oben: Sie fliegt einen weiten Bogen.'], ['stick', 'Erst drehen, dann schnell hoch: ein straffer, gerader Schuss.'], ['cup', 'Nah 1, mittel 2, fern 3 Punkte. Die meisten gewinnen.']],
+  disc: [['sling', 'Zieh eine Linie nach oben: Genau so fliegt die Scheibe, nur doppelt so weit.'], ['stick', 'Einmal drehen, dann schnell gerade hoch: ein straffer Schuss.'], ['cup', 'Nah 1, mittel 2, fern 3 Punkte. Die meisten gewinnen.']],
   snake: [['stick', 'Zieh und lenk. Friss Streusel und werde länger.'], ['warn', 'Kopf gegen eine andere Schlange: Du platzt!'], ['cup', 'Wer am Ende am längsten ist, gewinnt.']],
   memory: [['tap', 'Deck zwei Karten auf.'], ['eye', 'Passen sie, darfst du nochmal. Sonst ist der andere dran.'], ['cup', 'Wer mehr Paare findet, gewinnt.']],
   cups: [['tap', 'Einer mischt: schnell Hut um Hut antippen, jeder Tipp tauscht.'], ['eye', 'Der andere behält den Stern im Blick und zeigt darauf.'], ['cup', 'Wer mehr Sterne findet, gewinnt.']],

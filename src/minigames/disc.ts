@@ -7,24 +7,26 @@ import { around, tree } from './backdrop';
 import { botDiff, botTraceOf, traceAt } from './botTrace';
 import { figure } from './kit3d';
 import { colorOf, hudTop, nameTag, ring } from './pad';
-import { courseOf, DISC, discBot, discFly, discThrow, laps, layoutAt, POINTS, roundThrow, strokeOf, throwOf, tossOf, type Flight, type Layout, type Pt, type Throw, type Toss } from './sims/disc';
+import { courseOf, DISC, discBot, discFly, discThrow, layoutAt, POINTS, roundThrow, strokeOf, throwOf, tossOf, type Flight, type Layout, type Pt, type Stroke, type Throw, type Toss } from './sims/disc';
 import { Particles, Stage3D } from './stage3d';
 import type { MgStart } from './types';
 
 /** Weicher Bogen, straffer Schuss */
 const LOOK = ['#3a9bff', '#ef476f'];
-/** So weit lässt sich die Scheibe vom Werfer wegziehen, bevor sie losfliegt */
-const LEASH = 3.4;
+/** So weit gibt die Scheibe dem Finger nach. Sie bleibt nah am Start, damit der Flug dort beginnt, wo man sie sieht */
+const LEASH = 0.7;
+/** Höhe der Scheibe beim Abwurf, dort liegt auch die Vorschau */
+const HIGH = 1.05;
 /** In der Hand ist sie größer als im Flug, damit man sie wabbeln sieht */
 const HELD = 1.75;
 /** Hier hängt sie, solange keiner zieht: vor der Figur */
-const REST = DISC.z0 - 0.75;
+const REST = DISC.z0 - 0.6;
 const BASKET = ['#2bb673', '#3a86ff', '#ef476f'];
 const START_X = [0, -2.1, 2.1, -4];
 /** Quer stehen alle über der eigenen Figur, darunter liegt das Kreisfeld */
 const START_WIDE = [0, 1.9, 3.7, -1.9];
 
-/** Kreiselwurf: Jeder wirft auf dieselben Körbe. Die Handbewegung formt den Flug, er steht beim Abwurf fest (siehe sims/disc.ts) */
+/** Kreiselwurf: Jeder wirft auf dieselben Körbe. Sie fliegt die gezogene Linie, doppelt so groß (siehe sims/disc.ts) */
 export const disc: MgStart = (ctx) => {
   const ids = ctx.teams.flat();
   const me = ctx.watch || !ids.includes(ctx.me) ? '' : ctx.me;
@@ -114,7 +116,7 @@ export const disc: MgStart = (ctx) => {
     const p = people.find((q) => q.id === id)!;
     const lay = layoutAt(course, t);
     const fl = discFly(lay, w);
-    const from = at ?? new THREE.Vector3(p.x, 1.05, DISC.z0);
+    const from = at ?? new THREE.Vector3(p.x, HIGH, DISC.z0);
     // Die Scheibe hing schon ein Stück weiter vorn: von dort auf die Bahn einschwenken
     let u0 = 0;
     if (at) {
@@ -127,15 +129,15 @@ export const disc: MgStart = (ctx) => {
     const s0 = fl.path[Math.round(u0 * (fl.path.length - 1))];
     const g = spare.get(id)?.pop() ?? makeDisc(p.color);
     g.scale.setScalar(id === me ? 1 : 0.75);
-    flies.push({ id, t, fl, w, g, from: from.clone().sub(new THREE.Vector3(s0.x, 1.05, s0.z)), u0, big: id === me, down: false, k: fl.hit, lay });
+    flies.push({ id, t, fl, w, g, from: from.clone().sub(new THREE.Vector3(s0.x, HIGH, s0.z)), u0, big: id === me, down: false, k: fl.hit, lay });
     p.swing = 1;
     return fl;
   };
   const inHand = me ? makeDisc(colorOf(ctx, me)) : null;
   /** Wo die eigene Scheibe hängt, wohin sie will, wie schnell sie schwingt */
-  const hold = { p: new THREE.Vector3(0, 1.05, REST), to: new THREE.Vector3(), v: new THREE.Vector3() };
+  const hold = { p: new THREE.Vector3(0, HIGH, REST), to: new THREE.Vector3(), v: new THREE.Vector3() };
 
-  // Drall: Drei Bögen um die Scheibe leuchten nacheinander auf
+  // Drall: Beim Drehen leuchten drei Bögen um die Scheibe nacheinander auf. Alle drei: geladen
   const spinRing = new THREE.Group();
   const arcs = [0, 1, 2].map((i) => {
     const k = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.11, 6, 16, Math.PI * 0.56), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true }));
@@ -154,6 +156,21 @@ export const disc: MgStart = (ctx) => {
     sc.add(d);
     return d;
   });
+
+  // Vorschau: Dort fliegt sie hin, wenn man jetzt loslässt
+  const plan = Array.from({ length: 24 }, () => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthTest: false }));
+    d.visible = false;
+    d.renderOrder = 6;
+    sc.add(d);
+    return d;
+  });
+  const goalRing = ring(0.55, '#ffffff', 0.16);
+  (goalRing.material as THREE.MeshBasicMaterial).depthTest = false;
+  goalRing.renderOrder = 6;
+  goalRing.visible = false;
+  sc.add(goalRing);
+  let planned = 0;
 
   const pops: { s: THREE.Sprite; t: number }[] = [];
   const pop = (at: THREE.Vector3, text: string, color: string, big: boolean) => {
@@ -182,7 +199,7 @@ export const disc: MgStart = (ctx) => {
     for (const b of baskets) b.label.position.set(back.x * 0.6, 2.35, back.z * 0.6);
   });
 
-  const hud = hudTop(st.hud, DISC.duration / 1000, me ? 'Zieh die Scheibe zum Korb und lass los!' : '');
+  const hud = hudTop(st.hud, DISC.duration / 1000, me ? 'Sie fliegt deine Linie, doppelt so weit!' : '');
 
   // ---------- Eingabe: Die Scheibe hängt am Finger, loslassen wirft ----------
   const t0 = ctx.start ?? performance.now();
@@ -198,7 +215,9 @@ export const disc: MgStart = (ctx) => {
   let run = 0;
   let still = 0;
   let last = -9999;
-  let shownLaps = 0;
+  /** So viel wurde in diesem Zug höchstens gedreht */
+  let most = 0;
+  let lit3 = 0;
   const tosses: Toss[] = [];
   let landed = 0;
   const spin = () => Math.abs(sum) / (Math.PI * 2);
@@ -209,7 +228,7 @@ export const disc: MgStart = (ctx) => {
     sum = run = 0;
     dir = null;
     pts = [];
-    shownLaps = 0;
+    most = lit3 = 0;
   };
   const down = (e: PointerEvent) => {
     if ((e.target as Element).closest?.('button') || pid !== null) return;
@@ -217,12 +236,16 @@ export const disc: MgStart = (ctx) => {
     if (gtime() < 0) return;
     pid = e.pointerId;
     reset();
+    // Der Hinweis vom Anfang soll beim Zielen keinen Korb verdecken
+    if (!tosses.length) st.hud.querySelector<HTMLElement>('.hudmsg')!.hidden = true;
     anchor = { x: e.clientX, y: e.clientY };
     pts.push({ ...anchor, t: e.timeStamp });
   };
   const track = (x: number, y: number, t: number) => {
+    const old = pts.at(-1);
+    if (old && Math.hypot(x - old.x, y - old.y) < 2) return;
     pts.push({ x, y, t });
-    if (pts.length > 160) pts.shift();
+    if (pts.length > 900) pts.shift();
     const dx = x - anchor.x;
     const dy = y - anchor.y;
     if (Math.hypot(dx, dy) < 9) return;
@@ -241,13 +264,15 @@ export const disc: MgStart = (ctx) => {
     }
     dir = d;
     anchor = { x, y };
-    const n = laps(spin());
-    if (n > shownLaps) {
-      sfx.count();
-      vibrate(14 + n * 8);
-      people[0].swing = 0.5;
+    most = Math.max(most, spin());
+    const n = Math.min(3, Math.floor((spin() / DISC.loaded) * 3));
+    if (n > lit3 && spin() > 0.3) {
+      if (n === 3) sfx.plus();
+      else sfx.count();
+      vibrate(n === 3 ? 35 : 12);
+      if (n === 3) people[0].swing = 0.5;
     }
-    shownLaps = n;
+    lit3 = n;
   };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
@@ -256,10 +281,9 @@ export const disc: MgStart = (ctx) => {
     for (const q of all.length ? all : [e]) track(q.clientX, q.clientY, q.timeStamp);
   };
   const ray = new THREE.Raycaster();
-  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const chest = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.05);
+  const chest = new THREE.Plane(new THREE.Vector3(0, 1, 0), -HIGH);
   const px = (x: number, z: number) => {
-    const p = new THREE.Vector3(x, 0, z).project(st.camera);
+    const p = new THREE.Vector3(x, HIGH, z).project(st.camera);
     const r = ctx.root.getBoundingClientRect();
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
   };
@@ -275,44 +299,48 @@ export const disc: MgStart = (ctx) => {
     const len = Math.hypot(f.x - o.x, f.y - o.y);
     return { o, len, fx: (f.x - o.x) / len, fy: (f.y - o.y) / len };
   };
+  /** Was gerade geworfen würde: Der Zug wird auf dem Bildschirm verdoppelt, dort landet sie */
+  const aim = (now: number): { k: Stroke; w: Throw } | null => {
+    const end = pts.at(-1);
+    if (!end) return null;
+    const f = field();
+    const list: Pt[] = [...pts, { ...end, t: Math.max(now, end.t) }].map((q) => ({ u: (q.x * -f.fy + q.y * f.fx) / f.len, v: (q.x * f.fx + q.y * f.fy) / f.len, t: q.t }));
+    const k = strokeOf(list, spin() >= DISC.loaded, most > 0.6);
+    if (!k) return null;
+    const z = DISC.zoom * f.len;
+    const at = under(f.o.x + (k.dv * f.fx - k.du * f.fy) * z, f.o.y + (k.dv * f.fy + k.du * f.fx) * z, chest);
+    const a = at && Math.atan2(at.x, DISC.z0 - at.z);
+    if (!at || a === null || Math.abs(a) > 1.25) return null;
+    return { k, w: roundThrow(discThrow(k, a, Math.hypot(at.x, DISC.z0 - at.z))) };
+  };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     pid = null;
     const T = gtime();
-    const f = field();
-    const turns = spin();
-    const list: Pt[] = pts.map((q) => ({ u: (q.x * -f.fy + q.y * f.fx) / f.len, v: (q.x * f.fx + q.y * f.fy) / f.len, t: q.t }));
-    const end = pts.at(-1);
-    const moved = pts.length > 2 && end && Math.hypot(end.x - pts[0].x, end.y - pts[0].y) + Math.abs(sum) * 20 > 14;
+    const shot = aim(e.timeStamp);
+    const loaded = spin() >= DISC.loaded;
     reset();
-    if (T < 0 || T >= DISC.duration || !end || !moved) return;
-    if (e.timeStamp - end.t > 160) return hud.say('Loslassen, solange der Finger noch zieht!', 1500);
-    const k = strokeOf(list, turns);
-    if (!k) return hud.say('Zieh sie in Richtung der Körbe!', 1500);
-    // Richtung auf dem Bildschirm, gesehen von der Abwurfstelle, als Winkel auf der Wiese
-    const g = Math.hypot(k.du, k.dv);
-    const at = under(f.o.x + ((k.dv * f.fx - k.du * f.fy) / g) * 60, f.o.y + ((k.dv * f.fy + k.du * f.fx) / g) * 60, ground);
-    const ang = at && Math.atan2(at.x, DISC.z0 - at.z);
-    if (ang === null || Math.abs(ang) > 1.2) return hud.say('Zieh sie in Richtung der Körbe!', 1500);
+    if (T < 0 || T >= DISC.duration) return;
+    if (!shot) return hud.say('Zieh sie nach oben, zu den Körben!', 1500);
     if (T - last < DISC.again) return;
     last = T;
-    const w = roundThrow(discThrow(k, ang));
+    const { w } = shot;
     const fl = launch(me, T, w, hold.p);
     tosses.push(tossOf(T, fl.hit, w));
     sfx.step();
     vibrate(24);
     send(true);
     // Zeigen, was es geworden ist
-    const kind = w.e > 0.35 ? 'Sie eiert!' : w.s > 0.6 ? 'Straffer Schuss!' : Math.abs(w.b) > 0.7 ? 'Weiter Bogen!' : '';
-    const tight = w.s > 0.6;
-    if (kind) pop(turned ? new THREE.Vector3(2.4, 2.6, DISC.z0 - 3) : new THREE.Vector3(0, 2.6, DISC.z0), kind, w.e > 0.35 ? '#ffffff' : tight ? '#ff8fab' : '#8fd3ff', false);
-    help?.classList.toggle('a', !tight && Math.abs(w.b) > 0.4);
+    const tight = w.s > 0.5;
+    const wide = Math.abs(w.b) > 0.55;
+    if (tight || wide) pop(turned ? new THREE.Vector3(2.4, 2.6, DISC.z0 - 3) : new THREE.Vector3(0, 2.6, DISC.z0), tight ? 'Straffer Schuss!' : 'Weiter Bogen!', tight ? '#ff8fab' : '#8fd3ff', false);
+    help?.classList.toggle('a', !tight && wide);
     help?.classList.toggle('b', tight);
     Object.assign(trail, { p: fl.path, from: T, ms: fl.ms, u0: flies.at(-1)!.u0, c: LOOK[tight ? 1 : 0] });
-    if (w.e > 0.35 && ++shaky < 4) hud.say('Erst drehen, dann schnell ziehen: So fliegt sie ruhig.', 1900);
-    else if (w.r < 6 && fl.hit < 0) hud.say('Zu kurz! Weiter oder schneller ziehen.', 1500);
+    if (loaded && !tight && !wide && ++slow < 4) hud.say('Für den straffen Schuss nach dem Drehen schneller ziehen!', 1900);
+    else if (w.r < 5 && fl.hit < 0) hud.say('Zu kurz! Zieh etwas weiter nach oben.', 1500);
   };
-  let shaky = 0;
+  let slow = 0;
   const lost = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     pid = null;
@@ -325,7 +353,7 @@ export const disc: MgStart = (ctx) => {
   if (me) {
     help = document.createElement('div');
     help.className = 'tosshelp';
-    help.innerHTML = `<div><svg viewBox="0 0 44 44"><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="${LOOK[0]}" stroke-width="4.500" stroke-linecap="round"/><path d="M24 1l11 5-9 8z" fill="${LOOK[0]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Im Bogen ziehen<b>weiter Bogen</b></span></div><div><svg viewBox="0 0 44 44"><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#1d1b26" stroke-width="7.500" stroke-linecap="round"/><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#ffd166" stroke-width="3.500" stroke-linecap="round"/><path d="M22 26V10" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M22 26V10" stroke="${LOOK[1]}" stroke-width="4.500" stroke-linecap="round"/><path d="M15 11l7-9 7 9z" fill="${LOOK[1]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Drehen, dann schnell<b>straffer Schuss</b></span></div>`;
+    help.innerHTML = `<div><svg viewBox="0 0 44 44"><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M14 40C2 26 8 10 27 7" fill="none" stroke="${LOOK[0]}" stroke-width="4.500" stroke-linecap="round"/><path d="M24 1l11 5-9 8z" fill="${LOOK[0]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Im Bogen ziehen<b>weiter Bogen</b></span></div><div><svg viewBox="0 0 44 44"><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#1d1b26" stroke-width="7.500" stroke-linecap="round"/><path d="M22 41a9 9 0 1 1 9-9q0 3-1 5" fill="none" stroke="#ffd166" stroke-width="3.500" stroke-linecap="round"/><path d="M22 26V10" stroke="#1d1b26" stroke-width="9" stroke-linecap="round"/><path d="M22 26V10" stroke="${LOOK[1]}" stroke-width="4.500" stroke-linecap="round"/><path d="M15 11l7-9 7 9z" fill="${LOOK[1]}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Drehen, dann schnell hoch<b>straffer Schuss</b></span></div>`;
     ctx.root.append(help);
     ctx.root.style.touchAction = 'none';
     ctx.root.addEventListener('pointerdown', down);
@@ -400,12 +428,12 @@ export const disc: MgStart = (ctx) => {
       const off = Math.max(0, 1 - Math.min(1, u) * 2.2) ** 2;
       const miss = f.fl.hit < 0;
       // Ein weicher Bogen steigt, ein straffer Schuss bleibt flach
-      const high = 1.05 + Math.sin(Math.min(1, u) * Math.PI) * (1.5 - f.w.s * 1.35);
+      const high = HIGH + Math.sin(Math.min(1, u) * Math.PI) * (f.w.s ? 0.15 : 0.9);
       const air = u < 1 ? 1 : 0;
       f.g.visible = true;
       f.g.scale.setScalar(f.big ? 1.1 + (HELD - 1.1) * off : 0.75);
-      f.g.position.set(p0.x + (p1.x - p0.x) * w + f.from.x * off, (u < 1 ? high : miss ? Math.max(0.12, 1.05 - (u - 1) * f.fl.ms * 0.004) : 1) + f.from.y * off, p0.z + (p1.z - p0.z) * w + f.from.z * off);
-      const shake = air * (f.w.e * 0.75 + (1 - f.w.s) * 0.14);
+      f.g.position.set(p0.x + (p1.x - p0.x) * w + f.from.x * off, (u < 1 ? high : miss ? Math.max(0.12, HIGH - (u - 1) * f.fl.ms * 0.004) : 1) + f.from.y * off, p0.z + (p1.z - p0.z) * w + f.from.z * off);
+      const shake = air * (1 - f.w.s) * 0.12;
       f.g.rotation.set(Math.sin(T * 0.027) * shake, u < 1.3 ? -Math.sign(f.w.b || 1) * T * (0.012 + f.w.s * 0.016) : f.g.rotation.y, Math.cos(T * 0.027) * shake - air * f.w.b * 0.22);
       if (u >= 1 && !f.down) {
         f.down = true;
@@ -429,7 +457,7 @@ export const disc: MgStart = (ctx) => {
           fx.burst(v, ['#5bb75b', '#3f9d56'], f.big ? 12 : 5, 2.4, 6, 0.8);
           if (f.big) {
             sfx.thud();
-            if (Math.abs(f.w.b) < 0.6) hud.say('Baum! Zieh im Bogen, dann geht es außen herum.', 1700);
+            if (Math.abs(f.w.b) < 0.55) hud.say('Baum! Zieh im Bogen, dann geht es außen herum.', 1700);
           }
         } else if (f.big) sfx.tap();
       }
@@ -464,8 +492,8 @@ export const disc: MgStart = (ctx) => {
       const active = pid !== null && pts.length > 0;
       const ready = T - last >= DISC.again && ms < DISC.duration;
       if (active && performance.now() - still > 350) sum *= Math.exp(-dt * 1.6);
-      const n = laps(spin());
-      hold.to.set(0, 1.05, REST);
+      const load = Math.min(1, spin() / DISC.loaded);
+      hold.to.set(0, HIGH, REST);
       if (active) {
         const q = pts[pts.length - 1];
         const g = under(q.x, q.y, chest);
@@ -476,12 +504,12 @@ export const disc: MgStart = (ctx) => {
         }
       }
       if (!ready) {
-        hold.p.set(0, 1.05, REST);
+        hold.p.set(0, HIGH, REST);
         grow = 0;
         hold.v.set(0, 0, 0);
       } else {
         // Feder: Ohne Drall schwappt sie nach, mit Drall liegt sie ruhig
-        const damp = 13 + n * 5;
+        const damp = 13 + load * 12;
         for (let i = 0; i < 2; i++) {
           v.copy(hold.to).sub(hold.p).multiplyScalar(300).addScaledVector(hold.v, -damp);
           hold.v.addScaledVector(v, dt / 2);
@@ -493,21 +521,46 @@ export const disc: MgStart = (ctx) => {
       inHand.scale.setScalar(HELD * grow * (1 + Math.sin(grow * Math.PI) * 0.25));
       inHand.position.copy(hold.p);
       const lim = (k: number) => Math.max(-0.9, Math.min(0.9, k));
-      const wob = 1 / (1 + n * 0.8);
+      const wob = 1 - load * 0.75;
       inHand.rotation.x += (lim(hold.v.z * 0.05) * wob + Math.sin(time * 11) * 0.16 * wob - inHand.rotation.x) * Math.min(1, dt * 16);
       inHand.rotation.z += (lim(-hold.v.x * 0.05) * wob + Math.cos(time * 9) * 0.16 * wob - inHand.rotation.z) * Math.min(1, dt * 16);
-      whirl += dt * (active ? 2 + Math.min(3, spin()) * 9 : 0.8) * (Math.sign(sum) || 1);
+      whirl += dt * (active ? 2 + load * 22 : 0.8) * (Math.sign(sum) || 1);
       inHand.rotation.y = -whirl;
       spinRing.visible = ready && active && spin() > 0.3;
       if (spinRing.visible) {
         spinRing.position.copy(hold.p);
         spinRing.rotation.y = -whirl * 0.35;
+        spinRing.scale.setScalar(load === 1 ? 1.12 + Math.sin(time * 14) * 0.07 : 1);
         arcs.forEach((k, i) => {
-          const on = i < n;
+          const on = load * 3 >= i + 1;
           const mat = k.material as THREE.MeshBasicMaterial;
-          mat.color.set(on ? '#ffc928' : '#ffffff');
-          mat.opacity = on ? 1 : 0.35 + (i === n ? 0.4 * (spin() % 1) : 0);
+          mat.color.set(load === 1 ? LOOK[1] : on ? '#ffc928' : '#ffffff');
+          mat.opacity = on ? 1 : 0.4;
         });
+      }
+      // Vorschau: beim Kreisen verschwindet sie, sonst zeigt sie den ganzen Flug
+      const now = active && ready ? aim(performance.now()) : null;
+      planned = now && now.k.len > 0.09 && Math.abs(now.w.b) < 2.4 ? Math.min(1, planned + dt * 7) : now ? Math.max(0, planned - dt * 12) : 0;
+      const seen = now && planned > 0.25 ? discFly(cur, now.w) : null;
+      const tint = LOOK[now?.w.s ? 1 : 0];
+      const len = seen ? seen.path.length - 1 : 0;
+      plan.forEach((d, i) => {
+        // Gleicher Abstand, egal wie weit sie fliegt; die ersten Punkte lägen unter der Scheibe
+        const at = seen?.path[4 + i * 3];
+        d.visible = !!at && 4 + i * 3 < len;
+        if (!d.visible || !at) return;
+        d.position.set(at.x, HIGH, at.z);
+        const mat = d.material as THREE.MeshBasicMaterial;
+        mat.color.set(tint);
+        mat.opacity = planned;
+      });
+      goalRing.visible = !!seen && !seen.tree;
+      if (seen && goalRing.visible) {
+        const at = seen.hit >= 0 ? cur.baskets[seen.hit] : seen.path[len];
+        goalRing.position.set(at.x, HIGH, at.z);
+        goalRing.scale.setScalar((seen.hit >= 0 ? 1.9 : 1) * (1 + Math.sin(time * 9) * 0.06));
+        (goalRing.material as THREE.MeshBasicMaterial).color.set(seen.hit >= 0 ? '#ffc928' : tint);
+        (goalRing.material as THREE.MeshBasicMaterial).opacity = planned;
       }
       const gone = (T - trail.from - trail.ms) / 1900;
       dots.forEach((d, i) => {
@@ -515,7 +568,7 @@ export const disc: MgStart = (ctx) => {
         const at = trail.p[Math.round(u * (trail.p.length - 1))];
         d.visible = !!at && u > trail.u0 && gone < 1 && (T - trail.from) / trail.ms > (u - trail.u0) / (1 - trail.u0);
         if (!d.visible) return;
-        d.position.set(at.x, 0.2, at.z);
+        d.position.set(at.x, HIGH - 0.1, at.z);
         const mat = d.material as THREE.MeshBasicMaterial;
         mat.color.set(trail.c);
         mat.opacity = 0.85 * Math.min(1, 1 - Math.max(0, gone));

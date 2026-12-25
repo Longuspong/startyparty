@@ -3,10 +3,10 @@ import { makeRng } from '../../core/rng';
 import { bySkill, simRng, type BotTrace } from '../botTrace';
 
 /*
- * Kreiselwurf: Die Scheibe hängt wabbelig am Finger, und die Handbewegung formt den Flug.
- * Ein kurzer Bogen von unten bis zur Bildmitte wird ein weiter Bogen, außen um Bäume herum.
- * Erst drehen und dann schnell nach oben durchziehen wird ein straffer, gerader Schuss, mitten durch ein Tor aus Bäumen.
- * Schnell ohne Drehen eiert. Gezielt wird mit der Richtung vom Anfang des Zugs bis zum Loslassen.
+ * Kreiselwurf: Die Scheibe fliegt genau die Linie, die der Finger zieht, nur doppelt so groß.
+ * Ein kurzer Bogen von unten bis zur Bildmitte wird ein weiter Bogen, außen um Bäume herum. Tempo spielt dabei keine Rolle.
+ * Erst einmal ganz drehen und dann schnell und gerade nach oben durchziehen wird ein straffer Schuss: quer über die ganze Wiese.
+ * Drehen allein macht noch keinen straffen Schuss: Wer danach im Bogen oder langsam zieht, bekommt seinen Bogen.
  * Drei Körbe: nah, mittel, fern. Alle paar Sekunden stehen Körbe und Bäume neu, für alle gleich.
  * Der ganze Flug steht im Moment des Abwurfs fest. Reine Rechnung ohne Grafik (für Handy, Bots und Tests).
  */
@@ -16,65 +16,39 @@ export const DISC = {
   phase: 9000,
   /** Abwurfstelle, geworfen wird Richtung -z */
   z0: 7,
-  /** Weite: schwächster und stärkster Zug, dazu etwas je Umdrehung */
-  reach: [5.6, 15.6],
-  lap: 0.35,
-  /** Wie ruhig und straff sie nach 0 bis 3 Umdrehungen fliegt: Die erste bringt am meisten */
-  calm: [0, 0.42, 0.52, 0.6],
+  /** So viel größer als die gezogene Linie ist der Flug */
+  zoom: 2,
+  /** Weiter fliegt sie nicht. Ein straffer Schuss geht immer so weit */
+  far: 17,
+  /** Ab so vielen Umdrehungen ist sie geladen: Dann wird ein schneller, gerader Zug zum straffen Schuss */
+  loaded: 0.86,
+  /** Schnell: Wiesen je Sekunde. Gerade: höchstens so krumm (Bogenmaß) */
+  quick: 1.5,
+  straight: 0.85,
   /** Tempo: weicher Bogen, straffer Schuss */
-  speed: [9, 21],
+  speed: [10, 21],
   /** So nah muss die Scheibe an die Mitte von Korb oder Baum */
   basket: 0.9,
   tree: 0.6,
-  /** So weit pendelt eine eiernde Scheibe zur Seite */
-  sway: 1.3,
   /** Seitlich ist hier Schluss */
   W: 5.6,
   /** Mindestabstand zwischen zwei Würfen (ms) */
   again: 450,
   /** Kürzer als dieser Zug (Anteil der Wiese) ist kein Wurf */
-  min: 0.05,
+  min: 0.06,
 };
 export const POINTS = [1, 2, 3];
 const DIST = [[6, 7], [10, 11], [13.2, 14.2]];
 const SPREAD = [2.7, 3.1, 3];
 /** Tor aus zwei Bäumen: So weit steht jeder neben der Mitte */
 const GATE = 1.5;
-const clamp = (v: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 
-/** Was der Finger gemacht hat: Länge des letzten Zugs (1 = ganze Wiese), Tempo (Wiesen je Sekunde), Krümmung (Bogenmaß, plus = nach rechts), Umdrehungen davor */
-export interface Stroke {
-  len: number;
-  v: number;
-  bow: number;
-  spin: number;
-}
-/** Ein Wurf: Winkel zum Ziel (0 = geradeaus, plus = rechts), Weite, Bogen (Bogenmaß, plus = nach rechts), wie stark er eiert, wie straff er ist */
+/** Ein Wurf: Winkel zum Ziel (0 = geradeaus, plus = rechts), Weite, Bogen (Bogenmaß, plus = nach rechts), straff (1) oder weich (0) */
 export interface Throw {
   a: number;
   r: number;
   b: number;
-  e: number;
   s: number;
-}
-export const laps = (spin: number) => Math.min(3, Math.floor(spin + 0.14));
-
-/** Aus der Handbewegung wird ein Wurf */
-export function discThrow(k: Stroke, a: number): Throw {
-  const quick = clamp((k.v - 0.5) / 3);
-  const far = clamp((k.len - 0.08) / 0.5);
-  const n = laps(k.spin);
-  const s = clamp(0.5 * quick + DISC.calm[n]);
-  // Niemand zieht ganz gerade: Ein wenig Krümmung zählt nicht, nach dem Drehen etwas mehr
-  const free = 0.18 + 0.1 * Math.min(2, n);
-  const bow = Math.sign(k.bow) * Math.max(0, Math.abs(k.bow) - free);
-  return {
-    a,
-    r: DISC.reach[0] + (DISC.reach[1] - DISC.reach[0]) * (0.55 * quick + 0.45 * far) + DISC.lap * n,
-    b: clamp(bow * 1.7, -2.1, 2.1) * (1 - 0.8 * s),
-    e: clamp(quick * 1.3 - 0.35 - 2.1 * DISC.calm[n]),
-    s,
-  };
 }
 
 /** Fingerpunkte: u nach rechts, v zum Ziel hin (1 = ganze Wiese), t in ms */
@@ -83,37 +57,64 @@ export interface Pt {
   v: number;
   t: number;
 }
-/** Der Zug vor dem Loslassen: vom tiefsten Punkt an, das Drehen davor zählt nicht dazu. null = kein Wurf */
-export function strokeOf(pts: Pt[], spin: number): (Stroke & { du: number; dv: number }) | null {
-  const end = pts.at(-1);
-  if (!end) return null;
-  let i0 = pts.length - 1;
-  for (let i = pts.length - 2; i >= 0; i--) {
-    if (end.t - pts[i].t > 700 || pts[i].v > pts[i0].v + 0.03) break;
+/** Der gezogene Zug: vom Anfang zum Finger, wie krumm er ist (Bogenmaß, plus = nach rechts), straff oder nicht */
+export interface Stroke {
+  du: number;
+  dv: number;
+  len: number;
+  bow: number;
+  tight: boolean;
+}
+
+/** Wie krumm ist die Linie? Aus der Fläche zwischen Linie und Sehne: Zittern und Tempo ändern daran nichts */
+function bowOf(pts: Pt[], from: number) {
+  const a = pts[from];
+  const e = pts[pts.length - 1];
+  const c2 = (e.u - a.u) ** 2 + (e.v - a.v) ** 2;
+  if (c2 < 1e-6) return 0;
+  let area = 0;
+  for (let i = from + 1; i < pts.length; i++) area += (pts[i - 1].u - a.u) * (pts[i].v - a.v) - (pts[i].u - a.u) * (pts[i - 1].v - a.v);
+  const q = Math.abs(area) / 2 / c2;
+  // Kreisabschnitt: Fläche durch Sehne im Quadrat = (b - sin b) / (8 sin²(b/2))
+  let [lo, hi] = [0, 2.6];
+  for (let i = 0; i < 16; i++) {
+    const b = (lo + hi) / 2;
+    if ((b - Math.sin(b)) / (8 * Math.sin(b / 2) ** 2) < q) lo = b;
+    else hi = b;
+  }
+  return -Math.sign(area) * lo;
+}
+
+/** Der Zug bis zum Finger. Er beginnt am tiefsten Punkt, nach dem Kreisen am tiefsten Punkt des letzten Kreises. null = kein Wurf */
+export function strokeOf(pts: Pt[], loaded: boolean, circled = loaded): Stroke | null {
+  const n = pts.length - 1;
+  if (n < 1) return null;
+  const end = pts[n];
+  let i0 = n;
+  for (let i = n - 1; i >= 0; i--) {
+    if (circled && end.v - pts[i0].v > 0.12 && pts[i].v > pts[i0].v + 0.05) break;
     if (pts[i].v < pts[i0].v) i0 = i;
   }
-  // Aus dem Kreis heraus ist das erste Stück noch krumm
-  if (laps(spin) >= 1) {
-    const cut = pts[i0].v + (end.v - pts[i0].v) * 0.25;
-    while (i0 < pts.length - 2 && pts[i0].v < cut) i0++;
+  const chord = (k: number) => {
+    const [du, dv] = [end.u - pts[k].u, end.v - pts[k].v];
+    return { du, dv, len: Math.hypot(du, dv) };
+  };
+  const all = chord(i0);
+  if (all.len < DISC.min) return null;
+  if (loaded) {
+    // Aus dem Kreis heraus ist das erste Stück noch krumm: Fürs Zielen zählt der gerade Rest
+    let k = i0;
+    while (k < n - 1 && pts[k].v < pts[i0].v + all.dv * 0.35) k++;
+    let j = n - 1;
+    while (j > i0 && end.t - pts[j].t < 150) j--;
+    const pace = chord(j).len / Math.max(0.016, (end.t - pts[j].t) / 1000);
+    if (pace >= DISC.quick && Math.abs(bowOf(pts, k)) < DISC.straight) return { ...chord(k), bow: 0, tight: true };
   }
-  const a = pts[i0];
-  const [du, dv] = [end.u - a.u, end.v - a.v];
-  const len = Math.hypot(du, dv);
-  if (len < DISC.min) return null;
-  let left = 0;
-  let right = 0;
-  for (let i = i0; i < pts.length; i++) {
-    const d = ((pts[i].u - a.u) * dv - (pts[i].v - a.v) * du) / len;
-    right = Math.max(right, d);
-    left = Math.max(left, -d);
-  }
-  // Tempo beim Loslassen zählt mehr als das des ganzen Zugs
-  let j = pts.length - 1;
-  while (j > i0 && end.t - pts[j].t < 90) j--;
-  const pace = (p: Pt) => Math.hypot(end.u - p.u, end.v - p.v) / Math.max(0.016, (end.t - p.t) / 1000);
-  return { len, v: 0.7 * pace(pts[j]) + 0.3 * pace(a), bow: (8 * (left - right)) / len, spin, du, dv };
+  return { ...all, bow: bowOf(pts, i0), tight: false };
 }
+
+/** Aus dem Zug wird ein Wurf: a und r führen dorthin, wo die vergrößerte Linie endet */
+export const discThrow = (k: Pick<Stroke, 'bow' | 'tight'>, a: number, r: number): Throw => (k.tight ? { a, r: DISC.far, b: 0, s: 1 } : { a, r: Math.min(DISC.far, r), b: k.bow, s: 0 });
 
 export interface Spot {
   x: number;
@@ -153,10 +154,7 @@ export function discFly(L: Pick<Layout, 'baskets' | 'trees'>, w: Throw): Flight 
     const h = w.a - half + (w.b * (i - 0.5)) / steps;
     x += (Math.sin(h) * long) / steps;
     z -= (Math.cos(h) * long) / steps;
-    // Eiern: Sie pendelt immer weiter zur Seite
-    const u = i / steps;
-    const off = w.e * DISC.sway * u * Math.sin(u * Math.PI * 3.2);
-    const at = { x: x + Math.cos(h) * off, z: z + Math.sin(h) * off };
+    const at = { x, z };
     path.push(at);
     hit = L.baskets.findIndex((b) => (b.x - at.x) ** 2 + (b.z - at.z) ** 2 < DISC.basket ** 2);
     tree = hit < 0 && L.trees.some((b) => (b.x - at.x) ** 2 + (b.z - at.z) ** 2 < DISC.tree ** 2);
@@ -174,7 +172,7 @@ function plans(L: Pick<Layout, 'baskets' | 'trees'>, k: number) {
   const d = Math.hypot(b.x, DISC.z0 - b.z);
   const S = 0.02;
   for (const bow of SHOTS) {
-    const w: Throw = bow ? { a: 0, r: d, b: bow, e: 0, s: 0.12 } : { a: 0, r: 16, b: 0, e: 0, s: 0.9 };
+    const w: Throw = bow ? { a: 0, r: d, b: bow, s: 0 } : { a: 0, r: DISC.far, b: 0, s: 1 };
     let from = 0;
     let run = 0;
     let best: Plan = { ...w, wide: 0 };
@@ -242,19 +240,19 @@ export const courseOf = (seed: number) => {
 export const layoutAt = (c: Layout[], ms: number) => c[Math.max(0, Math.min(c.length - 1, Math.floor(ms / DISC.phase)))];
 
 /** Ein Wurf für die anderen Geräte: Zeitpunkt (ms), getroffener Korb, dann alles, woraus der Flug entsteht */
-export type Toss = [t: number, hit: number, a: number, r: number, b: number, e: number, s: number];
+export type Toss = [t: number, hit: number, a: number, r: number, b: number, s: number];
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Gerundet, damit überall genau derselbe Flug herauskommt */
-export const roundThrow = (w: Throw): Throw => ({ a: r3(w.a), r: r3(w.r), b: r3(w.b), e: r3(w.e), s: r3(w.s) });
-export const tossOf = (t: number, hit: number, w: Throw): Toss => [Math.round(t), hit, w.a, w.r, w.b, w.e, w.s];
-export const throwOf = ([, , a, r, b, e, s]: Toss): Throw => ({ a, r, b, e, s });
+export const roundThrow = (w: Throw): Throw => ({ a: r3(w.a), r: r3(w.r), b: r3(w.b), s: w.s });
+export const tossOf = (t: number, hit: number, w: Throw): Toss => [Math.round(t), hit, w.a, w.r, w.b, w.s];
+export const throwOf = ([, , a, r, b, s]: Toss): Throw => ({ a, r, b, s });
 
 /** Ein Bot sucht sich den lohnendsten Korb und wirft wirklich, nur eben nie ganz genau */
 export function discBot(diff: Difficulty, seed: number, id: string): BotTrace<Toss[]> {
   const rng = simRng(seed, `disc:${id}`);
   const course = courseOf(seed);
   const sd = bySkill(diff, 0.135, 0.105, 0.065);
-  // Ein straffer Schuss braucht erst ein paar Umdrehungen
+  // Ein straffer Schuss braucht erst eine Umdrehung
   const wind = bySkill(diff, 1300, 1100, 900);
   const steps: [number, number][] = [];
   const tosses: Toss[] = [];
@@ -263,7 +261,7 @@ export function discBot(diff: Difficulty, seed: number, id: string): BotTrace<To
   for (;;) {
     const L = layoutAt(course, t);
     // Erwartete Punkte je Sekunde
-    let pick: Plan = { a: 0, r: 8, b: 0, e: 0, s: 0.2, wide: 0 };
+    let pick: Plan = { a: 0, r: 8, b: 0, s: 0, wide: 0 };
     let bv = -1;
     L.best.forEach((ps, k) =>
       ps.slice(0, 3).forEach((p) => {
@@ -279,7 +277,6 @@ export function discBot(diff: Difficulty, seed: number, id: string): BotTrace<To
       a: pick.a + rng.gauss(0, sd),
       r: pick.r * (1 + rng.gauss(0, sd * 0.8)),
       b: pick.b && pick.b + rng.gauss(0, sd * 2),
-      e: pick.b ? 0 : clamp(rng.gauss(0, sd * 2)),
       s: pick.s,
     });
     const f = discFly(L, w);
