@@ -1063,7 +1063,7 @@ describe('Kategorien', () => {
     expect(duel).toContain('rps');
     expect(duel).toContain('hockey');
     // Reine Duelle: nur, wenn genau zwei gegeneinander spielen
-    for (const g of ['memory', 'cups', 'dig', 'foam', 'volley', 'paint']) {
+    for (const g of ['memory', 'cups', 'dig', 'foam', 'volley']) {
       expect(duel).toContain(g);
       expect([...ffa, ...two, ...one]).not.toContain(g);
     }
@@ -1073,7 +1073,7 @@ describe('Kategorien', () => {
     expect(one).not.toContain('reaction');
     expect([...one].sort()).toEqual(['decoy', 'frost', 'mole', 'pillow', 'pinball', 'statue']);
     expect(two).toEqual(expect.arrayContaining(['lift', 'lamp', 'seesaw']));
-    for (const g of ['flap', 'snake', 'disc']) {
+    for (const g of ['flap', 'snake', 'disc', 'paint']) {
       expect(duel).toContain(g);
       expect(ffa).toContain(g);
       expect([...two, ...one]).not.toContain(g);

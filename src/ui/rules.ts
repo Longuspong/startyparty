@@ -57,7 +57,7 @@ export const STEPS: Record<string, [Step, Step, Step]> = {
   dig: [['tap', 'Grabt abwechselnd ein Feld auf.'], ['eye', 'Die Zahl sagt, wie viele Schritte es zum Schatz sind.'], ['cup', 'Wer zuerst zwei Schätze hat, gewinnt.']],
   foam: [['tap', 'Stich: Der andere muss einen Schritt zurück.'], ['warn', 'Abwehren ohne Stich: Du stehst offen da, und ein Treffer zählt doppelt!'], ['cup', 'Wer den anderen zweimal ins Wasser schubst, gewinnt.']],
   volley: [['side', 'Zieh den Finger, deine Figur läuft mit.'], ['eye', 'Stell dich unter den Ball. Köpfen geht von allein.'], ['cup', 'Fünf Punkte gewinnen.']],
-  paint: [['stick', 'Zieh und lauf: Du malst mit den Füßen.'], ['eye', 'Umrundest du eine Fläche, füllt sie sich ganz.'], ['cup', 'Wer am Ende mehr vom Blatt hat, gewinnt.']],
+  paint: [['hold', 'Halten malt, schieben bewegt die Düse. Loslassen füllt den Tank.'], ['eye', 'Alle 10 Sekunden ein Ruck: Die Mitte platzt zum Stern, der Rand wird leer.'], ['cup', 'Wer am Ende die größte Fläche hat, gewinnt.']],
   bike: [['hold', 'Rechts Gas, links Bremse. Mehr gibt es nicht.'], ['warn', 'Lande gerade auf beiden Rädern.'], ['cup', 'Wer zuerst im Ziel ist, gewinnt.']],
 };
 

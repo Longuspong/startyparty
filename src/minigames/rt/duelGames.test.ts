@@ -6,13 +6,12 @@ import { CP, CUPS, CW, cupsSim, mixInput, pairOf, PAIRS, pickInput } from './cup
 import { candidates, DGW, DIG, digInput, digSim, DP, stepsTo } from './digSim';
 import { FOAM, foamInput, foamSim, FS, FW } from './foamSim';
 import { cardOf, MEM, memInput, memorySim, MP, MW } from './memorySim';
-import { fillLoops, packCells, PAINT, paintSim, PTW, stamp, unpackCells } from './paintSim';
 import { cleanInput, type RtInput, type RtSim } from './types';
 import { targetX, tempo, VOL, volleyInput, volleySim, VP, VW, zone } from './volleySim';
 
 const DT = 1 / 30;
 const DUEL = [['a'], ['b']];
-const GAMES = ['memory', 'cups', 'dig', 'foam', 'volley', 'paint'];
+const GAMES = ['memory', 'cups', 'dig', 'foam', 'volley'];
 
 function play(id: string, seed: number, lv: [Difficulty, Difficulty] = ['medium', 'medium']) {
   const def = MG_BY_ID[id];
@@ -231,47 +230,5 @@ describe('Strandball', () => {
     expect(s.p[DUEL[1 - serve][0]][4]).toBe(1);
     // Wer den Punkt verloren hat, bekommt den Ball
     expect(go(other, VOL.pause + 0.1).w[VW.serve]).toBe(serve);
-  });
-});
-
-describe('Klecks-Duell', () => {
-  it('Blatt packen und auspacken', () => {
-    const r = makeRng(3);
-    const c = Uint8Array.from({ length: PAINT.cols * PAINT.rows }, () => r.int(0, 2));
-    const d = new Uint8Array(c.length);
-    const p = JSON.parse(JSON.stringify(packCells(c))) as number[];
-    unpackCells(p, 0, d);
-    expect([...d]).toEqual([...c]);
-    expect(p.length).toBeLessThan(80);
-  });
-  it('ein geschlossener Kreis füllt sich, auch über fremder Farbe; am Rand und mit Lücke nicht', () => {
-    const ring = (c: Uint8Array, cx: number, cz: number, to = Math.PI * 2) => {
-      for (let a = 0; a <= to; a += 0.05) stamp(c, cx + Math.cos(a) * 1.5, cz + Math.sin(a) * 1.5, 1);
-    };
-    const c = new Uint8Array(PAINT.cols * PAINT.rows);
-    stamp(c, 0, 0, 2);
-    ring(c, 0, 0, 5.2);
-    expect(fillLoops(c, 1)).toBe(0);
-    ring(c, 0, 0);
-    expect(fillLoops(c, 1)).toBeGreaterThan(40);
-    expect(c.includes(2)).toBe(false);
-    // Halbkreis am Blattrand: bleibt offen
-    const e = new Uint8Array(c.length);
-    ring(e, -3.3, 0);
-    expect(fillLoops(e, 1)).toBe(0);
-  });
-  it('im Kreis laufen bringt mehr als geradeaus, das Blatt kommt regelmäßig mit', () => {
-    const run = (turn: number) => {
-      const sim = paintSim(DUEL, makeRng(1), {}, PAINT.duration);
-      let full = 0;
-      for (let k = 0; k < 150; k++) {
-        const a = Math.PI / 2 - k * turn;
-        sim.step(DT, { a: { x: Math.cos(a), y: Math.sin(a), b: false } }, new Set());
-        if (sim.snap().w.length > PTW.head) full++;
-      }
-      return { a: sim.scores().a, full };
-    };
-    expect(run(0.05).a).toBeGreaterThan(run(0).a * 1.3);
-    expect(run(0).full).toBeGreaterThan(20);
   });
 });

@@ -279,7 +279,7 @@ export const GAME_QUIPS: Record<string, string[]> = {
   dig: ['Falls ihr Socken findet: nicht meine. Ich habe keine Füße.', 'Tief graben! In Australien winken sie schon.', 'Buddeln wollen alle. Zuschütten will nachher keiner.'],
   foam: ['Bitte nur mit Schaumstoff. Die Ente guckt zu.', 'Das tut nicht weh. Höchstens ein bisschen im Stolz.', 'Wer baden geht, war sowieso mal wieder dran.'],
   volley: ['Immer schön den Kopf hinhalten!', 'Der Sand ist überall. Auch morgen noch.', 'Der Ball ist weich, der Kopf hoffentlich nicht.'],
-  paint: ['Füße abputzen nicht vergessen. Ich habe ja keine.', 'Malen über den Rand! Davon habe ich immer geträumt.', 'Das ist kein Fleck. Das ist Kunst.'],
+  paint: ['Mein Hut war früher schwarz. Dann kam dieses Spiel.', 'Wer Weiß trägt, hat heute Pech.', 'Das ist kein Fleck. Das ist Kunst mit Drehwurm.'],
   bike: ['Zu zweit radeln ist wie heiraten, nur mit Klingel.', 'Links Bremse, rechts Gas. Was soll da schiefgehen?', 'Bitte auf den Rädern landen. Die sind dafür da.'],
 };
 
