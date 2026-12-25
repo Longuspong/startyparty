@@ -164,6 +164,8 @@ func _start() -> void:
 	p.changed.connect(func() -> void: _dirty = true)
 	if me != "":
 		p.add_local(me, called(), my_char)
+	if _old.is_empty():
+		_last_rules()
 	_old = {}
 	_dirty = true
 
@@ -322,6 +324,26 @@ func cast() -> Dictionary:
 ## Die Seiten des anstehenden Minispiels als Nummern
 func sides() -> Array:
 	return s.phase.get("teams", []).map(func(t: Array) -> Array: return t.map(func(pid: String) -> int: return mg.ids[pid]))
+
+# ---------- Regeln vom letzten Mal ----------
+
+const RULES := ["board", "mode", "total", "botDiff", "mgOnly", "rounds", "mgCat", "mgPick"]
+func _rules_file() -> String:
+	return Buch.dir + ("regeln-allein.dat" if role == "solo" else "regeln-party.dat")
+
+func keep_rules() -> void:
+	var f := FileAccess.open(_rules_file(), FileAccess.WRITE)
+	if f and p:
+		var out := {}
+		for k: String in RULES:
+			out[k] = p.s.settings[k]
+		f.store_var(out)
+
+func _last_rules() -> void:
+	var f := FileAccess.open(_rules_file(), FileAccess.READ) if FileAccess.file_exists(_rules_file()) else null
+	var d: Variant = f.get_var() if f else null
+	if d is Dictionary:
+		p.dispatch(me, {t = "settings", patch = d}, true)
 
 # ---------- Letzte Partie fortsetzen ----------
 

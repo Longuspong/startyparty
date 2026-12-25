@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+		<meta name="theme-color" content="#2f8fc4">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+		<title>$GODOT_PROJECT_NAME</title>
+		<link rel="manifest" href="manifest.webmanifest">
+		<link rel="icon" href="icon.svg" type="image/svg+xml">
+		<link rel="apple-touch-icon" href="apple-touch-icon.png">
+		<style>
+			html, body { margin: 0; height: 100%; background: #2f8fc4; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+			#canvas { display: block; position: fixed; top: 0; left: 0; }
+			#canvas:focus { outline: none; }
+			#rand { position: fixed; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+			#laden { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; padding: 24px; box-sizing: border-box; text-align: center;
+				background: linear-gradient(#56b8ec, #bfe9fb 62%, #7cc464 62%); color: #1d1b26; font: 800 19px/1.4 ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; transition: opacity .4s; }
+			#laden b { font-size: min(15vw, 84px); line-height: 1; color: #ffd166; -webkit-text-stroke: 10px #1d1b26; paint-order: stroke fill; }
+			#laden b i { font-style: normal; color: #ff5d8f; }
+			#laden p { margin: 0; max-width: 30em; }
+			#balken { width: min(76vw, 380px); height: 24px; border: 4px solid #1d1b26; border-radius: 16px; background: #fffaf0; overflow: hidden; }
+			#balken div { height: 100%; width: 0; background: #ff5d8f; border-radius: 10px; transition: width .2s; }
+			#laden button { font: inherit; font-size: 22px; padding: 12px 26px; border: 4px solid #1d1b26; border-radius: 20px; background: #ffd166; color: #1d1b26; }
+		</style>
+	</head>
+	<body>
+		<canvas id="canvas"></canvas>
+		<div id="rand"></div>
+		<div id="laden"><b>Starty<i>Party</i></b><div id="balken"><div></div></div><p id="satz">Einen Moment, die Party wird aufgebaut …</p></div>
+		<noscript><p>StartyParty braucht JavaScript.</p></noscript>
+		<script src="$GODOT_URL"></script>
+		<script>
+			// Rand für Kamera und Rundungen in Bildpunkten der Seite: oben, rechts, unten, links
+			window.rand = () => { const s = getComputedStyle(document.getElementById('rand')); return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(parseFloat).join(','); };
+
+			// Musik in den Menüs. Sie lädt erst, wenn das Spiel steht, und läuft hier statt in Godot, damit sie nie ruckelt.
+			// key: Datei in ton/ oder leer für Ruhe. from und to: Schleife in Sekunden
+			(() => {
+				let ctx, want = '', now, file = {}, args;
+				const stop = () => {
+					if (!now) return 0;
+					const t = ctx.currentTime;
+					now.gain.gain.setTargetAtTime(0, t, 0.15);
+					now.src.stop(t + 1);
+					now = null;
+					return 0.35;
+				};
+				const load = (key) => {
+					if (file.key !== key) file = { key, data: fetch(`ton/${key}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && ctx.decodeAudioData(b)).catch(() => null) };
+					return file.data;
+				};
+				const play = async () => {
+					if (!want || !ctx || now?.key === want) return;
+					const key = want, [from, to, vol] = args, data = await load(key);
+					if (key !== want || now?.key === key || !data || ctx.state !== 'running' || document.hidden) return;
+					const pause = stop(), src = new AudioBufferSourceNode(ctx, { buffer: data, loop: true, loopStart: from, loopEnd: to }), gain = new GainNode(ctx, { gain: vol });
+					src.connect(gain).connect(ctx.destination);
+					src.start(ctx.currentTime + pause);
+					now = { key, src, gain };
+				};
+				window.musik = (key, ...a) => {
+					if (key === want) return;
+					want = key;
+					args = a;
+					if (key) return void play();
+					stop();
+					file = {};
+				};
+				// Der Browser gibt erst nach dem ersten Antippen Ton aus, auf dem iPhone erst beim Loslassen
+				const wake = () => {
+					try { ctx ??= new AudioContext(); } catch { return; }
+					if (ctx.state === 'running') play();
+					else ctx.resume().then(play, () => {});
+				};
+				for (const e of ['pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(e, wake, { capture: true });
+				document.addEventListener('visibilitychange', () => (document.hidden ? now && ctx.suspend() : ctx && wake()));
+			})();
+
+			// Der Bildschirm bleibt an, solange das Spiel offen ist
+			(() => {
+				let lock;
+				const on = () => { if (!document.hidden && (!lock || lock.released)) navigator.wakeLock?.request('screen').then((l) => (lock = l), () => {}); };
+				document.addEventListener('visibilitychange', on);
+				document.addEventListener('pointerup', on, { capture: true });
+				on();
+			})();
+
+			// Laden
+			(() => {
+				const config = $GODOT_CONFIG, box = document.getElementById('laden'), bar = box.querySelector('#balken div'), text = document.getElementById('satz');
+				const fail = (e) => {
+					console.error(e);
+					document.getElementById('balken').remove();
+					text.textContent = /webgl/i.test(String(e?.message ?? e)) ? 'Dieser Browser kann die 3D-Bilder leider nicht zeigen. Bitte nimm einen neueren, zum Beispiel Safari oder Chrome.' : 'Das Laden hat nicht geklappt. Bist du online?';
+					const b = document.createElement('button');
+					b.textContent = 'Noch einmal';
+					b.onclick = () => location.reload();
+					box.append(b);
+				};
+				const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+				if (missing.length) return fail(new Error(missing.join(' ')));
+				new Engine(config).startGame({ onProgress: (a, b) => b > 0 && (bar.style.width = `${Math.min(100, (a / b) * 100)}%`) }).then(() => {
+					box.style.opacity = 0;
+					setTimeout(() => box.remove(), 450);
+				}, fail);
+			})();
+		</script>
+	</body>
+</html>

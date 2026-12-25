@@ -70,7 +70,7 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(func(_id: int) -> void: add("Ein Mitspieler ist weg"))
 
 func _me() -> String:
-	return "Probe %s | %s, %s %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), OS.get_name(), OS.get_version()]
+	return "Version %s | %s, %s %s" % [ProjectSettings.get_setting("application/config/version"), OS.get_model_name(), OS.get_name(), OS.get_version()]
 
 ## Berichte aus Probe 5 und davor lagen einzeln herum
 func _old() -> void:
@@ -181,7 +181,7 @@ func _friend(k: String, whole: String) -> void:
 # ---------- Der Bericht ----------
 
 func report() -> String:
-	var out := PackedStringArray(["StartyParty-Probe: Sammelbericht vom %s, %d %s" % [_day(), friends.size() + 1, "Handy" if friends.is_empty() else "Handys"], "",
+	var out := PackedStringArray(["StartyParty: Sammelbericht vom %s, %d %s" % [_day(), friends.size() + 1, "Handy" if friends.is_empty() else "Handys"], "",
 		"########## Dieses Handy: %s ##########" % _me(), Meter.head(), "", "\n".join(lines)])
 	for k: String in friends:
 		var f: Dictionary = friends[k]
@@ -191,14 +191,14 @@ func report() -> String:
 ## Öffnet das Teilen von Android mit dem Bericht als Datei. Geht das nicht, landet er in der Zwischenablage
 func share() -> String:
 	var text := report()
-	var name_ := "startyparty-probe-%s.txt" % Time.get_datetime_string_from_system().substr(0, 16).replace(":", "-")
+	var name_ := "startyparty-%s.txt" % Time.get_datetime_string_from_system().substr(0, 16).replace(":", "-")
 	if OS.has_feature("web"):
 		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), name_, "text/plain")
 		_mark()
 		return "Gespeichert. Die Datei liegt bei deinen Downloads."
 	if Takt.android and not FileAccess.file_exists(dir + TRY):
 		for f in DirAccess.get_files_at(dir):
-			if f.begins_with("startyparty-probe-"):
+			if f.begins_with("startyparty-"):
 				DirAccess.remove_absolute(dir + f)
 		_write(name_, text)
 		_write(TRY, "x")
@@ -220,21 +220,29 @@ func _mark() -> void:
 
 func _open(path: String) -> bool:
 	var app: Variant = Engine.get_singleton("AndroidRuntime").getActivity()
-	var Intent: Variant = JavaClassWrapper.wrap("android.content.Intent")
 	var File: Variant = JavaClassWrapper.wrap("java.io.File")
 	var Provider: Variant = JavaClassWrapper.wrap("androidx.core.content.FileProvider")
-	if not app or not Intent or not File or not Provider:
+	if not app or not File or not Provider:
 		return false
 	var uri: Variant = Provider.getUriForFile(app, app.getPackageName() + ".fileprovider", File.File(path))
-	if not uri:
+	return uri != null and _choose(app, "Bericht teilen", {"android.intent.extra.STREAM": uri, "android.intent.extra.SUBJECT": path.get_file()})
+
+## Kurzen Text verschicken, etwa die Einladung
+func send_text(text: String) -> bool:
+	var app: Variant = Engine.get_singleton("AndroidRuntime").getActivity()
+	return app != null and _choose(app, "Einladung verschicken", {"android.intent.extra.TEXT": text})
+
+func _choose(app: Variant, title: String, extra: Dictionary) -> bool:
+	var Intent: Variant = JavaClassWrapper.wrap("android.content.Intent")
+	if not Intent:
 		return false
 	var send: Variant = Intent.Intent("android.intent.action.SEND")
 	send.setType("text/plain")
-	send.putExtra("android.intent.extra.STREAM", uri)
-	send.putExtra("android.intent.extra.SUBJECT", path.get_file())
+	for k: String in extra:
+		send.putExtra(k, extra[k])
 	# 1 = die gewählte App darf die Datei lesen
 	send.addFlags(1)
-	app.startActivity(Intent.createChooser(send, "Bericht teilen"))
+	app.startActivity(Intent.createChooser(send, title))
 	return JavaClassWrapper.get_exception() == null
 
 func clear() -> void:

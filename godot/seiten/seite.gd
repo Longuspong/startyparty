@@ -35,7 +35,7 @@ func setup(top := 40, col := 1480.0, share := 0.46) -> void:
 	view = main.get_viewport().get_visible_rect().size
 	wide = view.x > view.y
 	_pad = MarginContainer.new()
-	var side: float = maxf(28, (view.x - col) / 2)
+	var side: float = maxf(28 + main.side_, (view.x - col) / 2)
 	for k: Array in [["left", side], ["right", side], ["top", main.top_ + (top if not wide else mini(top, 24))], ["bottom", main.low_ + (26 if not wide else 20)]]:
 		_pad.add_theme_constant_override("margin_" + k[0], int(k[1]))
 	_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE

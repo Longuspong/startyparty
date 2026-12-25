@@ -1,5 +1,5 @@
 extends Node
-## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu das Vibrieren.
+## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu die Musik in den Menüs und das Vibrieren.
 
 const RATE := 32000
 var _s := {}
@@ -13,6 +13,59 @@ var nature := false:
 	set(v):
 		nature = v
 		_wind.stream_paused = not v
+
+
+# ---------- Ton-Einstellung und Musik ----------
+
+## Beide Stücke laufen mit 132 Schlägen pro Minute. Gespielt wird von vorn, wiederholt ab intro (in Takten, wie im Song).
+## Die Dateien laufen über das Ende hinaus: Zwei Takte später klingt alles wie eine Runde vorher, den Sprung hört man nicht
+const BAR := 240.0 / 132
+const SONGS := {start = [10, 94, 0.5], lobby = [0, 32, 0.4]}
+## 2 = alles, 1 = ohne Musik, 0 = aus
+var level := 2:
+	set(v):
+		level = v
+		AudioServer.set_bus_mute(0, v == 0)
+		var f := FileAccess.open(Buch.dir + "ton.txt", FileAccess.WRITE)
+		if f:
+			f.store_string(str(v))
+		_music()
+var _want := ""
+var _on := ""
+var _song: AudioStreamPlayer
+
+## Welches Stück läuft: start, lobby oder leer für Ruhe
+func song(key: String) -> void:
+	if key != _want:
+		_want = key
+		_music()
+
+func _music() -> void:
+	var key := _want if level == 2 else ""
+	if key == _on:
+		return
+	_on = key
+	var web := OS.has_feature("web")
+	if _song:
+		var old := _song
+		_song = null
+		var tw := create_tween()
+		tw.tween_property(old, "volume_db", -50.0, 0.5)
+		tw.tween_callback(old.queue_free)
+	if web:
+		# Im Browser spielt die Seite selbst (werkzeug/seite.html): Die Musik lädt dort erst nach dem Spiel und ruckelt nie
+		JavaScriptBridge.eval("window.musik && musik('%s', %s, %s, %s)" % [key, (SONGS[key][0] + 2) * BAR, (SONGS[key][1] + 2) * BAR, SONGS[key][2]] if key != "" else "window.musik && musik('')")
+	elif key != "" and ResourceLoader.exists("res://ton/%s.mp3" % key):
+		var m: AudioStreamMP3 = load("res://ton/%s.mp3" % key)
+		m.loop = true
+		m.bpm = 132
+		m.loop_offset = (SONGS[key][0] + 2) * BAR
+		m.beat_count = (SONGS[key][1] + 2) * 4
+		_song = AudioStreamPlayer.new()
+		_song.stream = m
+		_song.volume_db = linear_to_db(SONGS[key][2])
+		add_child(_song)
+		_song.play()
 
 func _ready() -> void:
 	seed(5)
@@ -88,6 +141,11 @@ func _ready() -> void:
 	_wind = _loop(4.0, 0.012)
 	# Nur die Klänge sollen immer gleich sein, die Partien nicht
 	randomize()
+	# Erst wenn auch das Buch seinen Ordner kennt
+	(func() -> void:
+		var kept := FileAccess.get_file_as_string(Buch.dir + "ton.txt") if FileAccess.file_exists(Buch.dir + "ton.txt") else ""
+		if kept in ["0", "1"]:
+			level = int(kept)).call_deferred()
 	_wind.volume_db = -20
 	_wind.play()
 

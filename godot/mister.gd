@@ -21,7 +21,16 @@ static var _texts := {}
 ## In dieser Partie schon gesagt
 static var _used := {}
 ## viel, wenig oder stumm
-static var talk := "viel"
+static var talk := "":
+	get:
+		if talk == "":
+			talk = FileAccess.get_file_as_string(Buch.dir + "redet.txt") if FileAccess.file_exists(Buch.dir + "redet.txt") else "viel"
+		return talk
+static func set_talk(v: String) -> void:
+	talk = v
+	var f := FileAccess.open(Buch.dir + "redet.txt", FileAccess.WRITE)
+	if f:
+		f.store_string(v)
 
 var mood := "happy"
 var pose := "hello"

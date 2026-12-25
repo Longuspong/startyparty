@@ -124,6 +124,24 @@ static func space() -> Control:
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return g
 
+## Eingabefeld
+static func entry(text: String, hint: String, most: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.max_length = most
+	e.add_theme_font_override("font", head)
+	e.add_theme_font_size_override("font_size", 38 if most < 20 else 30)
+	e.add_theme_color_override("font_color", Kit.INK)
+	e.add_theme_color_override("caret_color", Kit.INK)
+	e.add_theme_color_override("font_placeholder_color", Color(SOFT, 0.6))
+	for k: String in ["normal", "focus"]:
+		var b := box(Color.WHITE, 22, 4, 0, 18)
+		b.shadow_size = 0
+		e.add_theme_stylebox_override(k, b)
+	e.custom_minimum_size.y = 96 if most < 20 else 84
+	return e
+
 static func one_line(text: String, size := 30, title := false, c := Kit.INK) -> Label:
 	var l := label(text, size, title, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF

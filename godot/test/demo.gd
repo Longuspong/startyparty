@@ -90,6 +90,9 @@ func seiten() -> void:
 	await shot("code")
 	press("Zurück")
 	await wait(0.2)
+	press("Einstellungen")
+	await wait(0.2)
+	await shot("einstellungen")
 	press("Bericht")
 	await wait(0.3)
 	await shot("bericht")
@@ -112,6 +115,19 @@ func seiten() -> void:
 	main.page.scroll.scroll_vertical = 0
 	await wait(0.1)
 	await shot("warteraum-teams")
+	# So sieht es mit Code aus, hier ohne Vermittler nur vorgespielt
+	Party.role = "host"
+	Net.code = "KFXP"
+	press("Jeder für sich")
+	await wait(0.3)
+	main.page.scroll.scroll_vertical = 0
+	await wait(0.1)
+	await shot("warteraum-code")
+	main.note()
+	await wait(0.2)
+	press("Lustig")
+	await wait(0.1)
+	await shot("notiz")
 
 ## Bilder: Üben, Menü und Pause
 func menue() -> void:

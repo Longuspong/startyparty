@@ -11,6 +11,8 @@ var time := 0.0
 ## So viel vom Bild ist oben verdeckt (Kamera des Handys)
 var top_ := 0.0
 var low_ := 0.0
+## Quer: Platz für die Kamera an der Seite
+var side_ := 0.0
 var pad: Pad
 var tasten: Tasten
 ## Kleines Fenster beim Zuschauen

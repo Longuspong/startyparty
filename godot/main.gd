@@ -3,7 +3,7 @@ extends Buehne3D
 ## Die Partie selbst führt party.gd, das Brett zeigt seiten/tisch.gd, die Seiten liegen in seiten/.
 
 ## Hier kommen iPhone, Laptop und Fernseher herein
-const ADDRESS := "startyparty-eight.vercel.app/probe"
+const ADDRESS := "startyparty-eight.vercel.app"
 const MGS := ["mgIntro", "mgPlay", "mgResult"]
 
 var game: Game
@@ -46,6 +46,7 @@ var _wide := false
 ## Szene, die gerade aufgebaut ist: Minispiel und wer mitmacht
 var _scene_key := ""
 var _exit: Button
+var _row: HBoxContainer
 var _info: PanelContainer
 ## Zuschauen in mehreren Fenstern: der Fernseher, Gäste, und wer schon fertig ist
 var zu: Zuschauen
@@ -77,9 +78,9 @@ func _ready() -> void:
 			game.heard(id, what, d))
 	get_viewport().size_changed.connect(_resized)
 	menu()
-	# Im Browser geht es mit ?code=ABCD gleich hinein
+	# Im Browser geht es mit ?code=ABCD gleich hinein. Einladungen der alten Web-Version hießen ?join=ABCD
 	if OS.has_feature("web"):
-		var c := Raum.clean(str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('code') || ''")))
+		var c := Raum.clean(str(JavaScriptBridge.eval("(q => q.get('code') || q.get('join') || '')(new URLSearchParams(location.search))")))
 		if c.length() == 4:
 			wait("Verbinde mit %s …" % c)
 			Party.join(c)
@@ -142,6 +143,7 @@ func _back() -> void:
 func _process(dt: float) -> void:
 	time += dt
 	_quality(dt)
+	_tune()
 	t_fps.visible = where in ["play", "practice", "stress"]
 	if msg_t > 0:
 		msg_t -= dt
@@ -436,22 +438,103 @@ func open_menu() -> void:
 		v.add_child(Ui.button("Doch keine Pause" if paused else "Pause für alle", Kit.SUN, func() -> void:
 			_shut()
 			Party.act({t = "pause", on = not paused}), 34))
-	var talk := Ui.row([], 10)
-	for q: Array in [["viel", "Redet viel"], ["wenig", "Wenig"], ["stumm", "Stumm"]]:
-		var b := Ui.button(q[1], Kit.SUN if Mister.talk == q[0] else Color("fffdf6"), func() -> void:
-			Mister.talk = q[0]
-			_shut()
-			open_menu(), 25)
-		b.custom_minimum_size.y = 74
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		talk.add_child(b)
-	v.add_child(Ui.label("Mister Konfetti", 28, true))
-	v.add_child(talk)
-	v.add_child(Ui.button("Bericht teilen", Kit.CREAM, func() -> void:
+	_switches(v, open_menu)
+	v.add_child(Ui.row([Ui.button("Notiz", Kit.CREAM, note, 30), Ui.button("Bericht teilen", Kit.CREAM, func() -> void:
 		var t := Buch.share()
 		if t != "":
-			say(t, 2.5), 30))
+			say(t, 2.5), 30)], 12, true))
 	v.add_child(_twice("Partie verlassen", "Wirklich verlassen?", quit))
+
+## Ton und Mister Konfetti. again baut die Karte neu, damit die Auswahl stimmt
+func _switches(v: Container, again: Callable) -> void:
+	for q: Array in [
+			["Ton", [[2, "An"], [1, "Ohne Musik"], [0, "Aus"]], Sfx.level, func(x: int) -> void: Sfx.level = x],
+			["Mister Konfetti", [["viel", "Redet viel"], ["wenig", "Wenig"], ["stumm", "Stumm"]], Mister.talk, func(x: String) -> void: Mister.set_talk(x)]]:
+		var l := Ui.col(8)
+		l.add_child(Ui.label(q[0], 28, true))
+		var r := Ui.row([], 10)
+		for o: Array in q[1]:
+			var b := Ui.button(o[1], Kit.SUN if o[0] == q[2] else Color("fffdf6"), func() -> void:
+				q[3].call(o[0])
+				_shut()
+				again.call(), 25)
+			b.custom_minimum_size.y = 74
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(b)
+		l.add_child(r)
+		v.add_child(l)
+
+## Von der Startseite aus
+func open_settings() -> void:
+	var v := _card("Einstellungen")
+	_switches(v, open_settings)
+	v.add_child(Ui.row([Ui.button("Bericht", Kit.CREAM, func() -> void:
+		_shut()
+		report(), 30), Ui.button("Stresstest", Kit.CREAM, func() -> void:
+		_shut()
+		stress(), 30)], 12, true))
+	if OS.has_feature("web"):
+		v.add_child(Ui.button("Neueste Version laden", Kit.CREAM, func() -> void: JavaScriptBridge.eval("location.reload()"), 30))
+	v.add_child(Ui.centered(Ui.label("Version %s" % ProjectSettings.get_setting("application/config/version"), 24, false, Ui.SOFT)))
+	v.add_child(Ui.button("Fertig", Ui.GREEN, _shut, 38))
+
+const NOTES := ["Lustig", "Nochmal!", "Unklar", "Steuerung hakt", "Unfair", "Zu lang", "Langweilig", "Fehler"]
+## Was ist gerade aufgefallen? Landet mit Runde und Spiel im Bericht
+func note() -> void:
+	var v := _card("Notiz")
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 12)
+	var on := []
+	for t: String in NOTES:
+		var b := Ui.button(t, Color("fffdf6"), func() -> void: pass, 28)
+		b.toggle_mode = true
+		b.custom_minimum_size.y = 74
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggled.connect(func(yes: bool) -> void:
+			if yes:
+				on.append(t)
+			else:
+				on.erase(t)
+			b.add_theme_stylebox_override("normal", Ui.box(Kit.SUN if yes else Color("fffdf6"), 26, 5, 8)))
+		b.add_theme_stylebox_override("pressed", Ui.box(Kit.SUN, 26, 5, 8))
+		g.add_child(b)
+	v.add_child(g)
+	var e := Ui.entry("", "Ein paar Worte dazu", 200)
+	v.add_child(e)
+	v.add_child(Ui.row([Ui.button("Zurück", Kit.CREAM, _shut, 32), Ui.button("Merken", Ui.GREEN, func() -> void:
+		var text := ", ".join(PackedStringArray(on)) + (": " if on.size() and e.text.strip_edges() != "" else "") + e.text.strip_edges()
+		_shut()
+		if text != "":
+			var ph: Dictionary = Party.s.get("phase", {})
+			Buch.add("NOTIZ (Runde %s, %s) von %s: %s" % [Party.s.get("round", 0), Spiele.by_id(ph.game).name if ph.has("game") else "Brett", Party.called(), text])
+			say("Gemerkt. Steht im Bericht.", 2.0), 32)], 12, true))
+
+## Adresse, mit der man sofort in der Partie ist
+func link() -> String:
+	var at := str(JavaScriptBridge.eval("location.origin + location.pathname")) if OS.has_feature("web") else "https://%s/" % ADDRESS
+	return "%s?code=%s" % [at, Net.code]
+
+## Einladung verschicken: am Handy über das Teilen, sonst in die Zwischenablage
+func invite() -> void:
+	var text := "Komm in meine StartyParty! Code %s" % Net.code
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(async (u, t) => { try { if (navigator.share) return await navigator.share({ title: 'StartyParty', text: t, url: u }); } catch (e) { if (e.name === 'AbortError') return; } navigator.clipboard?.writeText(u).catch(() => {}); })(%s, %s)" % [JSON.stringify(link()), JSON.stringify(text)])
+		if not JavaScriptBridge.eval("!!navigator.share"):
+			say("Link kopiert.", 2.0)
+	elif not Takt.android or not Buch.send_text(text + "\n" + link()):
+		DisplayServer.clipboard_set(link())
+		say("Link kopiert.", 2.0)
+
+## Musik in den Menüs. In der Lobby spielt nur das Gerät des Gastgebers, beim Beitreten und im Spiel ist Ruhe
+func _tune() -> void:
+	if where == "lobby":
+		Sfx.song("lobby" if Party.is_host() else "")
+	elif where == "wait":
+		Sfx.song("start" if Party.role == "host" else "")
+	else:
+		Sfx.song("start" if where == "report" or (where == "menu" and not page is CodeSeite) else "")
 
 ## Erst der zweite Tipp zählt
 func _twice(text: String, sure: String, do: Callable) -> Button:
@@ -576,6 +659,19 @@ func _measure() -> void:
 	var phone := OS.has_feature("mobile")
 	top_ = safe.position.y * unit if phone else 0.0
 	low_ = maxf(0, w.y - safe.end.y) * unit if phone else 0.0
+	side_ = 0.0
+	if OS.has_feature("web"):
+		# iPhone als App vom Startbildschirm: Kamera oben, Strich unten, quer an der Seite
+		var r := str(JavaScriptBridge.eval("window.rand ? rand() : '0,0,0,0'")).split_floats(",")
+		unit *= DisplayServer.screen_get_scale()
+		if r.size() == 4:
+			top_ = r[0] * unit
+			low_ = r[2] * unit * 0.6
+			side_ = maxf(r[1], r[3]) * unit
+	if _row:
+		_row.offset_top = top_ + 18
+		_row.offset_left = 20 + side_
+		_row.offset_right = -20 - side_
 
 ## Wie schön: von 0 (leicht) bis 3 (alles an)
 func look_at_quality(q: int) -> void:
@@ -679,13 +775,11 @@ func _hud() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.visible = false
 	ui.add_child(hud)
-	_measure()
 	_wide = get_viewport().get_visible_rect().size.x > get_viewport().get_visible_rect().size.y
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	row.offset_top = top_ + 18
-	row.offset_left = 20
-	row.offset_right = -20
+	_row = row
+	_measure()
 	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(row)
