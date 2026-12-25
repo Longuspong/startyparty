@@ -37,6 +37,30 @@ func seconds_left(_t: float) -> float:
 func extra() -> String:
 	return ""
 
+## Jeden Effekt einmal winzig zeigen, solange noch die Regeln zu sehen sind. Das Handy lädt ihn sonst erst beim ersten Tor,
+## und dann steht das Bild bis zu einer halben Sekunde
+func warm(at: Vector3) -> void:
+	# Das erste Bild nach dem Aufbau dauert lang, danach wäre alles schon wieder abgelaufen
+	for k in 3:
+		await get_tree().process_frame
+	burst(at, [Color.WHITE], 2, 0.01, 0.002, 0.0, 34.0, 3.0)
+	pulse(at, Color(1, 1, 1, 0.02), 0.002, 3.0)
+	pop(at, "0", Color(1, 1, 1, 0.02), 0.00001)
+	var band := Kit.Ribbon.new(Color(1, 1, 1, 0.02), 0.002, 4)
+	add_child(band)
+	for k in 4:
+		band.push(at + Vector3(k * 0.01, 0, 0))
+	var ball := Kit.ball(0.002, 8)
+	var bits: Array[Node3D] = [band]
+	for top: bool in [false, true]:
+		bits.append(Kit.add(self, ball, Kit.glow(Color(1, 1, 1, 0.02), false, top), at))
+	# Nach Bildern aufräumen, nicht nach Zeit: Auf langsamen Handys wäre sonst noch gar nichts gezeichnet
+	for k in 12:
+		await get_tree().process_frame
+	for b in bits:
+		if is_instance_valid(b):
+			b.queue_free()
+
 func tint(id: int) -> Color:
 	return Kit.COLORS[Net.players[id].char] if Net.players.has(id) else Color.GRAY
 

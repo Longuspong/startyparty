@@ -9,6 +9,14 @@ const COLORS: Array[Color] = [Color("ff7a2f"), Color("3fae3a"), Color("3a86ff"),
 static var _noise: ImageTexture
 static var _boxes := {}
 static var _mats := {}
+## Bleibt immer im Speicher. Sonst baut Godot die Grafikprogramme in jeder Partie neu, und das hakt mitten im Spiel
+static var _shaders := {}
+static var _glows := {}
+
+static func code(file: String) -> Shader:
+	if not _shaders.has(file):
+		_shaders[file] = load("res://shader/%s.gdshader" % file)
+	return _shaders[file]
 
 static func noise() -> ImageTexture:
 	if not _noise:
@@ -24,7 +32,7 @@ static func noise() -> ImageTexture:
 
 static func shader(file: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shader/%s.gdshader" % file)
+	m.shader = code(file)
 	m.set_shader_parameter("noise_tex", noise())
 	return m
 
@@ -37,7 +45,7 @@ static func mat(c: Color, rough := 0.75, metal := 0.0) -> ShaderMaterial:
 
 static func toy(c: Color, rough := 0.75, metal := 0.0, by_corner := false, open := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = load("res://shader/toy_open.gdshader" if open else "res://shader/toy.gdshader")
+	m.shader = code("toy_open" if open else "toy")
 	m.set_shader_parameter("tint", c)
 	m.set_shader_parameter("rough", rough)
 	m.set_shader_parameter("metal", metal)
@@ -51,7 +59,7 @@ static var _fig_mat: ShaderMaterial
 static func figure(file: String) -> MeshInstance3D:
 	if not _fig_mat:
 		_fig_mat = ShaderMaterial.new()
-		_fig_mat.shader = load("res://shader/fig.gdshader")
+		_fig_mat.shader = code("fig")
 	if not _figs.has(file):
 		_figs[file] = _melt(load("res://art/%s.glb" % file).instantiate())
 	var f := MeshInstance3D.new()
@@ -312,6 +320,8 @@ static func glow(c: Color, by_corner := false, on_top := false) -> StandardMater
 	m.vertex_color_use_as_albedo = by_corner
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.no_depth_test = on_top
+	if not _glows.has([by_corner, on_top]):
+		_glows[[by_corner, on_top]] = m
 	return m
 
 static func ring(r: float, thick: float, m: Material) -> MeshInstance3D:

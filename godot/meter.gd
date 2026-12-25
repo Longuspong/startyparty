@@ -45,6 +45,14 @@ var _gap: PackedFloat32Array = []
 var _seen := {}
 var _wrong: PackedFloat32Array = []
 var _began := 0
+var _built := 0
+
+## So viele Grafikprogramme hat das Handy bisher gebaut. Kommt mitten im Spiel eines dazu, steht das Bild kurz
+func _programs() -> int:
+	var n := 0
+	for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW]:
+		n += RenderingServer.get_rendering_info(k)
+	return n
 
 func begin(name_: String) -> void:
 	_on = true
@@ -56,6 +64,7 @@ func begin(name_: String) -> void:
 	_seen = {}
 	_wrong = []
 	_began = Time.get_ticks_msec()
+	_built = _programs()
 
 func ping(r: float) -> void:
 	if _on:
@@ -146,13 +155,21 @@ func end(extra := "") -> String:
 	_on = false
 	var slow := 0
 	var stuck := 0
+	var sum := 0.0
+	var top := 0.0
+	var at := 0.0
 	for f in _span.frames:
+		sum += f
+		if f > top:
+			top = f
+			at = sum / 1000.0
 		slow += 1 if f > 25 else 0
 		stuck += 1 if f > 50 else 0
-	var line := "%s (%d s): %d Bilder/s, 99 %% unter %.0f ms, längstes %.0f ms, über 25 ms: %d, über 50 ms: %d" % [_name, (Time.get_ticks_msec() - _began) / 1000, roundi(_span.fps()), pick(_span.frames, 0.99), pick(_span.frames, 1.0), slow, stuck]
-	line += " | " + _span.work()
+	var line := "%s (%d s): %d Bilder/s, 99 %% unter %.0f ms, längstes %.0f ms (Sekunde %.0f), über 25 ms: %d, über 50 ms: %d" % [_name, (Time.get_ticks_msec() - _began) / 1000, roundi(_span.fps()), pick(_span.frames, 0.99), top, at, slow, stuck]
+	line += ", nachgeladen %d | %s" % [_programs() - _built, _span.work()]
 	if Net.online:
-		line += " | Netz (%s): " % Net.BAD[Net.bad][0]
+		var b: Array = Net.BAD[Net.bad]
+		line += " | Netz (%s%s): " % [b[0], ", künstlich %d–%d ms dazu" % [b[1] * 1000, (b[1] + b[2]) * 1000] if Net.bad else ""]
 		if _pings.size():
 			line += "hin und zurück %.0f ms, 95 %% unter %.0f, " % [pick(_pings, 0.5), pick(_pings, 0.95)]
 		line += "Alter %.0f/%.0f ms, Lücken 99 %% unter %.0f ms, längste %.0f" % [pick(_age, 0.5), pick(_age, 0.95), pick(_gap, 0.99), pick(_gap, 1.0)]

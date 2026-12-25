@@ -284,7 +284,12 @@ func _open(which: String) -> void:
 	game.build()
 	game.look(true)
 	counted = 9
+	_warm()
 	_scene(which)
+
+## Mitten ins Bild, etwas vor die Kamera
+func _warm() -> void:
+	game.warm(_cam.origin - _cam.basis.z * 6.0)
 
 func _phase() -> void:
 	match Net.phase:
@@ -692,6 +697,7 @@ func _stress() -> void:
 	add_child(s)
 	s.build()
 	s.look(true)
+	_warm()
 	set_rate(FAST)
 	hud.visible = true
 	for c in chips.get_children():
