@@ -24,6 +24,9 @@ var quality := 2
 var rate := 0
 var mobile := OS.has_feature("mobile")
 var _calm := {}
+## Leichtere Grafik für die nächste Szene. Mitten in der Runde wird nur umgestellt, wenn es gar nicht anders geht
+var _later := -1
+const LOOK_FILE := "user://bild.txt"
 var _low := 0
 var _frames := 0
 var _frame_t := 0.0
@@ -49,7 +52,7 @@ func _ready() -> void:
 	Input.use_accumulated_input = false
 	# Nur die Bälle im Stresstest laufen mit der Physik von Godot, alles andere bewegt sich je Bild
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	look_at_quality(quality)
+	look_at_quality(_kept())
 	Ui.fonts()
 	_world()
 	_hud()
@@ -286,6 +289,7 @@ func _spot() -> String:
 func _open(which: String) -> void:
 	_clear()
 	Meter.fresh()
+	_settle()
 	game = SCRIPTS[which].new()
 	game.main = self
 	game.ids = Net.ids()
@@ -345,6 +349,27 @@ func look_at_quality(q: int) -> void:
 	if env:
 		env.glow_enabled = LOOKS[q][1]
 
+## Was dieses Handy heute schon herausgefunden hat, muss es nicht in jeder Partie neu lernen. Morgen, wenn es
+## wieder kühl ist, darf es noch einmal schön anfangen
+func _kept() -> int:
+	if mobile and FileAccess.file_exists(LOOK_FILE):
+		var l := FileAccess.get_file_as_string(LOOK_FILE).split(" ")
+		if l.size() == 2 and l[0] == Time.get_date_string_from_system() and l[1].is_valid_int():
+			return clampi(l[1].to_int(), 0, LOOKS.size() - 1)
+	return quality
+
+func keep_quality() -> void:
+	var f := FileAccess.open(LOOK_FILE, FileAccess.WRITE) if mobile else null
+	if f:
+		f.store_string("%s %d" % [Time.get_date_string_from_system(), quality])
+
+## Vor jeder neuen Szene: Jetzt sieht niemand das Umstellen
+func _settle() -> void:
+	if _later >= 0:
+		look_at_quality(_later)
+		keep_quality()
+	_later = -1
+
 func set_rate(r: int) -> void:
 	_frames = 0
 	_frame_t = -1.0
@@ -388,14 +413,20 @@ func _quality(dt: float) -> void:
 	if _low < 2:
 		return
 	_low = 0
-	if rate == FAST:
+	# Bei einem Bildschirm mit 60 Hz gibt es keinen ruhigeren Takt, da hilft nur leichtere Grafik
+	if rate == FAST and goal > CALM * 1.1:
 		_calm[get_meta("scene", "")] = true
 		Buch.add("Nur %d Bilder/s, ab jetzt ruhige 60: %s" % [roundi(fps), _spot()])
 		set_rate(CALM)
 	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 600.0 / goal):
 		# Nur wenn wirklich die Grafik bremst, sonst würde es bloß hässlicher
-		Buch.add("Nur %d Bilder/s, Grafik %s ms, ab jetzt Qualität %d: %s" % [roundi(fps), Meter.de(Meter.gpu_ms), quality - 1, _spot()])
-		look_at_quality(quality - 1)
+		var wait_ := where == "play" and fps > goal * 0.7
+		if wait_ and _later >= 0:
+			return
+		_later = quality - 1
+		Buch.add("Nur %d Bilder/s, Grafik %s ms, %s Qualität %d: %s" % [roundi(fps), Meter.de(Meter.gpu_ms), "nach der Runde" if wait_ else "ab jetzt", _later, _spot()])
+		if not wait_:
+			_settle()
 
 # ---------- Anzeige ----------
 
@@ -552,6 +583,8 @@ func _row(v: Container, items: Array, sep := 16) -> HBoxContainer:
 ## Hinter den Menüs: die Eisscholle mit allen Figuren, ohne dass etwas gespielt wird
 func _backdrop() -> void:
 	_clear()
+	Meter.fresh()
+	_settle()
 	var g := Backdrop.new()
 	g.main = self
 	game = g

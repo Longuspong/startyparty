@@ -19,7 +19,7 @@ Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ 
 ## Flüssig auf dem Handy
 
 - Godots Bildtakt-Automatik (`frame_pacing/android`) ist aus: Sie regelt ein Spiel zwischen 40 und 60 Bildern von selbst auf 30 herunter. Stattdessen bittet `takt.gd` Android ausdrücklich um 120 oder 60 Bilder (`Surface.setFrameRate`). Ohne Bitte hielt ein Testhandy die App bei 45 fest, sogar mit leerem Bild.
-- `main.gd` peilt je Szene 120 Bilder an und geht auf ruhige 60, wenn das nicht sicher klappt. Erst danach wird die Grafik leichter, und nur, wenn wirklich sie bremst.
+- `main.gd` peilt je Szene 120 Bilder an und geht auf ruhige 60, wenn das nicht sicher klappt. Erst danach wird die Grafik leichter, und nur, wenn wirklich sie bremst. Umgestellt wird zwischen den Runden, mittendrin nur bei starkem Ruckeln. Was ein Handy braucht, merkt es sich bis zum nächsten Tag (`user://bild.txt`).
 - Figuren über `Kit.figure()`: ein Netz statt zehn Einzelteilen. Viele gleiche Dinge über `Kit.multi()`, weit auseinanderliegende je Bahn getrennt.
 - Neue Effekte in `Game.warm()` eintragen: Dort läuft jeder einmal winzig hinter der Regelseite. Sonst baut das Handy das Grafikprogramm beim ersten Tor, und das Bild steht bis zu einer halben Sekunde. Shader über `Kit.code()` laden und Leuchtfarben über `Kit.glow()`, beides bleibt im Speicher. Im Bericht muss „nachgeladen 0“ stehen.
 - Der Stresstest beginnt auf dem Handy mit einer Takt-Suche: leeres Bild ohne Bitte, mit Bitte um 60 und um 120. „Bildschirm“ ist der Takt des Geräts, „App“ das, was Android der App davon gibt.

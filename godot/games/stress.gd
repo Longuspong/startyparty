@@ -186,6 +186,7 @@ func _trial() -> void:
 		if tried[0] < most * 0.9 or most < 80:
 			main.set_rate(main.CALM)
 		main.look_at_quality(3 if tried[0] >= 57 else (1 if maxf(tried[1], tried[4]) >= 57 else 0))
+		main.keep_quality()
 	_next()
 
 func _next() -> void:
