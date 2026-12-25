@@ -103,7 +103,7 @@ Texte stehen in `src/ui/lines.ts`, die Regelschritte in `src/ui/rules.ts`.
 
 ## Musik
 
-Auf dem Startbildschirm und in den Menüs läuft der Themensong „Eine Runde noch!“, in der Lobby sein ruhiger Mittelteil als Schleife. Im Spiel und beim Beitreten ist Ruhe. In der Lobby spielt nur das Gerät, das die Party eröffnet hat (Handy oder Fernseher), sonst liefe die Musik im selben Raum mehrfach und versetzt.
+Auf dem Startbildschirm und in den Menüs läuft der Themensong „Eine Runde noch!“ mit Live-Band und Reggae-Mittelteil, in der Lobby der ruhige Mittelteil der BeepBox-Fassung als Schleife. Im Spiel und beim Beitreten ist Ruhe. In der Lobby spielt nur das Gerät, das die Party eröffnet hat (Handy oder Fernseher), sonst liefe die Musik im selben Raum mehrfach und versetzt.
 
 Browser geben erst nach dem ersten Antippen Ton aus, so lange wackelt die Note oben rechts. Ein Tipp darauf schaltet die Musik aus und wieder an, in den Einstellungen gibt es „An“, „Ohne Musik“ und „Aus“. Auf dem iPhone ist bei eingeschaltetem Stummmodus nichts zu hören.
 
