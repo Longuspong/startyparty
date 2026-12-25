@@ -12,11 +12,13 @@ class Span:
 	var frames := PackedFloat32Array()
 	var gpu := PackedFloat32Array()
 	var cpu := PackedFloat32Array()
+	var physics := PackedFloat32Array()
 	var hz := PackedFloat32Array()
 	func push() -> void:
 		frames.append(Meter.frame_ms)
 		gpu.append(Meter.gpu_ms)
 		cpu.append(Meter.cpu_ms)
+		physics.append(Meter.physics_ms)
 		if frames.size() % 20 == 1:
 			hz.append(DisplayServer.screen_get_refresh_rate())
 	func fps() -> float:
@@ -24,6 +26,8 @@ class Span:
 	func work() -> String:
 		var g := Meter.pick(gpu, 0.5)
 		var t := "Grafik %s, Rechnen %s ms" % [Meter.de(g) if g > 0.05 else "ohne Angabe", Meter.de(Meter.pick(cpu, 0.5))]
+		if Meter.pick(physics, 0.95) > 1:
+			t += ", davon Physik %s, höchstens %s" % [Meter.de(Meter.pick(physics, 0.5)), Meter.de(Meter.pick(physics, 1.0))]
 		var top := Meter.pick(hz, 1.0)
 		if top > 1 and top < 1000:
 			var low := Meter.pick(hz, 0.0)
@@ -33,6 +37,8 @@ class Span:
 var frame_ms := 0.0
 var gpu_ms := 0.0
 var cpu_ms := 0.0
+var physics_ms := 0.0
+var _steps := 0
 var rounds: Array[String] = []
 var _script := 0
 var _span := Span.new()
@@ -101,8 +107,15 @@ class Stop extends Node:
 	func _process(_dt: float) -> void:
 		Meter.stop()
 
+## Die Physik läuft vor dem Bild, manchmal mehrmals: vom ersten Schritt bis zum Bild zählt alles
+func _physics_process(_dt: float) -> void:
+	if _steps == 0:
+		_steps = Time.get_ticks_usec()
+
 func _process(_dt: float) -> void:
 	var t := Time.get_ticks_usec()
+	physics_ms = (t - _steps) / 1000.0 if _steps else 0.0
+	_steps = 0
 	frame_ms = (t - _last) / 1000.0 if _last else 16.0
 	_last = t
 	_script = t
@@ -113,7 +126,7 @@ func _process(_dt: float) -> void:
 
 ## Alles, was der Prozessor je Bild tut: Spiel, Physik und Zeichnen vorbereiten
 func stop() -> void:
-	cpu_ms = (Time.get_ticks_usec() - _script) / 1000.0 + RenderingServer.get_frame_setup_time_cpu() + RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	cpu_ms = physics_ms + (Time.get_ticks_usec() - _script) / 1000.0 + RenderingServer.get_frame_setup_time_cpu() + RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
 
 func _version() -> String:
 	return "Probe " + str(ProjectSettings.get_setting("application/config/version"))
@@ -196,6 +209,8 @@ func phone() -> String:
 	return ", ".join(out)
 
 func _ask(out: PackedStringArray) -> void:
+	out.append(Takt.screen())
+	out.append("Bitte %s" % Takt.note)
 	var android := OS.get_version().to_int()
 	var app: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
 	if not app:

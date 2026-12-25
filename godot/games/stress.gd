@@ -9,6 +9,9 @@ const DANCERS := [4, 6, 8, 12, 16, 20]
 const SEC := 5.0
 const TRIALS := ["alles an", "ohne Leuchten", "ohne Glättung", "ohne Schatten", "halb so viele Punkte", "nur Anzeige"]
 const TRY := 1.6
+## Takt-Suche vorweg, mit leerem Bild: was gibt der Bildschirm von selbst, was auf Bitte?
+const ASKS := [0, 60, 120]
+var asked := -1
 var trial := -1
 var tried: Array[float] = []
 var level := -1
@@ -134,6 +137,24 @@ func _start(sec: float, settle: float) -> void:
 	wait = settle
 	span = Meter.Span.new()
 
+## Nur auf dem Handy: ohne 3D rechnet es fast nichts, was dann noch bremst, ist der Bildschirm-Takt
+func _hunt() -> void:
+	asked += 1
+	if asked < ASKS.size():
+		get_viewport().disable_3d = true
+		# Die App selbst bremst hier nicht
+		main.rate = main.FAST
+		Engine.max_fps = 0
+		Takt.ask(ASKS[asked])
+		main.say("Takt-Suche %d von %d" % [asked + 1, ASKS.size()], 1.6)
+		_start(1.2, 1.6)
+		return
+	Meter.add("Takt-Suche: " + "; ".join(lines))
+	lines.clear()
+	main.rate = 0
+	main.set_rate(main.FAST)
+	_trial()
+
 ## Grafik-Vergleich: immer von „alles an“ aus genau eine Sache weg
 func _trial() -> void:
 	trial += 1
@@ -172,8 +193,12 @@ func frame(dt: float, _t: float) -> void:
 		return
 	if trial < 0:
 		_fill(BALLS[0], DANCERS[0])
-		_trial()
-		return
+		if asked < 0 and main.mobile and not quick:
+			_hunt()
+			return
+		if asked < 0 or asked >= ASKS.size():
+			_trial()
+			return
 	if wait > 0:
 		wait -= dt
 	else:
@@ -196,6 +221,10 @@ func frame(dt: float, _t: float) -> void:
 	if left > 0:
 		return
 	var fps := span.fps()
+	if trial < 0:
+		lines.append("%s %d Bilder/s (%s)" % ["Bitte um %d:" % ASKS[asked] if ASKS[asked] else "ohne Bitte:", roundi(fps), Takt.brief()])
+		_hunt()
+		return
 	if level < 0:
 		tried.append(fps)
 		lines.append("%s %d Bilder/s (%s)" % [TRIALS[trial], roundi(fps), span.work()])
@@ -218,6 +247,8 @@ func _exit_tree() -> void:
 	main.sun.shadow_enabled = true
 	if level < 0:
 		main.look_at_quality(2)
+	if asked >= 0 and trial < 0:
+		main.rate = 0
 
 func points() -> Dictionary:
 	return {}

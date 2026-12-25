@@ -335,7 +335,13 @@ func set_rate(r: int) -> void:
 	_low = 0
 	if mobile and rate != r:
 		rate = r
-		Engine.max_fps = r
+		Takt.ask(r)
+		pace()
+
+## Folgt der Bildschirm der Bitte, gibt er selbst den Takt vor. Sonst bremst die App
+func pace() -> void:
+	var hz: float = Takt.hz()
+	Engine.max_fps = rate if hz == 0 or hz > rate * 1.1 else 0
 
 ## Neue Szene: erst einmal schnell versuchen, wenn sie nicht schon einmal zu schwer war
 func _scene(key: String) -> void:
@@ -354,9 +360,14 @@ func _quality(dt: float) -> void:
 	_frames = 0
 	_frame_t = 0.0
 	t_fps.text = "%d Bilder/s%s" % [roundi(fps), "  ·  Ping %d ms" % roundi(Net.rtt * 1000) if Net.online and not Net.hosting else ""]
+	if mobile:
+		pace()
 	if demo != "" or time < 4 or where == "stress":
 		return
-	var goal := rate if rate else CALM
+	var goal: float = rate if rate else CALM
+	# Gibt der Bildschirm nicht mehr her, ist nicht die Grafik schuld
+	if Takt.hz() > 0:
+		goal = minf(goal, Takt.hz())
 	_low = _low + 1 if fps < goal * 0.9 else 0
 	if _low < 2:
 		return
@@ -364,7 +375,7 @@ func _quality(dt: float) -> void:
 	if rate == FAST:
 		_calm[get_meta("scene", "")] = true
 		set_rate(CALM)
-	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 9):
+	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 600.0 / goal):
 		# Nur wenn wirklich die Grafik bremst, sonst würde es bloß hässlicher
 		look_at_quality(quality - 1)
 

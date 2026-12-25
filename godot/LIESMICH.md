@@ -12,16 +12,17 @@ Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ 
 
 ## Aufbau
 
-- `main.gd` Rahmen: Kamera, Licht, Menüs. `net.gd` Partie, gemeinsame Uhr, Suche im WLAN. `meter.gd` misst mit.
+- `main.gd` Rahmen: Kamera, Licht, Menüs. `net.gd` Partie, gemeinsame Uhr, Suche im WLAN. `meter.gd` misst mit. `takt.gd` bittet um den Bildschirm-Takt.
 - `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`.
 - Lichtabhängige Materialien immer über `Kit.mat()` oder `Kit.toy()`: Das eingebaute Standard-Material verlor beim Prüfen im Handy-Modus das Sonnenlicht.
 
 ## Flüssig auf dem Handy
 
-- `frame_pacing/android/swappy_mode` steht auf 0. Ab Werk (2) regelt die Bildtakt-Automatik ein Spiel zwischen 40 und 60 Bildern von selbst auf 30 herunter.
+- Godots Bildtakt-Automatik (`frame_pacing/android`) ist aus: Sie regelt ein Spiel zwischen 40 und 60 Bildern von selbst auf 30 herunter. Stattdessen bittet `takt.gd` Android ausdrücklich um 120 oder 60 Bilder (`Surface.setFrameRate`). Ohne Bitte hielt ein Testhandy die App bei 45 fest, sogar mit leerem Bild.
 - `main.gd` peilt je Szene 120 Bilder an und geht auf ruhige 60, wenn das nicht sicher klappt. Erst danach wird die Grafik leichter, und nur, wenn wirklich sie bremst.
 - Figuren über `Kit.figure()`: ein Netz statt zehn Einzelteilen. Viele gleiche Dinge über `Kit.multi()`, weit auseinanderliegende je Bahn getrennt.
 - Neue Effekte in `Game.warm()` eintragen: Dort läuft jeder einmal winzig hinter der Regelseite. Sonst baut das Handy das Grafikprogramm beim ersten Tor, und das Bild steht bis zu einer halben Sekunde. Shader über `Kit.code()` laden und Leuchtfarben über `Kit.glow()`, beides bleibt im Speicher. Im Bericht muss „nachgeladen 0“ stehen.
+- Der Stresstest beginnt auf dem Handy mit einer Takt-Suche: leeres Bild ohne Bitte, mit Bitte um 60 und um 120. „Bildschirm“ ist der Takt des Geräts, „App“ das, was Android der App davon gibt.
 - Der Bericht nennt je Runde Grafik- und Rechenzeit in Millisekunden, den Bildtakt des Bildschirms, Akkusparmodus, Wärme und Spielmodus. Für 60 Bilder müssen Grafik und Rechnen jeweils unter 16 ms bleiben, für 120 unter 8 ms.
 
 ## Prüfen und bauen
