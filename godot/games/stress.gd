@@ -181,7 +181,9 @@ func _trial() -> void:
 	lines.clear()
 	# Damit geht es weiter: so schnell und so schön, wie es dieses Handy sicher schafft
 	if not quick and main.mobile:
-		if tried[0] < 108:
+		# Manche Bildschirme geben statt 120 nur 90: Hält er die, bleibt es dabei
+		var most: float = minf(main.FAST, Takt.hz()) if Takt.hz() > 0 else float(main.FAST)
+		if tried[0] < most * 0.9 or most < 80:
 			main.set_rate(main.CALM)
 		main.look_at_quality(3 if tried[0] >= 57 else (1 if maxf(tried[1], tried[4]) >= 57 else 0))
 	_next()
@@ -238,7 +240,8 @@ func frame(dt: float, _t: float) -> void:
 		return
 	var p99 := Meter.pick(span.frames, 0.99)
 	lines.append("%d Bälle: %d Bilder/s, 99 %% unter %.0f ms (%s)" % [BALLS[level], roundi(fps), p99, span.work()])
-	if fps >= 50 and p99 < 34 and good == level:
+	# Flüssig heißt: rund 60 Bilder, und so gut wie nie mehr als eines ausgelassen
+	if fps >= 55 and Meter.pick(span.frames, 0.98) < 36 and good == level:
 		good = level + 1
 	if level + 1 < BALLS.size() and (fps >= 24 or quick):
 		_next()
