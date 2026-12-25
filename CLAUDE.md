@@ -10,4 +10,5 @@
 - Layout: Höhe kommt aus `--apph` (`src/ui/viewport.ts`), nicht aus `100vh`/`100dvh`. Platz für die Kamera oben und unten
   hält jede Ansicht selbst genau einmal frei (`env(safe-area-inset-…)`), seitlich macht das `#app`.
 - Bretter: Felder und Wege müssen frei bleiben. Wahrzeichen (`marks` in `src/core/board.ts`) und Deko prüft `src/three/path.test.ts`.
-- `godot/` ist ein eigener Prototyp in Godot 4.8 (siehe `godot/LIESMICH.md`), die Web-Version nutzt nichts daraus. Prüfen: `GODOT=… godot/test/pruefen.sh`.
+- StartyParty zieht nach Godot 4.8 um: Plan und Entscheidungen in `godot/UMZUG.md`, Aufbau in `godot/LIESMICH.md`. Die Web-Version in `src/` bleibt bis dahin das Vorbild und nutzt nichts daraus.
+- `public/probe/` ist der Webexport der Godot-App (Adresse `/probe/`). `index.wasm` nur bei neuer Godot-Version ersetzen, sonst reichen `index.pck` und `index.html`. Prüfen: `GODOT=… godot/test/pruefen.sh`.

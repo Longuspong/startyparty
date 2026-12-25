@@ -71,6 +71,12 @@ func _ready() -> void:
 		if game:
 			game.heard(id, what, d))
 	_menu()
+	# Im Browser geht es mit ?code=ABCD gleich hinein
+	if OS.has_feature("web"):
+		var c := Raum.clean(str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('code') || ''")))
+		if c.length() == 4:
+			_wait("Verbinde mit %s …" % c)
+			Net.join_room(c)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("demo="):
 			demo = a.substr(5)
@@ -284,7 +290,7 @@ func _spot() -> String:
 		"play": return "%s, Sekunde %d" % [INFO[Net.game][0], Net.now() - Net.start_at]
 		"intro", "result": return "%s, %s" % [INFO[Net.game][0], "Regeln" if where == "intro" else "Ergebnis"]
 		"stress": return "Stresstest, %s" % (game.step() if game else "")
-	return { menu = "Startseite", lobby = "Warteraum", report = "Bericht" }.get(where, where)
+	return { menu = "Startseite", enter = "Code eingeben", wait = "Verbinden", lobby = "Warteraum", report = "Bericht" }.get(where, where)
 
 func _open(which: String) -> void:
 	_clear()
@@ -602,22 +608,53 @@ func _menu() -> void:
 	var web := OS.has_feature("web")
 	if not web:
 		list = _box(v)
-		v.add_child(Ui.button("Partie im WLAN eröffnen", Color("3a86ff"), func() -> void:
-			var bad := Net.host()
-			if bad != "":
-				say(bad, 3.0)
-				Net.search(), 40))
+	_row(v, [Ui.button("Partie eröffnen", Color("3a86ff"), func() -> void:
+		_wait("Partie wird eröffnet …")
+		Net.host_room(), 36), Ui.button("Code eingeben", Color("12a594"), _enter, 36)])
 	var l := _box(v, 14)
 	l.add_child(Ui.label("Allein gegen Bots", 34, true))
 	for g: String in Net.GAMES:
 		var b := Ui.button(INFO[g][0], Kit.SUN, func() -> void: Net.solo(g), 36)
 		b.custom_minimum_size.y = 88
 		l.add_child(b)
-	if web:
-		l.add_child(Ui.label("Partien im WLAN gehen nur in der App.", 26))
 	_row(v, [Ui.button("Stresstest", Color("12a594"), _stress, 36), Ui.button("Bericht", Kit.CREAM, _report, 36)])
 	Net.search()
 	_found()
+
+func _wait(text: String) -> void:
+	where = "wait"
+	var v := _sheet()
+	_gap(v)
+	var l := _box(v)
+	l.add_child(Ui.label(text, 40, true))
+	_gap(v)
+	v.add_child(Ui.button("Abbrechen", Kit.CREAM, quit, 34))
+
+## Vier Buchstaben, eigene große Tasten: So geht es auf Handy, iPhone und Fernseher gleich
+func _enter(so_far := "") -> void:
+	where = "enter"
+	var v := _sheet(60)
+	_title(v, "Code", "Steht beim Gastgeber auf dem Bildschirm")
+	_gap(v)
+	var l := _box(v, 12)
+	var show_ := Ui.label("  ".join(Array((so_far + "____").left(4).split(""))), 110, true)
+	show_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_child(show_)
+	for r in 4:
+		var row := []
+		for c: String in Raum.LETTERS.substr(r * 6, 6).split(""):
+			var b := Ui.button(c, Kit.SUN, func() -> void:
+				var now_ := so_far + c
+				if now_.length() < 4:
+					_enter(now_)
+				else:
+					_wait("Verbinde mit %s …" % now_)
+					Net.join_room(now_), 44)
+			b.custom_minimum_size.y = 104
+			row.append(b)
+		_row(l, row, 8)
+	_gap(v)
+	_row(v, [Ui.button("Zurück", Kit.CREAM, _menu, 34), Ui.button("Löschen", Color("ff8fab"), func() -> void: _enter(so_far.left(-1)), 34)])
 
 func _found() -> void:
 	if where != "menu" or not is_instance_valid(list):
@@ -631,6 +668,8 @@ func _found() -> void:
 	for ip: String in Net.found:
 		var f: Dictionary = Net.found[ip]
 		var b := Ui.button("Mitspielen (%d dabei)" % f.n if f.open else "Partie läuft schon", Color("12a594"), func() -> void:
+			if f.code != "":
+				_wait("Verbinde mit %s …" % f.code)
 			var bad := Net.join(ip)
 			if bad != "":
 				say(bad, 3.0), 38)
@@ -667,14 +706,14 @@ func _lobby() -> void:
 	if Net.phase != "lobby":
 		return
 	var v := _sheet()
-	_title(v, "Vorraum", "Los geht’s, wenn alle bereit sind")
+	_title(v, "Code " + Net.code if Net.code != "" else "Vorraum", "Los geht’s, wenn alle bereit sind")
 	_gap(v)
 	var l := _box(v)
 	if Net.players.is_empty():
 		l.add_child(Ui.label("Verbinde …", 38, true))
 	_people(l, func(id: int) -> String: return "Bereit" if Net.players[id].ready else "wartet")
 	if Net.players.size() == 1:
-		l.add_child(Ui.label("Die anderen öffnen die App im selben WLAN oder in deinem Hotspot und tippen auf „Mitspielen“.", 26))
+		l.add_child(Ui.label(("Die anderen tippen in der App oder im Browser auf „Code eingeben“ und dann %s." % Net.code) if Net.code != "" else "Gerade ohne Internet: Die anderen öffnen die App im selben WLAN oder in deinem Hotspot und tippen auf „Mitspielen“.", 26))
 	var g := _box(v, 12)
 	g.add_child(Ui.label("Spiele, der Reihe nach" if Net.hosting else "Es kommen dran", 30, true))
 	var row := []

@@ -10,6 +10,15 @@ for k in "hockey 0" "ice 2" "disc 1"; do
 	set -- $k; i=$((i + 10))
 	(timeout 105 $G --headless --path . -- demo=lan:join:$1:$2 handy=$i-join lo port=$i > "$T/lan-$1-join.txt" 2>&1 & sleep 1
 	timeout 105 $G --headless --path . -- demo=lan:host:$1:$2 handy=$i-host lo port=$i > "$T/lan-$1-host.txt" 2>&1; wait) &
-done; wait
-grep -h "FEHLER\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Weggang\|Sammelbericht" "$T"/*.txt
+done
+# Partie per Code über einen eigenen Vermittler (braucht „npm install“ im Hauptordner), dazu falscher Code und kein Internet
+B=../node_modules/.bin/peerjs
+if [ -x $B ]; then
+	timeout 60 $B --port 9000 --host 127.0.0.1 --path / > /dev/null 2>&1 & sleep 1
+	timeout 55 $G --headless --path . -- demo=lan:join:ice:0 code=QRST peer=127.0.0.1:9000 handy=c-join port=70 > "$T/code-join.txt" 2>&1 &
+	timeout 55 $G --headless --path . -- demo=lan:host:ice:0 code=QRST peer=127.0.0.1:9000 handy=c-host port=70 > "$T/code-host.txt" 2>&1 &
+	timeout 55 $G --headless --path . -- demo=absage:x handy=c-ab port=80 > "$T/code-ab.txt" 2>&1 &
+fi
+wait
+grep -h "FEHLER\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Weggang\|Sammelbericht\|^\[absage" "$T"/*.txt
 rm -r "$T"

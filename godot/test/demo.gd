@@ -49,6 +49,44 @@ func _ready() -> void:
 	await call(a[0])
 	get_tree().quit()
 
+## Bilder: Startseite, Code eingeben, Warteraum mit Code
+func code() -> void:
+	await shot("start")
+	press("Code eingeben")
+	await wait(0.2)
+	for l in ["K", "F"]:
+		press(l)
+		await wait(0.1)
+	await shot("eingabe")
+	press("Zurück")
+	await wait(0.2)
+	press("Partie eröffnen")
+	while Net.phase != "lobby":
+		await get_tree().process_frame
+	await wait(0.3)
+	await shot("warteraum")
+
+## Ohne Internet öffnet die App die Partie nur im WLAN, und ein falscher Code führt zurück zur Startseite
+func absage() -> void:
+	RenderingServer.render_loop_enabled = false
+	Net._broker = "ws://127.0.0.1:9/peerjs"
+	Net.closed.connect(func(why: String) -> void: print("[absage] Meldung: ", why))
+	press("Partie eröffnen")
+	var t := Time.get_ticks_msec()
+	while Net.phase != "lobby" and Time.get_ticks_msec() - t < 12000:
+		await get_tree().process_frame
+	print("[absage] ohne Vermittler: %s nach %.1f s" % ["alles gut, Partie nur im WLAN offen" if Net.phase == "lobby" and Net.hosting and Net.code == "" else "FEHLER, keine Partie", (Time.get_ticks_msec() - t) / 1000.0])
+	main.quit()
+	Net._broker = "ws://127.0.0.1:9000/peerjs"
+	press("Code eingeben")
+	for l in ["Z", "Z", "Z", "Z"]:
+		await wait(0.1)
+		press(l)
+	t = Time.get_ticks_msec()
+	while main.where != "menu" and Time.get_ticks_msec() - t < 16000:
+		await get_tree().process_frame
+	print("[absage] falscher Code: %s nach %.1f s" % ["alles gut, zurück auf der Startseite" if main.where == "menu" else "FEHLER, hängt fest", (Time.get_ticks_msec() - t) / 1000.0])
+
 func menu() -> void:
 	await shot("menu")
 	press("Bericht")
@@ -193,8 +231,19 @@ func lan() -> void:
 	var which := a[2]
 	var bad := a[3].to_int()
 	var say := func(t: String) -> void: print("[%s %s] %s" % [role, which, t])
+	# Mit code=… läuft dieselbe Prüfung über den Vermittler statt direkt im WLAN
+	var code := ""
+	for q in OS.get_cmdline_user_args():
+		if q.begins_with("code="):
+			code = q.substr(5)
 	if role == "host":
-		press("Partie im WLAN")
+		if code != "":
+			Net.host_room(code)
+			while Net.phase != "lobby":
+				await get_tree().process_frame
+			say.call("Partie %s ist offen" % Net.code)
+		else:
+			Net.host()
 		Net.set_list([which])
 		while Net.players.size() < 2:
 			await get_tree().process_frame
@@ -205,8 +254,11 @@ func lan() -> void:
 		if Net.phase != "lobby":
 			say.call("FEHLER: läuft los, obwohl erst einer bereit ist")
 	else:
-		while not press("Mitspielen") if Net.found.size() else true:
-			await get_tree().process_frame
+		if code != "":
+			Net.join_room(code)
+		else:
+			while not press("Mitspielen") if Net.found.size() else true:
+				await get_tree().process_frame
 		while Net.players.size() < 2:
 			await get_tree().process_frame
 		say.call("beigetreten, sieht %d Spieler" % Net.players.size())

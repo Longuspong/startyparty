@@ -12,7 +12,7 @@ Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ 
 
 ## Aufbau
 
-- `main.gd` Rahmen: Kamera, Licht, Menüs. `net.gd` Partie, gemeinsame Uhr, Suche im WLAN. `meter.gd` misst mit. `takt.gd` bittet um den Bildschirm-Takt. `buch.gd` sammelt alles für den Bericht.
+- `main.gd` Rahmen: Kamera, Licht, Menüs. `net.gd` Partie, gemeinsame Uhr, Suche im WLAN. `raum.gd` Partie per Code, auch mit Browsern (die Erweiterung `addons/webrtc_native` aus dem Godot-Store, nur Android und Linux; im Browser ist WebRTC eingebaut). `meter.gd` misst mit. `takt.gd` bittet um den Bildschirm-Takt. `buch.gd` sammelt alles für den Bericht.
 - `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`.
 - Lichtabhängige Materialien immer über `Kit.mat()` oder `Kit.toy()`: Das eingebaute Standard-Material verlor beim Prüfen im Handy-Modus das Sonnenlicht.
 

@@ -36,6 +36,11 @@ var list: Array = []
 var turn := 0
 var bad := 0
 var found := {}
+## Partie per Code, auch mit Browsern (raum.gd). Leer: nur im WLAN
+var code := ""
+var room: Raum
+## Anderer Vermittler zum Prüfen
+var _broker := ""
 var _udp: PacketPeerUDP
 ## Zum Prüfen lassen sich mehrere Partien auf einem Rechner trennen
 var _shift := 0
@@ -74,6 +79,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("port="):
 			_shift = a.substr(5).to_int()
+		elif a.begins_with("peer="):
+			_broker = "ws://%s/peerjs" % a.substr(5)
 	multiplayer.peer_connected.connect(_joined)
 	multiplayer.peer_disconnected.connect(_left)
 	multiplayer.connected_to_server.connect(func() -> void: roster_changed.emit())
@@ -110,6 +117,9 @@ func host() -> String:
 	return ""
 
 func join(address: String) -> String:
+	if found.has(address) and found[address].code != "":
+		join_room(found[address].code)
+		return ""
 	leave()
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(address, PORT + _shift) != OK:
@@ -119,6 +129,48 @@ func join(address: String) -> String:
 	phase = "lobby"
 	phase_changed.emit()
 	return ""
+
+## Partie mit Code eröffnen: Handys mit App, iPhones und Fernseher im Browser kommen alle darüber herein
+func host_room(want := "") -> void:
+	leave()
+	_room()
+	room.failed.connect(func(why: String) -> void:
+		leave()
+		# Ohne Internet geht es in der App trotzdem, dann nur im selben Funknetz
+		var bad_ := why if OS.has_feature("web") else host()
+		if bad_ != "":
+			closed.emit(bad_))
+	room.opened.connect(func(c: String) -> void:
+		multiplayer.multiplayer_peer = room.rtc
+		code = c
+		hosting = true
+		online = true
+		players = { 1: _new(0) }
+		list = GAMES.duplicate()
+		phase = "lobby"
+		if not OS.has_feature("web"):
+			_udp = PacketPeerUDP.new()
+			_udp.bind(FIND + _shift)
+		phase_changed.emit())
+	room.host(want)
+
+func join_room(which: String) -> void:
+	leave()
+	_room()
+	room.failed.connect(func(why: String) -> void: leave(why))
+	room.opened.connect(func(c: String) -> void:
+		multiplayer.multiplayer_peer = room.rtc
+		code = c
+		online = true
+		phase = "lobby"
+		phase_changed.emit())
+	room.join(which)
+
+func _room() -> void:
+	room = Raum.new()
+	if _broker != "":
+		room.broker = _broker
+	add_child(room)
 
 func search() -> void:
 	found = {}
@@ -138,6 +190,11 @@ func leave(why := "") -> void:
 	if online:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if room:
+		room.close()
+		room.queue_free()
+		room = null
+	code = ""
 	online = false
 	hosting = false
 	players = {}
@@ -371,14 +428,14 @@ func _process(dt: float) -> void:
 			var port := _udp.get_packet_port()
 			if q == "PARTY?":
 				_udp.set_dest_address(ip, port)
-				_udp.put_packet(("PARTY!%d|%d" % [players.size(), 1 if phase == "lobby" and players.size() < MOST else 0]).to_utf8_buffer())
+				_udp.put_packet(("PARTY!%d|%d|%s" % [players.size(), 1 if phase == "lobby" and players.size() < MOST else 0, code]).to_utf8_buffer())
 	elif _udp:
 		while _udp.get_available_packet_count() > 0:
 			var q := _udp.get_packet().get_string_from_utf8()
 			if q.begins_with("PARTY!"):
 				var v := q.substr(6).split("|")
-				if v.size() == 2:
-					found[_udp.get_packet_ip()] = { n = v[0].to_int(), open = v[1] == "1", at = Time.get_ticks_msec() }
+				if v.size() >= 2:
+					found[_udp.get_packet_ip()] = { n = v[0].to_int(), open = v[1] == "1", code = Raum.clean(v[2]) if v.size() > 2 else "", at = Time.get_ticks_msec() }
 					found_changed.emit()
 		for ip: String in found.keys():
 			if Time.get_ticks_msec() - int(found[ip].at) > 4500:
