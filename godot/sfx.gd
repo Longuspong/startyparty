@@ -60,6 +60,8 @@ func _ready() -> void:
 		_pool.append(p)
 	_roll = _loop(1.6, 0.10)
 	_wind = _loop(4.0, 0.012)
+	# Nur die Klänge sollen immer gleich sein, die Partien nicht
+	randomize()
 	_wind.volume_db = -20
 	_wind.play()
 

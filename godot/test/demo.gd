@@ -134,7 +134,7 @@ func disc() -> void:
 				await wait(0.35)
 				await shot("k%d-flug" % (lane + 2))
 			await wait(0.6)
-	print("Bericht: ", Meter.report())
+	print("Bericht: ", Buch.report())
 
 ## Der Zug, der diesen Flug ergibt: halb so groß auf dem Bildschirm
 func _gesture(g: Game, w: Dictionary, lane: int, tries: int) -> void:
@@ -249,8 +249,16 @@ func lan() -> void:
 	say.call(Meter.rounds[-1])
 	await wait(0.5)
 	press("direkt")
+	await wait(1.6)
+	# Jedes Handy muss jetzt auch das Buch des anderen haben, mit derselben Runde darin
+	var other: String = Buch.friends.values()[0].text if Buch.friends.size() else ""
+	if Buch.friends.size() != 1 or not other.contains("Gefühl bei") or not other.contains("Bilder/s"):
+		say.call("FEHLER: Das Buch des anderen Handys fehlt oder ist alt (%d Bücher, %d Zeichen)" % [Buch.friends.size(), other.length()])
+	elif Buch.report().count("##########") != 4:
+		say.call("FEHLER: Im Sammelbericht fehlt ein Handy")
+	else:
+		say.call("Sammelbericht: beide Handys drin")
 	if role == "join":
-		await wait(0.5)
 		say.call("Knopf Weiter: %s" % press("Weiter"))
 		await wait(1.0)
 	else:

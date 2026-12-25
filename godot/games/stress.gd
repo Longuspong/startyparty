@@ -132,6 +132,12 @@ func _fill(n: int, dancers: int) -> void:
 		add_child(g)
 		crowd.append(g)
 
+## Woran der Test gerade ist, fürs Sammelbuch
+func step() -> String:
+	if level >= 0:
+		return "%d Bälle" % BALLS[level]
+	return "Grafik-Vergleich" if trial >= 0 else "Takt-Suche"
+
 func _start(sec: float, settle: float) -> void:
 	left = sec
 	wait = settle
@@ -241,8 +247,10 @@ func frame(dt: float, _t: float) -> void:
 		Meter.add("Stresstest (flüssig bis Stufe %d von %d, Qualität %d, Takt %d): %s" % [good, BALLS.size(), main.quality, main.rate, "; ".join(lines)])
 		finished.emit()
 
-## Geht man mittendrin hinaus, muss alles wieder an sein
+## Geht man mittendrin hinaus, muss alles wieder an sein, und was schon gemessen ist, bleibt im Buch
 func _exit_tree() -> void:
+	if not ends:
+		Meter.add("Stresstest abgebrochen bei %s. %s" % [step(), "; ".join(lines)])
 	get_viewport().disable_3d = false
 	main.sun.shadow_enabled = true
 	if level < 0:

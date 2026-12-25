@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc | buch
 
 class Wire:
 	var delay := 0.0
@@ -35,6 +35,8 @@ func _ready() -> void:
 		_ice()
 	if what in ["disc", "alle"]:
 		_disc(a[1] if a.size() > 1 else "")
+	if what in ["buch", "alle"]:
+		_buch()
 	print("%s: %s" % [what, "alles gut" if fails == 0 else "%d Fehler" % fails])
 	get_tree().quit(1 if fails else 0)
 
@@ -173,3 +175,48 @@ func _disc(_x: String) -> void:
 		ends.append(b[-1][0] if b[-1][1] == 4 and b[-1][3].hit else 80.0)
 	ends.sort()
 	print("  Bot fertig nach %.0f / %.0f / %.0f s (schnell, mittel, langsam)" % [ends[4], ends[20], ends[36]])
+
+## Das Sammelbuch: nichts geht verloren, nichts läuft voll, und von anderen Geräten kommt nur Brauchbares hinein
+func _buch() -> void:
+	var dir := "user://pruef-buch/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir + f)
+	var start := func() -> Node:
+		var b: Node = load("res://buch.gd").new()
+		b.dir = dir
+		add_child(b)
+		return b
+	var a: Node = start.call()
+	var k: String = a.key
+	a.add("Runde eins")
+	a.add("zuletzt Hockey")
+	# Absturz: Das Buch wird nicht zugemacht
+	a._clean = false
+	a.free()
+	a = start.call()
+	ok(a.key == k and "\n".join(a.lines).contains("Runde eins"), "Buch bleibt über einen Neustart erhalten")
+	ok("\n".join(a.lines).contains("endete die App unerwartet, zuletzt: ") and "\n".join(a.lines).contains("zuletzt Hockey"), "Absturz wird bemerkt")
+	a.free()
+	a = start.call()
+	ok("\n".join(a.lines).count("unerwartet") == 1, "ordentliches Ende ist kein Absturz")
+	for i in 3000:
+		a.add("Zeile %d, etwas länger, damit das Buch voll wird" % i)
+	ok(FileAccess.get_file_as_string(dir + "buch.txt").length() < a.MOST * 1.4 and a.lines[-1].contains("Zeile 2999"), "Buch läuft nicht voll, das Neueste bleibt")
+	var send := func(key: String, text: String, size := -1) -> void:
+		var raw := text.to_utf8_buffer()
+		a._take(key, "Probe 6 | Testhandy, Android 16", raw.size() if size < 0 else size, raw.compress(FileAccess.COMPRESSION_DEFLATE))
+	send.call("0123abcd", "17:00:00 Größe und Äpfel\n17:00:01 zwei")
+	ok(a.friends.size() == 1 and a.report().contains("Größe und Äpfel\n17:00:01 zwei") and a.report().contains("2 Handys"), "Buch des anderen steht im Bericht")
+	send.call("0123abcd", "17:00:00 neuer Stand")
+	ok(a.friends.size() == 1 and a.report().contains("neuer Stand") and not a.report().contains("Äpfel"), "neuer Stand ersetzt den alten")
+	send.call(a.key, "eigener Name")
+	send.call("../../ab", "fremder Weg")
+	send.call("0123abce", "zu groß", 99999999)
+	ok(a.friends.size() == 1, "Unbrauchbares bleibt draußen")
+	for i in 9:
+		send.call("0000000%d" % i, "Handy %d" % i)
+	ok(a.friends.size() == a.FRIENDS and Array(DirAccess.get_files_at(dir)).filter(func(f: String) -> bool: return f.begins_with("freund-")).size() == a.FRIENDS, "höchstens fünf Bücher von anderen")
+	a.clear()
+	ok(a.friends.is_empty() and a.lines.size() == 1, "Löschen räumt alles weg")
+	a.free()

@@ -59,6 +59,8 @@ func _ready() -> void:
 	Net.closed.connect(func(why: String) -> void:
 		_menu()
 		say(why, 4.0))
+	Net.closed.connect(func(why: String) -> void: Buch.add("Partie zu Ende: " + why))
+	Meter.spot = _spot
 	Net.state.connect(func(id: int, t: float, d: Array) -> void:
 		if game:
 			game.stated(id, t, d))
@@ -273,8 +275,17 @@ func _clear() -> void:
 	pad.on = false
 	big.visible = false
 
+## Wo man gerade ist, fürs Sammelbuch
+func _spot() -> String:
+	match where:
+		"play": return "%s, Sekunde %d" % [INFO[Net.game][0], Net.now() - Net.start_at]
+		"intro", "result": return "%s, %s" % [INFO[Net.game][0], "Regeln" if where == "intro" else "Ergebnis"]
+		"stress": return "Stresstest, %s" % (game.step() if game else "")
+	return { menu = "Startseite", lobby = "Warteraum", report = "Bericht" }.get(where, where)
+
 func _open(which: String) -> void:
 	_clear()
+	Meter.fresh()
 	game = SCRIPTS[which].new()
 	game.main = self
 	game.ids = Net.ids()
@@ -297,13 +308,16 @@ func _phase() -> void:
 			_clear()
 			_backdrop()
 			where = "lobby"
+			Buch.add("Warteraum: %s" % ("eigene Partie eröffnet" if Net.hosting else "bei einer Partie dabei"))
 			_lobby()
+			Buch.hand_over()
 		"intro":
 			where = "intro"
 			_open(Net.game)
 			_intro()
 		"play":
 			where = "play"
+			Buch.add("Los geht %s, %s, %s" % [INFO[Net.game][0], "%d Handys im WLAN, Netz %s" % [Net.players.size(), Net.BAD[Net.bad][0]] if Net.online else "allein gegen Bots", Meter.phone()])
 			_page(null)
 			hud.visible = true
 			_chips()
@@ -313,6 +327,8 @@ func _phase() -> void:
 			where = "result"
 			var line := Meter.end((game.extra() if game else "") + (", " if game and game.extra() != "" else "") + "Qualität %d, Takt %d" % [quality, rate])
 			print(line)
+			Buch.add("Ergebnis: %s | %s" % [", ".join(Net.ids().map(func(id: int) -> String: return "%s%s %s" % [Net.animal(id)[1], " (ich)" if id == Net.me() else "", str(snappedf(Net.scores.get(id, 0.0), 0.1))])), Meter.phone()])
+			Buch.hand_over()
 			pad.visible = false
 			_results()
 
@@ -374,9 +390,11 @@ func _quality(dt: float) -> void:
 	_low = 0
 	if rate == FAST:
 		_calm[get_meta("scene", "")] = true
+		Buch.add("Nur %d Bilder/s, ab jetzt ruhige 60: %s" % [roundi(fps), _spot()])
 		set_rate(CALM)
 	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 600.0 / goal):
 		# Nur wenn wirklich die Grafik bremst, sonst würde es bloß hässlicher
+		Buch.add("Nur %d Bilder/s, Grafik %s ms, ab jetzt Qualität %d: %s" % [roundi(fps), Meter.de(Meter.gpu_ms), quality - 1, _spot()])
 		look_at_quality(quality - 1)
 
 # ---------- Anzeige ----------
@@ -688,7 +706,8 @@ func _results() -> void:
 		var b := Ui.button(q[0], q[1] if on or not game or not game.has_meta("felt") else Color("e6e0d2"), func() -> void:
 			if game and not game.has_meta("felt"):
 				game.set_meta("felt", q[0])
-				Meter.note("Gefühl: " + q[0])
+				Buch.add("Gefühl bei %s: %s" % [INFO[Net.game][0], q[0]])
+				Buch.hand_over()
 				_results(), 30)
 		b.custom_minimum_size.y = 84
 		row.append(b)
@@ -698,6 +717,8 @@ func _results() -> void:
 
 func _stress() -> void:
 	_clear()
+	Meter.fresh()
+	Buch.add("Stresstest beginnt, " + Meter.phone())
 	Net.leave()
 	where = "stress"
 	_page(null)
@@ -722,23 +743,37 @@ func _report() -> void:
 		_backdrop()
 	where = "report"
 	var v := _sheet(60)
-	_title(v, "Bericht", "Alles, was bisher gemessen wurde", 80)
+	_title(v, "Bericht", "Alles gesammelt, von allen Handys", 80)
+	var who := _box(v, 10)
+	who.add_child(Ui.label("Dabei: dieses Handy" + "".join(Buch.friends.values().map(func(f: Dictionary) -> String: return ", %s (Stand %s)" % [f.phone.get_slice(" | ", 1).get_slice(",", 0), f.at.right(5)])), 28, true))
+	if Buch.friends.is_empty():
+		who.add_child(Ui.label("Das zweite Handy kommt von selbst dazu, sobald ihr im WLAN zusammen spielt.", 25))
 	var p := Ui.panel()
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var text := Meter.report()
-	var t := Ui.label(text.replace("\n", "\n\n"), 25)
+	# Hier nur das Neueste, geteilt wird alles
+	var t := Ui.label("\n\n".join(Buch.lines.slice(-25)), 24)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(t)
 	p.add_child(sc)
 	v.add_child(p)
-	v.add_child(Ui.button("Bericht kopieren", Color("12a594"), func() -> void:
-		DisplayServer.clipboard_set(text)
-		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 40))
-	_row(v, [Ui.button("Leeren", Kit.CREAM, func() -> void:
-		Meter.clear()
-		_report(), 34), Ui.button("Zurück", Kit.CREAM, _menu, 34)])
+	sc.get_v_scroll_bar().changed.connect(func() -> void: sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value))
+	v.add_child(Ui.button("Alles teilen", Color("12a594"), func() -> void:
+		var s := Buch.share()
+		if s != "":
+			say(s, 2.5), 44))
+	var wipe := Ui.button("Löschen", Kit.CREAM, func() -> void: pass, 32)
+	# Erst der zweite Tipp löscht wirklich
+	wipe.pressed.connect(func() -> void:
+		if wipe.text == "Löschen":
+			wipe.text = "Wirklich?"
+			return
+		Buch.clear()
+		_report())
+	_row(v, [Ui.button("Kopieren", Kit.CREAM, func() -> void:
+		Buch.copy()
+		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 32), wipe, Ui.button("Zurück", Kit.CREAM, _menu, 32)], 12)
 
 ## Ruhige Kulisse hinter den Menüs
 class Backdrop extends Game:

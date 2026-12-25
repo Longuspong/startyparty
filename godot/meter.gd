@@ -1,7 +1,8 @@
 extends Node
 ## Misst mit, während gespielt wird: Bildzeiten, Arbeit von Grafik und Prozessor, Netz, und wie weit die Vorhersage danebenlag.
-## Daraus wird der Bericht. Er bleibt auch nach dem Schließen der App erhalten.
+## Jede Runde wird eine Zeile im Sammelbuch (buch.gd).
 
+## Hier lag der Bericht bis Probe 5
 const FILE := "user://bericht.txt"
 ## Liegt nur da, während das Handy nach Akku und Wärme gefragt wird. Stürzt es dabei ab, fragt die App nie wieder
 const ASK := "user://frage"
@@ -52,6 +53,10 @@ var _seen := {}
 var _wrong: PackedFloat32Array = []
 var _began := 0
 var _built := 0
+## Wo man gerade ist, für die Hänger. Setzt main.gd
+var spot: Callable
+var _since := 0
+var _stuck := 0
 
 ## So viele Grafikprogramme hat das Handy bisher gebaut. Kommt mitten im Spiel eines dazu, steht das Bild kurz
 func _programs() -> int:
@@ -96,12 +101,6 @@ func _ready() -> void:
 	stop.process_priority = 1000
 	add_child(stop)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	var f := FileAccess.open(FILE, FileAccess.READ)
-	if f and f.get_line() == _version():
-		while not f.eof_reached():
-			var l := f.get_line()
-			if l != "":
-				rounds.append(l)
 
 class Stop extends Node:
 	func _process(_dt: float) -> void:
@@ -123,28 +122,29 @@ func _process(_dt: float) -> void:
 	gpu_ms = RenderingServer.viewport_get_measured_render_time_gpu(v)
 	if _on:
 		_span.push()
+	# Steht das Bild, gehört auch das ins Buch, mit Ort und Zeit
+	if frame_ms > 150 and _since > 5 and _stuck < 60:
+		_stuck += 1
+		Buch.add("Hänger %d ms: %s" % [frame_ms, spot.call() if spot.is_valid() else "?"])
+	_since += 1
+
+## Beim Aufbau einer Szene und nach einer Pause der App darf das erste Bild lang sein
+func fresh() -> void:
+	_since = 0
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		fresh()
 
 ## Alles, was der Prozessor je Bild tut: Spiel, Physik und Zeichnen vorbereiten
 func stop() -> void:
 	cpu_ms = physics_ms + (Time.get_ticks_usec() - _script) / 1000.0 + RenderingServer.get_frame_setup_time_cpu() + RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
 
-func _version() -> String:
-	return "Probe " + str(ProjectSettings.get_setting("application/config/version"))
-
 func add(line: String) -> void:
 	rounds.append(line)
 	while rounds.size() > KEEP:
 		rounds.pop_front()
-	_save()
-
-func _save() -> void:
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	if f:
-		f.store_string("\n".join([_version()] + rounds))
-
-func clear() -> void:
-	rounds.clear()
-	_save()
+	Buch.add(line)
 
 static func de(v: float) -> String:
 	return ("%.1f" % v).replace(".", ",")
@@ -193,11 +193,6 @@ func end(extra := "") -> String:
 	add(line)
 	return line
 
-func note(text: String) -> void:
-	if rounds.size():
-		rounds[-1] += " | " + text
-		_save()
-
 ## Fragt Android nach Akkusparmodus, Wärme und Spielmodus: Alle drei können die Bildrate drücken
 func phone() -> String:
 	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime") or FileAccess.file_exists(ASK):
@@ -225,11 +220,10 @@ func _ask(out: PackedStringArray) -> void:
 		if play:
 			out.append("Spielmodus " + ["ohne", "Standard", "Leistung", "Akku", "eigener"][clampi(play.getGameMode(), 0, 4)])
 
-func report() -> String:
+## Zustand des Handys in einer Zeile
+func head() -> String:
 	var hz := DisplayServer.screen_get_refresh_rate()
 	var size := DisplayServer.window_get_size()
-	var head := "StartyParty-%s | %s, %s %s | %s | Bildschirm %s, %d × %d" % [_version(), OS.get_model_name(), OS.get_name(), OS.get_version(), RenderingServer.get_video_adapter_name(), "%d Hz" % roundi(hz) if hz > 1 and hz < 1000 else "ohne Angabe", size.x, size.y]
+	var t := "%s | Bildschirm %s, %d × %d" % [RenderingServer.get_video_adapter_name(), "%d Hz" % roundi(hz) if hz > 1 and hz < 1000 else "ohne Angabe", size.x, size.y]
 	var more := phone()
-	if more != "":
-		head += " | " + more
-	return head + "\n" + ("\n".join(rounds) if rounds.size() else "Noch nichts gespielt.")
+	return t + (" | " + more if more != "" else "")
