@@ -1,0 +1,24 @@
+class_name Rng
+## Derselbe Zufall wie in der Web-Version (src/core/rng.ts): gleicher Startwert, gleiche Zahlen.
+var a := 0
+
+func _init(sd: int) -> void:
+	a = sd & 0xFFFFFFFF
+
+static func _imul(x: int, y: int) -> int:
+	return (x * (y & 0xFFFF) + (((x * (y >> 16)) & 0xFFFF) << 16)) & 0xFFFFFFFF
+
+func next() -> float:
+	a = (a + 0x6D2B79F5) & 0xFFFFFFFF
+	var t := a
+	t = _imul(t ^ (t >> 15), t | 1)
+	t = (t ^ ((t + _imul(t ^ (t >> 7), t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+	return float((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296.0
+
+func chance(p: float) -> bool:
+	return next() < p
+
+func gauss(mean: float, sd: float) -> float:
+	var u := maxf(1e-9, next())
+	var v := next()
+	return mean + sd * sqrt(-2.0 * log(u)) * cos(TAU * v)
