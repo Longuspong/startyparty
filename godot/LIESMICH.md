@@ -1,10 +1,6 @@
 # StartyParty in Godot 4.8
 
-Hier zieht StartyParty Stück für Stück hin, Plan in `UMZUG.md`. Das ganze Brettspiel läuft schon: drei Bretter, Würfeln, Läden, Schummelhummel, Duelle, Mister Konfetti, Siegerehrung, allein, im WLAN oder per Code. Von den Minispielen sind bisher drei da (`Party.READY`), das Rad zieht nur aus ihnen:
-
-- **Luft-Hockey**: Jeder rechnet die eigenen Treffer sofort selbst, ein Tor erklärt nur, wer es kassiert.
-- **Eisscholle**: Wer stößt, sieht den Treffer im selben Moment.
-- **Kreiselwurf**: dieselbe Rechnung wie in der Web-Version (`src/minigames/sims/disc.ts`), Zahl für Zahl.
+Das ganze Spiel: drei Bretter, 39 Minispiele, Bots, Mister Konfetti, allein, im WLAN oder per Code, als Android-App und im Browser. Wie es hierher kam, steht in `UMZUG.md`.
 
 Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal eine Sache abgeschaltet), dann Stufe für Stufe mehr Bälle, Figuren und Konfetti.
 
@@ -13,10 +9,12 @@ Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal ei
 - `main.gd` Rahmen: Kamera, Licht, Menü, Pause, und welche Seite gerade zu sehen ist (`_sync()` bei jedem neuen Spielstand).
 - `party.gd` führt die Partie: Der Gastgeber hält die Regeln und schickt jedem nur, was er sehen darf (`Partie.visible_to()`). Alle anderen zeigen `Party.s` an und schicken mit `Party.act()` zurück, was sie tun möchten. Der Fernseher ist Gastgeber ohne eigenen Platz (`Party.tv`). Wer die Verbindung verliert, kommt von selbst zurück; so lange spielt ein Bot. `Party.V` erhöhen, wenn sich alte und neue Apps nicht mehr verstehen.
 - `net.gd` Verbindung, gemeinsame Uhr, Suche im WLAN. `raum.gd` Partie per Code, auch mit Browsern (die Erweiterung `addons/webrtc_native` aus dem Godot-Store, nur Android und Linux; im Browser ist WebRTC eingebaut). Der öffentliche PeerJS-Dienst trennt jeden, der keine echten PeerJS-Nachrichten schickt: Am Aufbau der Nachrichten nichts ändern, ohne es mit ihm zu prüfen.
-- `regeln/` ist das Brettspiel ohne Bild und Netz: `partie.gd` der Ablauf (Spielstand `s`, Eingaben `dispatch()`, Zeit `advance()`), `bots.gd`, `bonus.gd`, `brett.gd`, `spiele.gd` (welches Minispiel wann, Wertung). Spiele, die der Gastgeber rechnet, melden ihr Ergebnis mit `rt_done()`; für die anderen gehört der Bot-Teil in `Spiele.parts`.
-- `seiten/` je eine Seite: Start, Code, Warteraum, Eröffnung, Tisch (Brett mit Karten und Knöpfen), Ansage, Ergebnis, Ehrung. Grundlage ist `seite.gd`: hochkant eine Spalte, quer zwei (`hero` links, `body` rechts).
+- `regeln/` ist das Brettspiel ohne Bild und Netz: `partie.gd` der Ablauf (Spielstand `s`, Eingaben `dispatch()`, Zeit `advance()`), `bots.gd`, `bonus.gd`, `brett.gd`, `spiele.gd` (welches Minispiel wann, Wertung). Spiele, die der Gastgeber rechnet, melden ihr Ergebnis mit `rt_done()`. Die Texte zum Ergebnis macht `Spiele.text_of()`.
+- `seiten/` je eine Seite: Start, Code, Warteraum, Eröffnung, Tisch (Brett mit Karten und Knöpfen), Ansage, Ergebnis, Ehrung. `zuschauen.gd` zeigt die Szenen der anderen, auf dem Fernseher und bei allen, die früher fertig sind. Grundlage ist `seite.gd`: hochkant eine Spalte, quer zwei (`hero` links, `body` rechts).
 - `brett/` das Brett in 3D, `mister.gd` Mister Konfetti, `ui.gd` Knöpfe, Karten, Sprechblasen.
-- `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`. `me` kann fehlen: Fernseher und Gäste schauen nur zu.
+- `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`; spielt jeder für sich (Keks, Turm, Minigolf …), ist es `games/solo_game.gd`, dort rechnet auch jedes Gerät die Bots aus demselben Startwert. `me` kann fehlen: Fernseher und Gäste schauen nur zu.
+- `sfx.gd` Töne und Musik (`ton/`), `qr.gd` der QR-Code im Warteraum, `buch.gd` der Bericht. Einstellungen und Notiz stehen in `main.gd`.
+- `art/zeichen.woff2` ist ein Auszug aus DejaVu Sans Bold für Zeichen, die den Spielschriften fehlen: Im Browser gibt es keine Schriften des Geräts.
 - Lichtabhängige Materialien immer über `Kit.mat()` oder `Kit.toy()`: Das eingebaute Standard-Material verlor beim Prüfen im Handy-Modus das Sonnenlicht.
 
 ## Aus der Web-Version geholt
@@ -53,8 +51,12 @@ Nicht von Hand ändern, sondern neu holen (im Hauptordner, braucht `npm install`
 
     GODOT=/pfad/zu/godot test/pruefen.sh                         # alles ohne Bild, auch ganze Partien übers Netz
     godot --path . -- demo=seiten:/tmp/bilder                    # Bilder machen: seiten, menue, hockey, ice, disc, stress
+    godot --path . -- demo=tv:tv:cookie:/tmp/bilder:3,9            # Fernseher schaut zu, die Handys dazu: demo=tv:eins:… und demo=tv:zwei:…
     godot --path . --fixed-fps 30 -- demo=partie:/tmp/bilder:torte:4   # ganze Partie im Zeitraffer, ein Bild je neuer Lage
 
-Export: Voreinstellungen „Android“ (APK) und „Web“ (ohne Threads, läuft auf jedem Webserver) liegen in `export_presets.cfg`.
-Den Webexport nach `../public/probe/` legen (Adresse `/probe/`). Im Browser gibt es keine WLAN-Partien, nur Partien per Code.
+- `test/bots.mjs` und `test/spiele.mjs` holen Vergleichswerte aus der Web-Version, `test/pruefen.sh` rechnet sie nach.
+- **Web:** `GODOT=… werkzeug/webexport.sh` baut nach `../public/` (Hauptadresse). Läuft ohne Threads, die Seite drumherum ist `werkzeug/seite.html`. Im Browser gibt es keine WLAN-Partien, nur Partien per Code. Die Musik spielt dort die Seite selbst ab.
+- **App:** `werkzeug/app.sh` baut und signiert die APK, der Aufruf steht oben in der Datei. Neue Fassungen lassen sich nur mit demselben Schlüssel über die alte installieren. Er gehört nicht ins Repo.
+- Verstehen sich alte und neue Fassungen nicht mehr, `Party.V` erhöhen. Dann müssen alle die neue App laden, der Browser holt sie von selbst.
+
 Mit `peer=127.0.0.1:9000` nimmt die App zum Prüfen einen eigenen Vermittler (`test/vermittler.mjs`) statt des öffentlichen. Mit dem öffentlichen: auf einem Gerät `demo=lan:host:ice:0 code=ABCD`, auf dem anderen `demo=lan:join:ice:0 code=ABCD`.

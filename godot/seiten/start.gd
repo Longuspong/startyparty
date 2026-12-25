@@ -32,7 +32,7 @@ func _ready() -> void:
 	_near = Ui.col(12)
 	big.add_child(_near)
 	var web := OS.has_feature("web")
-	var open_ := Ui.button("Partie eröffnen", Color("3a86ff"), func() -> void: _open(false), 36)
+	var open_ := Ui.button("Partie eröffnen", Ui.PINK, func() -> void: _open(false), 36)
 	var code := Ui.button("Mitspielen", Ui.GREEN, func() -> void: main.go(CodeSeite.new(main)), 36)
 	var tv := Ui.button("Hier läuft das Brett (Fernseher)", Color("9b5de5"), func() -> void: _open(true), 32)
 	for b: Button in [open_, code, tv]:

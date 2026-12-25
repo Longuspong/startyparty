@@ -2,6 +2,8 @@
 
 Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti sammeln, Pokale kaufen und nach jeder Runde ein Minispiel.
 
+**Zwei Versionen:** Auf der Hauptadresse und als Android-App läuft das Spiel in Godot 4.8 (`godot/`, siehe `godot/LIESMICH.md`). Die frühere Web-Version (`src/`) gibt es noch unter `/alt/`. Regeln, Bretter und Minispiele sind in beiden gleich; wo unten Dateien aus `src/` oder Knöpfe wie „App aktualisieren“ und „Spiel-Logs“ vorkommen, ist die Web-Version gemeint.
+
 ## Spielen
 
 - **Allein gegen Bots:** 1 gegen 1, zu dritt, zu viert oder Team 2 gegen 2. Bots gibt es in leicht, mittel und schwer.
@@ -115,6 +117,8 @@ Jedes Minispiel spielt in einer von sechs Welten (Zuordnung in `src/minigames/wo
 
 ## Technik
 
+Dieser Abschnitt beschreibt die Web-Version unter `/alt/`. Die Godot-Version steht in `godot/LIESMICH.md`.
+
 - TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
 - Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
 - Spielbewegungen laufen über einen zweiten, schnellen Kanal: Verlorene Pakete werden übersprungen statt nachgeliefert, und der Bildpuffer passt sich der Verbindung an. So stottert es auch bei wackligem Netz kaum.
@@ -206,7 +210,7 @@ Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?p
 
 ## Hosting
 
-Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht.
+Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht. Auf `/` liegt der Webexport der Godot-Version (`public/`, neu bauen mit `godot/werkzeug/webexport.sh`), auf `/alt/` die Web-Version. `/probe/` leitet auf `/` um.
 
 ## Mobile Daten: Vermittlung (TURN) einrichten
 

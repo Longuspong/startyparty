@@ -1,6 +1,6 @@
 # Umzug von StartyParty nach Godot
 
-Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf zwei Handys über WLAN „direkt“ waren. Bis alles umgezogen ist, bleibt die Web-Version (`src/`) spielbar und Vorbild für Regeln und Aussehen.
+Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf zwei Handys über WLAN „direkt“ waren. Alle fünf Schritte sind fertig. Die alte Web-Version (`src/`) bleibt unter `/alt/` spielbar, bis Ronny sie nicht mehr braucht.
 
 ## Welches Gerät wie mitspielt
 
@@ -20,8 +20,13 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 1. Partie per Code zwischen App und Browser (fertig; in Probe 9 noch vom öffentlichen Vermittler abgewiesen, ab Probe 10 richtig)
 2. Regeln: `src/core` (Ablauf, Bretter, Bots, Bonuspokal) nach GDScript (fertig, `regeln/`). Gleicher Startwert, gleiche Partie wie in der Web-Version, „Bereit“ hat eigene Tests.
 3. Partie übers Netz (jeder bekommt nur `Partie.visible_to()`), Brett, Figuren, Würfeln, Laden, Schummelhummel, Mister Konfetti, Warteraum (fertig, Probe 10)
-4. Minispiele in Gruppen, jede Gruppe kommt als App zum Testen
-5. Webexport löst die Web-Version auf der bisherigen Adresse ab, erst wenn Ronny es sagt
+4. Alle 39 Minispiele (fertig, Version 11). Alle Spiele haben dieselben Bots und dieselbe Wertung wie die Web-Version, Abweichungen meldet `test/pruefen.sh`.
+5. Webexport löst die Web-Version auf der bisherigen Adresse ab (fertig). Die alte liegt unter `/alt/`, `/probe/` leitet auf die Hauptadresse um.
+
+## Nicht übernommen
+
+- QR-Code in der App scannen: Die Kamera-App des Handys öffnet den Link, in der App tippt man den Code ein.
+- Spiel-Logs als JSON: Dafür gibt es den Bericht („Alles teilen“).
 
 ## Wünsche für später
 
