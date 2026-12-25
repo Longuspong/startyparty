@@ -4,18 +4,27 @@
 
 | Wo | Song | Datei |
 |---|---|---|
-| Startbildschirm und Menüs | „Eine Runde noch!“ ohne Gesang | `src/audio/start.mp3` |
-| Lobby | Mittelteil als Schleife | `src/audio/lobby.mp3` |
+| Startbildschirm und Menüs | „Eine Runde noch!“ mit Live-Band, ohne Gesang | `src/audio/start.mp3` |
+| Lobby | Mittelteil der BeepBox-Fassung als Schleife | `src/audio/lobby.mp3` |
 
-Das Spiel spielt fertige MP3s ab, damit nicht jedes Handy den Song selbst berechnen muss. Nach einer Änderung am Song neu erzeugen (braucht ffmpeg):
+Das Spiel spielt fertige MP3s ab, damit nicht jedes Handy den Song selbst berechnen muss. Die Lobby-Schleife kommt direkt aus BeepBox. Nach einer Änderung am Song neu erzeugen (braucht ffmpeg):
 
 ```bash
 npm i --no-save beepbox@4.2.0
-node music/export.mjs music/startyparty-theme-eine-runde-noch-instrumental.json src/audio/start.mp3
 node music/export.mjs music/startyparty-theme-eine-runde-noch-mittelteil.json src/audio/lobby.mp3
 ```
 
-Das Skript lässt jede Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR`, `intro` und `bars` in `src/ui/music.ts` stimmen.
+Das Skript lässt die Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR`, `intro` und `bars` in `src/ui/music.ts` stimmen.
+
+### Live-Fassung für den Startbildschirm
+
+`start.mp3` ist **nicht** mit `export.mjs` gemacht, das Skript würde sie durch die BeepBox-Fassung ersetzen. Grundlage sind die Noten aus `startyparty-theme-eine-runde-noch-instrumental.json`:
+
+1. Die Noten spielen aufgenommene Instrumente (FluidSynth mit den freien SoundFonts MuseScore General und FluidR3 GM).
+2. Das freie KI-Modell ACE-Step 1.5 (MIT-Lizenz) macht daraus Spur für Spur einen lebendigeren Klang. Es wird mit der gespielten Spur gemischt, die Noten bleiben gleich.
+3. Der Mittelteil (1:16 bis 1:45) ist neu gesetzt: dieselbe gepfiffene Melodie über einer Reggae-Band, 16 statt 8 Takte, mit Dub-Pause in der Mitte.
+
+Aufbau in Takten: 0–2 Intro, 2–10 Refrain, 10–18 Strophe (hier beginnt die Schleife), 18–26 Aufbau, 26–42 doppelter Refrain, 42–58 Reggae, 58–66 Solo, 66–74 Aufbau, 74–90 doppelter Refrain einen Ton höher, 90–94 Ausklang zurück zur Strophe. Auch diese Datei läuft gut zwei Takte über das Ende hinaus.
 
 ## Vorschlag 1: Themensong
 

@@ -1,5 +1,5 @@
 /**
- * Musik im Menü und in der Lobby. Die Dateien sind aus den BeepBox-Songs in music/ gerechnet (siehe music/README.md).
+ * Musik im Menü und in der Lobby. Wie die Dateien entstehen, steht in music/README.md.
  * Geladen wird ein Stück erst, wenn es gebraucht wird; im Spiel ist Ruhe und der Speicher wieder frei.
  */
 import lobbyUrl from '../audio/lobby.mp3';
@@ -13,7 +13,7 @@ export type Track = 'start' | 'lobby';
 export const BAR = 240 / 132;
 /** intro und bars in Takten wie im Song: Gespielt wird von vorn, wiederholt wird ab intro */
 export const SONGS: Record<Track, { url: string; intro: number; bars: number; vol: number }> = {
-  start: { url: startUrl, intro: 10, bars: 86, vol: 0.6 },
+  start: { url: startUrl, intro: 10, bars: 94, vol: 0.5 },
   lobby: { url: lobbyUrl, intro: 0, bars: 32, vol: 0.4 },
 };
 /** Die Dateien laufen etwas über das Ende hinaus. Dort klingt alles wie eine Schleife vorher, der Sprung zurück ist nicht zu hören. */
