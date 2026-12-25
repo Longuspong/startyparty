@@ -12,10 +12,10 @@ void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
-	vec3 bl = abs(wn);
-	bl /= bl.x + bl.y + bl.z;
-	float n = texture(noise_tex, w.yz * 1.1).r * bl.x + texture(noise_tex, w.xz * 1.1).r * bl.y + texture(noise_tex, w.xy * 1.1).r * bl.z;
-	float n2 = texture(noise_tex, w.yz * 1.1 + 0.37).r * bl.x + texture(noise_tex, w.xz * 1.1 + 0.37).r * bl.y + texture(noise_tex, w.xy * 1.1 + 0.37).r * bl.z;
+	// Eine schräge Ebene statt drei: Das spart dem Handy die meisten Bildzugriffe
+	vec2 uv = w.xz * 1.1 + w.y * vec2(0.83, -0.71);
+	float n = texture(noise_tex, uv).r;
+	float n2 = texture(noise_tex, uv + 0.37).r;
 	float leafy = COLOR.a;
 	vec3 nn = normalize(wn + (vec3(n, n2, n * n2 * 2.0) - 0.5) * 0.9 * leafy);
 	ALBEDO = lin(COLOR.rgb) * mix(1.0, 0.72 + 0.56 * n, leafy) * cloud(w.xz);

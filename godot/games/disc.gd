@@ -53,8 +53,10 @@ func build() -> void:
 	var leaf := Kit.shader("leaf")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Net.game_seed
-	var woods := {}
+	var all := []
 	for k in lanes.size():
+		var woods := {}
+		all.append(woods)
 		stage.append(_lane(k, leaf, rng))
 		# Wald und Blumen am Rand
 		for i in 34:
@@ -72,15 +74,11 @@ func build() -> void:
 				woods[key] = []
 			var x := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(5.5, 6.6)
 			woods[key].append(Kit.at(Vector3(x, 0, -k * FAR + rng.randf_range(-13.0, 10.0)), Vector3.ONE * rng.randf_range(1.0, 1.7), Vector3(0, rng.randf() * TAU, 0)))
-	for key: String in woods:
-		var mesh: Mesh
-		match key:
-			"tree": mesh = Kit.tree(rng)
-			"pine": mesh = Kit.pine(rng)
-			"bush": mesh = Kit.bush(rng)
-			"rock": mesh = Kit.rock(rng)
-			_: mesh = Kit.flower([Color("ff8fab"), Color.WHITE, Color("b79cff")][key.right(1).to_int()])
-		Kit.multi(self, mesh, leaf, woods[key], not key.begins_with("f"))
+	# Je Bahn ein eigenes Paket: Was nicht im Bild ist, wird so auch nicht gezeichnet
+	var plants := { tree = Kit.tree(rng), pine = Kit.pine(rng), bush = Kit.bush(rng), rock = Kit.rock(rng), f0 = Kit.flower(Color("ff8fab")), f1 = Kit.flower(Color.WHITE), f2 = Kit.flower(Color("b79cff")) }
+	for woods: Dictionary in all:
+		for key: String in woods:
+			Kit.multi(self, plants[key], leaf, woods[key], not key.begins_with("f"))
 	var order := [me] + ids.filter(func(i: int) -> bool: return i != me)
 	for k in order.size():
 		var id: int = order[k]

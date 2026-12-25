@@ -44,13 +44,58 @@ static func toy(c: Color, rough := 0.75, metal := 0.0, by_corner := false, open 
 	m.set_shader_parameter("by_corner", by_corner)
 	return m
 
-## Figuren aus StartyParty: gleiche Farben, eigenes Material
-static func repaint(n: Node) -> void:
-	for i: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+static var _figs := {}
+static var _fig_mat: ShaderMaterial
+
+## Figur aus StartyParty. Ihre zehn Einzelteile werden zu einem Netz mit Farben je Ecke, sonst zeichnet das Handy jedes Teil einzeln
+static func figure(file: String) -> MeshInstance3D:
+	if not _fig_mat:
+		_fig_mat = ShaderMaterial.new()
+		_fig_mat.shader = load("res://shader/fig.gdshader")
+	if not _figs.has(file):
+		_figs[file] = _melt(load("res://art/%s.glb" % file).instantiate())
+	var f := MeshInstance3D.new()
+	f.mesh = _figs[file]
+	f.material_override = _fig_mat
+	return f
+
+static func _melt(root: Node3D) -> ArrayMesh:
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var cs := PackedColorArray()
+	var ix := PackedInt32Array()
+	for i: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var xf := i.transform
+		var up := i.get_parent()
+		while up != root and up is Node3D:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		var nb := xf.basis.inverse().transposed()
+		var flip := xf.basis.determinant() < 0
 		for k in i.mesh.get_surface_count():
+			var arr := i.mesh.surface_get_arrays(k)
 			var m := i.get_active_material(k) as BaseMaterial3D
-			if m:
-				i.set_surface_override_material(k, toy(m.albedo_color, 0.8, 0.0, m.vertex_color_use_as_albedo))
+			var c := m.albedo_color if m else Color.WHITE
+			var own: Variant = arr[Mesh.ARRAY_COLOR] if m and m.vertex_color_use_as_albedo else null
+			var from := vs.size()
+			for q in arr[Mesh.ARRAY_VERTEX].size():
+				vs.append(xf * arr[Mesh.ARRAY_VERTEX][q])
+				ns.append((nb * arr[Mesh.ARRAY_NORMAL][q]).normalized())
+				cs.append((c.srgb_to_linear() * own[q]).linear_to_srgb() if own else c)
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			for t in range(0, idx.size(), 3):
+				for q: int in ([0, 2, 1] if flip else [0, 1, 2]):
+					ix.append(from + idx[t + q])
+	root.free()
+	var all := []
+	all.resize(Mesh.ARRAY_MAX)
+	all[Mesh.ARRAY_VERTEX] = vs
+	all[Mesh.ARRAY_NORMAL] = ns
+	all[Mesh.ARRAY_COLOR] = cs
+	all[Mesh.ARRAY_INDEX] = ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
+	return mesh
 
 ## Kiste mit runden Kanten
 static func rbox(size: Vector3, r := 0.06) -> ArrayMesh:
@@ -100,20 +145,21 @@ static func add(to: Node3D, mesh: Mesh, m: Material, at := Vector3.ZERO, rot := 
 	to.add_child(i)
 	return i
 
-static func ball(r: float, seg := 24) -> SphereMesh:
+static func ball(r: float, seg := 24, rings := 0) -> SphereMesh:
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2
 	s.radial_segments = seg
-	s.rings = maxi(6, seg >> 1)
+	s.rings = rings if rings else maxi(4, seg >> 1)
 	return s
 
-static func cyl(top: float, bottom: float, h: float, seg := 24) -> CylinderMesh:
+static func cyl(top: float, bottom: float, h: float, seg := 24, rings := 0) -> CylinderMesh:
 	var c := CylinderMesh.new()
 	c.top_radius = top
 	c.bottom_radius = bottom
 	c.height = h
 	c.radial_segments = seg
+	c.rings = rings
 	return c
 
 ## Mehrere Formen zu einem Netz mit Farben je Ecke (alpha = wie blättrig)
@@ -162,11 +208,11 @@ static func tree(rng: RandomNumberGenerator) -> ArrayMesh:
 	b.put(cyl(0.11, 0.17, 0.95, 10), at(Vector3(0, 0.42, 0)), plain(Color("8a5a36")))
 	var greens := [Color("3f9d56"), Color("4fb35f"), Color("67c265"), Color("2f8a52")]
 	var g: Color = greens[rng.randi() % 4]
-	b.put(ball(0.72, 20), at(Vector3(0, 1.35, 0), Vector3(1.0, 0.92, 1.0)), leafy(g), 0.09, rng.randi() % 9)
+	b.put(ball(0.72, 15, 7), at(Vector3(0, 1.35, 0), Vector3(1.0, 0.92, 1.0)), leafy(g), 0.09, rng.randi() % 9)
 	for i in 4:
 		var a := i * TAU / 4.0 + rng.randf() * 0.8
 		var r := rng.randf_range(0.36, 0.5)
-		b.put(ball(r, 16), at(Vector3(cos(a) * 0.5, 1.15 + rng.randf() * 0.55, sin(a) * 0.5)), leafy(g.lightened(rng.randf() * 0.14)), 0.06, i)
+		b.put(ball(r, 11, 5), at(Vector3(cos(a) * 0.5, 1.15 + rng.randf() * 0.55, sin(a) * 0.5)), leafy(g.lightened(rng.randf() * 0.14)), 0.06, i)
 	return b.done()
 
 static func pine(rng: RandomNumberGenerator) -> ArrayMesh:
@@ -175,7 +221,7 @@ static func pine(rng: RandomNumberGenerator) -> ArrayMesh:
 	var g := Color("2c8060").lightened(rng.randf() * 0.12)
 	for i in 4:
 		var r := 0.68 - i * 0.15
-		b.put(cyl(r * 0.18, r, 0.62, 18), at(Vector3(0, 0.72 + i * 0.36, 0)), leafy(g.lightened(i * 0.05)), 0.05, i + rng.randi() % 5)
+		b.put(cyl(r * 0.18, r, 0.62, 14, 2), at(Vector3(0, 0.72 + i * 0.36, 0)), leafy(g.lightened(i * 0.05)), 0.05, i + rng.randi() % 5)
 	return b.done()
 
 static func bush(rng: RandomNumberGenerator) -> ArrayMesh:
@@ -183,12 +229,12 @@ static func bush(rng: RandomNumberGenerator) -> ArrayMesh:
 	var g := Color("49a84f").lightened(rng.randf() * 0.12)
 	for i in 4:
 		var a := i * TAU / 4.0
-		b.put(ball(rng.randf_range(0.2, 0.3), 14), at(Vector3(cos(a) * 0.2, 0.16, sin(a) * 0.2)), leafy(g.lightened(rng.randf() * 0.1)), 0.035, i)
+		b.put(ball(rng.randf_range(0.2, 0.3), 10, 5), at(Vector3(cos(a) * 0.2, 0.16, sin(a) * 0.2)), leafy(g.lightened(rng.randf() * 0.1)), 0.035, i)
 	if rng.randf() < 0.6:
 		var c: Color = [Color("ff8fab"), Color("ffffff"), Color("ffd166")][rng.randi() % 3]
 		for i in 7:
 			var a := rng.randf() * TAU
-			b.put(ball(0.045, 8), at(Vector3(cos(a) * 0.3, 0.28 + rng.randf() * 0.1, sin(a) * 0.3)), plain(c))
+			b.put(ball(0.045, 5, 2), at(Vector3(cos(a) * 0.3, 0.28 + rng.randf() * 0.1, sin(a) * 0.3)), plain(c))
 	return b.done()
 
 static func flower(c: Color) -> ArrayMesh:
@@ -196,8 +242,8 @@ static func flower(c: Color) -> ArrayMesh:
 	b.put(cyl(0.012, 0.016, 0.24, 5), at(Vector3(0, 0.12, 0)), leafy(Color("3f9d56")))
 	for i in 5:
 		var a := i * TAU / 5.0
-		b.put(ball(0.045, 8), at(Vector3(cos(a) * 0.055, 0.25, sin(a) * 0.055), Vector3(1, 0.45, 1)), plain(c))
-	b.put(ball(0.034, 8), at(Vector3(0, 0.27, 0)), plain(Color("ffc928")))
+		b.put(ball(0.045, 6, 2), at(Vector3(cos(a) * 0.055, 0.25, sin(a) * 0.055), Vector3(1, 0.45, 1)), plain(c))
+	b.put(ball(0.034, 6, 2), at(Vector3(0, 0.27, 0)), plain(Color("ffc928")))
 	return b.done()
 
 static func rock(rng: RandomNumberGenerator) -> ArrayMesh:

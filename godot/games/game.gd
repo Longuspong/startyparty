@@ -45,9 +45,8 @@ func fig(id: int, size: float) -> Node3D:
 	add_child(f)
 	var kind: String = Net.animal(id)[0]
 	for act: String in ["idle", "cheer"]:
-		var m: Node3D = load("res://art/%s_%s.glb" % [kind, act]).instantiate()
+		var m := Kit.figure("%s_%s" % [kind, act])
 		m.scale = Vector3.ONE * size
-		Kit.repaint(m)
 		m.name = act
 		m.visible = act == "idle"
 		f.add_child(m)

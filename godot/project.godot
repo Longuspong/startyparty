@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="StartyParty-Probe"
-config/version="2"
+config/version="3"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://art/icon.png"
@@ -22,11 +22,13 @@ window/size/window_height_override=936
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+; Ab Werk (2) regelt Android die Bildrate von selbst herunter, bis sie bei 30 landet. 0 hält sich an Engine.max_fps
+window/frame_pacing/android/swappy_mode=0
 
 [physics]
-common/physics_ticks_per_second=120
-common/physics_interpolation=false
-common/max_physics_steps_per_frame=12
+common/physics_ticks_per_second=60
+common/physics_interpolation=true
+common/max_physics_steps_per_frame=4
 3d/physics_engine="Jolt Physics"
 3d/default_gravity=14.0
 
@@ -39,7 +41,7 @@ renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method.web="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d=1
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3

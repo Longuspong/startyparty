@@ -15,7 +15,16 @@ var sun: DirectionalLight3D
 var shake := 0.0
 var _cam := Transform3D()
 var time := 0.0
-var quality := 3
+## [Kantenglättung, Leuchten, Auflösung der 3D-Szene]. Die Anzeige bleibt immer scharf
+const LOOKS := [[Viewport.MSAA_2X, false, 0.7], [Viewport.MSAA_2X, false, 0.85], [Viewport.MSAA_2X, true, 1.0], [Viewport.MSAA_4X, true, 1.0]]
+const FAST := 120
+const CALM := 60
+var quality := 2
+## Bildtakt, den die App anpeilt. Schafft eine Szene 120 nicht sicher, läuft sie ruhig mit 60 statt unruhig dazwischen
+var rate := 0
+var mobile := OS.has_feature("mobile")
+var _calm := {}
+var _low := 0
 var _frames := 0
 var _frame_t := 0.0
 var counted := 9
@@ -38,6 +47,9 @@ var demo := ""
 
 func _ready() -> void:
 	Input.use_accumulated_input = false
+	# Nur die Bälle im Stresstest laufen mit der Physik von Godot, alles andere bewegt sich je Bild
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	look_at_quality(quality)
 	Ui.fonts()
 	_world()
 	_hud()
@@ -272,6 +284,7 @@ func _open(which: String) -> void:
 	game.build()
 	game.look(true)
 	counted = 9
+	_scene(which)
 
 func _phase() -> void:
 	match Net.phase:
@@ -293,7 +306,7 @@ func _phase() -> void:
 			game.look(true)
 		"result":
 			where = "result"
-			var line := Meter.end((game.extra() if game else "") + (", " if game and game.extra() != "" else "") + "Qualität %d" % quality)
+			var line := Meter.end((game.extra() if game else "") + (", " if game and game.extra() != "" else "") + "Qualität %d, Takt %d" % [quality, rate])
 			print(line)
 			pad.visible = false
 			_results()
@@ -303,27 +316,52 @@ func quit() -> void:
 	Net.leave()
 	_menu()
 
-## Läuft es ruckelig, schaltet das Spiel selbst herunter: erst Kantenglättung, dann Leuchten, dann Auflösung
+## Wie schön: von 0 (leicht) bis 3 (alles an)
+func look_at_quality(q: int) -> void:
+	quality = q
+	get_viewport().msaa_3d = LOOKS[q][0]
+	get_viewport().scaling_3d_scale = LOOKS[q][2]
+	if env:
+		env.glow_enabled = LOOKS[q][1]
+
+func set_rate(r: int) -> void:
+	_frames = 0
+	_frame_t = -1.0
+	_low = 0
+	if mobile and rate != r:
+		rate = r
+		Engine.max_fps = r
+
+## Neue Szene: erst einmal schnell versuchen, wenn sie nicht schon einmal zu schwer war
+func _scene(key: String) -> void:
+	set_rate(CALM if _calm.has(key) else FAST)
+	set_meta("scene", key)
+
+## Läuft es unruhig, regelt das Spiel selbst: erst von 120 auf ruhige 60 Bilder, dann die Grafik eine Stufe leichter
 func _quality(dt: float) -> void:
-	_frames += 1
 	_frame_t += dt
-	if _frame_t < 2.0:
+	if _frame_t < 0:
+		return
+	_frames += 1
+	if _frame_t < 1.0:
 		return
 	var fps := _frames / _frame_t
 	_frames = 0
 	_frame_t = 0.0
 	t_fps.text = "%d Bilder/s%s" % [roundi(fps), "  ·  Ping %d ms" % roundi(Net.rtt * 1000) if Net.online and not Net.hosting else ""]
-	if demo != "" or time < 5 or fps >= 50 or quality == 0 or where == "stress":
+	if demo != "" or time < 4 or where == "stress":
 		return
-	quality -= 1
-	match quality:
-		2:
-			get_viewport().msaa_3d = Viewport.MSAA_2X
-		1:
-			env.glow_enabled = false
-			sun.shadow_blur = 0.6
-		0:
-			get_viewport().scaling_3d_scale = 0.75
+	var goal := rate if rate else CALM
+	_low = _low + 1 if fps < goal * 0.9 else 0
+	if _low < 2:
+		return
+	_low = 0
+	if rate == FAST:
+		_calm[get_meta("scene", "")] = true
+		set_rate(CALM)
+	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 9):
+		# Nur wenn wirklich die Grafik bremst, sonst würde es bloß hässlicher
+		look_at_quality(quality - 1)
 
 # ---------- Anzeige ----------
 
@@ -486,6 +524,7 @@ func _backdrop() -> void:
 	add_child(g)
 	g.build()
 	g.look(true)
+	_scene("menu")
 
 func _menu() -> void:
 	where = "menu"
@@ -653,6 +692,7 @@ func _stress() -> void:
 	add_child(s)
 	s.build()
 	s.look(true)
+	set_rate(FAST)
 	hud.visible = true
 	for c in chips.get_children():
 		c.queue_free()
@@ -665,20 +705,23 @@ func _report() -> void:
 		_backdrop()
 	where = "report"
 	var v := _sheet(60)
-	_title(v, "Bericht", "Alles, was seit dem Start gemessen wurde", 80)
+	_title(v, "Bericht", "Alles, was bisher gemessen wurde", 80)
 	var p := Ui.panel()
 	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var t := Ui.label(Meter.report().replace("\n", "\n\n"), 25)
+	var text := Meter.report()
+	var t := Ui.label(text.replace("\n", "\n\n"), 25)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(t)
 	p.add_child(sc)
 	v.add_child(p)
 	v.add_child(Ui.button("Bericht kopieren", Color("12a594"), func() -> void:
-		DisplayServer.clipboard_set(Meter.report())
+		DisplayServer.clipboard_set(text)
 		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 40))
-	v.add_child(Ui.button("Zurück", Kit.CREAM, _menu, 34))
+	_row(v, [Ui.button("Leeren", Kit.CREAM, func() -> void:
+		Meter.clear()
+		_report(), 34), Ui.button("Zurück", Kit.CREAM, _menu, 34)])
 
 ## Ruhige Kulisse hinter den Menüs
 class Backdrop extends Game:
@@ -708,9 +751,8 @@ class Backdrop extends Game:
 			var g := Node3D.new()
 			add_child(g)
 			for act: String in ["idle", "cheer"]:
-				var m: Node3D = load("res://art/%s_%s.glb" % [Net.ANIMALS[k][0], act]).instantiate()
+				var m := Kit.figure("%s_%s" % [Net.ANIMALS[k][0], act])
 				m.scale = Vector3.ONE * 1.15
-				Kit.repaint(m)
 				m.name = act
 				m.visible = act == "idle"
 				g.add_child(m)
