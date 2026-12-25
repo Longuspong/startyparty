@@ -5,6 +5,8 @@ import { Engine, type Scheduler } from '../../src/core/engine';
 import { makeRng, type Rng } from '../../src/core/rng';
 import { visibleTo } from '../../src/core/secret';
 import type { Action, GameState, ItemId, Settings } from '../../src/core/types';
+import { STEPS } from '../../src/ui/rules';
+import { GAME_QUIPS, LINES, RARE } from '../../src/ui/lines';
 import { COUNTDOWN_MS, MINIGAMES, slotsOf, type MinigameDef } from '../../src/minigames/defs';
 
 const lines = (v: object[]) => '[\n' + v.map((x) => JSON.stringify(x)).join(',\n') + '\n]\n';
@@ -12,6 +14,12 @@ export const bretter = () => lines(Object.values(BOARDS));
 /** Nur die Angaben, nicht die Rechnung: Die zieht mit jedem Spiel einzeln um */
 export const spiele = () =>
   lines(MINIGAMES.map((m) => ({ ...Object.fromEntries(Object.entries(m).filter(([, v]) => typeof v !== 'function')), rt: !!m.rt, slots: slotsOf(m) })));
+
+/** Was Mister Konfetti sagt, und die Regeln in drei Zeilen */
+export const texte = () => {
+  const list = (o: object) => '{\n' + Object.entries(o).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}';
+  return `{"rare": ${JSON.stringify(RARE)},\n"lines": ${list(LINES)},\n"quips": ${list(GAME_QUIPS)},\n"steps": ${list(STEPS)}}\n`;
+};
 
 // ---------- Minispiele zum Schein ----------
 

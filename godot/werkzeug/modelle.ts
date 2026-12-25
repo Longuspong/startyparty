@@ -7,6 +7,7 @@ import { makeRng } from '../../src/core/rng';
 import type { CharId, SpaceType } from '../../src/core/types';
 import { finaleProps } from '../../src/three/finale';
 import * as gad from '../../src/three/gadgets';
+import { Konfetti, type Mood } from '../../src/three/konfetti';
 import { duck, gull, hotAirBalloon, sailBoat, softCloud } from '../../src/three/kit';
 import { buildMarks, ferryDocks, keepFree, keeperSpot } from '../../src/three/marks';
 import * as pc from '../../src/three/pieces';
@@ -165,7 +166,43 @@ export function pieces(): Record<string, Part> {
   (gl.userData.wings as THREE.Object3D[]).forEach((w) => name(w, (w.userData.side as number) < 0 ? 'fluegel_l' : 'fluegel_r'));
   put('moewe', gl);
   put('ente', duck());
+  out.konfetti = konfetti();
   return out;
+}
+
+/** Mister Konfetti, in Teile zerlegt. Bewegt wird er in mister.gd */
+function konfetti(): Part {
+  // Die Teile sind in der Klasse privat, hier werden sie nur benannt
+  const k = new Konfetti() as unknown as {
+    group: THREE.Group;
+    body: THREE.Group;
+    faces: Record<Mood, { g: THREE.Group; open: THREE.Group; shut: THREE.Group; pupils: THREE.Group; mouth: THREE.Group }>;
+    hat: THREE.Object3D;
+    hands: Record<'l' | 'r', { g: THREE.Group; grips: Record<string, THREE.Object3D> }>;
+    micro: THREE.Group;
+    bits: { o: THREE.Mesh }[];
+  };
+  name(k.body, 'koerper');
+  name(k.hat, 'hut');
+  name(k.micro, 'micro');
+  for (const [mood, f] of Object.entries(k.faces)) {
+    f.g.visible = true;
+    name(f.g, `gesicht_${mood}`);
+    name(f.open, 'offen');
+    name(f.shut, 'zu');
+    name(f.pupils, 'pupillen');
+    name(f.mouth, 'mund');
+  }
+  for (const s of ['l', 'r'] as const) {
+    const h = k.hands[s].g;
+    h.position.set(0, 0, 0);
+    h.rotation.set(0, 0, 0);
+    name(h, `hand_${s}`);
+    for (const [grip, o] of Object.entries(k.hands[s].grips)) name(o, grip);
+  }
+  k.micro.position.set(0, 0, 0);
+  k.bits.forEach((b, i) => (i < 6 ? (b.o.position.set(0, 0, 0), name(b.o, `schnipsel${i}`)) : b.o.removeFromParent()));
+  return part(k.group, 'konfetti');
 }
 
 const hex = (c: string) => new THREE.Color(c).convertLinearToSRGB();

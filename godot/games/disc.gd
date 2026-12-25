@@ -12,6 +12,8 @@ const START_X := [0.0, -2.1, 2.1, -4.0]
 const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Drehen, dann schnell gerade hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: straff mitten hindurch!" }
 
 var lanes: Array = []
+## Wirft man selbst, oder schaut man nur zu (Fernseher, Gäste)?
+var plays := true
 var stage: Array = []
 var people := {}
 var bots := {}
@@ -47,6 +49,7 @@ var fit := Vector2.ONE
 func build() -> void:
 	main.mood("wiese")
 	lanes = DiscSim.course(Net.game_seed)
+	plays = me in ids
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(70, FAR * 5 + 60)
 	Kit.add(self, ground, Kit.shader("lawn"), Vector3(0, 0, -FAR * 2))
@@ -79,17 +82,18 @@ func build() -> void:
 	for woods: Dictionary in all:
 		for key: String in woods:
 			Kit.multi(self, plants[key], leaf, woods[key], not key.begins_with("f"))
-	var order := [me] + ids.filter(func(i: int) -> bool: return i != me)
+	var order := ([me] if plays else []) + ids.filter(func(i: int) -> bool: return i != me)
+	var spots := START_X if plays else [-0.9, 0.9, -2.7, 2.7]
 	for k in order.size():
 		var id: int = order[k]
 		var f := fig(id, 0.98 if id == me else 0.8)
 		var tag := name_tag("" if id == me else Net.animal(id)[1], 0.0075)
-		people[id] = { x = START_X[k], lane = 0, at = 0.0, tag = tag, done = false, q = [] }
+		people[id] = { x = spots[k], lane = 0, at = 0.0, tag = tag, done = false, q = [] }
 		f.rotation.y = PI
 	for id: int in ids:
 		if id < 0 and host:
 			bots[id] = DiscSim.bot(lanes, Net.game_seed + id)
-	hand = _disc(tint(me))
+	hand = _disc(tint(me) if plays else Color.WHITE)
 	spinner = Node3D.new()
 	add_child(spinner)
 	for i in 3:
@@ -196,7 +200,7 @@ func _reset() -> void:
 
 func touch(i: int, at: Vector2, down: bool, t: float) -> void:
 	if down:
-		if finger < 0 and now >= 0 and landed < DiscSim.LANES:
+		if plays and finger < 0 and now >= 0 and landed < DiscSim.LANES:
 			finger = i
 			_reset()
 			anchor = at
@@ -324,6 +328,9 @@ func extra() -> String:
 func frame(dt: float, t: float) -> void:
 	time += dt
 	now = t
+	if not plays:
+		# Wer zuschaut, sieht die Bahn, auf der die Spitze gerade wirft
+		landed = people.values().reduce(func(n: int, p: Dictionary) -> int: return maxi(n, p.lane), 0)
 	view = lerpf(view, minf(landed, DiscSim.LANES - 1), 1.0 - exp(-dt * 5)) if t > next_at - 0.75 else view
 	for id: int in bots:
 		var l: Array = bots[id]
@@ -371,7 +378,7 @@ func frame(dt: float, t: float) -> void:
 		close(dt, sc)
 
 func _hand(dt: float, t: float) -> void:
-	var ready := t >= next_at - 0.12 and landed < DiscSim.LANES and closing < 0
+	var ready := plays and t >= next_at - 0.12 and landed < DiscSim.LANES and closing < 0
 	hand.visible = ready and t > -3.0
 	var to := Vector3(0, HIGH, REST)
 	if finger >= 0 and pts.size():
@@ -501,4 +508,5 @@ func _flights(dt: float, t: float) -> void:
 		return true)
 
 func begin() -> void:
-	main.say(HINTS[lanes[0].kind], 2.4)
+	if plays:
+		main.say(HINTS[lanes[0].kind], 2.4)

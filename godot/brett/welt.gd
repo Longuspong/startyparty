@@ -477,6 +477,10 @@ func _balloons() -> void:
 			o.visible = u < 0.985 and _night.visible)
 
 ## Licht zwischen Tag (0) und Abend (1)
+## Nach einem Minispiel: Himmel und Sonne gehören wieder dem Brett
+func relight() -> void:
+	_apply(maxf(0, _done))
+
 func _apply(e: float) -> void:
 	_done = e
 	var q := smoothstep(0.0, 1.0, e)

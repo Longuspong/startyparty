@@ -1,12 +1,11 @@
 extends Node3D
-## Rahmen für alle Spiele: Kamera, Licht, Anzeige, Menüs. Die Partie selbst führt net.gd.
+## Rahmen für alles: Kamera, Licht, Anzeige im Minispiel und welche Seite gerade zu sehen ist.
+## Die Partie selbst führt party.gd, das Brett zeigt seiten/tisch.gd, die Seiten liegen in seiten/.
 
-const INFO := {
-	hockey = ["Luft-Hockey", "Schieb deinen Schläger mit dem Finger. Wer zuerst 5 Tore schießt, gewinnt.", "Finger liegen lassen und ziehen"],
-	ice = ["Eisscholle", "Links rutschst du über das Eis. Tippst du rechts auf „Stoß“, fliegen alle neben dir weg. Mit Anlauf noch weiter! Wer zuletzt oben steht, gewinnt.", "Links ziehen, rechts tippen"],
-	disc = ["Kreiselwurf", "Zieh die Scheibe zum Korb und lass los. Im Bogen gezogen fliegt sie im Bogen. Einmal ganz drehen und dann schnell gerade hoch ist der straffe Schuss. Wer zuerst alle fünf Körbe hat, gewinnt.", "Ziehen und loslassen"],
-}
 const SCRIPTS := { hockey = preload("res://games/hockey.gd"), ice = preload("res://games/ice.gd"), disc = preload("res://games/disc.gd") }
+## Hier kommen iPhone, Laptop und Fernseher herein
+const ADDRESS := "startyparty-eight.vercel.app/probe"
+const MGS := ["mgIntro", "mgPlay", "mgResult"]
 
 var game: Game
 var cam: Camera3D
@@ -43,10 +42,19 @@ var t_fps: Label
 var msg: PanelContainer
 var msg_t := 0.0
 var big: Label
-var list: VBoxContainer
+## menu, wait, lobby, board, intro, practice, play, result, end, stress, report
 var where := "menu"
 var top_ := 0.0
+var low_ := 0.0
 var demo := ""
+## Brett mit allem, was dazugehört. Bleibt während der Minispiele stehen und wird nur versteckt
+var tisch: Tisch
+var _over: Control
+var _note: PanelContainer
+var _wide := false
+## Szene, die gerade aufgebaut ist: Minispiel und wer mitmacht
+var _scene_key := ""
+var _exit: Button
 
 func _ready() -> void:
 	Input.use_accumulated_input = false
@@ -56,13 +64,16 @@ func _ready() -> void:
 	Ui.fonts()
 	_world()
 	_hud()
-	Net.roster_changed.connect(_roster)
-	Net.found_changed.connect(_found)
-	Net.phase_changed.connect(_phase)
-	Net.closed.connect(func(why: String) -> void:
-		_menu()
-		say(why, 4.0))
-	Net.closed.connect(func(why: String) -> void: Buch.add("Partie zu Ende: " + why))
+	Party.changed.connect(_sync)
+	Party.link.connect(_banner)
+	Party.closed.connect(func(why: String) -> void:
+		Buch.add("Partie zu Ende" + (": " + why if why != "" else ""))
+		_ended()
+		if why != "":
+			say(why, 4.0))
+	Net.done.connect(func(sc: Dictionary) -> void:
+		if Net.alone:
+			_practiced(sc))
 	Meter.spot = _spot
 	Net.state.connect(func(id: int, t: float, d: Array) -> void:
 		if game:
@@ -70,13 +81,14 @@ func _ready() -> void:
 	Net.event.connect(func(id: int, what: String, d: Array) -> void:
 		if game:
 			game.heard(id, what, d))
-	_menu()
+	get_viewport().size_changed.connect(_resized)
+	menu()
 	# Im Browser geht es mit ?code=ABCD gleich hinein
 	if OS.has_feature("web"):
 		var c := Raum.clean(str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('code') || ''")))
 		if c.length() == 4:
-			_wait("Verbinde mit %s …" % c)
-			Net.join_room(c)
+			wait("Verbinde mit %s …" % c)
+			Party.join(c)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("demo="):
 			demo = a.substr(5)
@@ -151,6 +163,10 @@ func mood(k: String) -> void:
 	env.adjustment_contrast = 1.0 if simple else 1.04
 	sun.light_energy = m[3] * (0.72 if simple else 1.0)
 	sun.light_color = m[4]
+	# Das Brett stellt Sonne und Abendglühen selbst ein, hier gilt wieder der Tag
+	sun.rotation_degrees = Vector3(-52, 34, 0)
+	sun.directional_shadow_max_distance = 40
+	RenderingServer.global_shader_parameter_set("glut", 0.0)
 	env.fog_light_color = m[5]
 	Sfx.nature = k != "halle"
 
@@ -217,7 +233,10 @@ func under(at: Vector2, y: float) -> Vector3:
 # ---------- Eingabe ----------
 
 func _unhandled_input(e: InputEvent) -> void:
-	if not game or not (Net.phase == "play" or where == "stress"):
+	if where == "board" and tisch and not page and not _over:
+		tisch.handle(e)
+		return
+	if not game or where not in ["play", "practice", "stress"]:
 		return
 	var t := Time.get_ticks_usec() / 1e6
 	if e is InputEventScreenTouch:
@@ -225,22 +244,46 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag:
 		game.drag(e.index, e.position, t)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel"):
+		_back()
+
+## Zurück-Taste: erst schließen, was offen ist, dann das Menü. Beendet wird nur von der Startseite aus
+func _back() -> void:
+	if _over:
+		_shut()
+	elif page is Seite and page.back():
+		pass
+	elif where == "practice":
+		_practiced({})
+	elif where in ["wait", "stress", "report"]:
+		quit()
+	elif Party.role != "":
+		open_menu()
+	elif where == "menu" and OS.has_feature("mobile"):
+		get_tree().quit()
+
 # ---------- Ablauf ----------
 
 func _process(dt: float) -> void:
 	time += dt
 	_quality(dt)
+	t_fps.visible = where in ["play", "practice", "stress"]
 	if msg_t > 0:
 		msg_t -= dt
 		msg.modulate.a = clampf(msg_t * 5.0, 0.0, 1.0)
 		msg.visible = msg_t > 0
 	if game:
 		var t := -9.0
-		if Net.phase == "play":
+		if where in ["play", "practice"]:
 			t = Net.now() - Net.start_at
 			_count(t)
 			_last = t
-		elif Net.phase == "result":
+		elif where == "result":
 			# Hinter dem Ergebnis bleibt das Ende stehen
 			t = _last
 		game.frame(dt, t)
@@ -261,7 +304,7 @@ func _count(t: float) -> void:
 		_big("Los!", Kit.SUN)
 		Sfx.play("go", 0.8)
 		Sfx.buzz(40, 0.6)
-		Meter.begin(INFO[Net.game][0])
+		Meter.begin(title(Net.game) + (" (Übung)" if where == "practice" else ""))
 		game.begin()
 
 func _big(text: String, c: Color) -> void:
@@ -275,7 +318,11 @@ func _big(text: String, c: Color) -> void:
 	tw.tween_interval(0.3)
 	tw.tween_property(big, "modulate:a", 0.0, 0.2)
 
+func title(which: String) -> String:
+	return Spiele.by_id(which).get("name", which)
+
 func _clear() -> void:
+	_scene_key = ""
 	if game:
 		game.queue_free()
 		game = null
@@ -287,20 +334,22 @@ func _clear() -> void:
 ## Wo man gerade ist, fürs Sammelbuch
 func _spot() -> String:
 	match where:
-		"play": return "%s, Sekunde %d" % [INFO[Net.game][0], Net.now() - Net.start_at]
-		"intro", "result": return "%s, %s" % [INFO[Net.game][0], "Regeln" if where == "intro" else "Ergebnis"]
+		"play", "practice": return "%s%s, Sekunde %d" % [title(Net.game), " (Übung)" if where == "practice" else "", Net.now() - Net.start_at]
+		"intro", "result": return "%s, %s" % [title(Net.game), "Regeln" if where == "intro" else "Ergebnis"]
 		"stress": return "Stresstest, %s" % (game.step() if game else "")
-	return { menu = "Startseite", enter = "Code eingeben", wait = "Verbinden", lobby = "Warteraum", report = "Bericht" }.get(where, where)
+		"board": return "Brett %s, Runde %d, %s" % [Party.s.settings.board, Party.s.round, Party.s.phase.k]
+	return { menu = "Startseite", wait = "Verbinden", lobby = "Warteraum", report = "Bericht", end = "Siegerehrung" }.get(where, where)
 
 func _open(which: String) -> void:
 	_clear()
 	Meter.fresh()
 	_settle()
+	cam.current = true
 	game = SCRIPTS[which].new()
 	game.main = self
 	game.ids = Net.ids()
 	game.me = Net.me()
-	game.host = Net.hosting
+	game.host = Net.hosting or Net.alone
 	add_child(game)
 	game.build()
 	game.look(true)
@@ -312,40 +361,324 @@ func _open(which: String) -> void:
 func _warm() -> void:
 	game.warm(_cam.origin - _cam.basis.z * 6.0)
 
-func _phase() -> void:
-	match Net.phase:
-		"lobby":
-			_clear()
+## Neuer Spielstand: die passende Seite zeigen
+func _sync() -> void:
+	var s := Party.s
+	var ph: Dictionary = s.phase
+	_banner()
+	_paused()
+	if ph.k in MGS:
+		_minigame(ph)
+	elif ph.k == "lobby":
+		if where != "lobby":
+			_drop_table()
 			_backdrop()
 			where = "lobby"
-			Buch.add("Warteraum: %s" % ("eigene Partie eröffnet" if Net.hosting else "bei einer Partie dabei"))
-			_lobby()
+			Buch.add("Warteraum: %s" % ("eigene Partie eröffnet" if Party.is_host() else "bei einer Partie dabei"))
+			go(Warteraum.new(self), "lobby")
 			Buch.hand_over()
-		"intro":
-			where = "intro"
-			_open(Net.game)
-			_intro()
-		"play":
-			where = "play"
-			Buch.add("Los geht %s, %s, %s" % [INFO[Net.game][0], "%d Handys im WLAN, Netz %s" % [Net.players.size(), Net.BAD[Net.bad][0]] if Net.online else "allein gegen Bots", Meter.phone()])
+	elif ph.k in ["final", "over"]:
+		if not page is Ehrung or page.kind != ph.k:
+			if not game or where != "end":
+				_hide_table()
+				_backdrop()
+			if ph.k == "over":
+				Buch.add("Partie zu Ende gespielt: %s, %d Runden" % [s.settings.board, s.settings.rounds])
+				Buch.hand_over()
+			go(Ehrung.new(self), "end")
+	else:
+		_table(ph)
+	if page is Seite:
+		page.update()
+
+## Das Brett: Beim ersten Mal wird es hinter der Eröffnung aufgebaut
+func _table(ph: Dictionary) -> void:
+	var s := Party.s
+	if tisch and tisch.brett.welt.id != s.settings.board:
+		_drop_table()
+	if not tisch:
+		_clear()
+		Meter.fresh()
+		_settle()
+		tisch = Tisch.new(self, s.settings.board)
+		ui.add_child(tisch)
+		ui.move_child(tisch, 0)
+		Mister.reset()
+		Buch.add("Brett %s, %d Runden, %d Menschen, %s" % [s.settings.board, s.settings.rounds, s.players.values().filter(func(p: Dictionary) -> bool: return not p.bot).size(), "über das Netz" if Net.online else "allein"])
+	if where != "board":
+		Meter.end("abgebrochen")
+		_clear()
+		where = "board"
+		hud.visible = false
+		pad.visible = false
+		_scene("brett " + s.settings.board)
+		tisch.brett.visible = true
+		tisch.brett.cam.current = true
+		tisch.brett.welt.relight()
+		Sfx.nature = true
+		if not page is Eroeffnung:
 			_page(null)
-			hud.visible = true
-			_chips()
-			pad.visible = Net.game == "ice"
-			game.look(true)
-		"result":
-			where = "result"
-			var line := Meter.end((game.extra() if game else "") + (", " if game and game.extra() != "" else "") + "Qualität %d, Takt %d" % [quality, rate])
-			print(line)
-			Buch.add("Ergebnis: %s | %s" % [", ".join(Net.ids().map(func(id: int) -> String: return "%s%s %s" % [Net.animal(id)[1], " (ich)" if id == Net.me() else "", str(snappedf(Net.scores.get(id, 0.0), 0.1))])), Meter.phone()])
-			Buch.hand_over()
-			pad.visible = false
-			_results()
+	if ph.k == "show":
+		if not page is Eroeffnung:
+			_page(Eroeffnung.new(self))
+	elif page:
+		_page(null)
+	tisch.visible = ph.k != "show"
+	tisch.update(s)
+
+func _hide_table() -> void:
+	if tisch:
+		tisch.visible = false
+		tisch.brett.visible = false
+
+func _drop_table() -> void:
+	if tisch:
+		tisch.queue_free()
+		tisch = null
+
+func _minigame(ph: Dictionary) -> void:
+	var mg := Party.mg
+	if mg.is_empty() or mg.game != ph.game or not SCRIPTS.has(ph.game):
+		return
+	var key := "%s %s" % [mg.key, mg.ids]
+	match ph.k:
+		"mgIntro":
+			if where == "practice":
+				# Die anderen sehen weiter die Regeln, hier läuft die Übung. Nur die Hinweise zum Drängeln kommen durch
+				if ph.get("hurry", "") == "on" and msg_t <= 0:
+					say("Der Gastgeber drängelt!", 1.5)
+				return
+			_hide_table()
+			hud.visible = false
+			if _scene_key != key:
+				Net.stage(Party.cast(), mg.game, mg.seed, 0.0)
+				_open(mg.game)
+				_scene_key = key
+			if not page is Ansage or page.key != Ansage.key_of(ph):
+				go(Ansage.new(self), "intro")
+		"mgPlay":
+			if mg.at <= 0 or (where == "play" and _scene_key == key):
+				return
+			Net.alone = false
+			_hide_table()
+			Net.stage(Party.cast(), mg.game, mg.seed, mg.at)
+			if _scene_key != key:
+				_open(mg.game)
+				_scene_key = key
+			_play("play")
+			Buch.add("Los geht %s, %s, %s" % [title(mg.game), "%d Spieler, Partie %s" % [mg.ids.size(), "per Code" if Net.code != "" else "im WLAN"] if Net.online else "allein gegen Bots", Meter.phone()])
+		"mgResult":
+			if where != "result":
+				Net.phase = "lobby"
+				if where == "play":
+					var line := Meter.end((game.extra() if game else "") + (", " if game and game.extra() != "" else "") + "Qualität %d, Takt %d" % [quality, rate])
+					print(line)
+				Buch.add("Ergebnis %s: %s | %s" % [title(ph.game), ", ".join(Spiele.flat(ph.teams).map(func(id: String) -> String: return "%s%s %s" % [Party.s.players[id].name, " (ich)" if id == Party.me else "", str(snappedf(ph.scores.get(id, 0.0), 0.1))])), Meter.phone()])
+				Buch.hand_over()
+				pad.visible = false
+				if not game:
+					_hide_table()
+					_backdrop()
+			if not page is Ergebnis or page.step != ph.get("step", ""):
+				go(Ergebnis.new(self), "result")
+
+func _play(as_: String) -> void:
+	where = as_
+	_page(null)
+	hud.visible = true
+	_exit.text = "Übung beenden" if as_ == "practice" else "≡"
+	_exit.custom_minimum_size.x = 230 if as_ == "practice" else 84
+	_exit.add_theme_font_size_override("font_size", 28 if as_ == "practice" else 46)
+	_chips()
+	pad.visible = Net.game == "ice" and Net.players.has(Net.me())
+	game.look(true)
+
+# ---------- Üben ----------
+
+## Nur auf diesem Handy, gegen Bots. Die anderen sehen „übt“
+func practice() -> void:
+	if Party.s.phase.k != "mgIntro" or not Party.mg.ids.has(Party.me):
+		return
+	Party.act({t = "practice", on = true})
+	var who := {}
+	var cast := Party.cast()
+	for id: int in cast:
+		who[1 if id == Party.mg.ids[Party.me] else -1 - cast[id].slot] = cast[id]
+	Net.alone = true
+	Net.stage(who, Party.mg.game, randi() & 0x3fffffff, Net.now() + 3.3)
+	_open(Net.game)
+	_play("practice")
+
+## Übung zu Ende: zurück zu den Regeln. „Bereit“ tippt man danach selbst
+func _practiced(sc: Dictionary) -> void:
+	if where != "practice":
+		return
+	Meter.end("Übung")
+	Net.alone = false
+	Net.phase = "lobby"
+	where = "intro"
+	_clear()
+	if sc.size():
+		say("Übung vorbei. Bereit?", 2.0)
+	Party.act({t = "practice", on = false})
+	_sync()
+
+# ---------- Menü, Pause, Verbindung ----------
+
+func go(p: Control, as_ := "") -> void:
+	if as_ != "":
+		where = as_
+	_page(p)
+
+func open_menu() -> void:
+	if _over:
+		_shut()
+		return
+	var host := Party.is_host()
+	var paused: bool = Party.s.get("paused", false) or Party.s.get("pauseNext", false)
+	var v := _card("Menü")
+	v.add_child(Ui.button("Weiterspielen", Ui.GREEN, _shut, 38))
+	if host and Party.s.phase.k not in ["lobby", "over"]:
+		v.add_child(Ui.button("Doch keine Pause" if paused else "Pause für alle", Kit.SUN, func() -> void:
+			_shut()
+			Party.act({t = "pause", on = not paused}), 34))
+	var talk := Ui.row([], 10)
+	for q: Array in [["viel", "Redet viel"], ["wenig", "Wenig"], ["stumm", "Stumm"]]:
+		var b := Ui.button(q[1], Kit.SUN if Mister.talk == q[0] else Color("fffdf6"), func() -> void:
+			Mister.talk = q[0]
+			_shut()
+			open_menu(), 25)
+		b.custom_minimum_size.y = 74
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		talk.add_child(b)
+	v.add_child(Ui.label("Mister Konfetti", 28, true))
+	v.add_child(talk)
+	v.add_child(Ui.button("Bericht teilen", Kit.CREAM, func() -> void:
+		var t := Buch.share()
+		if t != "":
+			say(t, 2.5), 30))
+	v.add_child(_twice("Partie verlassen", "Wirklich verlassen?", quit))
+
+## Erst der zweite Tipp zählt
+func _twice(text: String, sure: String, do: Callable) -> Button:
+	var b := Ui.button(text, Color("ff8fab"), func() -> void: pass, 30)
+	b.pressed.connect(func() -> void:
+		if b.text == text:
+			b.text = sure
+		else:
+			do.call())
+	return b
+
+func leave() -> void:
+	if Party.role == "solo" or Party.s.is_empty():
+		quit()
+	else:
+		open_menu()
+
+func _card(text: String) -> VBoxContainer:
+	_shut()
+	_over = Ui.fill(Control.new())
+	var dark := ColorRect.new()
+	dark.color = Color(Kit.INK, 0.6)
+	dark.mouse_filter = Control.MOUSE_FILTER_STOP
+	_over.add_child(Ui.fill(dark))
+	var c := CenterContainer.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over.add_child(Ui.fill(c))
+	var p := Ui.panel(Kit.CREAM, 36, 34)
+	p.custom_minimum_size.x = 600
+	c.add_child(p)
+	var v := Ui.col(18)
+	p.add_child(v)
+	v.add_child(Ui.centered(Ui.label(text, 50, true)))
+	ui.add_child(_over)
+	ui.move_child(msg, -1)
+	return v
+
+func _shut() -> void:
+	if _over:
+		_over.queue_free()
+		_over = null
+	_pause_card = false
+
+var _pause_card := false
+func _paused() -> void:
+	var on: bool = Party.s.get("paused", false)
+	if on and not _pause_card:
+		var v := _card("Pause")
+		_pause_card = true
+		if Party.is_host():
+			v.add_child(Ui.centered(Ui.label("Das Spiel ist für alle angehalten.", 28)))
+			v.add_child(Ui.button("Weiter", Ui.GREEN, func() -> void: Party.act({t = "pause", on = false}), 42))
+		else:
+			v.add_child(Ui.centered(Ui.label("Der Gastgeber hat das Spiel angehalten.", 28)))
+		v.add_child(_twice("Partie verlassen", "Wirklich verlassen?", quit))
+	elif not on and _pause_card:
+		_shut()
+
+## Streifen oben: Verbindung weg, oder die Pause kommt gleich
+func _banner() -> void:
+	var text := "Verbindung weg, ich versuche es weiter …" if Party.lost else "Pause nach dem Minispiel" if Party.s.get("pauseNext", false) else ""
+	_note.visible = text != ""
+	(_note.get_node("T") as Label).text = text
+	_note.reset_size()
 
 func quit() -> void:
 	Meter.end("abgebrochen")
-	Net.leave()
-	_menu()
+	if Party.role != "":
+		Party.quit()
+	else:
+		Net.leave()
+		_ended()
+
+func _ended() -> void:
+	_shut()
+	_drop_table()
+	_banner()
+	menu()
+
+## Handy gedreht oder Fenster gezogen: Seiten neu auslegen
+func _resized() -> void:
+	_measure()
+	var v := get_viewport().get_visible_rect().size
+	if (v.x > v.y) == _wide or not page and not tisch:
+		return
+	_wide = v.x > v.y
+	if tisch:
+		var on := tisch.visible
+		var old := tisch
+		tisch = null
+		old.brett.get_parent().remove_child(old.brett)
+		old.queue_free()
+		old.brett.queue_free()
+		if Party.s.size() and where == "board":
+			where = ""
+			_sync()
+			if tisch:
+				tisch.visible = on
+	match where:
+		"menu": menu()
+		"lobby": go(Warteraum.new(self))
+		"intro": go(Ansage.new(self))
+		"result": go(Ergebnis.new(self))
+		"end": go(Ehrung.new(self))
+		"report": report()
+
+## Platz für Kamera und Rundungen, und quer ein größerer Maßstab: Ein Fernseher steht weiter weg
+func _measure() -> void:
+	var w := Vector2(DisplayServer.window_get_size())
+	var win := get_window()
+	var across := w.x > w.y
+	var k := 1.0
+	if across:
+		k = 1560.0 / 900.0
+	if not is_equal_approx(win.content_scale_factor, k):
+		win.content_scale_factor = k
+	var safe := DisplayServer.get_display_safe_area()
+	var unit := get_viewport().get_visible_rect().size.y / maxf(1.0, w.y)
+	var phone := OS.has_feature("mobile")
+	top_ = safe.position.y * unit if phone else 0.0
+	low_ = maxf(0, w.y - safe.end.y) * unit if phone else 0.0
 
 ## Wie schön: von 0 (leicht) bis 3 (alles an)
 func look_at_quality(q: int) -> void:
@@ -426,7 +759,7 @@ func _quality(dt: float) -> void:
 		set_rate(CALM)
 	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 600.0 / goal):
 		# Nur wenn wirklich die Grafik bremst, sonst würde es bloß hässlicher
-		var wait_ := where == "play" and fps > goal * 0.7
+		var wait_ := where in ["play", "practice"] and fps > goal * 0.7
 		if wait_ and _later >= 0:
 			return
 		_later = quality - 1
@@ -447,9 +780,8 @@ func _hud() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.visible = false
 	ui.add_child(hud)
-	# Platz für Kamera und Rundungen oben
-	var scale_ := 720.0 / maxf(1.0, DisplayServer.window_get_size().x)
-	top_ = DisplayServer.get_display_safe_area().position.y * scale_ if OS.has_feature("mobile") else 0.0
+	_measure()
+	_wide = get_viewport().get_visible_rect().size.x > get_viewport().get_visible_rect().size.y
 	var row := HBoxContainer.new()
 	row.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	row.offset_top = top_ + 18
@@ -467,9 +799,15 @@ func _hud() -> void:
 	chips.add_theme_constant_override("separation", 10)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(chips)
-	var x := Ui.button("×", Kit.CREAM, quit, 46)
-	x.custom_minimum_size = Vector2(84, 76)
-	row.add_child(x)
+	_exit = Ui.button("≡", Kit.CREAM, func() -> void:
+		if where == "practice":
+			_practiced({})
+		elif where == "stress":
+			quit()
+		else:
+			open_menu(), 46)
+	_exit.custom_minimum_size = Vector2(84, 76)
+	row.add_child(_exit)
 	t_fps = Ui.label("", 22, false, Color(1, 1, 1, 0.85))
 	t_fps.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	t_fps.offset_left = 24
@@ -493,6 +831,13 @@ func _hud() -> void:
 	big.add_theme_constant_override("outline_size", 56)
 	big.visible = false
 	ui.add_child(big)
+	_note = Ui.chip("", Color("ef476f"), 28)
+	(_note.get_node("T") as Label).add_theme_color_override("font_color", Color.WHITE)
+	_note.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_note.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_note.offset_top = top_ + 6
+	_note.visible = false
+	ui.add_child(_note)
 
 func say(text: String, sec: float) -> void:
 	(msg.get_node("T") as Label).text = text
@@ -532,63 +877,16 @@ func _page(c: Control) -> void:
 	if c:
 		hud.visible = false
 		ui.add_child(c)
+		if _over:
+			ui.move_child(_over, -1)
+		ui.move_child(big, -1)
 		ui.move_child(msg, -1)
-
-func _sheet(top := 130) -> VBoxContainer:
-	var root := MarginContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("margin_left", 40)
-	root.add_theme_constant_override("margin_right", 40)
-	root.add_theme_constant_override("margin_top", int(top_) + top)
-	root.add_theme_constant_override("margin_bottom", 70)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 22)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Auf breiten Schirmen eine schmale Spalte in der Mitte
-	v.custom_minimum_size.x = 640
-	v.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if get_viewport().get_visible_rect().size.x > 900 else Control.SIZE_EXPAND_FILL
-	root.add_child(v)
-	_page(root)
-	return v
-
-func _title(v: VBoxContainer, text: String, sub := "", size := 92) -> void:
-	var t := Ui.label(text, size, true, Color.WHITE)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_outline_color", Kit.INK)
-	t.add_theme_constant_override("outline_size", 28)
-	v.add_child(t)
-	if sub != "":
-		var s := Ui.chip(sub, Kit.SUN, 29)
-		s.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		v.add_child(s)
-
-func _gap(v: VBoxContainer) -> void:
-	var g := Control.new()
-	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(g)
-
-func _box(v: Container, sep := 16) -> VBoxContainer:
-	var p := Ui.panel()
-	var l := VBoxContainer.new()
-	l.add_theme_constant_override("separation", sep)
-	p.add_child(l)
-	v.add_child(p)
-	return l
-
-func _row(v: Container, items: Array, sep := 16) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", sep)
-	for b: Control in items:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r.add_child(b)
-	v.add_child(r)
-	return r
+		ui.move_child(_note, -1)
 
 ## Hinter den Menüs: die Eisscholle mit allen Figuren, ohne dass etwas gespielt wird
 func _backdrop() -> void:
 	_clear()
+	cam.current = true
 	Meter.fresh()
 	_settle()
 	var g := Backdrop.new()
@@ -599,195 +897,21 @@ func _backdrop() -> void:
 	g.look(true)
 	_scene("menu")
 
-func _menu() -> void:
-	where = "menu"
+func menu() -> void:
 	_backdrop()
-	var v := _sheet()
-	_title(v, "StartyParty", "Probe: drei Spiele in Godot")
-	_gap(v)
-	var web := OS.has_feature("web")
-	if not web:
-		list = _box(v)
-	_row(v, [Ui.button("Partie eröffnen", Color("3a86ff"), func() -> void:
-		_wait("Partie wird eröffnet …")
-		Net.host_room(), 36), Ui.button("Code eingeben", Color("12a594"), _enter, 36)])
-	var l := _box(v, 14)
-	l.add_child(Ui.label("Allein gegen Bots", 34, true))
-	for g: String in Net.GAMES:
-		var b := Ui.button(INFO[g][0], Kit.SUN, func() -> void: Net.solo(g), 36)
-		b.custom_minimum_size.y = 88
-		l.add_child(b)
-	_row(v, [Ui.button("Stresstest", Color("12a594"), _stress, 36), Ui.button("Bericht", Kit.CREAM, _report, 36)])
-	Net.search()
-	_found()
+	go(Start.new(self), "menu")
 
-func _wait(text: String) -> void:
+func wait(text: String) -> void:
 	where = "wait"
-	var v := _sheet()
-	_gap(v)
-	var l := _box(v)
-	l.add_child(Ui.label(text, 40, true))
-	_gap(v)
-	v.add_child(Ui.button("Abbrechen", Kit.CREAM, quit, 34))
+	var p := Seite.new(self)
+	_page(p)
+	p.setup()
+	p.body.add_child(Ui.space())
+	p.sheet(p.body).add_child(Ui.centered(Ui.label(text, 40, true)))
+	p.body.add_child(Ui.space())
+	p.foot.add_child(Ui.button("Abbrechen", Kit.CREAM, quit, 34))
 
-## Vier Buchstaben, eigene große Tasten: So geht es auf Handy, iPhone und Fernseher gleich
-func _enter(so_far := "") -> void:
-	where = "enter"
-	var v := _sheet(60)
-	_title(v, "Code", "Steht beim Gastgeber auf dem Bildschirm")
-	_gap(v)
-	var l := _box(v, 12)
-	var show_ := Ui.label("  ".join(Array((so_far + "____").left(4).split(""))), 110, true)
-	show_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_child(show_)
-	for r in 4:
-		var row := []
-		for c: String in Raum.LETTERS.substr(r * 6, 6).split(""):
-			var b := Ui.button(c, Kit.SUN, func() -> void:
-				var now_ := so_far + c
-				if now_.length() < 4:
-					_enter(now_)
-				else:
-					_wait("Verbinde mit %s …" % now_)
-					Net.join_room(now_), 44)
-			b.custom_minimum_size.y = 104
-			row.append(b)
-		_row(l, row, 8)
-	_gap(v)
-	_row(v, [Ui.button("Zurück", Kit.CREAM, _menu, 34), Ui.button("Löschen", Color("ff8fab"), func() -> void: _enter(so_far.left(-1)), 34)])
-
-func _found() -> void:
-	if where != "menu" or not is_instance_valid(list):
-		return
-	for c in list.get_children():
-		list.remove_child(c)
-		c.queue_free()
-	list.add_child(Ui.label("Partien in deiner Nähe", 34, true))
-	if Net.found.is_empty():
-		list.add_child(Ui.label("Noch keine gefunden. Alle Handys brauchen dasselbe WLAN oder den Hotspot von einem von euch.", 26))
-	for ip: String in Net.found:
-		var f: Dictionary = Net.found[ip]
-		var b := Ui.button("Mitspielen (%d dabei)" % f.n if f.open else "Partie läuft schon", Color("12a594"), func() -> void:
-			if f.code != "":
-				_wait("Verbinde mit %s …" % f.code)
-			var bad := Net.join(ip)
-			if bad != "":
-				say(bad, 3.0), 38)
-		b.disabled = not f.open
-		list.add_child(b)
-
-func _ready_button(v: Container, text := "Bereit") -> void:
-	var on: bool = Net.players.has(Net.me()) and Net.players[Net.me()].ready
-	v.add_child(Ui.button("Warte auf die anderen …" if on else text, Kit.CREAM if on else Color("12a594"), func() -> void: Net.set_ready(not on), 46 if not on else 36))
-
-func _people(l: Container, right: Callable) -> void:
-	for id: int in Net.ids():
-		var row := HBoxContainer.new()
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(40, 40)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.add_theme_stylebox_override("panel", Ui.box(Kit.COLORS[Net.players[id].char], 20, 4, 0, 0))
-		row.add_child(dot)
-		var n := Ui.label("  %s%s" % [Net.animal(id)[1], " (du)" if id == Net.me() else (" (Bot)" if id < 0 else "")], 34, true)
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(n)
-		var r := Ui.label(right.call(id), 32, true)
-		r.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.add_child(r)
-		l.add_child(row)
-
-func _roster() -> void:
-	match where:
-		"lobby": _lobby()
-		"intro": _intro()
-		"result": _results()
-
-func _lobby() -> void:
-	if Net.phase != "lobby":
-		return
-	var v := _sheet()
-	_title(v, "Code " + Net.code if Net.code != "" else "Vorraum", "Los geht’s, wenn alle bereit sind")
-	_gap(v)
-	var l := _box(v)
-	if Net.players.is_empty():
-		l.add_child(Ui.label("Verbinde …", 38, true))
-	_people(l, func(id: int) -> String: return "Bereit" if Net.players[id].ready else "wartet")
-	if Net.players.size() == 1:
-		l.add_child(Ui.label(("Die anderen tippen in der App oder im Browser auf „Code eingeben“ und dann %s." % Net.code) if Net.code != "" else "Gerade ohne Internet: Die anderen öffnen die App im selben WLAN oder in deinem Hotspot und tippen auf „Mitspielen“.", 26))
-	var g := _box(v, 12)
-	g.add_child(Ui.label("Spiele, der Reihe nach" if Net.hosting else "Es kommen dran", 30, true))
-	var row := []
-	for k: String in Net.GAMES:
-		var on: bool = Net.list.has(k)
-		var b := Ui.button(INFO[k][0], Kit.SUN if on else Color("e6e0d2"), func() -> void:
-			if not Net.hosting:
-				return
-			var n := Net.GAMES.filter(func(q: String) -> bool: return Net.list.has(q) != (q == k))
-			if n.size():
-				Net.set_list(n), 24)
-		b.custom_minimum_size.y = 76
-		row.append(b)
-	_row(g, row, 10)
-	g.add_child(Ui.label("Netz zum Testen künstlich verschlechtern", 26))
-	row = []
-	for k in Net.BAD.size():
-		var b := Ui.button(Net.BAD[k][0], Color("ff8fab") if Net.bad == k else Color("e6e0d2"), func() -> void: Net.set_bad(k), 26)
-		b.custom_minimum_size.y = 72
-		row.append(b)
-	_row(g, row, 10)
-	if Net.players.has(Net.me()):
-		_ready_button(v)
-	v.add_child(Ui.button("Zurück", Kit.CREAM, quit, 32))
-
-func _intro() -> void:
-	if Net.phase != "intro":
-		return
-	var i: Array = INFO[Net.game]
-	var v := _sheet(60)
-	_title(v, i[0], i[2])
-	_gap(v)
-	var l := _box(v)
-	l.add_child(Ui.label(i[1], 32))
-	if Net.online:
-		_people(l, func(id: int) -> String: return "Bereit" if Net.players[id].ready else "…")
-	_ready_button(v)
-	v.add_child(Ui.button("Abbrechen", Kit.CREAM, quit, 30))
-
-func _results() -> void:
-	if Net.phase != "result":
-		return
-	var v := _sheet(60)
-	var sc: Dictionary = Net.scores
-	var top: float = sc.values().max() if sc.size() else 0.0
-	var mine: float = sc.get(Net.me(), -1.0)
-	_title(v, ("Gewonnen!" if sc.values().count(top) == 1 else "Unentschieden!") if mine == top else "Knapp daneben!", INFO[Net.game][0])
-	_gap(v)
-	var l := _box(v)
-	var ids := Net.ids()
-	_people(l, func(id: int) -> String:
-		var s: float = sc.get(id, 0.0)
-		match Net.game:
-			"hockey": return "%d Tore" % int(s)
-			"ice": return "%s s" % str(snappedf(s, 0.1)).replace(".", ",")
-		return "%d Körbe" % int(s))
-	var g := _box(v, 12)
-	g.add_child(Ui.label("Wie hat es sich angefühlt?", 32, true))
-	var row := []
-	for q: Array in [["direkt", Color("12a594")], ["geht so", Kit.SUN], ["hakelig", Color("ff8fab")]]:
-		var on: bool = game and game.get_meta("felt", "") == q[0]
-		var b := Ui.button(q[0], q[1] if on or not game or not game.has_meta("felt") else Color("e6e0d2"), func() -> void:
-			if game and not game.has_meta("felt"):
-				game.set_meta("felt", q[0])
-				Buch.add("Gefühl bei %s: %s" % [INFO[Net.game][0], q[0]])
-				Buch.hand_over()
-				_results(), 30)
-		b.custom_minimum_size.y = 84
-		row.append(b)
-	_row(g, row, 10)
-	_ready_button(v, "Weiter" if Net.online else "Noch einmal")
-	v.add_child(Ui.button("Zum Start", Kit.CREAM, quit, 32))
-
-func _stress() -> void:
+func stress() -> void:
 	_clear()
 	Meter.fresh()
 	Buch.add("Stresstest beginnt, " + Meter.phone())
@@ -804,48 +928,41 @@ func _stress() -> void:
 	_warm()
 	set_rate(FAST)
 	hud.visible = true
+	_exit.text = "×"
 	for c in chips.get_children():
 		c.queue_free()
 	s.finished.connect(func() -> void:
 		Sfx.play("win", 0.7)
-		_report())
+		report())
 
-func _report() -> void:
+func report() -> void:
 	if where == "stress":
 		_backdrop()
 	where = "report"
-	var v := _sheet(60)
-	_title(v, "Bericht", "Alles gesammelt, von allen Handys", 80)
-	var who := _box(v, 10)
+	var p := Seite.new(self)
+	_page(p)
+	p.setup(40)
+	p.body.add_child(Ui.big_title("Bericht", 76))
+	var who := p.sheet(p.body, 6)
 	who.add_child(Ui.label("Dabei: dieses Handy" + "".join(Buch.friends.values().map(func(f: Dictionary) -> String: return ", %s (Stand %s)" % [f.phone.get_slice(" | ", 1).get_slice(",", 0), f.at.right(5)])), 28, true))
 	if Buch.friends.is_empty():
-		who.add_child(Ui.label("Das zweite Handy kommt von selbst dazu, sobald ihr im WLAN zusammen spielt.", 25))
-	var p := Ui.panel()
-	p.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		who.add_child(Ui.label("Die anderen Handys kommen von selbst dazu, sobald ihr zusammen spielt.", 25))
 	# Hier nur das Neueste, geteilt wird alles
-	var t := Ui.label("\n\n".join(Buch.lines.slice(-25)), 24)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(t)
-	p.add_child(sc)
-	v.add_child(p)
-	sc.get_v_scroll_bar().changed.connect(func() -> void: sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value))
-	v.add_child(Ui.button("Alles teilen", Color("12a594"), func() -> void:
-		var s := Buch.share()
-		if s != "":
-			say(s, 2.5), 44))
-	var wipe := Ui.button("Löschen", Kit.CREAM, func() -> void: pass, 32)
-	# Erst der zweite Tipp löscht wirklich
-	wipe.pressed.connect(func() -> void:
-		if wipe.text == "Löschen":
-			wipe.text = "Wirklich?"
-			return
-		Buch.clear()
-		_report())
-	_row(v, [Ui.button("Kopieren", Kit.CREAM, func() -> void:
+	var l := p.sheet(p.body)
+	l.add_child(Ui.label("\n\n".join(Buch.lines.slice(-25)), 24))
+	(func() -> void:
+		await get_tree().process_frame
+		if is_instance_valid(p):
+			p.scroll.scroll_vertical = 1000000).call_deferred()
+	p.foot.add_child(Ui.button("Alles teilen", Color("12a594"), func() -> void:
+		var t := Buch.share()
+		if t != "":
+			say(t, 2.5), 44))
+	p.foot.add_child(Ui.row([Ui.button("Kopieren", Kit.CREAM, func() -> void:
 		Buch.copy()
-		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 32), wipe, Ui.button("Zurück", Kit.CREAM, _menu, 32)], 12)
+		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 30), _twice("Löschen", "Wirklich?", func() -> void:
+		Buch.clear()
+		report()), Ui.button("Zurück", Kit.CREAM, menu, 30)], 12, true))
 
 ## Ruhige Kulisse hinter den Menüs
 class Backdrop extends Game:

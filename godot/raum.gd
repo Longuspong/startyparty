@@ -159,13 +159,14 @@ func _hear(m: Dictionary) -> void:
 		"ID-TAKEN":
 			_tries -= 1
 			_ws = null
-			if _tries <= 0:
+			if _open:
+				# Läuft die Partie schon, bleibt sie offen. Es kann nur gerade niemand dazukommen
+				_again = 3.0
+			elif _tries <= 0:
 				_fail("Gerade ist kein Code frei.")
-			elif not _open:
+			else:
 				code = fresh_code()
 				_dial(PREFIX + code)
-			else:
-				_again = 3.0
 		"EXPIRE":
 			if not hosting:
 				_fail("Eine Partie %s gibt es nicht." % code)

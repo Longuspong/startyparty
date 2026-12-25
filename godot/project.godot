@@ -15,6 +15,7 @@ Sfx="*res://sfx.gd"
 Takt="*res://takt.gd"
 Meter="*res://meter.gd"
 Buch="*res://buch.gd"
+Party="*res://party.gd"
 
 [display]
 window/size/viewport_width=720
