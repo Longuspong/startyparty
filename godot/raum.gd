@@ -9,7 +9,7 @@ signal failed(why: String)
 
 const BROKER := "wss://0.peerjs.com/peerjs"
 ## Eigene Vorsilbe, damit sich Godot- und Web-Version nicht in die Quere kommen
-const PREFIX := "startyparty-g1-"
+const PREFIX := "startyparty-g2-"
 const LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"
 const STUN := [{ urls = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }]
 ## Kanäle 1 bis 4 wie in net.gd und buch.gd: Stände, Ereignisse, Uhr, Sammelbuch
@@ -25,7 +25,7 @@ var broker := BROKER
 var _ws: WebSocketPeer
 var _id := ""
 var _token := ""
-## Absender beim Vermittler -> [Nummer in der Partie, Verbindung]
+## Absender beim Vermittler -> [Nummer in der Partie, Verbindung, Name des Gesprächs, eigenes Angebot oder eigene Antwort]
 var _links := {}
 var _early := {}
 var _ice: Array = STUN
@@ -35,6 +35,11 @@ var _left := WAIT
 var _tries := 5
 var _again := 0.0
 var _over := false
+## Hat der Vermittler schon einmal geantwortet?
+var _met := false
+var _number := 0
+var _shut := 0
+var _born := Time.get_ticks_msec()
 
 static func fresh_code() -> String:
 	var c := ""
@@ -58,7 +63,7 @@ func host(want := "") -> void:
 func join(which: String) -> void:
 	code = which
 	await _relay()
-	_dial("g1-" + Crypto.new().generate_random_bytes(12).hex_encode())
+	_dial("g2-" + Crypto.new().generate_random_bytes(12).hex_encode())
 
 ## Holt die Umleitung. Klappt das nicht, geht es ohne weiter: Im selben WLAN braucht sie niemand
 func _relay() -> void:
@@ -100,6 +105,7 @@ func _dial(id: String) -> void:
 		_fail("Keine Verbindung ins Internet.")
 
 func _fail(why: String) -> void:
+	_note(why)
 	close()
 	failed.emit(why)
 
@@ -111,12 +117,13 @@ func _process(dt: float) -> void:
 	if not _open:
 		_left -= dt
 		if _left <= 0:
-			_fail("Der Vermittlungsdienst antwortet nicht." if hosting else "Keine Antwort von der Partie %s." % code)
+			_fail("Der Vermittlungsdienst antwortet nicht. Ist das Handy im Internet?" if hosting or not _met else "Die Partie %s antwortet nicht. Ist sie beim Gastgeber noch auf dem Bildschirm?" % code)
 			return
 	elif not hosting and _left > 0:
 		# Adressen sind ausgetauscht, jetzt müssen sich die Geräte noch erreichen. Danach ist der Vermittler überflüssig
 		_left -= dt
 		if rtc.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+			_note("verbunden")
 			close()
 			return
 		if _left <= 0:
@@ -126,6 +133,9 @@ func _process(dt: float) -> void:
 		_again -= dt
 		if _again <= 0:
 			_dial(_id)
+	# Bis die Antwort da ist, kümmert sich noch niemand sonst um die Verbindung
+	if not hosting and not _open and _links.size():
+		rtc.poll()
 	if not _ws:
 		return
 	_ws.poll()
@@ -140,6 +150,9 @@ func _process(dt: float) -> void:
 				if m is Dictionary:
 					_hear(m)
 		WebSocketPeer.STATE_CLOSED:
+			if not _open or _shut != _ws.get_close_code():
+				_shut = _ws.get_close_code()
+				_note("Vermittler hat getrennt (%d %s)" % [_shut, _ws.get_close_reason()])
 			_ws = null
 			# Wer schon spielt, braucht den Vermittler nicht. Der Gastgeber meldet sich wieder an, damit weitere dazukommen können
 			if hosting or not _open:
@@ -148,10 +161,18 @@ func _process(dt: float) -> void:
 func _hear(m: Dictionary) -> void:
 	var from := str(m.get("src", ""))
 	var load: Dictionary = m.payload if m.get("payload") is Dictionary else {}
+	var sdp: String = str(load.sdp.get("sdp", "")) if load.get("sdp") is Dictionary else ""
 	match str(m.get("type", "")):
 		"OPEN":
+			_met = true
 			if not hosting:
-				_send("OFFER", PREFIX + code, { hi = 1 })
+				if _links.is_empty():
+					# Wie bei PeerJS bietet an, wer dazukommt. Seine Nummer in der Partie sucht er sich selbst aus
+					_number = rtc.generate_unique_id()
+					rtc.create_client(_number, CHANNELS)
+					_link(PREFIX + code, 1, "dc_" + Crypto.new().generate_random_bytes(6).hex_encode())[1].create_offer()
+				else:
+					_send_sdp(PREFIX + code)
 			elif not _open:
 				_open = true
 				rtc.create_server(CHANNELS)
@@ -159,57 +180,82 @@ func _hear(m: Dictionary) -> void:
 		"ID-TAKEN":
 			_tries -= 1
 			_ws = null
-			if _tries <= 0:
+			if _open:
+				# Läuft die Partie schon, bleibt sie offen. Es kann nur gerade niemand dazukommen
+				_again = 3.0
+			elif _tries <= 0:
 				_fail("Gerade ist kein Code frei.")
-			elif not _open:
+			else:
 				code = fresh_code()
 				_dial(PREFIX + code)
-			else:
-				_again = 3.0
 		"EXPIRE":
-			if not hosting:
+			if not hosting and not _open:
 				_fail("Eine Partie %s gibt es nicht." % code)
 		"OFFER":
-			if hosting and load.has("hi"):
-				_link(from, rtc.generate_unique_id()).create_offer()
-			elif not hosting and from == PREFIX + code and load.get("sdp") is String and _links.is_empty():
-				rtc.create_client(int(load.get("id", 2)), CHANNELS)
-				_link(from, 1).set_remote_description("offer", load.sdp)
+			if not hosting or sdp == "":
+				return
+			if _links.has(from):
+				_send_sdp(from)
+				return
+			var meta: Variant = load.get("metadata")
+			var id := int(meta.get("id", 0)) if meta is Dictionary else 0
+			if id < 2 or id > 0x7fffffff or rtc.has_peer(id):
+				return
+			_note("ein Gerät meldet sich")
+			_link(from, id, str(load.get("connectionId", "")))[1].set_remote_description("offer", sdp)
+			_flush(from)
+		"ANSWER":
+			if not hosting and not _open and _links.has(from) and sdp != "":
 				_open = true
 				_left = WAIT
+				_note("Antwort ist da")
 				opened.emit(code)
-				_flush(from)
-		"ANSWER":
-			if hosting and _links.has(from) and load.get("sdp") is String:
-				_links[from][1].set_remote_description("answer", load.sdp)
+				_links[from][1].set_remote_description("answer", sdp)
 				_flush(from)
 		"CANDIDATE":
-			if load.get("name") is String:
+			if load.get("candidate") is Dictionary and load.candidate.get("candidate") is String:
 				if not _early.has(from):
 					_early[from] = []
 				if _early[from] is Array:
 					if _early[from].size() < 40:
-						_early[from].append(load)
+						_early[from].append(load.candidate)
 				else:
-					_reach(from, load)
+					_reach(from, load.candidate)
 
 ## Adressen, die vor der Antwort eintrafen, werden jetzt nachgetragen
 func _flush(from: String) -> void:
-	for load: Dictionary in _early.get(from, []):
-		_reach(from, load)
+	for c: Dictionary in _early.get(from, []):
+		_reach(from, c)
 	_early[from] = true
 
-func _reach(from: String, load: Dictionary) -> void:
+func _reach(from: String, c: Dictionary) -> void:
 	if _links.has(from):
-		_links[from][1].add_ice_candidate(str(load.get("mid", "0")), int(load.get("index", 0)), load.name)
+		_links[from][1].add_ice_candidate(str(c.get("sdpMid", "0")), int(c.get("sdpMLineIndex", 0)), c.candidate)
 
-func _link(from: String, id: int) -> WebRTCPeerConnection:
+func _link(from: String, id: int, talk: String) -> Array:
 	var pc := WebRTCPeerConnection.new()
 	pc.initialize({ iceServers = _ice })
+	var l := [id, pc, talk, ""]
+	_links[from] = l
 	pc.session_description_created.connect(func(type: String, sdp: String) -> void:
 		pc.set_local_description(type, sdp)
-		_send("OFFER" if hosting else "ANSWER", from, { id = id, sdp = sdp }))
-	pc.ice_candidate_created.connect(func(mid: String, index: int, name_: String) -> void: _send("CANDIDATE", from, { mid = mid, index = index, name = name_ }))
+		l[3] = sdp
+		_send_sdp(from))
+	pc.ice_candidate_created.connect(func(mid: String, index: int, name_: String) -> void:
+		_send("CANDIDATE", from, { candidate = { candidate = name_, sdpMid = mid, sdpMLineIndex = index }, type = "data", connectionId = talk }))
 	rtc.add_peer(pc, id)
-	_links[from] = [id, pc]
-	return pc
+	return l
+
+## Angebot oder Antwort, genau so gebaut wie bei PeerJS: Etwas anderes lässt der öffentliche Vermittler nicht durch
+func _send_sdp(to: String) -> void:
+	var l: Array = _links[to]
+	if l[3] == "":
+		return
+	if hosting:
+		_send("ANSWER", to, { sdp = { type = "answer", sdp = l[3] }, type = "data", connectionId = l[2] })
+	else:
+		_send("OFFER", to, { sdp = { type = "offer", sdp = l[3] }, type = "data", connectionId = l[2], metadata = { id = _number }, label = l[2], reliable = true, serialization = "binary" })
+
+## Fürs Sammelbuch: Was beim Verbinden der Reihe nach geschah
+func _note(what: String) -> void:
+	Buch.add("Partie %s: %s, nach %.1f s" % [code, what, (Time.get_ticks_msec() - _born) / 1000.0])

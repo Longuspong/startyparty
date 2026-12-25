@@ -62,7 +62,8 @@ func _ready() -> void:
 	OS.add_logger(_errors)
 	var last: String = lines[-1] if lines.size() else ""
 	add("=== Start %s | %s" % [_day(), _me()])
-	if last != "" and not last.contains("[zu]"):
+	# Beim Schließen rutscht manchmal noch eine Zeile hinterher
+	if last != "" and not lines.slice(-4, -1).any(func(l: String) -> bool: return l.contains("[zu]")):
 		add("Das letzte Mal endete die App unerwartet, zuletzt: " + last.left(160))
 	_old()
 	multiplayer.peer_connected.connect(func(_id: int) -> void: hand_over(0.6))

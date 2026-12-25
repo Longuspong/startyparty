@@ -1,20 +1,31 @@
-# StartyParty-Probe (Godot 4.8)
+# StartyParty in Godot 4.8
 
-Größerer Prototyp für die Frage, ob StartyParty nach Godot umzieht. Drei Spiele, die für ein Handyspiel heikel sind, dazu ein Stresstest:
+Hier zieht StartyParty Stück für Stück hin, Plan in `UMZUG.md`. Das ganze Brettspiel läuft schon: drei Bretter, Würfeln, Läden, Schummelhummel, Duelle, Mister Konfetti, Siegerehrung, allein, im WLAN oder per Code. Von den Minispielen sind bisher drei da (`Party.READY`), das Rad zieht nur aus ihnen:
 
-- **Luft-Hockey**: Verzögerung im Netz. Jeder rechnet die eigenen Treffer sofort selbst, ein Tor erklärt nur, wer es kassiert.
-- **Eisscholle**: vier Figuren, die sich gegenseitig wegstoßen. Wer stößt, sieht den Treffer im selben Moment.
-- **Kreiselwurf**: Gefühl im Finger. Dieselbe Rechnung wie in der Web-Version (`src/minigames/sims/disc.ts`), Zahl für Zahl.
-- **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal eine Sache abgeschaltet), dann Stufe für Stufe mehr Bälle, Figuren und Konfetti, während man mitten hindurchschiebt.
+- **Luft-Hockey**: Jeder rechnet die eigenen Treffer sofort selbst, ein Tor erklärt nur, wer es kassiert.
+- **Eisscholle**: Wer stößt, sieht den Treffer im selben Moment.
+- **Kreiselwurf**: dieselbe Rechnung wie in der Web-Version (`src/minigames/sims/disc.ts`), Zahl für Zahl.
 
-Gespielt wird allein gegen Bots oder zu viert im WLAN oder Hotspot, ohne Internet. Ein Spiel startet erst, wenn alle „Bereit“ getippt haben.
-Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ zeigt Bilder je Sekunde, Netz und Korrekturen zum Kopieren.
+Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal eine Sache abgeschaltet), dann Stufe für Stufe mehr Bälle, Figuren und Konfetti.
 
 ## Aufbau
 
-- `main.gd` Rahmen: Kamera, Licht, Menüs. `net.gd` Partie, gemeinsame Uhr, Suche im WLAN. `raum.gd` Partie per Code, auch mit Browsern (die Erweiterung `addons/webrtc_native` aus dem Godot-Store, nur Android und Linux; im Browser ist WebRTC eingebaut). `meter.gd` misst mit. `takt.gd` bittet um den Bildschirm-Takt. `buch.gd` sammelt alles für den Bericht.
-- `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`.
+- `main.gd` Rahmen: Kamera, Licht, Menü, Pause, und welche Seite gerade zu sehen ist (`_sync()` bei jedem neuen Spielstand).
+- `party.gd` führt die Partie: Der Gastgeber hält die Regeln und schickt jedem nur, was er sehen darf (`Partie.visible_to()`). Alle anderen zeigen `Party.s` an und schicken mit `Party.act()` zurück, was sie tun möchten. Der Fernseher ist Gastgeber ohne eigenen Platz (`Party.tv`). Wer die Verbindung verliert, kommt von selbst zurück; so lange spielt ein Bot. `Party.V` erhöhen, wenn sich alte und neue Apps nicht mehr verstehen.
+- `net.gd` Verbindung, gemeinsame Uhr, Suche im WLAN. `raum.gd` Partie per Code, auch mit Browsern (die Erweiterung `addons/webrtc_native` aus dem Godot-Store, nur Android und Linux; im Browser ist WebRTC eingebaut). Der öffentliche PeerJS-Dienst trennt jeden, der keine echten PeerJS-Nachrichten schickt: Am Aufbau der Nachrichten nichts ändern, ohne es mit ihm zu prüfen.
+- `regeln/` ist das Brettspiel ohne Bild und Netz: `partie.gd` der Ablauf (Spielstand `s`, Eingaben `dispatch()`, Zeit `advance()`), `bots.gd`, `bonus.gd`, `brett.gd`, `spiele.gd` (welches Minispiel wann, Wertung). Spiele, die der Gastgeber rechnet, melden ihr Ergebnis mit `rt_done()`; für die anderen gehört der Bot-Teil in `Spiele.parts`.
+- `seiten/` je eine Seite: Start, Code, Warteraum, Eröffnung, Tisch (Brett mit Karten und Knöpfen), Ansage, Ergebnis, Ehrung. Grundlage ist `seite.gd`: hochkant eine Spalte, quer zwei (`hero` links, `body` rechts).
+- `brett/` das Brett in 3D, `mister.gd` Mister Konfetti, `ui.gd` Knöpfe, Karten, Sprechblasen.
+- `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`. `me` kann fehlen: Fernseher und Gäste schauen nur zu.
 - Lichtabhängige Materialien immer über `Kit.mat()` oder `Kit.toy()`: Das eingebaute Standard-Material verlor beim Prüfen im Handy-Modus das Sonnenlicht.
+
+## Aus der Web-Version geholt
+
+Nicht von Hand ändern, sondern neu holen (im Hauptordner, braucht `npm install`):
+
+- `node godot/test/partien.mjs`: Bretter, Minispiel-Liste und alle Sprüche (`regeln/*.json`)
+- `node godot/werkzeug/modelle.mjs`: Inseln, Figuren, Würfel, Mister Konfetti (`art/welt/*.scn`)
+- `node godot/werkzeug/bilder.mjs`: Bilder und Zeichen für die Anzeige (`art/bild/`)
 
 ## Flüssig auf dem Handy
 
@@ -32,10 +43,18 @@ Im Vorraum kann der Gastgeber das Netz künstlich verschlechtern. „Bericht“ 
 - Handys, die im WLAN zusammen spielen, geben sich ihre Bücher von selbst weiter: beim Verbinden, im Warteraum und nach jeder Runde, nie mitten im Spiel. „Alles teilen“ auf einem Handy enthält also beide.
 - Was von einem anderen Handy kommt, wird in `_take()` geprüft (Name, Größe). IP-Adressen gehören nicht ins Buch.
 
+## Regeln und Web-Version
+
+- `regeln/bretter.json`, `regeln/spiele.json` und `test/partien.json` kommen aus der Web-Version und werden nicht von Hand geändert. Nach einer Änderung an `src/core` oder `src/minigames/defs.ts`: im Hauptordner `node godot/test/partien.mjs`, dann die Regeln in `regeln/` nachziehen.
+- `test/partien.json` enthält 29 Partien mit allen Eingaben. `test/regeln.gd` spielt sie nach, jeder Spielstand muss gleich sein. Weicht einer ab: `node godot/test/partien.mjs --voll=ORDNER`, dann `… res://test/sims.tscn -- regeln 0 1 ORDNER`, das zeigt die erste Stelle. Mit `--mehr=80:7` spielt es 80 andere Partien vor.
+- Absichtlich anders: Sind beim 3-2-1 alle Menschen weg, spielt Godot das Minispiel zu Ende, die Web-Version bricht es ab.
+
 ## Prüfen und bauen
 
-    GODOT=/pfad/zu/godot test/pruefen.sh        # alles ohne Bild, auch zwei Programme übers Netz
-    godot --path . -- demo=hockey:/tmp/bilder   # Bilder machen: menu, hockey, ice, disc, stress
+    GODOT=/pfad/zu/godot test/pruefen.sh                         # alles ohne Bild, auch ganze Partien übers Netz
+    godot --path . -- demo=seiten:/tmp/bilder                    # Bilder machen: seiten, menue, hockey, ice, disc, stress
+    godot --path . --fixed-fps 30 -- demo=partie:/tmp/bilder:torte:4   # ganze Partie im Zeitraffer, ein Bild je neuer Lage
 
 Export: Voreinstellungen „Android“ (APK) und „Web“ (ohne Threads, läuft auf jedem Webserver) liegen in `export_presets.cfg`.
-Im Browser gibt es keine WLAN-Partien.
+Den Webexport nach `../public/probe/` legen (Adresse `/probe/`). Im Browser gibt es keine WLAN-Partien, nur Partien per Code.
+Mit `peer=127.0.0.1:9000` nimmt die App zum Prüfen einen eigenen Vermittler (`test/vermittler.mjs`) statt des öffentlichen. Mit dem öffentlichen: auf einem Gerät `demo=lan:host:ice:0 code=ABCD`, auf dem anderen `demo=lan:join:ice:0 code=ABCD`.

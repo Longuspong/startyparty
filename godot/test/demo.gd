@@ -2,16 +2,29 @@ extends Node
 ## Nur zum Prüfen: startet ein Spiel, bedient es mit Berührungen und speichert Bilder. -- demo=<was>:<Ordner>[:Größe]
 var main: Node3D
 var dir_ := ""
+var _shot := 0
+var _frame := 0
 var a: PackedStringArray
 
 func shot(name_: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	RenderingServer.render_loop_enabled = true
+	var t0 := Time.get_ticks_msec()
+	_draw(true)
+	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
+	print("[bild] %s %d ms, davor %d ms für %d Bilder" % [name_, Time.get_ticks_msec() - t0, t0 - _shot, Engine.get_process_frames() - _frame])
+	_frame = Engine.get_process_frames()
+	_shot = Time.get_ticks_msec()
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir_, name_])
-	RenderingServer.render_loop_enabled = false
+	_draw(false)
+
+## Nur für die Bilder zeichnen. Manches löst Zeichnen trotzdem aus, darum ruht auch die Fläche selbst
+func _draw(on: bool) -> void:
+	RenderingServer.render_loop_enabled = on
+	RenderingServer.viewport_set_active(get_viewport().get_viewport_rid(), on)
+	Mister.still = not on
 
 func wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
@@ -29,13 +42,25 @@ func pull(at: Vector2, i := 0) -> void:
 	e.position = at * get_window().size.x / main.get_viewport().get_visible_rect().size.x
 	Input.parse_input_event(e)
 
-func press(text: String) -> bool:
-	for b: Button in main.ui.find_children("*", "Button", true, false):
-		if b.text.begins_with(text) and not b.is_queued_for_deletion() and not b.disabled:
-			b.pressed.emit()
+func press(text: String, quiet := false) -> bool:
+	for b in buttons(main.ui):
+		if b.text.begins_with(text):
+			tip(b)
 			return true
-	print("Knopf fehlt: ", text)
+	if not quiet:
+		print("Knopf fehlt: ", text)
 	return false
+
+## Alle Knöpfe, die man gerade sehen und drücken kann
+func buttons(from: Node) -> Array:
+	return from.find_children("*", "Button", true, false).filter(func(b: Button) -> bool:
+		return b.is_visible_in_tree() and not b.is_queued_for_deletion() and not b.disabled and b.modulate.a > 0.9)
+
+func tip(b: Button) -> void:
+	b.button_down.emit()
+	b.button_up.emit()
+	if is_instance_valid(b):
+		b.pressed.emit()
 
 func at_time(t: float) -> void:
 	while Net.now() - Net.start_at < t:
@@ -44,66 +69,186 @@ func at_time(t: float) -> void:
 func _ready() -> void:
 	a = main.demo.split(":")
 	dir_ = a[1]
-	RenderingServer.render_loop_enabled = false
+	_draw(false)
 	await wait(0.5)
 	await call(a[0])
 	get_tree().quit()
 
-## Bilder: Startseite, Code eingeben, Warteraum mit Code
-func code() -> void:
+## Bilder: Startseite, wer bin ich, Code eingeben, Warteraum, Menü, Bericht
+func seiten() -> void:
+	await wait(1.2)
 	await shot("start")
-	press("Code eingeben")
+	main.page._open_edit()
+	await wait(0.2)
+	await shot("start-ich")
+	main.page._close_edit()
+	press("Mitspielen")
 	await wait(0.2)
 	for l in ["K", "F"]:
 		press(l)
 		await wait(0.1)
-	await shot("eingabe")
+	await shot("code")
 	press("Zurück")
 	await wait(0.2)
-	press("Partie eröffnen")
-	while Net.phase != "lobby":
-		await get_tree().process_frame
-	await wait(0.3)
-	await shot("warteraum")
-
-## Ohne Internet öffnet die App die Partie nur im WLAN, und ein falscher Code führt zurück zur Startseite
-func absage() -> void:
-	RenderingServer.render_loop_enabled = false
-	Net._broker = "ws://127.0.0.1:9/peerjs"
-	Net.closed.connect(func(why: String) -> void: print("[absage] Meldung: ", why))
-	press("Partie eröffnen")
-	var t := Time.get_ticks_msec()
-	while Net.phase != "lobby" and Time.get_ticks_msec() - t < 12000:
-		await get_tree().process_frame
-	print("[absage] ohne Vermittler: %s nach %.1f s" % ["alles gut, Partie nur im WLAN offen" if Net.phase == "lobby" and Net.hosting and Net.code == "" else "FEHLER, keine Partie", (Time.get_ticks_msec() - t) / 1000.0])
-	main.quit()
-	Net._broker = "ws://127.0.0.1:9000/peerjs"
-	press("Code eingeben")
-	for l in ["Z", "Z", "Z", "Z"]:
-		await wait(0.1)
-		press(l)
-	t = Time.get_ticks_msec()
-	while main.where != "menu" and Time.get_ticks_msec() - t < 16000:
-		await get_tree().process_frame
-	print("[absage] falscher Code: %s nach %.1f s" % ["alles gut, zurück auf der Startseite" if main.where == "menu" else "FEHLER, hängt fest", (Time.get_ticks_msec() - t) / 1000.0])
-
-func menu() -> void:
-	await shot("menu")
 	press("Bericht")
 	await wait(0.3)
 	await shot("bericht")
+	press("Zurück")
+	await wait(0.2)
+	press("Allein gegen Bots")
+	await wait(0.4)
+	await shot("warteraum")
+	main.page.scroll.scroll_vertical = 100000
+	await wait(0.1)
+	await shot("warteraum-unten")
+	press("Nur Minispiele")
+	await wait(0.2)
+	main.page.scroll.scroll_vertical = 100000
+	await wait(0.1)
+	await shot("warteraum-minispiele")
+	press("Mit Brett")
+	press("2 gegen 2")
+	await wait(0.3)
+	main.page.scroll.scroll_vertical = 0
+	await wait(0.1)
+	await shot("warteraum-teams")
+
+## Bilder: Üben, Menü und Pause
+func menue() -> void:
+	await only("ice", 4)
+	press("Üben")
+	await wait(4.5)
+	await shot("ueben")
+	press("Übung beenden")
+	await wait(0.9)
+	await shot("nach-ueben")
+	main.open_menu()
+	await wait(0.2)
+	await shot("menue")
+	press("Pause für alle")
+	await wait(0.3)
+	await shot("pause")
+	press("Weiter")
+	await wait(0.2)
+	press("Bereit!")
+	await until("Spielbeginn", func() -> bool: return main.where == "play")
+	main.open_menu()
+	press("Pause für alle")
+	await wait(0.5)
+	await shot("pause-spaeter")
+
+## Ganze Partie mit zufälligen Tipps auf die echten Knöpfe: partie:<Ordner>[:Brett[:Runden[:Tempo[:teams]]]]
+func partie() -> void:
+	var board := a[2] if a.size() > 2 else "insel"
+	Party.solo()
+	if a.size() > 4:
+		Party.speed = float(a[4])
+	Party.act({t = "settings", patch = {board = board, rounds = a[3].to_int() if a.size() > 3 else 3, mode = "teams" if a.size() > 5 else "ffa"}})
+	await wait(0.2)
+	press("Spiel starten")
+	await play_through(board)
+
+## Spielt bis zum Ende mit und macht von jeder neuen Lage ein Bild. Minispiele sind nach kurzer Zeit entschieden
+func play_through(tag: String, until := "over") -> void:
+	var seen := {}
+	var last := ""
+	var since := 0.0
+	var stuck := 0.0
+	var beat := 0.0
+	var head := DisplayServer.get_name() == "headless"
+	while true:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		# Mit --fixed-fps läuft die Zeit so schnell, wie der Rechner kann, auch auf dem Brett
+		if OS.get_cmdline_args().has("--fixed-fps"):
+			Spielbrett.fake = maxf(0, Spielbrett.fake) + dt
+		since += dt
+		stuck += dt
+		beat += dt
+		if Party.s.is_empty():
+			continue
+		var ph: Dictionary = Party.s.phase
+		var mine: bool = ph.get("pid", "") == Party.me
+		var name_: String = ph.k + ("-ich" if mine else "") + ("-" + str(ph.get("kind", "")) if ph.k == "event" else "") + ("-" + ph.game if ph.has("game") else "") + ("-stand" if ph.get("step", "") == "stand" else "") + ("-gezogen" if ph.get("spun") else "")
+		if ph.k == "show" and main.page is Eroeffnung:
+			name_ += str(main.page.i)
+		elif ph.k == "mgIntro" and main.page is Ansage:
+			name_ += "-regeln" if main.page._btns else "-ziehung"
+		var key := name_ + str(ph.get("pid", "")) + str(Party.s.round)
+		if key != last:
+			last = key
+			since = 0
+			stuck = 0
+		if stuck > 60:
+			print("FEHLER %s: hängt in %s fest, Runde %d" % [tag, name_, Party.s.round])
+			return
+		if since < (0.05 if head else 1.1 if ph.k not in ["show", "mgResult", "final", "over"] else 2.2):
+			continue
+		if not seen.has(name_):
+			seen[name_] = true
+			await shot("%s-%02d-%s" % [tag, seen.size(), name_])
+		if ph.k == until:
+			print("%s: alles gut bis %s, %d Runden, gesehen: %s" % [tag, until, Party.s.settings.rounds, " ".join(seen.keys())])
+			return
+		if beat < (0.08 if head else 0.5):
+			continue
+		beat = 0
+		match ph.k:
+			"mgPlay":
+				if Party.is_host() and since > (0.3 if head else 3.5):
+					var sc := {}
+					for id: int in Net.ids():
+						sc[id] = randi() % 6
+					Net.finish(sc)
+			"mgIntro":
+				if main.page is Ansage and main.page._btns:
+					press("Bereit!", true)
+				elif since > 6 or head:
+					press("Zeig her!", true)
+			"show":
+				if main.page is Eroeffnung and not main.page.over:
+					main.page.mk.finish()
+					var l := buttons(main.page.foot)
+					if l.size():
+						tip(l[0])
+			"mgResult", "final":
+				if main.page is Seite:
+					var l := buttons(main.page.foot)
+					if l.size():
+						tip(l[0])
+			_:
+				if main.tisch:
+					var l := buttons(main.tisch.panel)
+					if l.size():
+						tip(l.pick_random())
+
+## Eine Partie nur mit diesem Spiel, bis zu den Regeln
+func only(which: String, total := 2) -> void:
+	if Party.role == "":
+		Party.solo()
+	Party.act({t = "settings", patch = {mgOnly = true, mgPick = which, total = total, rounds = 5}})
+	await wait(0.2)
+	press("Spiel starten")
+	await rules()
+
+func rules() -> void:
+	while not (main.page is Ansage and main.page._btns):
+		await get_tree().process_frame
+		if main.page is Ansage:
+			press("Zeig her!", true)
+	await wait(0.75)
 
 func hockey() -> void:
-	Net.solo("hockey")
-	Net.game_seed = 5
-	await wait(0.4)
+	await only("hockey")
 	await shot("h1-regeln")
 	press("Bereit")
+	while main.where != "play":
+		await get_tree().process_frame
 	await at_time(0.05)
 	var g: Game = main.game
 	finger(Vector2(360, 1100), true)
 	var shots := 0
-	while Net.phase == "play" and Net.now() - Net.start_at < 14:
+	while main.where == "play" and Net.now() - Net.start_at < 14:
 		await get_tree().process_frame
 		var p: Vector3 = g.puck.position
 		var goal := Vector3(p.x * 0.6, 0.1, 2.4)
@@ -120,10 +265,11 @@ func hockey() -> void:
 	print("Finger auf Schläger: ", main.cam.unproject_position(g.bats[1].position), " Tore ", g.sim.goals)
 
 func ice() -> void:
-	Net.solo("ice")
-	await wait(0.4)
+	await only("ice", 4)
 	await shot("e1-regeln")
 	press("Bereit")
+	while main.where != "play":
+		await get_tree().process_frame
 	await at_time(0.05)
 	var g: Game = main.game
 	finger(Vector2(180, 1300), true, 0)
@@ -131,7 +277,7 @@ func ice() -> void:
 	await at_time(1.0)
 	await shot("e2")
 	var shots := 0
-	while Net.phase == "play" and Net.now() - Net.start_at < 24:
+	while main.where == "play" and Net.now() - Net.start_at < 24:
 		await get_tree().process_frame
 		var b: IceSim.Body = g.sim.body(1)
 		var d := (-b.p - b.v * 0.6) * 0.5
@@ -144,24 +290,22 @@ func ice() -> void:
 		if (shots == 0 and g.sim.news.is_empty() and g.sim.bodies.any(func(q: IceSim.Body) -> bool: return q.wave > 0.1)) or (shots == 1 and t > 6.6) or (shots == 2 and t > 7.8) or (shots == 3 and t > 15.5):
 			shots += 1
 			await shot("e%d" % (shots + 2))
-	if Net.phase == "result":
-		await wait(0.3)
+	if main.where == "result":
+		await wait(1.5)
 		await shot("e8-ergebnis")
 
 func disc() -> void:
-	Net.solo("disc")
-	Net.game_seed = 5
-	main.game.queue_free()
-	main._open("disc")
-	await wait(0.4)
+	await only("disc", 4)
 	await shot("k1-regeln")
 	press("Bereit")
+	while main.where != "play":
+		await get_tree().process_frame
 	await at_time(0.3)
 	var g: Game = main.game
 	for lane in 5:
 		var tries := 0
-		while g.landed == lane and Net.phase == "play" and tries < 4 and Net.now() - Net.start_at < 45:
-			while g.now < g.next_at + 0.3 and Net.phase == "play":
+		while g.landed == lane and main.where == "play" and tries < 4 and Net.now() - Net.start_at < 45:
+			while g.now < g.next_at + 0.3 and main.where == "play":
 				await get_tree().process_frame
 			tries += 1
 			var w: Dictionary = g.lanes[lane].best[0]
@@ -207,7 +351,7 @@ func _gesture(g: Game, w: Dictionary, lane: int, tries: int) -> void:
 	await get_tree().process_frame
 
 func stress() -> void:
-	main._stress()
+	main.stress()
 	await wait(1.0)
 	var g: Game = main.game
 	finger(Vector2(360, 1000), true)
@@ -224,95 +368,197 @@ func stress() -> void:
 	await wait(0.2)
 	await shot("s3-bericht")
 
-## Zwei Programme spielen über das Netz gegeneinander. Ordner = host oder join, dazu Spiel und Netzqualität
-func lan() -> void:
+# ---------- Über das Netz: mehrere Programme spielen zusammen ----------
+
+var role := ""
+
+func out(t: String) -> void:
+	print("[%s %s] %s" % [a[2] if a.size() > 2 else "", role, t])
+
+## Wartet, bis etwas eintritt. Sonst ist es ein Fehler
+func until(what: String, f: Callable, sec := 20.0) -> bool:
+	var end := Time.get_ticks_msec() + sec * 1000
+	while Time.get_ticks_msec() < end:
+		if f.call():
+			return true
+		await get_tree().process_frame
+	out("FEHLER: %s kommt nicht (Seite %s, Phase %s)" % [what, main.where, Party.s.phase.k if Party.s.size() else "-"])
+	return false
+
+func humans() -> int:
+	return Party.s.players.values().filter(func(p: Dictionary) -> bool: return not p.bot).size() if Party.s.size() else 0
+
+## Startseite bis Warteraum mit den echten Knöpfen. role: host, tv oder ein Handy, das dazukommt
+func meet(seats: int) -> bool:
 	Engine.max_fps = 60
-	var role := a[1]
+	role = a[1]
+	if role in ["host", "tv"]:
+		press("Partie eröffnen" if role == "host" else "Hier läuft das Brett" if main.page.wide else "Als Brett")
+		if not await until("Warteraum", func() -> bool: return main.where == "lobby", 15):
+			return false
+		return await until("%d Mitspieler" % seats, func() -> bool: return humans() == seats, 25)
+	Party.set_me("Handy " + role, {join = "frog", eins = "bear"}.get(role, "bunny"))
+	if Net._code != "":
+		await wait(2.5)
+		press("Mitspielen")
+		await wait(0.1)
+		for l in Net._code.split(""):
+			press(l)
+	elif not await until("Partie in der Nähe", func() -> bool: return press("Partie in deiner Nähe", true)):
+		return false
+	return await until("Warteraum", func() -> bool: return main.where == "lobby")
+
+## lan:<host oder join>:<Spiel>:<Netzqualität>: ein Minispiel, dabei „Bereit“, Üben, Ergebnis, Sammelbuch und Weggehen
+func lan() -> void:
 	var which := a[2]
-	var bad := a[3].to_int()
-	var say := func(t: String) -> void: print("[%s %s] %s" % [role, which, t])
-	# Mit code=… läuft dieselbe Prüfung über den Vermittler statt direkt im WLAN
-	var code := ""
-	for q in OS.get_cmdline_user_args():
-		if q.begins_with("code="):
-			code = q.substr(5)
+	if not await meet(2):
+		return
+	out("beigetreten, %d Menschen, %s" % [humans(), "Partie " + Net.code if Net.code != "" else "im WLAN"])
 	if role == "host":
-		if code != "":
-			Net.host_room(code)
-			while Net.phase != "lobby":
-				await get_tree().process_frame
-			say.call("Partie %s ist offen" % Net.code)
-		else:
-			Net.host()
-		Net.set_list([which])
-		while Net.players.size() < 2:
-			await get_tree().process_frame
-		Net.set_bad(bad)
-		await wait(0.4)
-		press("Bereit")
-		await wait(0.8)
-		if Net.phase != "lobby":
-			say.call("FEHLER: läuft los, obwohl erst einer bereit ist")
+		Party.act({t = "settings", patch = {mgOnly = true, mgPick = which, total = 2 if which == "hockey" else 4, rounds = 5}})
+		await wait(0.3)
+		press("Spiel starten")
+	Net.set_bad(a[3].to_int())
+	if not await until("Regelseite", func() -> bool: return main.page is Ansage and main.page._btns):
+		return
+	await wait(0.8)
+	var mate := func() -> Dictionary: return Party.s.players.values().filter(func(p: Dictionary) -> bool: return not p.bot and p.id != Party.me)[0]
+	if role == "host":
+		press("Bereit!")
+		await wait(2.0)
 	else:
-		if code != "":
-			Net.join_room(code)
-		else:
-			while not press("Mitspielen") if Net.found.size() else true:
-				await get_tree().process_frame
-		while Net.players.size() < 2:
-			await get_tree().process_frame
-		say.call("beigetreten, sieht %d Spieler" % Net.players.size())
-		await wait(1.8)
-		press("Bereit")
-	while Net.phase != "intro":
-		await get_tree().process_frame
-	await wait(0.6 if role == "host" else 1.2)
-	if Net.phase != "intro":
-		say.call("FEHLER: Spiel beginnt ohne Bereit")
-	press("Bereit")
-	while Net.phase != "play":
-		await get_tree().process_frame
+		press("Üben")
+		await wait(0.4)
+		if main.where != "practice":
+			out("FEHLER: Übung beginnt nicht")
+		await until("„Bereit“ des anderen", func() -> bool: return mate.call().id in Party.s.phase.ready)
+		press("Übung beenden")
+		await wait(1.0)
+		if main.where != "intro" or Party.me in Party.s.phase.ready:
+			out("FEHLER: nach der Übung nicht zurück bei den Regeln")
+	if Party.s.phase.k != "mgIntro":
+		out("FEHLER: läuft los, obwohl erst einer bereit ist")
+	if role != "host":
+		await wait(0.8)
+		press("Bereit!")
+	if not await until("Spielbeginn", func() -> bool: return main.where == "play"):
+		return
+	await get_tree().process_frame
 	var g: Game = main.game
-	say.call("gemeinsame Uhr minus Weltzeit: %.4f s, Ping %.1f ms" % [Net.now() - Time.get_unix_time_from_system(), Net.rtt * 1000])
-	if which == "hockey":
-		g.sim.mallet(Net.me()).bot = true
-	elif which == "ice":
-		g.sim.body(Net.me()).bot = true
+	out("gemeinsame Uhr minus Weltzeit: %.4f s, Ping %.1f ms" % [Net.now() - Time.get_unix_time_from_system(), Net.rtt * 1000])
 	var plan := []
-	if which == "disc":
-		plan = DiscSim.bot(g.lanes, 7 if role == "host" else 11)
-	while Net.phase == "play":
+	match which:
+		"hockey": g.sim.mallet(Net.me()).bot = true
+		"ice": g.sim.body(Net.me()).bot = true
+		"disc": plan = DiscSim.bot(g.lanes, 7 if role == "host" else 11)
+	var ids: Dictionary = Party.mg.ids
+	while main.where == "play":
 		await get_tree().process_frame
-		if which == "ice":
+		if main.where != "play":
+			break
+		if which == "ice" and g.sim.body(Net.me()):
 			main.pad.stick = g.sim.body(Net.me()).push
-		while plan.size() and plan[0][0] <= g.now:
+		while plan.size() and plan[0][0] <= g.now and g.seconds_left(g.now) > 0:
 			var q: Array = plan.pop_front()
 			g.launch(Net.me(), g.now, q[1], q[2])
 			Net.tell("throw", [g.now, q[1], q[2]])
-	await wait(0.2)
-	var mine := {}
+	await wait(0.3)
+	var own := {}
 	match which:
-		"hockey": mine = { a = g.sim.goals }
-		"ice": mine = g.sim.scores()
+		"hockey": own = { tore = g.sim.goals }
+		"ice": own = g.sim.scores()
 		"disc":
 			for id: int in g.people:
-				mine[id] = g.people[id].lane
-	say.call("Ergebnis vom Gastgeber %s, eigenes Bild %s" % [Net.scores, mine])
-	say.call(Meter.rounds[-1])
-	await wait(0.5)
-	press("direkt")
+				own[id] = g.people[id].lane
+	out("Ergebnis vom Gastgeber %s, eigenes Bild %s" % [Party.s.phase.scores, own])
+	if which != "hockey":
+		for pid: String in ids:
+			# Wer auf der Scholle bleibt, dessen Zeit läuft hier noch einen Moment weiter
+			if absf(floorf(Party.s.phase.scores[pid]) - own[ids[pid]] if which == "disc" else 0.0 if g.sim.body(ids[pid]).fell < 0 else Party.s.phase.scores[pid] - own[ids[pid]]) > 0.3:
+				out("FEHLER: %s steht hier anders als beim Gastgeber" % Party.s.players[pid].name)
+	out(Meter.rounds[-1])
 	await wait(1.6)
 	# Jedes Handy muss jetzt auch das Buch des anderen haben, mit derselben Runde darin
 	var other: String = Buch.friends.values()[0].text if Buch.friends.size() else ""
-	if Buch.friends.size() != 1 or not other.contains("Gefühl bei") or not other.contains("Bilder/s"):
-		say.call("FEHLER: Das Buch des anderen Handys fehlt oder ist alt (%d Bücher, %d Zeichen)" % [Buch.friends.size(), other.length()])
+	if Buch.friends.size() != 1 or not other.contains("Bilder/s"):
+		out("FEHLER: Das Buch des anderen Handys fehlt oder ist alt (%d Bücher, %d Zeichen)" % [Buch.friends.size(), other.length()])
 	elif Buch.report().count("##########") != 4:
-		say.call("FEHLER: Im Sammelbericht fehlt ein Handy")
+		out("FEHLER: Im Sammelbericht fehlt ein Handy")
 	else:
-		say.call("Sammelbericht: beide Handys drin")
-	if role == "join":
-		say.call("Knopf Weiter: %s" % press("Weiter"))
-		await wait(1.0)
+		out("Sammelbericht: beide Handys drin")
+	if role == "host":
+		if await until("Weggang des anderen", func() -> bool: return humans() == 1 or Party.s.players.values().any(func(p: Dictionary) -> bool: return not p.bot and not p.connected)):
+			out("Weggang: alles gut, ein Bot übernimmt, Phase %s" % Party.s.phase.k)
 	else:
-		await wait(2.5)
-		say.call("nach dem Weggang: Phase %s, %d Spieler" % [Net.phase, Net.players.size()])
+		main._back()
+		await wait(0.2)
+		press("Partie verlassen")
+		press("Wirklich verlassen?")
+		if await until("Startseite", func() -> bool: return main.where == "menu"):
+			out("Weggang: alles gut, zurück auf der Startseite")
+		await wait(0.5)
+
+## runde:<tv, host oder Handy>:<Brett>:<Handys>: eine ganze Partie. „eins“ verliert mittendrin die Verbindung
+func runde() -> void:
+	if a.size() > 4:
+		dir_ = a[4]
+	if not await meet(a[3].to_int()):
+		return
+	await wait(0.5)
+	await shot("%s-00-warteraum" % a[2])
+	if Party.is_host():
+		Party.speed = 5
+		Party.act({t = "settings", patch = {board = a[2], rounds = 3}})
+		await wait(0.3)
+		press("Spiel starten")
+	var cut := [false]
+	Party.changed.connect(func() -> void:
+		for p: Dictionary in Party.s.players.values():
+			if p.id != Party.me and p.items.any(func(i: String) -> bool: return i in Partie.SECRET):
+				out("FEHLER: sieht geheime Sachen von %s" % p.name)
+		if Party.s.get("traps", {}).values().any(func(t: Dictionary) -> bool: return t.by != Party.me):
+			out("FEHLER: sieht fremde Fallen")
+		if role == "eins" and not cut[0] and Party.s.round == 2 and Party.s.phase.k == "turn":
+			cut[0] = true
+			(func() -> void: multiplayer.multiplayer_peer.close()).call_deferred())
+	Party.link.connect(func() -> void: out("Verbindung weg" if Party.lost else "Verbindung wieder da, sitzt am Platz: %s" % Party.s.players.has(Party.me)))
+	await play_through(a[2] + " " + role)
+	if role == "eins" and (not cut[0] or Party.lost):
+		out("FEHLER: Verbindungsabbruch nicht geprüft")
+	if Party.s.size() and Party.s.phase.k == "over":
+		out("Ende: %s" % ", ".join(Party.s.phase.ranking.map(func(id: String) -> String: return "%s %d/%d" % [Party.s.players[id].name, Party.s.players[id].trophies, Party.s.players[id].confetti])))
+	await wait(1.5)
+
+## Kein Internet, falscher Code, und eine angefangene Partie fortsetzen
+func absage() -> void:
+	role = "-"
+	Party.closed.connect(func(why: String) -> void: print("[absage] Meldung: ", why))
+	var right := Net._broker
+	Net._broker = "ws://127.0.0.1:9/peerjs"
+	var t := Time.get_ticks_msec()
+	press("Partie eröffnen")
+	if await until("Partie ohne Internet", func() -> bool: return main.where == "lobby", 14) and Net.hosting and Net.code == "":
+		print("[absage] ohne Vermittler: alles gut, Partie nur im WLAN offen, nach %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0))
+	main.quit()
+	await wait(0.2)
+	Net._broker = right
+	press("Mitspielen")
+	await wait(0.1)
+	for l in 4:
+		press("Z")
+	t = Time.get_ticks_msec()
+	if await until("Absage", func() -> bool: return main.where == "menu", 16):
+		print("[absage] falscher Code: alles gut, zurück auf der Startseite, nach %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0))
+	press("Allein gegen Bots")
+	await wait(0.2)
+	press("Spiel starten")
+	await play_through("absage", "turn")
+	await wait(2.0)
+	var was := [Party.s.round, Party.s.phase.pid, Party.s.order]
+	main.quit()
+	await wait(0.2)
+	if not press("Letzte Partie fortsetzen"):
+		print("[absage] FEHLER: lässt sich nicht fortsetzen")
+		return
+	await until("fortgesetzte Partie", func() -> bool: return main.where == "board", 5)
+	print("[absage] fortsetzen: %s" % ("alles gut" if was == [Party.s.round, Party.s.phase.pid, Party.s.order] else "FEHLER, war %s" % [was]))

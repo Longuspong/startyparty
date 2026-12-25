@@ -1,46 +1,51 @@
 extends Node
-## Partie im WLAN oder Hotspot, ganz ohne Internet.
-## Der Gastgeber öffnet ENet, antwortet auf Suchrufe und führt durch die Partie. Die Spiele selbst laufen auf allen Handys
-## gleichzeitig: Jeder rechnet, was er steuert, sofort selbst. Dafür haben alle dieselbe Uhr (now).
+## Verbindung zwischen den Geräten: im WLAN oder Hotspot ganz ohne Internet, oder per Code (raum.gd). Dazu die gemeinsame Uhr.
+## Wer mitspielt und was gerade dran ist, weiß party.gd. In einem Minispiel rechnet jeder sofort selbst, was er steuert.
 
-signal roster_changed
 signal found_changed
-signal phase_changed
+## Verbunden (oder die eigene Partie ist offen)
+signal opened
 signal closed(why: String)
+signal joined(id: int)
+signal left(id: int)
 ## Laufender Stand eines Mitspielers: gemeinsame Zeit und beliebige Werte
 signal state(id: int, t: float, data: Array)
 ## Etwas Wichtiges, das sicher ankommt
 signal event(id: int, what: String, data: Array)
+## Das Minispiel des Gastgebers (oder die Übung) ist vorbei
+signal done(scores: Dictionary)
 
 const PORT := 47710
 const FIND := 47711
-const MOST := 4
+## Mitspieler, Fernseher und Gäste
+const MOST := 12
 const ANIMALS := [["fox", "Fuchs"], ["frog", "Frosch"], ["penguin", "Pinguin"], ["bunny", "Hase"], ["bear", "Bär"], ["chick", "Küken"]]
-const GAMES := ["hockey", "ice", "disc"]
 ## Künstlich schlechtes Netz: [Name, Verzögerung je Richtung (s), Schwankung (s), Verlust]
 const BAD := [["normal", 0.0, 0.0, 0.0], ["mäßig", 0.03, 0.015, 0.01], ["schlecht", 0.08, 0.04, 0.05]]
 
-## id -> { char, ready, wins }. Mitspieler unter 0 sind Bots
+## Wer im Minispiel dabei ist: id -> { char, slot, name }. Unter 0 rechnet der Gastgeber (Bots)
 var players := {}
 var hosting := false
 var online := false
-## lobby, intro, play, result
+## Übung: nur auf diesem Gerät, die anderen bekommen nichts davon mit
+var alone := false
+## none, lobby (verbunden), play (Minispiel läuft)
 var phase := "none"
 var game := ""
 var game_seed := 1
 ## Gemeinsame Zeit, zu der das Spiel losgeht
 var start_at := 0.0
-var scores := {}
-## Reihenfolge der Spiele, und welches dran ist
-var list: Array = []
-var turn := 0
+## Für die Suche im Funknetz: So viele sitzen am Tisch, und kann noch jemand dazu? (party.gd)
+var seats := 1
+var open := false
 var bad := 0
 var found := {}
 ## Partie per Code, auch mit Browsern (raum.gd). Leer: nur im WLAN
 var code := ""
 var room: Raum
-## Anderer Vermittler zum Prüfen
+## Anderer Vermittler und fester Code zum Prüfen
 var _broker := ""
+var _code := ""
 var _udp: PacketPeerUDP
 ## Zum Prüfen lassen sich mehrere Partien auf einem Rechner trennen
 var _shift := 0
@@ -58,7 +63,7 @@ var _rtts: Array = []
 var _late: Array = []
 
 func me() -> int:
-	return multiplayer.get_unique_id() if online else 1
+	return multiplayer.get_unique_id() if online and not alone else 1
 
 func clock() -> float:
 	return Time.get_ticks_usec() / 1000000.0
@@ -72,8 +77,15 @@ func ids() -> Array:
 	k.sort_custom(func(a: int, b: int) -> bool: return players[a].slot < players[b].slot)
 	return k
 
+## [Figur, Name]
 func animal(id: int) -> Array:
-	return ANIMALS[players[id].char] if players.has(id) else ANIMALS[0]
+	return [ANIMALS[players[id].char][0], players[id].name] if players.has(id) else ANIMALS[0]
+
+static func char_index(kind: String) -> int:
+	for k in ANIMALS.size():
+		if ANIMALS[k][0] == kind:
+			return k
+	return 0
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -81,24 +93,26 @@ func _ready() -> void:
 			_shift = a.substr(5).to_int()
 		elif a.begins_with("peer="):
 			_broker = "ws://%s/peerjs" % a.substr(5)
+		elif a.begins_with("code="):
+			_code = a.substr(5)
 	multiplayer.peer_connected.connect(_joined)
 	multiplayer.peer_disconnected.connect(_left)
-	multiplayer.connected_to_server.connect(func() -> void: roster_changed.emit())
 	multiplayer.connection_failed.connect(func() -> void: leave("Verbinden hat nicht geklappt."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber ist weg."))
 
-func _new(c: int) -> Dictionary:
-	return { char = c, slot = c, ready = false, wins = 0 }
-
-func solo(which: String) -> void:
+## Allein auf diesem Gerät
+func solo() -> void:
 	leave()
 	hosting = true
-	players = { 1: _new(0) }
-	for k in (3 if which == "ice" else 1):
-		players[-1 - k] = _new(k + 1)
-	list = [which]
-	turn = 0
-	_to("intro", which, randi(), 0.0, {}, 0)
+	phase = "lobby"
+
+## Dieses Minispiel steht an: wer mitspielt, Startwert, und wann es losgeht (0 = noch nicht)
+func stage(who: Dictionary, which: String, sd: int, at: float) -> void:
+	players = who
+	game = which
+	game_seed = sd
+	start_at = at
+	phase = "play" if at > 0 else "lobby"
 
 func host() -> String:
 	leave()
@@ -108,12 +122,10 @@ func host() -> String:
 	multiplayer.multiplayer_peer = p
 	hosting = true
 	online = true
-	players = { 1: _new(0) }
-	list = GAMES.duplicate()
 	phase = "lobby"
 	_udp = PacketPeerUDP.new()
 	_udp.bind(FIND + _shift)
-	phase_changed.emit()
+	opened.emit()
 	return ""
 
 func join(address: String) -> String:
@@ -127,7 +139,7 @@ func join(address: String) -> String:
 	multiplayer.multiplayer_peer = p
 	online = true
 	phase = "lobby"
-	phase_changed.emit()
+	opened.emit()
 	return ""
 
 ## Partie mit Code eröffnen: Handys mit App, iPhones und Fernseher im Browser kommen alle darüber herein
@@ -145,14 +157,12 @@ func host_room(want := "") -> void:
 		code = c
 		hosting = true
 		online = true
-		players = { 1: _new(0) }
-		list = GAMES.duplicate()
 		phase = "lobby"
 		if not OS.has_feature("web"):
 			_udp = PacketPeerUDP.new()
 			_udp.bind(FIND + _shift)
-		phase_changed.emit())
-	room.host(want)
+		opened.emit())
+	room.host(want if want != "" else _code)
 
 func join_room(which: String) -> void:
 	leave()
@@ -163,7 +173,7 @@ func join_room(which: String) -> void:
 		code = c
 		online = true
 		phase = "lobby"
-		phase_changed.emit())
+		opened.emit())
 	room.join(which)
 
 func _room() -> void:
@@ -197,8 +207,9 @@ func leave(why := "") -> void:
 	code = ""
 	online = false
 	hosting = false
+	alone = false
+	open = false
 	players = {}
-	scores = {}
 	phase = "none"
 	_offset = 0.0
 	rtt = 0.0
@@ -211,25 +222,26 @@ func leave(why := "") -> void:
 # ---------- Spiele: laufende Stände und Ereignisse ----------
 
 func send(data: Array) -> void:
-	if online and phase == "play":
+	if online and phase == "play" and not alone:
 		_state.rpc(now(), data)
 
 @rpc("any_peer", "unreliable_ordered", "call_remote", 1)
 func _state(t: float, data: Array) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	Meter.packet(id, t, now())
-	if bad and randf() < BAD[bad][3]:
+	if alone or (bad and randf() < BAD[bad][3]):
 		return
 	_later(func() -> void: state.emit(id, t, data))
 
 func tell(what: String, data: Array = []) -> void:
-	if online:
+	if online and phase == "play" and not alone:
 		_event.rpc(what, data)
 
 @rpc("any_peer", "reliable", "call_remote", 2)
 func _event(what: String, data: Array) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	_later(func() -> void: event.emit(id, what, data))
+	if not alone:
+		_later(func() -> void: event.emit(id, what, data))
 
 func _later(f: Callable) -> void:
 	if not bad:
@@ -261,136 +273,25 @@ func _tell_time(sent: float, there: float) -> void:
 	rtt = r
 	Meter.ping(r)
 
-# ---------- Ablauf: Nur der Gastgeber schaltet weiter, und nur, wenn alle „Bereit“ getippt haben ----------
-
-func set_ready(on: bool) -> void:
-	if hosting:
-		_ready_up(me(), on)
-	else:
-		_ask_ready.rpc_id(1, on)
-
-@rpc("any_peer", "reliable")
-func _ask_ready(on: bool) -> void:
-	if hosting:
-		_ready_up(multiplayer.get_remote_sender_id(), on)
-
-func _ready_up(id: int, on: bool) -> void:
-	if not players.has(id) or phase == "play":
-		return
-	players[id].ready = on
-	_share()
-	_check()
-
-func _check() -> void:
-	if not hosting or phase == "play" or phase == "none":
-		return
-	for id: int in players:
-		if id > 0 and not players[id].ready:
-			return
-	match phase:
-		"lobby":
-			if players.size() > 1:
-				turn = 0
-				_go("intro", list[0], randi())
-		"intro":
-			_go("play", game, game_seed, now() + 3.3)
-		"result":
-			turn += 1
-			if turn < list.size():
-				_go("intro", list[turn], randi())
-			elif online:
-				turn = 0
-				_go("lobby", "", 1)
-			else:
-				turn = 0
-				_go("intro", list[0], randi())
-
-func _go(p: String, g: String, sd: int, at := 0.0, sc := {}) -> void:
-	for id: int in players:
-		players[id].ready = false
-	if online:
-		_share()
-		_to.rpc(p, g, sd, at, sc, bad)
-	else:
-		_to(p, g, sd, at, sc, bad)
-
-@rpc("authority", "reliable", "call_local")
-func _to(p: String, g: String, sd: int, at: float, sc: Dictionary, b: int) -> void:
-	phase = p
-	game = g
-	game_seed = sd
-	start_at = at
-	scores = sc
-	bad = b
-	phase_changed.emit()
-
-## Vom Spiel des Gastgebers: vorbei, höchster Wert gewinnt
+## Vom Spiel: vorbei. Es zählt nur, was der Gastgeber meldet (in der Übung das eigene Gerät)
 func finish(sc: Dictionary) -> void:
-	if not hosting or phase != "play":
-		return
-	var top: float = sc.values().max()
-	for id: int in sc:
-		if players.has(id) and is_equal_approx(sc[id], top) and sc.values().count(top) == 1:
-			players[id].wins += 1
-	_go("result", game, game_seed, 0.0, sc)
+	if (hosting or alone) and phase == "play":
+		done.emit(sc)
 
 func set_bad(k: int) -> void:
-	if hosting:
-		bad = k
-		if online:
-			_bad.rpc(k)
-		roster_changed.emit()
-
-@rpc("authority", "reliable")
-func _bad(k: int) -> void:
-	bad = k
-	roster_changed.emit()
-
-func set_list(l: Array) -> void:
-	list = l
-	if online:
-		_list.rpc(l)
-	roster_changed.emit()
-
-@rpc("authority", "reliable")
-func _list(l: Array) -> void:
-	list = l
-	roster_changed.emit()
+	bad = clampi(k, 0, BAD.size() - 1)
 
 func _joined(id: int) -> void:
-	if not hosting:
-		return
-	if phase != "lobby" or players.size() >= MOST:
+	if hosting and multiplayer.get_peers().size() > MOST:
 		multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
-	var used := players.values().map(func(p: Dictionary) -> int: return p.char)
-	for c in ANIMALS.size():
-		if not used.has(c):
-			players[id] = _new(c)
-			break
-	_share()
-	_list.rpc_id(id, list)
-	_bad.rpc_id(id, bad)
+	joined.emit(id)
 
 func _left(id: int) -> void:
-	players.erase(id)
-	if hosting:
-		_share()
+	left.emit(id)
+	# Das laufende Spiel lässt ab jetzt einen Bot übernehmen
+	if hosting and phase == "play" and players.has(id):
 		event.emit(id, "left", [])
-		if players.size() < 2 and phase != "lobby":
-			_go("lobby", "", 1)
-		else:
-			_check()
-
-func _share() -> void:
-	if online:
-		_roster.rpc(players)
-	roster_changed.emit()
-
-@rpc("authority", "reliable")
-func _roster(p: Dictionary) -> void:
-	players = p
-	roster_changed.emit()
 
 # ---------- Finden im Funknetz ----------
 
@@ -428,7 +329,7 @@ func _process(dt: float) -> void:
 			var port := _udp.get_packet_port()
 			if q == "PARTY?":
 				_udp.set_dest_address(ip, port)
-				_udp.put_packet(("PARTY!%d|%d|%s" % [players.size(), 1 if phase == "lobby" and players.size() < MOST else 0, code]).to_utf8_buffer())
+				_udp.put_packet(("PARTY!%d|%d|%s" % [seats, 1 if open else 0, code]).to_utf8_buffer())
 	elif _udp:
 		while _udp.get_available_packet_count() > 0:
 			var q := _udp.get_packet().get_string_from_utf8()

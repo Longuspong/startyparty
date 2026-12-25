@@ -22,3 +22,19 @@ func gauss(mean: float, sd: float) -> float:
 	var u := maxf(1e-9, next())
 	var v := next()
 	return mean + sd * sqrt(-2.0 * log(u)) * cos(TAU * v)
+
+## Ganze Zahl von lo bis hi, beide möglich
+func whole(lo: int, hi: int) -> int:
+	return lo + int(floorf(next() * (hi - lo + 1)))
+
+func pick(list: Array) -> Variant:
+	return list[int(floorf(next() * list.size()))]
+
+## Mischt die Liste selbst und gibt sie zurück
+func shuffle(list: Array) -> Array:
+	for i in range(list.size() - 1, 0, -1):
+		var j := int(floorf(next() * (i + 1)))
+		var x: Variant = list[i]
+		list[i] = list[j]
+		list[j] = x
+	return list
