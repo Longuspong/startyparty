@@ -53,7 +53,9 @@ func update() -> void:
 		_rules(st, humans.size(), teams)
 	elif not st.mgOnly:
 		var l := sheet(body, 2)
-		l.add_child(Ui.row([Ui.pic("board_" + st.board, 110), Ui.label("%s, %d Runden" % [Brett.by_id(st.board).name, st.rounds], 32, true)], 16))
+		var name_ := Ui.label("%s, %d Runden" % [Brett.by_id(st.board).name, st.rounds], 32, true)
+		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(Ui.row([Ui.pic("board_" + st.board, 110), name_], 16))
 	var line: String = ["Noch ist niemand da.", "Einer ist da", "Zwei sind da", "Drei sind da", "Alle vier sind da!"][humans.size()]
 	var free := 4 - humans.size()
 	if humans.size() and free:

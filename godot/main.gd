@@ -72,10 +72,16 @@ func _ready() -> void:
 	Meter.spot = _spot
 	Net.state.connect(func(id: int, t: float, d: Array) -> void:
 		if game:
-			game.stated(id, t, d))
+			game.stated(id, t, d)
+		if zu:
+			for w in zu.wins:
+				w.game.stated(id, t, d))
 	Net.event.connect(func(id: int, what: String, d: Array) -> void:
 		if game:
-			game.heard(id, what, d))
+			game.heard(id, what, d)
+		if zu:
+			for w in zu.wins:
+				w.game.heard(id, what, d))
 	get_viewport().size_changed.connect(_resized)
 	menu()
 	# Im Browser geht es mit ?code=ABCD gleich hinein. Einladungen der alten Web-Version hießen ?join=ABCD
@@ -144,7 +150,7 @@ func _process(dt: float) -> void:
 	time += dt
 	_quality(dt)
 	_tune()
-	t_fps.visible = where in ["play", "practice", "stress"]
+	t_fps.visible = where == "stress"
 	if msg_t > 0:
 		msg_t -= dt
 		msg.modulate.a = clampf(msg_t * 5.0, 0.0, 1.0)
@@ -155,6 +161,8 @@ func _process(dt: float) -> void:
 			t = Net.now() - Net.start_at
 			_count(t)
 			_last = t
+			if where == "play":
+				_early(t)
 		elif where == "result":
 			# Hinter dem Ergebnis bleibt das Ende stehen
 			t = _last
@@ -365,7 +373,8 @@ func _play(as_: String) -> void:
 	_page(null)
 	hud.visible = true
 	_banner()
-	_exit.text = "Übung beenden" if as_ == "practice" else "≡"
+	_exit.text = "Übung beenden" if as_ == "practice" else ""
+	_exit.icon = null if as_ == "practice" else load("res://art/bild/z_menu.svg")
 	_exit.custom_minimum_size.x = 230 if as_ == "practice" else 84
 	_exit.add_theme_font_size_override("font_size", 28 if as_ == "practice" else 46)
 	_chips()
@@ -386,6 +395,23 @@ func watch(who: Array) -> void:
 	zu = Zuschauen.new(Net.game, who, top_ + 104)
 	ui.add_child(zu)
 	ui.move_child(zu, 0)
+	pad.visible = false
+	tasten.visible = false
+	# Was bisher geschah, wissen die Fenster von der großen Szene
+	for w in zu.wins:
+		w.game.live = game.live
+		w.game.over = game.over
+		w.game.seen = game.seen
+
+## Wer früher fertig ist, schaut den anderen zu
+func _early(t: float) -> void:
+	var g := game as SoloGame
+	if zu or not g or not g.plays or not g.over.has(Net.me()) or t < g.over[Net.me()][1] + 1.8 or Spiele.by_id(Net.game).get("shared", false):
+		return
+	var others := Net.ids().filter(func(id: int) -> bool: return id > 0 and id != Net.me() and not g.finished(id))
+	if others.size() and g.seconds_left(t) > 1:
+		watch(others)
+		say("Fertig! Die anderen spielen noch.", 2.5)
 
 # ---------- Üben ----------
 
@@ -792,7 +818,7 @@ func _hud() -> void:
 	chips.add_theme_constant_override("separation", 10)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(chips)
-	_exit = Ui.button("≡", Kit.CREAM, func() -> void:
+	_exit = Ui.button("", Kit.CREAM, func() -> void:
 		if where == "practice":
 			_practiced({})
 		elif where == "stress":
@@ -800,6 +826,8 @@ func _hud() -> void:
 		else:
 			open_menu(), 46)
 	_exit.custom_minimum_size = Vector2(84, 76)
+	_exit.expand_icon = true
+	_exit.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(_exit)
 	t_fps = Ui.label("", 22, false, Color(1, 1, 1, 0.85))
 	t_fps.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -842,8 +870,9 @@ func _hud() -> void:
 	ui.add_child(_note)
 
 func info(text: String, part := -1.0, c := Kit.SUN) -> void:
-	_info.visible = text != ""
-	if text == "":
+	# Beim Zuschauen in Fenstern steht der Stand in jedem Fenster
+	_info.visible = text != "" and not zu
+	if not _info.visible:
 		return
 	var t: Label = _info.get_node("T")
 	if t.text != text:
@@ -957,6 +986,7 @@ func stress() -> void:
 	set_rate(FAST)
 	hud.visible = true
 	_exit.text = "×"
+	_exit.icon = null
 	for c in chips.get_children():
 		c.queue_free()
 	s.finished.connect(func() -> void:

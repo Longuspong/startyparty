@@ -625,6 +625,58 @@ func runde() -> void:
 		out("Ende: %s" % ", ".join(Party.s.phase.ranking.map(func(id: String) -> String: return "%s %d/%d" % [Party.s.players[id].name, Party.s.players[id].trophies, Party.s.players[id].confetti])))
 	await wait(1.5)
 
+## tv:<tv, host oder Handy>:<Spiel>:<Ordner>:<Zeiten>: Zwei Handys spielen mit zufälligen Berührungen, der Fernseher schaut zu
+func tv() -> void:
+	dir_ = a[3]
+	if not await meet(2):
+		return
+	if Party.is_host():
+		Party.act({t = "settings", patch = {mgOnly = true, mgPick = a[2], total = 2 if a.size() > 5 else 3, rounds = 5, mode = "ffa"}})
+		await wait(0.3)
+		press("Spiel starten")
+	if not await until("Regelseite", func() -> bool: return main.page is Ansage and (main.page._btns or Party.tv)):
+		return
+	await wait(1.0)
+	if not Party.tv:
+		press("Bereit!")
+	elif not Party.s.phase.k == "mgIntro":
+		return
+	if not await until("Spielbeginn", func() -> bool: return main.where == "play", 30):
+		return
+	var g: Game = main.game
+	var times := a[4].split(",")
+	var k := 0
+	var beat := 0.0
+	var size_: Vector2 = main.get_viewport().get_visible_rect().size
+	# „host“ ist ein Handy mit Bild, das nach zwei Sekunden fertig ist
+	var shows: bool = Party.is_host()
+	while main.where == "play" and (shows or main.game == g):
+		await get_tree().process_frame
+		var t := Net.now() - Net.start_at
+		if shows and not Party.tv and t > 2 and not g.over.has(Net.me()):
+			g.done(40.0)
+		if shows and k < times.size() and t >= times[k].to_float():
+			await shot("%s-tv-%d" % [a[2], k])
+			k += 1
+			if k == times.size():
+				break
+		if not shows and times.size() < 3 and t > times[-1].to_float() + 2:
+			break
+		if not shows and t > beat:
+			beat = t + 0.08
+			var at := Vector2(randf_range(0.1, 0.9), randf_range(0.25, 0.9)) * size_
+			if randf() < 0.4:
+				finger(at, true)
+			elif randf() < 0.6:
+				pull(at)
+			else:
+				finger(at, false)
+	if shows:
+		out("%s: Stände %s" % [a[2], g.points()])
+		if times.size() > 2 and await until("Ergebnis", func() -> bool: return main.where == "result", 40):
+			await wait(1.0)
+			await shot("%s-tv-9" % a[2])
+
 ## Kein Internet, falscher Code, und eine angefangene Partie fortsetzen
 func absage() -> void:
 	role = "-"

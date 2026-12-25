@@ -215,7 +215,7 @@ func leave(why := "") -> void:
 	hosting = false
 	alone = false
 	open = false
-	players = {}
+	# players bleibt stehen: Reißt die Verbindung mitten im Spiel ab, stimmen die Namen weiter
 	phase = "none"
 	_offset = 0.0
 	rtt = 0.0

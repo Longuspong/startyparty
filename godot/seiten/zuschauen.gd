@@ -9,6 +9,10 @@ func _init(which: String, who: Array, top: float) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	offset_top = top
+	var back := ColorRect.new()
+	back.color = Color("3d2466")
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(Ui.fill(back, 0, -top))
 	for id: int in who:
 		var w := Fenster.new(which, id)
 		wins.append(w)
@@ -23,6 +27,11 @@ func _init(which: String, who: Array, top: float) -> void:
 
 func _ready() -> void:
 	_lay()
+	# Die große Szene dahinter sieht niemand
+	get_viewport().disable_3d = true
+
+func _exit_tree() -> void:
+	get_viewport().disable_3d = false
 
 func _lay() -> void:
 	var n := wins.size()

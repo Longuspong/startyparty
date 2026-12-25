@@ -121,6 +121,19 @@ func _result() -> void:
 		f.size_flags_vertical = Control.SIZE_SHRINK_END
 		cast.add_child(f)
 	hero.add_child(cast)
+	# Keks-Ausstecher: alle Kekse nebeneinander, damit man vergleichen kann
+	if main.game and main.game.has_method("gallery") and _ph.game == Net.game:
+		var lines: Dictionary = main.game.gallery()
+		var all := Ui.row([], 10)
+		all.alignment = BoxContainer.ALIGNMENT_CENTER
+		for id: String in order:
+			var no: int = Party.mg.get("ids", {}).get(id, 0)
+			if lines.has(no):
+				var one := Ui.col(0)
+				one.add_child(main.game.Bild.new(main.game.pts, lines[no], minf(150, (view.x if not wide else 660.0) / order.size() - 24)))
+				one.add_child(Ui.centered(Ui.one_line("Du" if id == Party.me else s.players[id].name.left(9), 24, true, Color.WHITE)))
+				all.add_child(one)
+		body.add_child(all)
 	if win.is_empty():
 		_talk("tie")
 	elif _ph.get("duel"):

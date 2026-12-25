@@ -180,7 +180,9 @@ func puff(at: Vector3, colors: Array, n := 24, speed := 4.0, fall := 9.0, size :
 
 ## Schwebendes Schild mit Rand in der Farbe des Spielers
 func tag(id: int, size := 0.0055) -> Label3D:
-	var l := name_tag("Du" if id == me else Net.animal(id)[1], size * (1.2 if id == me else 1.0))
+	# Lange Namen kleiner, sonst stoßen sie an den Nachbarn
+	var text: String = "Du" if id == me else Net.animal(id)[1]
+	var l := name_tag(text, size * (1.2 if id == me else clampf(8.0 / maxi(1, text.length()), 0.6, 1.0)))
 	l.modulate = Kit.SUN if id == me else Color.WHITE
 	return l
 

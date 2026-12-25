@@ -353,6 +353,47 @@ func _tell(at_once := false) -> void:
 		return b)
 	mirror([pack, work.progress(), work.precision(), whole], true)
 
+static func _lines(packed: Array) -> Array:
+	return packed.map(func(b: PackedByteArray) -> Array: return range(b.size() / 2).map(func(i: int) -> Vector2: return (Vector2(b[i * 2], b[i * 2 + 1]) / 127.5 - Vector2.ONE) * 2.4))
+
+## Alle Kekse für die Ergebnisseite: Spieler -> gezogene Linien
+func gallery() -> Dictionary:
+	var out := {}
+	for id: int in ids:
+		if id == me and plays:
+			out[id] = strokes
+		elif seen.has(id):
+			out[id] = _lines(seen[id][1][0])
+		elif traces.has(id):
+			# Kam das Ende dazwischen, nur was bis dahin gezogen war
+			var till: float = traces[id].fin if now * 1000 >= traces[id].fin else now * 1000
+			var l := []
+			for k in traces[id].extra.size():
+				l.append(range(traces[id].extra[k].size()).filter(func(i: int) -> bool: return traces[id].times[k][i] <= till).map(func(i: int) -> Vector2: return traces[id].extra[k][i]))
+			out[id] = l
+	return out
+
+## Ein Keks von oben
+class Bild extends Control:
+	var pts: PackedVector2Array
+	var lines: Array
+	func _init(pts_: PackedVector2Array, lines_: Array, side: float) -> void:
+		pts = pts_
+		lines = lines_
+		custom_minimum_size = Vector2(side, side)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var q := minf(size.x, size.y) / 2 / (R + 0.15)
+		# Selbst vergrößert statt mit draw_set_transform, sonst verschwimmen die geglätteten Ränder
+		draw_set_transform(size / 2)
+		draw_circle(Vector2.ZERO, (R + 0.13) * q, Kit.INK, true, -1, true)
+		draw_circle(Vector2.ZERO, R * q, Color("e8b878"), true, -1, true)
+		for i in range(0, N, 4):
+			draw_line(pts[i] * q, pts[(i + 2) % N] * q, Color("a86f3e"), 0.07 * q, true)
+		for l: Array in lines:
+			if l.size() > 1:
+				draw_polyline(PackedVector2Array(l.map(func(p: Vector2) -> Vector2: return p * q)), Color("5a3418"), 0.11 * q, true)
+
 func draw(dt: float, t: float) -> void:
 	if plays and t > 0 and not over.has(me):
 		live[me] = my_score()
@@ -366,7 +407,7 @@ func draw(dt: float, t: float) -> void:
 		part = s[1]
 		fine = s[2]
 		if s[0].size() != strokes.size() or (s[0].size() and s[0][-1].size() / 2 != strokes[-1].size()):
-			strokes = s[0].map(func(b: PackedByteArray) -> Array: return range(b.size() / 2).map(func(i: int) -> Vector2: return (Vector2(b[i * 2], b[i * 2 + 1]) / 127.5 - Vector2.ONE) * 2.4))
+			strokes = _lines(s[0])
 			dirty = true
 		if s[3] and not whole:
 			whole = true

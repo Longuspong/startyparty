@@ -58,7 +58,7 @@ func _ready() -> void:
 	Net.closed.connect(_closed)
 	Net.joined.connect(func(id: int) -> void:
 		if role == "client" and id == 1:
-			_hello.rpc_id(1, V, me, my_name, my_char))
+			_hello.rpc_id(1, V, me, called(), my_char))
 	Net.left.connect(_left)
 	Net.done.connect(func(sc: Dictionary) -> void:
 		if p and not Net.alone:

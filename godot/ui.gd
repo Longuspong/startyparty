@@ -7,6 +7,10 @@ static var body: Font
 static func fonts() -> void:
 	head = load("res://art/kopf.woff2")
 	body = load("res://art/text.woff2")
+	# Sterne, Haken, Noten und fremde Buchstaben in Namen (Auszug aus DejaVu Sans Bold). Im Browser gibt es keine Schrift vom Gerät
+	var more: FontFile = load("res://art/zeichen.woff2")
+	for f: FontFile in [head, body]:
+		f.fallbacks = [more]
 
 static func box(bg: Color, r := 26, border := 5, drop := 8, pad := 22) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()

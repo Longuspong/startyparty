@@ -6,7 +6,7 @@ const ARM := 1.05
 ## Höhe der Platte: Mitte und Ausschlag
 const MID := 0.83
 const LIFTED := 0.36
-const WORDS := [["Perfekt!", "ffd166"], ["Gut!", "8fe388"], ["Etwas früh", "ffffff"], ["Etwas spät", "ffffff"], ["Zu früh!", "ff5a7d"], ["Zu spät!", "ff5a7d"], ["Nicht getippt!", "ff5a7d"]]
+const WORDS := [["Perfekt!", "ffd166"], ["Gut!", "8fe388"], ["Etwas früh", "ffffff"], ["Etwas spät", "ffffff"], ["Zu früh!", "ff5a7d"], ["Zu spät!", "ff5a7d"], ["Verpasst!", "ff5a7d"]]
 var mine := -1
 var side := -1
 var wips: Array = []
