@@ -6,7 +6,7 @@ import { Engine } from '../core/engine';
 import { ROUNDS, fitRounds, minRounds, recRounds, roundsAfter } from '../core/rounds';
 import type { Action, CharId, Difficulty, GameState, Settings } from '../core/types';
 import { NetClient, NetHost, newCode } from '../net/peer';
-import { MINIGAMES, MG_BY_ID, SLOT_LABEL, fitsPlayers, slotsOf, type Slot } from '../minigames/defs';
+import { MINIGAMES, MG_BY_ID, NEED, SLOT_LABEL, fitsPlayers, slotsOf, type Slot } from '../minigames/defs';
 import { GameLogger, cleanRemote, type RemoteLog } from '../log/gameLog';
 import { clearLogs, findOpenLog, loadLogs, logsSize, saveLog, shareOrDownload } from '../log/logStore';
 import { PerfTracker, deviceInfo } from '../log/perf';
@@ -689,7 +689,7 @@ fixSoloPick();
 
 /** Testmodus: nur Minispiele, optional eine Kategorie und ein bestimmtes Spiel daraus */
 function testSettings(on: boolean, pick: string, cat: string, players: number) {
-  const need: Record<string, number> = { '': 1, ffa: 1, duel: 2, '2v2': 4, '1v3': 3 };
+  const need: Record<string, number> = { ...NEED, '': 1, ffa: 1 };
   const all = MINIGAMES.filter((m) => fitsPlayers(m, players));
   const inCat = (c: string) => (c ? all.filter((m) => slotsOf(m).includes(c as Slot)) : all);
   const cats: [string, string][] = [['', `Alle (${all.length})`], ...(Object.keys(SLOT_LABEL) as Slot[]).map((c) => [c, `${SLOT_LABEL[c]} (${inCat(c).length})`] as [string, string])];

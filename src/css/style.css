@@ -385,6 +385,16 @@ input.code {
 .joy.solo .joybtn {
   display: none;
 }
+/* Ganze untere Fläche zum Lenken, der Knopf liegt darüber */
+.joy.wide .joyzone {
+  width: 100%;
+  height: 72%;
+}
+.joy.wide .joybase {
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+}
 .joyhint {
   position: absolute;
   left: 22px;
@@ -1184,71 +1194,65 @@ input.code {
   right: 12px;
 }
 
-/* Kreiselwurf: Feld zum Kreisen. Der Ring füllt sich mit jeder Runde, die Zahl zeigt die vollen Runden */
-.windpad {
-  --p: 0;
-  --c: #ff9550;
+/* Kreiselwurf: die zwei Würfe als kleine Merkzettel, der zuletzt geworfene leuchtet */
+.tosshelp {
   position: absolute;
-  left: 50%;
+  left: 12px;
+  right: 12px;
   bottom: calc(12px + env(safe-area-inset-bottom));
-  width: min(21vh, 152px);
-  aspect-ratio: 1;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  border: 4px dashed rgba(29, 27, 38, 0.55);
-  background: rgba(255, 251, 240, 0.55);
-  display: grid;
-  place-content: center;
-  justify-items: center;
+  display: flex;
+  gap: 10px;
   pointer-events: none;
 }
-.windpad i {
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  background: conic-gradient(var(--c) calc(var(--p) * 1turn), transparent 0);
-  mask: radial-gradient(farthest-side, transparent calc(100% - 20px), #000 calc(100% - 19px));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 20px), #000 calc(100% - 19px));
-}
-.windpad.left i {
-  transform: scaleX(-1);
-}
-.windpad b {
-  font: 400 48px/1 var(--head);
+.tosshelp > div {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 16px;
+  border: 3px solid var(--ink);
+  background: rgba(255, 251, 240, 0.86);
   color: var(--ink);
-  animation: windspin 1.8s linear infinite;
+  transition: background 0.2s, transform 0.2s;
 }
-.windpad span {
-  font: 800 14px/1.2 var(--body);
-  color: var(--ink);
-  white-space: pre-line;
-  text-align: center;
+.tosshelp svg {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  overflow: visible;
 }
-.windpad.on b {
-  animation-duration: 0.7s;
+.tosshelp span {
+  font: 700 13px/1.25 var(--body);
 }
-.windpad.left b {
-  animation-direction: reverse;
-  scale: -1 1;
+.tosshelp b {
+  display: block;
+  font: 400 16px/1.2 var(--head);
 }
-.windpad[data-n='1'],
-.windpad[data-n='2'],
-.windpad[data-n='3'] {
-  border-style: solid;
-  border-color: var(--ink);
-  background: #fffbf0;
+.tosshelp.a > div:first-child {
+  background: #cfe9ff;
+  transform: scale(1.04);
 }
-@keyframes windspin {
-  to {
-    rotate: 360deg;
-  }
+.tosshelp.b > div:last-child {
+  background: #ffd3de;
+  transform: scale(1.04);
 }
 @media (orientation: landscape) {
-  .windpad {
-    left: auto;
-    right: 26px;
-    transform: none;
-    width: min(38vh, 190px);
+  .tosshelp {
+    right: auto;
+    left: 20px;
+    width: 196px;
+    flex-direction: column;
+  }
+}
+
+@media (orientation: landscape) {
+  /* Schleuderklecks quer: Der Hinweis steht neben der Scheibe, nicht darauf */
+  .spinhud .hudmsg {
+    justify-self: start;
+    margin-left: 12px;
+    max-width: 33vw;
+    text-align: left;
   }
 }
 

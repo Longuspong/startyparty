@@ -1,0 +1,179 @@
+class_name Game
+extends Node3D
+## Grundlage für jedes Spiel: Uhr, Figuren, Blitze und Bänder. main ist der Rahmen mit Kamera und Anzeige.
+
+var main: Node3D
+var ids: Array = []
+var me := 1
+var host := false
+var figs := {}
+var closing := -1.0
+var time := 0.0
+
+## Aufbauen, sobald die Regeln zu sehen sind. Gespielt wird erst, wenn alle „Bereit“ getippt haben
+func build() -> void:
+	pass
+func begin() -> void:
+	pass
+## t = Sekunden seit dem Start, davor negativ
+func frame(_dt: float, _t: float) -> void:
+	pass
+func touch(_i: int, _at: Vector2, _down: bool, _t: float) -> void:
+	pass
+func drag(_i: int, _at: Vector2, _t: float) -> void:
+	pass
+func heard(_id: int, _what: String, _d: Array) -> void:
+	pass
+func stated(_id: int, _t: float, _d: Array) -> void:
+	pass
+## Kamera passend zum Bildschirm
+func look(_snap: bool) -> void:
+	pass
+func points() -> Dictionary:
+	return {}
+func seconds_left(_t: float) -> float:
+	return -1.0
+## Zahlen für den Bericht
+func extra() -> String:
+	return ""
+
+## Jeden Effekt einmal winzig zeigen, solange noch die Regeln zu sehen sind. Das Handy lädt ihn sonst erst beim ersten Tor,
+## und dann steht das Bild bis zu einer halben Sekunde
+func warm(at: Vector3) -> void:
+	# Das erste Bild nach dem Aufbau dauert lang, danach wäre alles schon wieder abgelaufen
+	for k in 3:
+		await get_tree().process_frame
+	# Auch die jubelnden Figuren einmal zeigen, sonst sieht das Handy sie erst mitten im Spiel zum ersten Mal
+	for id: int in figs:
+		figs[id].set_meta("joy", 0.4)
+	burst(at, [Color.WHITE], 2, 0.01, 0.002, 0.0, 34.0, 3.0)
+	pulse(at, Color(1, 1, 1, 0.02), 0.002, 3.0)
+	pop(at, "0", Color(1, 1, 1, 0.02), 0.00001)
+	var band := Kit.Ribbon.new(Color(1, 1, 1, 0.02), 0.002, 4)
+	add_child(band)
+	for k in 4:
+		band.push(at + Vector3(k * 0.01, 0, 0))
+	var ball := Kit.ball(0.002, 8)
+	var bits: Array[Node3D] = [band]
+	for top: bool in [false, true]:
+		bits.append(Kit.add(self, ball, Kit.glow(Color(1, 1, 1, 0.02), false, top), at))
+	# Nach Bildern aufräumen, nicht nach Zeit: Auf langsamen Handys wäre sonst noch gar nichts gezeichnet
+	for k in 12:
+		await get_tree().process_frame
+	for b in bits:
+		if is_instance_valid(b):
+			b.queue_free()
+
+func tint(id: int) -> Color:
+	return Kit.COLORS[Net.players[id].char] if Net.players.has(id) else Color.GRAY
+
+func fig(id: int, size: float) -> Node3D:
+	var f := Node3D.new()
+	add_child(f)
+	var kind: String = Net.animal(id)[0]
+	for act: String in ["idle", "cheer"]:
+		var m := Kit.figure("%s_%s" % [kind, act])
+		m.scale = Vector3.ONE * size
+		m.name = act
+		m.visible = act == "idle"
+		f.add_child(m)
+	f.set_meta("joy", 0.0)
+	f.set_meta("off", figs.size() * 1.3)
+	figs[id] = f
+	return f
+
+## Atmen, und beim Jubeln hüpfen. Gibt die Höhe zurück
+func breathe(f: Node3D, dt: float) -> float:
+	var joy: float = maxf(0.0, float(f.get_meta("joy")) - dt)
+	f.set_meta("joy", joy)
+	var t: float = time + f.get_meta("off")
+	f.get_node("idle").visible = joy <= 0
+	f.get_node("cheer").visible = joy > 0
+	var sq := 1.0 + (0.10 * sin(t * 14.0) if joy > 0 else 0.022 * sin(t * 2.4))
+	f.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))
+	return absf(sin(t * 7.0)) * 0.42 if joy > 0 else 0.0
+
+func name_tag(text: String, size := 0.0035) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font = Ui.head
+	l.font_size = 64
+	l.outline_size = 18
+	l.outline_modulate = Kit.INK
+	l.pixel_size = size
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	add_child(l)
+	return l
+
+## Kurzer Ring, der sich öffnet
+func pulse(at: Vector3, c: Color, r: float, sec := 0.35, thick := 0.06) -> void:
+	var m := Kit.glow(c)
+	var g := Kit.ring(1.0, thick, m)
+	g.position = at
+	g.scale = Vector3(0.2, 0.3, 0.2)
+	add_child(g)
+	var t := create_tween().set_parallel()
+	t.tween_property(g, "scale", Vector3(r, 0.3, r), sec).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	t.tween_property(m, "albedo_color:a", 0.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.chain().tween_callback(g.queue_free)
+
+## Text, der hochsteigt
+func pop(at: Vector3, text: String, c: Color, size := 0.006) -> void:
+	var l := name_tag(text, size)
+	l.modulate = c
+	l.position = at
+	l.scale = Vector3.ONE * 0.3
+	var t := create_tween()
+	t.tween_property(l, "scale", Vector3.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_property(l, "position:y", at.y + 0.5, 1.1)
+	t.tween_property(l, "modulate:a", 0.0, 0.2)
+	t.parallel().tween_property(l, "outline_modulate:a", 0.0, 0.2)
+	t.tween_callback(l.queue_free)
+
+## Schnipsel: Konfetti, Schnee, Funken
+func burst(at: Vector3, colors: Array, n: int, force: float, size := 0.09, fall := 6.0, spread := 34.0, sec := 2.2, dir := Vector3.UP) -> void:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size * 0.7)
+	q.material = Kit.toy(Color.WHITE, 0.6, 0.0, true, true)
+	p.mesh = q
+	p.position = at
+	p.amount = n
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = sec
+	p.direction = dir
+	p.spread = spread
+	p.initial_velocity_min = force * 0.4
+	p.initial_velocity_max = force
+	p.gravity = Vector3(0, -fall, 0)
+	p.damping_min = 0.6
+	p.damping_max = 1.6
+	p.angular_velocity_min = -500
+	p.angular_velocity_max = 500
+	p.particle_flag_rotate_y = true
+	p.angle_max = 360
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var g := Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+	var off := PackedFloat32Array()
+	var cs := PackedColorArray()
+	for k in colors.size():
+		off.append(k / float(colors.size()))
+		cs.append(colors[k])
+	g.offsets = off
+	g.colors = cs
+	p.color_initial_ramp = g
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(sec + 0.6).timeout.connect(p.queue_free)
+
+## Gastgeber: Spiel aus, nach einem Moment zum Ergebnis
+func close(dt: float, sc: Dictionary, wait := 1.6) -> void:
+	if closing < 0:
+		closing = wait
+	closing -= dt
+	if closing <= 0 and host:
+		Net.finish(sc)

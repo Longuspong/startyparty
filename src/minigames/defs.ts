@@ -38,7 +38,7 @@ import { FOAM, foamSim } from './rt/foamSim';
 import { VOL, volleySim } from './rt/volleySim';
 import { PAINT, paintSim } from './rt/paintSim';
 import { SNAKE, snakeSim } from './rt/snakeSim';
-import { DISC, discBot } from './sims/disc';
+import { DISC, discBot, discScore } from './sims/disc';
 import { FLAP, flapBot } from './sims/flap';
 import type { RtFactory } from './rt/types';
 
@@ -619,24 +619,27 @@ export const MINIGAMES: MinigameDef[] = [
     id: 'disc',
     name: 'Kreiselwurf',
     cat: 'ffa',
-    shared: true,
-    rules: 'Wirf die Scheibe in die Körbe. Leg den Finger auf und kreise: Jede volle Runde lädt sie auf. Eine Runde reicht bis zum nahen Korb (1 Punkt), zwei bis zum mittleren (2 Punkte), drei bis zum fernen (3 Punkte). Dann wisch zum Korb und lass los. Je mehr Runden, desto stärker der Bogen: Rechts herum gekreist zieht die Scheibe nach rechts, links herum nach links. So kommst du auch um Bäume herum. Alle 9 Sekunden steht alles neu. Nach 45 Sekunden gewinnen die meisten Punkte.',
-    controls: 'Kreisen = aufladen · zum Korb wischen = werfen',
+    rules: 'Fünf Bahnen, auf jeder ein Korb. Geworfen wird immer von derselben Stelle: Triffst du, geht es zur nächsten Bahn, sonst wirfst du noch einmal. Zieh die Scheibe mit dem Finger nach oben und lass los. Sie fliegt genau deine Linie, nur doppelt so weit; ein paar Punkte deuten an, wie es losgeht, und die Spur zeigt dir den letzten Wurf. Ziehst du im Bogen, fliegt sie einen weiten Bogen, außen um Bäume herum. Drehst du sie erst einmal ganz im Kreis und ziehst dann schnell und gerade nach oben, wird es ein straffer Schuss quer über die ganze Wiese, auch durch enge Lücken. Wer zuerst alle fünf Körbe hat, gewinnt.',
+    controls: 'Linie ziehen und loslassen = werfen · vorher drehen, dann schnell hoch = straffer Schuss',
     duration: DISC.duration,
+    race: DISC.race,
     higherBetter: true,
     worst: 0,
-    unit: 'Punkte',
-    fmt: (v) => `${v} ${v === 1 ? 'Punkt' : 'Punkte'}`,
-    liveFmt: (v) => `${Math.round(v)} P.`,
+    unit: 'Körbe',
+    fmt: (v) => (v >= 1000 ? `alle Körbe in ${((DISC.duration - (v - 1000) * 100) / 1000).toFixed(1).replace('.', ',')} s` : `${v} ${v === 1 ? 'Korb' : 'Körbe'}`),
+    liveFmt: (v) => (v >= 1000 ? 'fertig!' : `${Math.floor(v)}/${DISC.lanes}`),
     botTrace: discBot,
-    bot: (d, r) => Math.round(clamp(r.gauss(pick(d, 16, 24, 38), 5), 0, 70)),
+    bot: (d, r) => {
+      const t = r.gauss(pick(d, 52000, 40000, 28000), pick(d, 9000, 7000, 5000));
+      return discScore(DISC.lanes, Math.max(16000, Math.min(DISC.duration, t)));
+    },
   },
   {
     id: 'snake',
     name: 'Nimmersatt',
     cat: 'ffa',
     shared: true,
-    rules: `Du lenkst eine Schlange, die immer weitergleitet. Friss Streusel, dann wirst du länger; der Stern zählt ${SNAKE.star}. Fährst du mit dem Kopf gegen eine andere Schlange, platzt du: Die Hälfte bleibt als Futter liegen, und du kommst kürzer wieder. Schneide den anderen also den Weg ab! Der Rand und dein eigener Körper tun dir nichts. Mit „Flitzen“ bist du schneller, aber das kostet Länge. Wer nach 60 Sekunden am längsten ist, gewinnt.`,
+    rules: `Du lenkst eine Schlange, die immer weitergleitet. Friss Streusel, dann wirst du länger; der Stern zählt ${SNAKE.star}. Fährst du mit dem Kopf gegen eine andere Schlange, platzt du: Die Hälfte bleibt als Futter liegen, und du kommst kürzer wieder. Stoßen zwei Köpfe zusammen, platzt die kürzere. Schneide den anderen also den Weg ab! Der Rand und dein eigener Körper tun dir nichts. Mit „Flitzen“ bist du schneller, aber das kostet Länge. Wer nach 60 Sekunden am längsten ist, gewinnt.`,
     controls: 'Finger ziehen = lenken · Flitzen gedrückt halten = schneller',
     duration: SNAKE.duration,
     higherBetter: true,
@@ -645,6 +648,22 @@ export const MINIGAMES: MinigameDef[] = [
     rt: snakeSim,
     fmt: (v) => `Länge ${v}`,
     liveFmt: (v) => `Länge ${v}`,
+    bot: () => 0,
+  },
+  {
+    id: 'paint',
+    name: 'Schleuderklecks',
+    cat: 'ffa',
+    shared: true,
+    rules: 'Eine Scheibe voller Nägel dreht sich, und alle werfen Farbballons darauf. Halten: Der Ballon wächst, der Kreis zeigt, wohin er fliegt. Loslassen: Er fliegt los. Trifft er einen Nagel, platzt er und macht einen großen Klecks. Sonst macht es „Boing“, und er hüpft davon. Die Scheibe dreht sich weiter, während er fliegt: Ziel also vor den Nagel! Je voller der Ballon, desto größer der Klecks. Hältst du ihn zu lange, platzt er dir in der Hand. Ein getroffener Nagel versinkt, woanders kommt ein neuer. Zweimal dreht die Scheibe um. Nach 40 Sekunden gewinnt die größte Farbfläche.',
+    controls: 'Halten = Ballon wächst · Finger schieben = zielen · loslassen = werfen',
+    duration: PAINT.duration,
+    higherBetter: true,
+    worst: 0,
+    unit: '%',
+    rt: paintSim,
+    fmt: (v) => `${String(v).replace('.', ',')} % bemalt`,
+    liveFmt: (v) => `${Math.round(v)} %`,
     bot: () => 0,
   },
   {
@@ -670,8 +689,8 @@ export const MINIGAMES: MinigameDef[] = [
     cat: '2v2',
     shared: true,
     turnBased: true,
-    rules: `Unter einem von drei gleichen Hüten liegt ein Stern. Einer mischt: Er tippt zwei Hüte an, und sie tauschen die Plätze. Der andere passt auf und zeigt am Ende auf einen Hut. Dann wechselt ihr. ${CUPS.rounds} Runden, und jede ist schneller als die davor. Wer mehr Sterne findet, gewinnt. Bei Gleichstand geht es noch höchstens ${CUPS.extra} Runden weiter.`,
-    controls: 'Mischen: zwei Hüte antippen · Suchen: einen Hut antippen',
+    rules: `Unter einem von drei gleichen Hüten liegt ein Stern. Einer mischt: Er tippt schnell Hut um Hut an, und mit jedem Tipp tauschen zwei Hüte die Plätze. Der andere passt auf und zeigt am Ende auf einen Hut. Dann wechselt ihr. ${CUPS.rounds} Runden, und jede ist schneller als die davor. Wer mehr Sterne findet, gewinnt. Bei Gleichstand geht es noch höchstens ${CUPS.extra} Runden weiter.`,
+    controls: 'Mischen: Hut um Hut antippen · Suchen: einen Hut antippen',
     duration: CUPS.duration,
     higherBetter: true,
     worst: 0,
@@ -705,7 +724,7 @@ export const MINIGAMES: MinigameDef[] = [
     name: 'Schaumstoff-Duell',
     cat: '2v2',
     shared: true,
-    rules: 'Ihr steht auf einem Steg, jeder mit einer Schwimmnudel. Ein Stich schiebt den anderen einen Schritt zurück. Wehrst du ihn genau im richtigen Moment ab, muss der Angreifer sogar zwei Schritte zurück. Wehrst du zu früh ab, stehst du kurz offen da. Kleiner Trick: Stechen und sofort abwehren täuscht einen Stich nur an. Wer den anderen zweimal ins Wasser schubst, gewinnt. Ist vorher die Zeit um, zählt, wer öfter geschubst hat, dann, wer weiter vorn steht.',
+    rules: 'Ihr steht auf einem Steg, jeder mit einer Schwimmnudel. Ein Stich schiebt den anderen einen Schritt zurück. Wehrst du ihn ab, taumelt der Angreifer: deine Chance zum Gegenstich! Abwehren ohne Stich geht daneben, dann stehst du offen da, und ein Treffer schiebt dich gleich zwei Schritte zurück. Kleiner Trick: Stechen und sofort abwehren täuscht den Stich nur an und lockt den anderen aus der Deckung. Wer den anderen zweimal ins Wasser schubst, gewinnt. Ist vorher die Zeit um, zählt, wer öfter geschubst hat, dann, wer weiter vorn steht.',
     controls: 'Kurz antippen: links abwehren, rechts stechen',
     duration: FOAM.duration + FOAM.golden,
     higherBetter: true,
@@ -735,23 +754,6 @@ export const MINIGAMES: MinigameDef[] = [
     rt: (teams, rng, diffs) => volleySim(teams, rng, diffs, VOL.duration),
     needsTwoTeams: true,
     liveFmt: (v) => `${v} P.`,
-    bot: () => 0,
-  },
-  {
-    id: 'paint',
-    name: 'Klecks-Duell',
-    cat: '2v2',
-    shared: true,
-    rules: 'Ihr malt mit den Füßen auf ein großes Blatt. Überall, wo du läufst, ist deine Farbe, auch über der des anderen. Läufst du einmal ganz um eine Fläche herum, füllt sie sich von allein. Der Blattrand zählt dabei nicht als Linie. Malt dir jemand über deine Linie, ist der Kreis wieder offen. Wer am Ende mehr vom Blatt hat, gewinnt.',
-    controls: 'Finger ziehen und laufen',
-    duration: PAINT.duration,
-    higherBetter: true,
-    worst: 0,
-    unit: '%',
-    rt: paintSim,
-    needsTwoTeams: true,
-    fmt: (v) => `${String(v).replace('.', ',')} % bemalt`,
-    liveFmt: (v) => `${Math.round(v)} %`,
     bot: () => 0,
   },
 ];
@@ -806,6 +808,7 @@ export const SLOTS: Record<string, Slot[]> = {
   flap: ['ffa', 'duel'],
   snake: ['ffa', 'duel'],
   disc: ['ffa', 'duel'],
+  paint: ['ffa', 'duel'],
   curling: ['ffa', 'duel'],
   // zu zweit gibt es nichts zu bluffen: lebt davon, dass sich mehrere in die Quere kommen
   chests: ['ffa'],
@@ -818,7 +821,6 @@ export const SLOTS: Record<string, Slot[]> = {
   dig: ['duel'],
   foam: ['duel'],
   volley: ['duel'],
-  paint: ['duel'],
   hockey: ['duel', '2v2'],
   row: ['duel', '2v2'],
   tug: ['duel', '2v2'],
@@ -834,8 +836,8 @@ export const SLOTS: Record<string, Slot[]> = {
 };
 export const slotsOf = (m: MinigameDef): Slot[] => SLOTS[m.id] ?? [m.cat];
 
-/** So viele müssen mitspielen: „Jeder gegen jeden“ allein (Schatztruhen, Rüber damit!) braucht drei, 2 gegen 2 vier. Gilt auch im Testmodus. */
-const NEED: Record<Slot, number> = { duel: 2, '1v3': 2, ffa: 3, '2v2': 4 };
+/** So viele müssen mitspielen: „Jeder gegen jeden“ allein (Schatztruhen, Rüber damit!) und „Einer gegen alle“ (Maulwurf-Jagd …) brauchen drei, 2 gegen 2 vier. Gilt auch im Testmodus. */
+export const NEED: Record<Slot, number> = { duel: 2, '1v3': 3, ffa: 3, '2v2': 4 };
 export const fitsPlayers = (m: MinigameDef, players: number) => !SLOTS[m.id] || SLOTS[m.id].some((s) => players >= NEED[s]);
 
 /** Kategorie einer Aufstellung */

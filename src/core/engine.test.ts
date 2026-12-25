@@ -1063,7 +1063,7 @@ describe('Kategorien', () => {
     expect(duel).toContain('rps');
     expect(duel).toContain('hockey');
     // Reine Duelle: nur, wenn genau zwei gegeneinander spielen
-    for (const g of ['memory', 'cups', 'dig', 'foam', 'volley', 'paint']) {
+    for (const g of ['memory', 'cups', 'dig', 'foam', 'volley']) {
       expect(duel).toContain(g);
       expect([...ffa, ...two, ...one]).not.toContain(g);
     }
@@ -1073,7 +1073,7 @@ describe('Kategorien', () => {
     expect(one).not.toContain('reaction');
     expect([...one].sort()).toEqual(['decoy', 'frost', 'mole', 'pillow', 'pinball', 'statue']);
     expect(two).toEqual(expect.arrayContaining(['lift', 'lamp', 'seesaw']));
-    for (const g of ['flap', 'snake', 'disc']) {
+    for (const g of ['flap', 'snake', 'disc', 'paint']) {
       expect(duel).toContain(g);
       expect(ffa).toContain(g);
       expect([...two, ...one]).not.toContain(g);
@@ -1126,6 +1126,18 @@ describe('Ruder-Rennen', () => {
 });
 
 describe('Lichtspur', () => {
+  it('Ergebnis ist die echte Fahrzeit, nicht die volle Rundenzeit', async () => {
+    const { trailSim } = await import('../minigames/rt/trailSim');
+    const { makeRng } = await import('./rng');
+    for (let seed = 1; seed <= 8; seed++) {
+      const sim = trailSim([['a'], ['b']], makeRng(seed), { a: 'easy', b: 'hard' }, 45000);
+      let n = 0;
+      for (; n < 45 * 30 + 10 && !sim.done(); n++) sim.step(1 / 30, {}, new Set(['a', 'b']));
+      const v = Object.values(sim.scores());
+      expect(Math.max(...v)).toBeLessThanOrEqual(n / 30 + 0.2);
+      expect(Math.max(...v) - Math.min(...v)).toBeLessThan(4);
+    }
+  });
   it('Bots fahren eine Weile, Crash beendet das Spiel, schwer schlägt leicht meistens', async () => {
     const { trailSim } = await import('../minigames/rt/trailSim');
     const { makeRng } = await import('./rng');

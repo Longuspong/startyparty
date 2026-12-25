@@ -189,8 +189,11 @@ export function trailSim(teams: string[][], rng: Rng, diffs: Record<string, Diff
     },
     scores() {
       const out: Record<string, number> = {};
-      const end = Math.min(t, duration / 1000);
-      for (const r of riders) out[r.id] = Math.round((r.alive ? Math.max(end, duration / 1000) : r.out) * 10) / 10;
+      const sec = (v: number) => Math.round(v * 10) / 10;
+      for (const r of riders) if (!r.alive) out[r.id] = sec(r.out);
+      // Wer noch fährt, bekommt die echte Fahrzeit, aber immer etwas mehr als der zuletzt Ausgeschiedene
+      const last = Math.max(0, ...Object.values(out));
+      for (const r of riders) if (r.alive) out[r.id] = Math.max(sec(Math.min(t, duration / 1000)), sec(last + 0.1));
       return out;
     },
   };

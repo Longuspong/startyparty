@@ -16,6 +16,8 @@ const GAP = 1.5;
 const PULL_H = 3.4;
 /** Sichtbare Höhe (Meter) am Seil */
 const VIEW_H = 6.6;
+/** Duell: Bis zu diesem Abstand (Meter) bleiben beide im Bild. Ist der andere weiter weg, geht die Kamera wieder nah an die eigene Figur (seine Höhe steht oben in der Leiste) */
+const BOTH = 6.5;
 /** So lange (s) fährt die Kamera nach dem Start von der Übersicht zur eigenen Figur */
 const ZOOM_IN = 0.9;
 const SLIDE_MAX = 7;
@@ -32,7 +34,7 @@ export const climb: MgStart = (ctx) => {
   const H = CLIMB.height;
   const ropeX = (id: string) => (ids.indexOf(id) - (ids.length - 1) / 2) * GAP;
 
-  const st = new Stage3D(ctx.root, { bg: '#a8dcf7', fog: [14, 40], shadow: 10, fov: 40 });
+  const st = new Stage3D(ctx.root, { shadow: 10, fov: 40 });
   const sc = st.scene;
   side(st, 'zelt', { back: 0.5, tall: H + 7, front: 3 });
   const fx = new Particles();
@@ -288,7 +290,9 @@ export const climb: MgStart = (ctx) => {
     const over_ = { x: 0, y: lead + 1, d: distFor(VIEW_H, allW) };
     if (me && ids.length === 2) {
       const oh = climbers.get(ids.find((id) => id !== me)!)!.shown;
-      want = { x: 0, y: (h + oh) / 2 + 1, d: distFor(Math.max(VIEW_H, Math.abs(h - oh) + 3.2), allW) };
+      const far = THREE.MathUtils.smoothstep(Math.abs(oh - h), BOTH, BOTH + 3);
+      const gap = THREE.MathUtils.clamp(oh - h, -BOTH, BOTH) * (1 - far);
+      want = { x: 0, y: h + gap / 2 + 1, d: distFor(Math.max(VIEW_H, Math.abs(gap) + 3.2), allW) };
     } else if (me) {
       const k = THREE.MathUtils.smoothstep(tg, 0, ZOOM_IN);
       const own = { x: ropeX(me) * (aspect < 0.8 ? 1 : 0.6), y: h + 1, d: distFor(VIEW_H, 0) };

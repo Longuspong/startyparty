@@ -4,10 +4,12 @@ import type { RtInput } from './rt/types';
  * Virtueller Joystick (linke Bildschirmhälfte, erscheint dort, wo der Daumen aufsetzt)
  * und ein großer Aktionsknopf rechts. Ohne Beschriftung gibt es keinen Knopf, dann gehört die ganze Fläche dem Daumen.
  * Am Computer: WASD/Pfeiltasten und Leertaste.
+ * follow: Nur die Richtung zählt. Der Kreis wandert dem Daumen hinterher (Umlenken geht so ohne langen Rückweg),
+ * die ganze untere Fläche ist zum Lenken da, und jede Bewegung geht sofort raus.
  */
-export function joystick(root: HTMLElement, label: string, send: (i: RtInput) => void) {
+export function joystick(root: HTMLElement, label: string, send: (i: RtInput) => void, o: { follow?: boolean } = {}) {
   const wrap = document.createElement('div');
-  wrap.className = label ? 'joy' : 'joy solo';
+  wrap.className = `joy${label ? '' : ' solo'}${o.follow ? ' wide' : ''}`;
   wrap.innerHTML = `<div class="joyzone"><div class="joybase" hidden><div class="joyknob"></div></div><span class="joyhint">Hier ziehen</span></div><button class="joybtn"><span>${label}</span><i></i></button>`;
   root.append(wrap);
   const zone = wrap.querySelector<HTMLElement>('.joyzone')!;
@@ -20,7 +22,7 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
   let pid: number | null = null;
   let ox = 0;
   let oy = 0;
-  const R = 55;
+  const R = o.follow ? 40 : 55;
   const keys = new Set<string>();
 
   zone.addEventListener('pointerdown', (e) => {
@@ -41,6 +43,13 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
     let dx = e.clientX - ox;
     let dy = e.clientY - oy;
     const l = Math.hypot(dx, dy);
+    if (l > R && o.follow) {
+      ox += dx - (dx / l) * R;
+      oy += dy - (dy / l) * R;
+      const r = zone.getBoundingClientRect();
+      base.style.left = `${ox - r.left}px`;
+      base.style.top = `${oy - r.top}px`;
+    }
     if (l > R) {
       dx = (dx / l) * R;
       dy = (dy / l) * R;
@@ -48,6 +57,7 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     st.x = dx / R;
     st.y = -dy / R;
+    if (o.follow && performance.now() - lastAt > 25) flush();
   });
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
@@ -116,6 +126,8 @@ export function joystick(root: HTMLElement, label: string, send: (i: RtInput) =>
   let lastCharge = -1;
 
   return {
+    /** Was der Daumen gerade sagt (schon bevor der Host es weiß) */
+    now: st as Readonly<RtInput>,
     /** Ladezustand des Knopfs (0..1) */
     charge(v: number) {
       // Nur bei sichtbarer Änderung neu zeichnen (sonst malt das Handy den Knopf in jedem Bild neu)

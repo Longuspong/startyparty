@@ -91,6 +91,14 @@ describe('Neue Team-Spiele: Bots', () => {
     expect(fit(3)).toContain('chests');
     expect(fit(2)).toContain('hockey');
   });
+  it('Einer gegen alle (z. B. Maulwurf-Jagd) gibt es nicht zu zweit, auch nicht unter „Alle“', () => {
+    const one = MINIGAMES.filter((m) => slotsOf(m).every((s) => s === '1v3'));
+    expect(one.map((m) => m.id).sort()).toEqual(['decoy', 'frost', 'mole', 'pillow', 'pinball', 'statue']);
+    for (const m of one) {
+      expect(fitsPlayers(m, 2), m.id).toBe(false);
+      expect(fitsPlayers(m, 3), m.id).toBe(true);
+    }
+  });
 });
 
 describe('Falsche Ente', () => {
