@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc | buch
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc | buch | regeln
 
 class Wire:
 	var delay := 0.0
@@ -37,6 +37,9 @@ func _ready() -> void:
 		_disc(a[1] if a.size() > 1 else "")
 	if what in ["buch", "alle"]:
 		_buch()
+	if what in ["regeln", "alle"]:
+		RegelTest.ready(ok)
+		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
 	print("%s: %s" % [what, "alles gut" if fails == 0 else "%d Fehler" % fails])
 	get_tree().quit(1 if fails else 0)
 

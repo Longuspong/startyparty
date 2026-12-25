@@ -17,8 +17,8 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 ## Reihenfolge
 
 1. Partie per Code zwischen App und Browser (fertig, Probe 9)
-2. Regeln: `src/core` (Ablauf, Bretter, Bots, Bonuspokal) nach GDScript. Gleicher Startwert, gleiche Partie wie in der Web-Version. „Bereit“ von Anfang an mit Test.
-3. Brett, Figuren, Würfeln, Laden, Schummelhummel, Mister Konfetti, Warteraum
+2. Regeln: `src/core` (Ablauf, Bretter, Bots, Bonuspokal) nach GDScript (fertig, `regeln/`). Gleicher Startwert, gleiche Partie wie in der Web-Version, „Bereit“ hat eigene Tests. In der App sieht man davon erst mit Schritt 3 etwas.
+3. Partie übers Netz (jeder bekommt nur `Partie.visible_to()`), Brett, Figuren, Würfeln, Laden, Schummelhummel, Mister Konfetti, Warteraum
 4. Minispiele in Gruppen, jede Gruppe kommt als App zum Testen
 5. Webexport löst die Web-Version auf der bisherigen Adresse ab, erst wenn Ronny es sagt
 

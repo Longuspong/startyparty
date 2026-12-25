@@ -3,7 +3,10 @@
 G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=$(mktemp -d)
 $G --headless --path . --import > "$T/import.txt" 2>&1
 # Rechenteile mit gedachtem Netz, Kreiselwurf gegen Zahlen aus der Web-Version
-for t in hockey ice disc buch; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done; wait
+for t in hockey ice disc buch; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+# Spielregeln: dieselben Partien wie in der Web-Version, und passen die Daten noch zu ihr?
+for k in 0 1 2; do timeout 60 $G --headless --path . res://test/sims.tscn -- regeln $k 3 > "$T/regeln-$k.txt" 2>&1 & done
+[ -d ../node_modules ] && (cd .. && node godot/test/partien.mjs --pruefen > "$T/regeldaten.txt" 2>&1) & wait
 # Je zwei Programme, die sich über das Netz finden und gegeneinander spielen: Spiel und künstliche Netzqualität
 i=0
 for k in "hockey 0" "ice 2" "disc 1"; do
@@ -20,5 +23,5 @@ if [ -x $B ]; then
 	timeout 55 $G --headless --path . -- demo=absage:x handy=c-ab port=80 > "$T/code-ab.txt" 2>&1 &
 fi
 wait
-grep -h "FEHLER\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Weggang\|Sammelbericht\|^\[absage" "$T"/*.txt
+grep -h "FEHLER\|^Regeln:\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Weggang\|Sammelbericht\|^\[absage" "$T"/*.txt
 rm -r "$T"
