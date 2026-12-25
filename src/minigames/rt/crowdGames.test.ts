@@ -5,7 +5,7 @@ import { MG_BY_ID } from '../defs';
 import { FLAP, flapBot, flapBotAt, flapCourse, flapDist, flapScore, flapStep, inGate, newBird } from '../sims/flap';
 import { courseOf, DISC, discBot, discFly, discScore, discThrow, strokeOf, throwOf, type Pt } from '../sims/disc';
 import { HEAD, SN, SNAKE, SS, packXZ, snakeSim, thick, unpackXZ } from './snakeSim';
-import { areas, creep, jolt, newSheet, packCells, PAINT, paintSim, spray, turnAt, unpackCells } from './paintSim';
+import { areas, BST, creep, newSheet, packCells, PAINT, paintSim, PST, readPaint, splat, turnAt, unpackCells, type PaintView } from './paintSim';
 import { cleanInput, type RtInput } from './types';
 
 const go = (x: number, y: number, b = false): RtInput => ({ x, y, b });
@@ -321,34 +321,34 @@ describe('Kreiselwurf', () => {
 });
 
 describe('Schleuderklecks', () => {
-  const input = (y: number, b: boolean) => cleanInput({ x: 0, y, b });
-  /** Einfacher Spieler: malt, bis der Tank leer ist, und lässt dann los, bis er wieder voll ist */
-  type Way = (t: number, tank: number, me: { rest: boolean }) => { y: number; b: boolean };
-  const cycle =
-    (r: (t: number) => number): Way =>
-    (t, tank, me) => {
-      if (tank <= 0.001) me.rest = true;
-      if (tank > 0.97) me.rest = false;
-      return { y: r(t), b: !me.rest };
-    };
-  const mid = cycle((t) => 0.6 + 0.18 * Math.sin(t / 900));
-  /** Spart vor dem Ruck Farbe und malt dann in die Mitte */
-  const star: Way = (t, tank, me) => {
-    const left = ((PAINT.jolts.find((j) => j > t) ?? 1e9) - t) / 1000;
-    return left < 2.9 ? { y: 0.19, b: true } : left < 4.9 ? { y: 0.24, b: false } : mid(t, tank, me);
+  type Way = (v: PaintView, t: number, held: number, me: { until: number; r: () => number }) => { b: boolean; x: number; y: number };
+  /** Hält so lange (Sekunden) und wirft dann auf den ersten Nagel, sd daneben. lead = zielt vor den Nagel, sonst genau darauf */
+  const thrower = (hold: number, sd: number, lead = true): Way => (v, t, held, me) => {
+    if (t < me.until) return { b: false, x: 0, y: 0 };
+    if (held < hold || !v.nails.length) return { b: true, x: 0, y: 0 };
+    me.until = t + 700;
+    const q = v.nails[Math.floor(Math.abs(me.r()) * 997) % v.nails.length];
+    const a = lead ? 0 : turnAt(t) - turnAt(t + PAINT.fly);
+    return { b: false, x: q.x * Math.cos(a) - q.y * Math.sin(a) + me.r() * sd, y: q.x * Math.sin(a) + q.y * Math.cos(a) + me.r() * sd };
   };
-  const duel = (ways: Way[]) => {
+  const duel = (ways: Way[], seed = 1) => {
     const ids = ['a', 'b', 'c', 'd'].slice(0, ways.length);
-    const sim = paintSim(ids.map((i) => [i]), makeRng(1), {}, PAINT.duration);
-    const me = ids.map(() => ({ rest: false }));
+    const sim = paintSim(ids.map((i) => [i]), makeRng(seed), {}, PAINT.duration);
+    const g = makeRng(seed + 99);
+    const me = ids.map(() => ({ until: 0, r: () => g.gauss(0, 1) }));
     while (!sim.done()) {
       const s = sim.snap();
-      const inp = Object.fromEntries(ids.map((id, i) => [id, ways[i](s.t, s.p[id][1], me[i])] as const).map(([id, q]) => [id, input(q.y, q.b)]));
-      sim.step(1 / 30, inp, new Set());
+      const v = readPaint(s.w);
+      sim.step(1 / 30, Object.fromEntries(ids.map((id, i) => [id, cleanInput(ways[i](v, s.t, s.p[id][4], me[i]))])), new Set());
     }
     return sim.scores();
   };
-  it('Blatt packen und auspacken', () => {
+  const mean = (ways: Way[], games = 6) => {
+    const out: Record<string, number> = {};
+    for (let k = 1; k <= games; k++) for (const [id, v] of Object.entries(duel(ways, k * 11))) out[id] = (out[id] ?? 0) + v / games;
+    return out;
+  };
+  it('Blatt packen und auspacken, Nägel und Ballons mitschicken', () => {
     const r = makeRng(3);
     const c = Uint8Array.from({ length: PAINT.rings * PAINT.spokes }, () => r.int(0, 4));
     const d = new Uint8Array(c.length);
@@ -356,61 +356,86 @@ describe('Schleuderklecks', () => {
     unpackCells(p, 0, d);
     expect([...d]).toEqual([...c]);
     expect(JSON.stringify(p).length).toBeLessThan(2700);
+    const v = readPaint([1, 2, 3, 4, 1, 7, 0.5, -0.25, 900, 1, 2, 0.1, 0.2, 0.75, 1200, 1, 42]);
+    expect(v).toEqual({ pct: [1, 2, 3, 4], nails: [{ id: 7, x: 0.5, y: -0.25, at: 900 }], balls: [{ who: 2, x: 0.1, y: 0.2, size: 0.75, at: 1200, st: 1 }], cells: 16 });
+    expect(readPaint([0, 0, 0, 0, 0, 0]).cells).toBe(-1);
   });
-  it('das Blatt dreht sich immer weiter, nach dem Ruck schneller, am Ende rollt es aus', () => {
-    const v = (t: number) => (turnAt(t + 50) - turnAt(t)) / 0.05;
-    for (let t = 0; t < PAINT.play; t += 50) expect(v(t)).toBeGreaterThan(1);
-    expect(v(PAINT.jolts[0] + 50)).toBeGreaterThan(v(PAINT.jolts[0] - 100) * 2.5);
-    expect(v(PAINT.duration - 200)).toBeLessThan(0.05);
+  it('die Scheibe dreht sich, kehrt zweimal weich um und rollt am Ende aus', () => {
+    const v = (t: number) => (turnAt(t + 10) - turnAt(t)) / 0.01;
+    for (const [at, w] of PAINT.turns) expect(v(at + 2000)).toBeCloseTo(w, 2);
+    for (let t = 0; t < PAINT.duration; t += 50) expect(Math.abs(v(t + 50) - v(t))).toBeLessThan(0.2);
+    expect(v(PAINT.duration - 200)).toBeCloseTo(0, 5);
   });
-  it('frische Farbe läuft nach außen, und wer zuletzt malt, liegt oben', () => {
-    const s = newSheet();
-    spray(s, 0.5, 0, 0.5, 6.28, 1, 2);
-    const one = areas(s.c)[0];
-    for (let i = 0; i < 8; i++) creep(s);
-    expect(areas(s.c)[0]).toBeGreaterThan(one * 1.15);
-    expect(areas(s.c)[0]).toBeLessThan(one * 2);
-    spray(s, 0.5, 0, 0.5, 6.28, 2, 2);
-    expect(areas(s.c)[1]).toBeCloseTo(one, 0);
+  it('ein Ballon platzt nur auf einem Nagel: Dann gibt es Farbe, der Nagel versinkt, und woanders kommt ein neuer', () => {
+    for (const miss of [false, true]) {
+      const sim = paintSim([['a'], ['b']], makeRng(5), {}, PAINT.duration);
+      const run = (sec: number, i: { b: boolean; x: number; y: number }) => {
+        for (let k = 0; k < sec * 30; k++) sim.step(1 / 30, { a: cleanInput(i) }, new Set());
+        return readPaint(sim.snap().w);
+      };
+      const all = run(0.6, { b: true, x: 0, y: 0 }).nails;
+      expect(all).toHaveLength(PAINT.nails + 2);
+      // Daneben: die Stelle, die am weitesten von allen Nägeln weg ist
+      let spot = { ...all[0] };
+      if (miss) {
+        let far = 0;
+        for (let x = -0.9; x < 1; x += 0.1) for (let y = -0.4; y < 0.4; y += 0.1) {
+          const d = Math.min(...all.map((q) => Math.hypot(q.x - x, q.y - y)));
+          if (d > far) [far, spot] = [d, { ...spot, x, y }];
+        }
+        expect(far).toBeGreaterThan(0.2);
+      }
+      const v = run(PAINT.fly / 1000 + 0.15, { b: false, x: spot.x, y: spot.y });
+      expect(v.balls).toHaveLength(1);
+      expect(v.balls[0].st).toBe(miss ? BST.boing : BST.splat);
+      expect(v.pct[0] > 2).toBe(!miss);
+      expect(v.nails.some((q) => q.id === all[0].id)).toBe(miss);
+      const later = run(1, { b: false, x: 0, y: 0 });
+      expect(later.nails).toHaveLength(PAINT.nails + 2);
+      expect(later.balls).toHaveLength(0);
+    }
   });
-  it('Ruck: Der Rand wird leer, die Mitte platzt zum Stern, mehr Farbe gibt einen größeren', () => {
-    const burst = (sec: number) => {
+  it('ein voller Ballon gibt einen viel größeren Klecks, zu lange gehalten platzt er in der Hand', () => {
+    const area = (size: number) => {
       const s = newSheet();
-      spray(s, 0.92, 0, 0.92, 6.28, 2, 2);
-      const before = areas(s.c)[1];
-      for (let i = 0; i < 4; i++) spray(s, 0.12 + (i % 2) * 0.1, 0, 0.12 + (i % 2) * 0.1, 6.28, 1, sec / 4);
-      const small = areas(s.c)[0];
-      jolt(s, 0);
-      expect(areas(s.c)[1]).toBeLessThan(before * 0.4);
-      for (let i = 0; i < 24; i++) creep(s);
-      return areas(s.c)[0] / small;
+      splat(s, 0.5, 1, size, 1, 1, makeRng(2).next);
+      const at = areas(s.c)[0];
+      while (creep(s, 1));
+      expect(areas(s.c)[0]).toBeGreaterThan(at * 1.02);
+      return areas(s.c)[0];
     };
-    expect(burst(6)).toBeGreaterThan(4);
-    expect(burst(6)).toBeGreaterThan(burst(0.5) * 1.3);
-    // Ohne Farbe in der Mitte kein Stern
-    const s = newSheet();
-    jolt(s, 0);
-    expect(areas(s.c)).toEqual([0, 0, 0, 0]);
+    expect(area(1)).toBeGreaterThan(area(0) * 2.5);
+    expect(area(1)).toBeLessThan(16);
+    const sim = paintSim([['a'], ['b']], makeRng(5), {}, PAINT.duration);
+    const hold = (sec: number, b = true) => {
+      for (let k = 0; k < sec * 30; k++) sim.step(1 / 30, { a: { x: 0, y: 0, b } }, new Set());
+      return sim.snap().p.a[3];
+    };
+    expect(hold(PAINT.pop - 0.2)).toBe(PST.hold);
+    expect(hold(0.4)).toBe(PST.mess);
+    // Wer einfach weiter drückt, bekommt keinen neuen
+    expect(hold(PAINT.mess / 1000 + 1)).toBe(PST.idle);
+    hold(0.1, false);
+    expect(hold(0.2)).toBe(PST.hold);
   });
-  it('nur gedrückt halten verliert, Farbe für die Mitte sparen lohnt sich, nur am Rand malen nicht', () => {
-    const hold: Way = () => ({ y: 0.6, b: true });
-    const rim = cycle(() => 0.9);
-    let r = duel([hold, mid]);
-    expect(r.b).toBeGreaterThan(r.a * 3);
-    // Beide mit demselben Endspurt, nur einer spart vorher für die Sterne
-    const sprint = cycle((t) => 0.75 + 0.13 * Math.sin(t / 800));
-    const [a, b] = [star, mid].map((w): Way => (t, tank, me) => (t > PAINT.jolts[2] + 300 ? sprint : w)(t, tank, me));
-    r = duel([a, b]);
-    const back = duel([b, a]);
+  it('ein ganz kurzer Tipp kommt auch an', () => {
+    const sim = paintSim([['a'], ['b']], makeRng(5), {}, PAINT.duration);
+    sim.step(1 / 30, { a: { x: 0, y: 0, b: true } }, new Set());
+    sim.step(1 / 30, { a: { x: 0.2, y: 0.1, b: false } }, new Set());
+    expect(readPaint(sim.snap().w).balls).toMatchObject([{ who: 0, x: 0.2, y: 0.1 }]);
+  });
+  it('Vorhalten, gutes Zielen und volle Ballons lohnen sich', () => {
+    let r = mean([thrower(1, 0.05), thrower(1, 0.05, false)]);
+    expect(r.a).toBeGreaterThan(r.b * 1.8);
+    r = mean([thrower(1, 0.05), thrower(1, 0.13)]);
     expect(r.a).toBeGreaterThan(r.b * 1.2);
-    expect(back.b).toBeGreaterThan(back.a * 1.2);
-    r = duel([rim, star]);
-    expect(r.b).toBeGreaterThan(r.a * 1.5);
+    r = mean([thrower(1, 0.08), thrower(0.1, 0.08)]);
+    expect(r.a).toBeGreaterThan(r.b * 1.1);
   });
   it('jeder Platz ist gleich gut: Wer dasselbe tut, bekommt ungefähr dasselbe', () => {
     for (const k of [2, 3, 4]) {
-      const v = Object.values(duel(Array.from({ length: k }, () => mid)));
-      expect(Math.max(...v) - Math.min(...v), `zu ${k}`).toBeLessThan(6);
+      const v = Object.values(mean(Array.from({ length: k }, () => thrower(0.8, 0.08)), 16));
+      expect(Math.max(...v) - Math.min(...v), `zu ${k}`).toBeLessThan(9);
     }
   });
   it('Bots: beide Seiten gewinnen mal, stärkere öfter, und am Ende steht das Bild still', () => {
@@ -423,7 +448,7 @@ describe('Schleuderklecks', () => {
         sim.step(1 / 30, {}, bots);
         const s = sim.snap();
         expect(s.w[0] + s.w[1] + s.w[2] + s.w[3]).toBeLessThan(100.5);
-        if (s.t < PAINT.play + 100) held = JSON.stringify(sim.scores());
+        if (s.t < PAINT.play + 1700) held = JSON.stringify(sim.scores());
       }
       expect(JSON.stringify(sim.scores())).toBe(held);
       return sim.scores();

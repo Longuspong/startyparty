@@ -7,7 +7,7 @@ import { around } from './backdrop';
 import { figure } from './kit3d';
 import { colorOf, hudTop, nameTag, ring, sender } from './pad';
 import { rawSnap, sampleSnap } from './rt/interp';
-import { creep, flowing, jolt, newSheet, PAINT, PTW, seatOf, spray, turnAt, unpackCells } from './rt/paintSim';
+import { BST, newSheet, PAINT, PST, reachOf, readPaint, seatOf, sizeOf, turnAt, unpackCells, type Nail } from './rt/paintSim';
 import { Particles, Stage3D } from './stage3d';
 import type { RtInput } from './rt/types';
 import type { MgStart } from './types';
@@ -15,8 +15,10 @@ import type { MgStart } from './types';
 /** Halbmesser des Blatts in der Welt */
 const R = 4.6;
 const TOP = 0.3;
-/** Wie viele Striche der Tankring um eine Düse hat */
-const DOTS = 12;
+/** So weit über dem Finger liegt das Ziel, damit man es sieht (Pixel) */
+const LIFT = 58;
+/** So hoch halten sie den Ballon */
+const HAND = 1.75;
 const TITLES = ['Frühling im Mixer', 'Pizza mit Rückenwind', 'Sonntag in der Waschmaschine', 'Pfütze mit Ehrgeiz', 'Regenbogen hat Schluckauf', 'Torte nach der Party', 'Karussell um drei Uhr', 'Socke sucht Socke'];
 
 /** Schleuderklecks: Darstellung der Host-Simulation (siehe rt/paintSim.ts) */
@@ -25,12 +27,12 @@ export const paint: MgStart = (ctx) => {
   const mine = ids.indexOf(ctx.me);
   const n = ids.length;
   const colors = ids.map((id) => colorOf(ctx, id));
-  const st = new Stage3D(ctx.root, { shadow: 9, pad: mine >= 0 ? 1 : 0, top: 44 });
+  const st = new Stage3D(ctx.root, { shadow: 9, pad: mine >= 0 ? 0.6 : 0, top: 44 });
   const sc = st.scene;
   around(st, 'wiese', R + 1.3, R + 1.8, { reach: 5, gap: 0.3, seed: 8, turned: true });
   const fx = new Particles();
   sc.add(fx.group);
-  // Tisch und Düsen drehen sich so, dass jeder unten sitzt
+  // Tisch und Plätze drehen sich so, dass jeder unten sitzt
   const world = new THREE.Group();
   world.rotation.y = mine > 0 ? -seatOf(mine, n) - Math.PI / 2 : 0;
   sc.add(world);
@@ -81,7 +83,27 @@ export const paint: MgStart = (ctx) => {
   paper.receiveShadow = true;
   disc.position.y = TOP;
   disc.add(paper);
-  world.add(disc, m(cyl(0.12, 0.14, 0.1, 14), '#c9ccd8', 0, TOP + 0.03, 0));
+  world.add(disc);
+  // Kerben am Rand der Scheibe und Pfeile auf dem Tisch: So sieht man auch ohne Farbe, wie herum es geht
+  disc.add(bake(new THREE.Group().add(...Array.from({ length: 24 }, (_, i) => m(cyl(0.055, 0.055, 0.05, 8), '#d9b98a', Math.cos((i / 24) * Math.PI * 2) * (R + 0.02), 0, Math.sin((i / 24) * Math.PI * 2) * (R + 0.02), { shadow: false })))));
+  const arrow = new THREE.Shape([new THREE.Vector2(-0.12, -0.17), new THREE.Vector2(0.06, 0), new THREE.Vector2(-0.12, 0.17), new THREE.Vector2(0.02, 0.17), new THREE.Vector2(0.2, 0), new THREE.Vector2(0.02, -0.17)]);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: '#ffe9c4', transparent: true, side: THREE.DoubleSide });
+  const arrowGeo = new THREE.ShapeGeometry(arrow);
+  const ways = [1, -1].map((way) => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 12; i++) {
+      const k = new THREE.Group();
+      const a = new THREE.Mesh(arrowGeo, arrowMat);
+      a.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+      a.scale.x = way;
+      a.position.set(R + 0.27, 0.275, 0);
+      k.rotation.y = (i / 12) * Math.PI * 2;
+      k.add(a);
+      g.add(k);
+    }
+    world.add(g);
+    return g;
+  });
   let moving = true;
   const draw = (dt: number) => {
     if (!moving) return;
@@ -100,47 +122,110 @@ export const paint: MgStart = (ctx) => {
     tex.needsUpdate = true;
   };
 
-  // Mitte und Rand: feine Linien, vor dem Ruck leuchten sie
-  const core = ring(R * PAINT.core - 0.05, SUN, 0.1);
-  const rim = new THREE.Mesh(new THREE.RingGeometry(R * PAINT.rim, R, 96), new THREE.MeshBasicMaterial({ color: '#ef476f', transparent: true, opacity: 0, depthWrite: false }));
-  rim.rotation.x = -Math.PI / 2;
-  const edge = ring(R * PAINT.rim - 0.03, INK, 0.06);
-  core.position.y = edge.position.y = rim.position.y = TOP + 0.03;
-  world.add(core, rim, edge);
-  const glowOf = (o: THREE.Mesh) => o.material as THREE.MeshBasicMaterial;
+  // ---------- Nägel: Sie stecken in der Scheibe und fahren heraus ----------
+  const spike = bake(new THREE.Group().add(m(cyl(0.31, 0.34, 0.08, 20), INK, 0, 0.03, 0), m(cyl(0.23, 0.25, 0.08, 18), '#ffc928', 0, 0.08, 0, lit('#ffc928', 0.3)), m(cyl(0.05, 0.15, 1.15, 12), INK, 0, 0.62, 0), m(cyl(0.015, 0.105, 1.2, 12), '#c9d2e3', 0, 0.68, 0.03, lit('#c9d2e3', 0.35))));
+  const pins = Array.from({ length: PAINT.nails + 4 + PAINT.extra }, () => {
+    const g = new THREE.Group();
+    g.add(spike.clone());
+    // Wo er gleich ist: Das hilft, bis man es heraushat
+    const soon = ring(0.24, colors[Math.max(0, mine)], 0.1, 0.8);
+    soon.visible = false;
+    g.visible = false;
+    disc.add(g);
+    world.add(soon);
+    return { g, soon, id: -1, gone: 0 };
+  });
 
-  // ---------- Wer malt: Figur am Rand, Arm und Düse mit Tankring ----------
+  // ---------- Ballons ----------
+  const skin = new THREE.SphereGeometry(0.5, 20, 14);
+  const makeBalloon = (c: string) => {
+    const g = new THREE.Group();
+    const body = m(skin, c, 0, 0, 0, lit(c, 0.28));
+    body.scale.set(1, 1.12, 1);
+    const shine = m(skin, '#ffffff', -0.17, 0.32, -0.2, { shadow: false, ...lit('#ffffff', 0.7) });
+    shine.scale.set(0.2, 0.12, 0.28);
+    g.add(body, shine, m(cyl(0.02, 0.12, 0.14, 8), c, 0, -0.6, 0, { shadow: false, ...lit(c, 0.2) }));
+    g.visible = false;
+    world.add(g);
+    return g;
+  };
+  const wide1 = (size: number) => 0.55 + 0.75 * size;
+
+  // ---------- Wer wirft: Figur am Rand, über dem Kopf wächst der Ballon ----------
   const seats = ids.map((id, i) => {
     const a = seatOf(i, n);
     const g = new THREE.Group();
     // x zeigt in der Gruppe von der Mitte nach außen
     g.rotation.y = a;
     const f = figure(ctx.players[id].char, 0.95);
-    f.g.position.set(R + 0.85, 0.05, 0);
+    f.g.position.set(R + 0.95, 0.05, 0);
     f.g.rotation.y = -Math.PI / 2;
-    const arm = m(box(1, 0.1, 0.13), '#ffffff', 0, TOP + 0.62, 0, { shadow: false });
-    const head = new THREE.Group();
-    head.add(bake(new THREE.Group().add(m(cyl(0.3, 0.3, 0.34, 20), colors[i], 0, 0.62, 0, lit(colors[i], 0.2)), m(cyl(0.17, 0.17, 0.05, 16), '#ffffff', 0, 0.81, 0, lit('#ffffff', 0.3)), m(cyl(0.12, 0.06, 0.24, 12), INK, 0, 0.34, 0))));
-    const dots = Array.from({ length: DOTS }, (_, k) => {
-      const q = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.53, 4, 1, Math.PI / 2 - ((k + 0.94) / DOTS) * Math.PI * 2, ((Math.PI * 2) / DOTS) * 0.8), new THREE.MeshBasicMaterial({ color: colors[i], side: THREE.DoubleSide }));
-      q.rotation.x = -Math.PI / 2;
-      q.position.y = 0.8;
-      head.add(q);
-      return q;
-    });
-    const back = new THREE.Mesh(new THREE.CircleGeometry(0.58, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }));
-    back.rotation.x = -Math.PI / 2;
-    back.position.y = 0.5;
-    head.add(back);
-    // Der Strahl: ein flacher Klecks unter der Düse
-    const jet = m(cyl(PAINT.brush * R * 1.25, PAINT.brush * R * 1.45, 0.05, 18), colors[i], 0, 0.05, 0, { shadow: false, ...lit(colors[i], 0.3) });
-    head.add(jet);
-    head.position.y = TOP;
+    // Wer zu lange hält, ist von oben bis unten bekleckert
+    const mess = new THREE.Group();
+    for (let k = 0; k < 7; k++) {
+      const b = m(skin, colors[i], Math.cos(k * 2.4) * 0.36, 0.35 + (k % 4) * 0.32, Math.sin(k * 2.4) * 0.36, { shadow: false, ...lit(colors[i], 0.3) });
+      b.scale.setScalar(0.42 + (k % 3) * 0.14);
+      mess.add(b);
+    }
+    mess.position.copy(f.g.position);
+    mess.visible = false;
     const tag = nameTag(ctx, id, n > 2 && i !== mine ? 0.42 : 0.5);
-    g.add(f.g, arm, head, tag);
+    g.add(f.g, mess, tag);
     world.add(g);
-    return { id, i, a, g, f, arm, head, dots, jet, tag, r: 0.6, empty: 0 };
+    const hand = new THREE.Vector3(Math.cos(a) * (R + 0.75), HAND, -Math.sin(a) * (R + 0.75));
+    return { id, i, a, g, f, tag, mess, hand, held: makeBalloon(colors[i]), arm: 0, st: PST.idle as number };
   });
+
+  /** Fliegende Ballons: eigene starten sofort, die Landung gibt der Host vor */
+  interface Fly {
+    who: number;
+    /** Stelle auf der Scheibe */
+    x: number;
+    y: number;
+    size: number;
+    from: number;
+    /** Abwurf laut Host, -1 = noch keine Antwort */
+    at: number;
+    st: number;
+    /** Gelandet um (Spielzeit) */
+    hit: number;
+    g: THREE.Group;
+    shade: THREE.Mesh;
+  }
+  const flies: Fly[] = [];
+  const spare: { g: THREE.Group; shade: THREE.Mesh; who: number }[] = [];
+  const launch = (who: number, x: number, y: number, size: number, from: number, at: number) => {
+    const k = spare.findIndex((q) => q.who === who);
+    const got = k >= 0 ? spare.splice(k, 1)[0] : null;
+    const shade = got?.shade ?? new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: INK, transparent: true, opacity: 0.25, depthWrite: false }));
+    if (!got) {
+      shade.rotation.x = -Math.PI / 2;
+      world.add(shade);
+    }
+    flies.push({ who, x, y, size, from, at, st: BST.fly, hit: 0, g: got?.g ?? makeBalloon(colors[who]), shade });
+    seats[who].arm = 1;
+  };
+  /** Stelle der Scheibe um diese Zeit, in der Gruppe des Tisches */
+  const spot = (x: number, y: number, t: number, to: THREE.Vector3) => {
+    const a = turnAt(t);
+    return to.set((x * Math.cos(a) - y * Math.sin(a)) * R, TOP, -(x * Math.sin(a) + y * Math.cos(a)) * R);
+  };
+
+  // Ziel: Der Kreis zeigt, wie nah am Nagel es reicht. Er wächst mit dem Ballon
+  const cross = new THREE.Group();
+  const crossRing = [ring(0.88, INK, 0.24, 1), ring(0.94, '#ffffff', 0.12, 1)];
+  const crossFill = new THREE.Mesh(new THREE.CircleGeometry(0.9, 32), new THREE.MeshBasicMaterial({ color: colors[Math.max(0, mine)], opacity: 0.35 }));
+  crossFill.rotation.x = -Math.PI / 2;
+  const crossDot = [new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), new THREE.MeshBasicMaterial({ color: INK })), new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), new THREE.MeshBasicMaterial({ color: '#ffffff' }))];
+  crossDot.forEach((d) => (d.rotation.x = -Math.PI / 2));
+  [crossFill, ...crossRing, ...crossDot].forEach((o, i) => {
+    (o.material as THREE.MeshBasicMaterial).depthTest = false;
+    (o.material as THREE.MeshBasicMaterial).transparent = true;
+    o.renderOrder = 8 + i;
+    cross.add(o);
+  });
+  cross.visible = false;
+  world.add(cross);
 
   // ---------- Der Rahmen fürs fertige Bild ----------
   const S = R + 0.62;
@@ -186,89 +271,104 @@ export const paint: MgStart = (ctx) => {
   });
 
   st.hud.classList.add('spinhud');
-  const hud = hudTop(st.hud, PAINT.play / 1000, mine >= 0 ? 'Halten malt, schieben bewegt die Düse!' : '');
+  const hud = hudTop(st.hud, PAINT.play / 1000, mine >= 0 ? 'Halten, vor den Nagel zielen, loslassen!' : '');
 
-  // ---------- Eingabe: ein Daumen irgendwo auf dem Bildschirm ----------
-  const own = { y: 0.6, b: false };
+  // ---------- Eingabe: Finger auf die Scheibe, dort landet der Ballon ----------
+  const own = { x: 0, y: 0, b: false };
   let pid: number | null = null;
-  let fromY = 0;
-  let fromR = 0;
-  let sentAt = 0;
+  let at = { x: 0, y: 0 };
+  /** Seit wann der Ballon wächst (performance.now), ab wann der nächste darf */
+  let since = 0;
+  let next = 0;
+  /** In der Hand geplatzt: Erst loslassen, dann weiter */
+  let burst = false;
   let over = false;
-  let begun = false;
-  const out = mine >= 0 ? sender(ctx, (): RtInput => ({ x: 0, y: own.y, b: own.b && !over })) : null;
-  const touch = document.createElement('div');
-  touch.className = 'spinpad';
-  touch.style.setProperty('--c', colors[Math.max(0, mine)]);
-  touch.innerHTML = '<i></i><span><b>Halten und schieben</b><small></small></span><div class="rail"><em>Mitte</em><u></u><em>Rand</em></div>';
-  const [tank, label, note, knob] = ['i', 'b', 'small', 'u'].map((q) => touch.querySelector<HTMLElement>(q)!);
-  /** So viele Pixel führen vom Rand bis in die Mitte */
-  const reach = () => Math.max(90, touch.clientHeight * 0.95);
-  const setR = (r: number) => (own.y = Math.max(PAINT.near, Math.min(PAINT.far, r)));
+  let now = 0;
+  let hits = 0;
+  let missed = 0;
+  let late: ReturnType<typeof setTimeout> | null = null;
+  const out = mine >= 0 ? sender(ctx, (): RtInput => ({ x: own.x, y: own.y, b: own.b && !over })) : null;
+  const ray = new THREE.Raycaster();
+  const flat = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TOP);
+  /** Wo der Ballon landen soll, in der Gruppe des Tisches (1 = Rand der Scheibe) */
+  const aimAt = () => {
+    const r = ctx.root.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((at.x - r.left) / r.width) * 2 - 1, 1 - ((at.y - r.top) / r.height) * 2), st.camera);
+    const p = ray.ray.intersectPlane(flat, new THREE.Vector3());
+    if (!p) return { x: 0, y: 0 };
+    world.worldToLocal(p);
+    const l = Math.max(1, Math.hypot(p.x, p.z) / (R * 0.97));
+    return { x: p.x / l / R, y: -p.z / l / R };
+  };
+  const heldFor = () => (own.b && !burst ? Math.max(0, performance.now() - since) / 1000 : 0);
+  const point = (e: PointerEvent) => (at = { x: e.clientX, y: e.clientY - (e.pointerType === 'mouse' ? 0 : LIFT) });
   const down = (e: PointerEvent) => {
-    if (pid !== null || (e.target as Element).closest?.('button')) return;
+    if (pid !== null || late || over || (e.target as Element).closest?.('button')) return;
     e.preventDefault();
+    if (now <= 0) return;
     pid = e.pointerId;
-    if (!begun) hud.say('', 1);
-    begun = true;
-    [fromY, fromR] = [e.clientY, own.y];
+    point(e);
     own.b = true;
-    vibrate(10);
+    since = Math.max(performance.now(), next);
+    vibrate(8);
     out!.send();
   };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     e.preventDefault();
-    const want = fromR + (e.clientY - fromY) / reach();
-    setR(want);
-    // Am Anschlag sofort wieder zurück können
-    if (want !== own.y) [fromY, fromR] = [e.clientY, own.y];
-    if (performance.now() - sentAt > 30) {
-      sentAt = performance.now();
-      out!.send();
-    }
+    point(e);
+  };
+  const toss = () => {
+    late = null;
+    const size = sizeOf(heldFor());
+    const p = aimAt();
+    // Gezielt wird auf die Stelle der Scheibe, die beim Landen dort ist
+    const a = -turnAt(now + PAINT.fly);
+    own.x = p.x * Math.cos(a) - p.y * Math.sin(a);
+    own.y = p.x * Math.sin(a) + p.y * Math.cos(a);
+    own.b = false;
+    out!.send();
+    if (burst || over) return void (burst = false);
+    next = performance.now() + PAINT.reload;
+    launch(mine, own.x, own.y, size, now, -1);
+    sfx.step();
+    vibrate(18);
+    help?.classList.remove('a');
+    help?.classList.add('b');
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pid) return;
     pid = null;
-    own.b = false;
-    out!.send();
-  };
-  const keys = new Set<string>();
-  const key = (e: KeyboardEvent) => {
-    const k = e.key.toLowerCase();
-    if (![' ', 'arrowup', 'arrowdown', 'w', 's'].includes(k)) return;
-    e.preventDefault();
-    if (e.type === 'keydown') keys.add(k);
-    else keys.delete(k);
-    if (k === ' ') {
-      own.b = keys.has(' ');
-      out!.send();
-    }
+    // Ganz kurz getippt: So lange warten, dass der Host das Drücken sicher mitbekommt
+    const wait = since + 130 - performance.now();
+    if (wait > 0) late = setTimeout(toss, wait);
+    else toss();
   };
   const noGesture = (e: Event) => {
     if (!(e.target as Element).closest?.('button')) e.preventDefault();
   };
   const prevTouch = ctx.root.style.touchAction;
+  let help: HTMLElement | null = null;
   if (mine >= 0) {
-    ctx.root.append(touch);
+    const c = colors[mine];
+    help = document.createElement('div');
+    help.className = 'tosshelp';
+    help.innerHTML = `<div><svg viewBox="0 0 44 44"><ellipse cx="22" cy="18" rx="14" ry="15.500" fill="${c}" stroke="#1d1b26" stroke-width="3"/><path d="M18 34h8l-4-4z" fill="${c}" stroke="#1d1b26" stroke-width="3" stroke-linejoin="round"/><path d="M22 36q-4 3 0 7" fill="none" stroke="#1d1b26" stroke-width="2.500" stroke-linecap="round"/><path d="M14 15q1-5 6-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg><span>Halten<b>Ballon wächst</b></span></div><div><svg viewBox="0 0 44 44"><path d="M22 3l4 11 11-5-5 11 10 5-11 4 3 11-10-6-8 7 0-11-13-2 10-7-7-10 12 3z" fill="${c}" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/><path d="M22 14l3.500 16h-7z" fill="#fff" stroke="#1d1b26" stroke-width="2.500" stroke-linejoin="round"/></svg><span>Loslassen, Nagel treffen<b>Platsch!</b></span></div>`;
+    ctx.root.append(help);
     ctx.root.style.touchAction = 'none';
     ctx.root.addEventListener('pointerdown', down);
     ctx.root.addEventListener('touchstart', noGesture, { passive: false });
     addEventListener('pointermove', move, { passive: false });
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
-    addEventListener('keydown', key);
-    addEventListener('keyup', key);
   }
 
-  let last = -1;
-  let tick = 0;
   let grid = -1;
   let shake = 0;
-  let warned = 0;
+  let told = 0;
   let shown = false;
   const v = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
   st.start((dt, time) => {
     fx.update(dt);
     const buf = ctx.rt.snaps();
@@ -276,101 +376,205 @@ export const paint: MgStart = (ctx) => {
     if (!cur) return;
     const raw = rawSnap(buf, cur.t)!;
     const t = Math.max(0, cur.t);
-    if (last < 0) last = t;
+    now = t;
+    const view = readPaint(raw.w);
+    const end = t >= PAINT.play;
 
-    // Selbst weitermalen, bis das nächste ganze Blatt vom Host kommt
-    const playing = t > last && t < PAINT.play;
-    seats.forEach((s) => {
-      const e = cur.p[s.id];
-      if (playing && e[3]) {
-        const a = seatOf(s.i, n);
-        spray(sheet, s.r, a - turnAt(last), e[0], a - turnAt(t), s.i + 1, (t - last) / 1000);
-        moving = true;
-      }
-      s.r = e[0];
-    });
-    PAINT.jolts.forEach((j, k) => {
-      if (last >= j || t < j) return;
-      jolt(sheet, k);
-      moving = true;
-      if (t - j > 1500) return;
-      shake = 1;
-      sfx.thud();
-      sfx.trophy();
-      vibrate([50, 30, 90]);
-      // Vom Rand spritzt es herunter
-      for (let q = 0; q < 14; q++) {
-        const a = (q / 14) * Math.PI * 2;
-        fx.burst(v.set(Math.cos(a) * R * 0.95, TOP + 0.3, Math.sin(a) * R * 0.95), [colors[q % n], colors[(q + 1) % n]], 3, 5, 9);
-      }
-      if (mine >= 0) hud.say(k === PAINT.jolts.length - 1 ? 'Endspurt: Jetzt hält auch der Rand!' : 'Ruck!', k === PAINT.jolts.length - 1 ? 2600 : 900);
-    });
-    for (let q = Math.floor(last / (1000 / 30)); q < Math.floor(t / (1000 / 30)) && t < PAINT.play; q++)
-      if (flowing(t, ++tick)) {
-        creep(sheet);
-        moving = true;
-      }
-    last = Math.max(last, t);
     // Das neueste ganze Blatt, das schon zu sehen sein darf
     for (let i = buf.length - 1; i >= 0; i--) {
       const s = buf[i].s;
-      if (s.t > cur.t || s.w.length <= PTW.head) continue;
+      if (s.t > cur.t) continue;
       if (s.t <= grid) break;
+      const from = readPaint(s.w).cells;
+      if (from < 0) continue;
       grid = s.t;
-      unpackCells(s.w, PTW.head, sheet.c);
+      unpackCells(s.w, from, sheet.c);
       moving = true;
       break;
     }
     draw(dt);
     disc.rotation.y = turnAt(t);
+    const way = Math.sign(turnAt(t + 40) - turnAt(t - 10)) || 1;
+    ways.forEach((g, k) => {
+      g.visible = !end && (k === 0) === way > 0;
+      g.rotation.y = turnAt(t);
+    });
 
-    // Ansage vor dem Ruck
-    const next = PAINT.jolts.find((j) => j > t);
-    const left = next === undefined ? 99 : (next - t) / 1000;
-    const warn = left < PAINT.warn / 1000;
-    const pulse = 0.5 + 0.5 * Math.sin(time * 12);
-    glowOf(core).opacity = warn ? 0.75 + 0.25 * pulse : 0.55;
-    core.scale.setScalar(warn ? 1 + 0.05 * pulse : 1);
-    glowOf(rim).opacity = warn ? 0.18 + 0.2 * pulse : 0;
-    glowOf(edge).opacity = next === undefined ? 0 : 0.22;
-    const sec = warn ? Math.ceil(left) : 0;
-    if (sec && sec !== warned) {
-      sfx.count();
-      if (mine >= 0) hud.say(`Ruck in ${sec} – die Mitte platzt!`, 1100);
+    // Nägel: neue fahren heraus, getroffene versinken
+    const helping = mine >= 0 && own.b && !burst && hits < 2;
+    const seen = new Map<number, Nail>(view.nails.map((q) => [q.id, q]));
+    for (const p of pins) {
+      const q = seen.get(p.id);
+      if (q) seen.delete(p.id);
+      else if (p.id >= 0) {
+        p.gone += dt * 7;
+        p.g.scale.y = Math.max(0.01, 1 - p.gone);
+        if (p.gone < 1) continue;
+        p.id = -1;
+        p.g.visible = p.soon.visible = false;
+      }
+      if (!q) continue;
+      const u = Math.min(1, (t - q.at) / PAINT.rise);
+      p.g.scale.y = end ? Math.max(0.01, p.g.scale.y - dt * 5) : Math.max(0.01, u < 1 ? u * (1 + Math.sin(u * Math.PI) * 0.6) : 1);
+      p.g.visible = p.g.scale.y > 0.02;
+      p.soon.visible = helping && !end;
+      if (p.soon.visible) spot(q.x, q.y, t + PAINT.fly, p.soon.position).y += 0.04;
     }
-    warned = sec;
+    for (const q of seen.values()) {
+      const p = pins.find((k) => k.id < 0);
+      if (!p) break;
+      p.id = q.id;
+      p.gone = 0;
+      p.g.position.set(q.x * R, 0, -q.y * R);
+      p.g.scale.y = 0.01;
+      p.g.visible = true;
+    }
 
-    const end = t >= PAINT.play;
+    // Ballons: Würfe der anderen einreihen, für die eigenen die Antwort des Hosts übernehmen
+    for (const b of view.balls) {
+      let f = flies.find((q) => q.who === b.who && q.at === b.at);
+      if (!f && b.who === mine) {
+        f = flies.find((q) => q.who === mine && q.at < 0);
+        if (f) [f.at, f.size] = [b.at, b.size];
+      }
+      if (!f && t - b.at < PAINT.fly) {
+        launch(b.who, b.x, b.y, b.size, b.at, b.at);
+        f = flies.at(-1)!;
+      }
+      if (f && !f.hit) f.st = b.st;
+    }
+    for (let i = flies.length - 1; i >= 0; i--) {
+      const f = flies[i];
+      const land = (f.at < 0 ? f.from : f.at) + PAINT.fly;
+      const u = Math.min(1, (t - f.from) / (land - f.from));
+      const from = seats[f.who].hand;
+      const k = wide1(f.size);
+      spot(f.x, f.y, land, v2);
+      f.g.visible = true;
+      f.shade.visible = u < 1;
+      if (!f.hit) {
+        f.g.position.lerpVectors(from, v2, u);
+        f.g.position.y += Math.sin(u * Math.PI) * 2.1;
+        f.g.scale.setScalar(k * (1 + Math.sin(u * Math.PI) * 0.25));
+        f.g.rotation.set(u * 5, 0, u * 2);
+        f.shade.position.set(f.g.position.x, TOP + 0.03, f.g.position.z);
+        f.shade.scale.setScalar(k * (0.5 + 0.7 * u));
+        // Gelandet: Der Host sagt, ob ein Nagel da war
+        if (u >= 1 && f.st) {
+          f.hit = t;
+          const me = f.who === mine;
+          if (f.st === BST.splat) {
+            f.g.visible = false;
+            v.copy(v2).setY(TOP + 0.4);
+            world.localToWorld(v);
+            fx.burst(v, [colors[f.who], colors[f.who], '#ffffff'], me ? 14 + Math.round(f.size * 14) : 10, 3 + f.size * 2, 9, 1 + f.size * 0.5);
+            sfx.whoopee();
+            if (me) {
+              hits++;
+              missed = 0;
+              shake = Math.max(shake, 0.3 + f.size * 0.5);
+              vibrate(f.size > 0.8 ? [30, 20, 50] : 30);
+            }
+          } else if (me) {
+            sfx.bonk(2);
+            vibrate(12);
+            if (++missed === 2 || missed === 5) hud.say('Ziel dahin, wo der Nagel gleich ist!', 2000);
+          }
+        }
+      } else if (f.st === BST.boing) {
+        // Zwei Hopser über den Rand hinaus
+        const s = (t - f.hit) / 620;
+        const l = Math.max(0.3, Math.hypot(v2.x, v2.z));
+        const far = Math.min(1, s) * (R + 1.6 - Math.min(l, R));
+        const [dx, dz] = [v2.x / l + (way * v2.z) / l * 0.6, v2.z / l - (way * v2.x) / l * 0.6];
+        const hop = Math.abs(Math.sin(Math.min(1, s) * Math.PI * 2)) * (s < 0.5 ? 1.3 : 0.7);
+        const flatK = 1 - 0.45 * Math.max(0, 1 - Math.abs(Math.sin(Math.min(1, s) * Math.PI * 2)) * 4);
+        f.g.position.set(v2.x + dx * far, TOP + 0.4 * k + hop, v2.z + dz * far);
+        f.g.scale.set(k * (2 - flatK), k * flatK, k * (2 - flatK)).multiplyScalar(s > 0.8 ? Math.max(0.01, (1.1 - s) / 0.3) : 1);
+      }
+      if ((f.hit && (f.st === BST.splat || t - f.hit > 680)) || t - land > 900) {
+        f.g.visible = f.shade.visible = false;
+        spare.push({ g: f.g, shade: f.shade, who: f.who });
+        flies.splice(i, 1);
+      }
+    }
+
+    // Umkehr und Endspurt ansagen
+    const turn = PAINT.turns.findIndex(([q]) => q > t);
+    const left = turn < 0 ? 99 : (PAINT.turns[turn][0] - t) / 1000;
+    if (left < PAINT.warn / 1000 && told < turn * 2 - 1) {
+      told = turn * 2 - 1;
+      sfx.count();
+      if (mine >= 0) hud.say('Gleich andersrum!', PAINT.warn);
+    }
+    const done = (turn < 0 ? PAINT.turns.length : turn) - 1;
+    if (told < done * 2) {
+      told = done * 2;
+      if (t - PAINT.turns[done][0] < 1500) {
+        sfx.turn();
+        if (mine >= 0) hud.say(done === PAINT.turns.length - 1 ? 'Endspurt: schneller, und mehr Nägel!' : 'Andersrum!', done === PAINT.turns.length - 1 ? 2200 : 1100);
+      }
+    }
+    arrowMat.opacity = left < PAINT.warn / 1000 ? 0.45 + 0.55 * Math.sin(time * 18) : 0.9;
+
+    // Wer hält gerade einen Ballon, und wie groß ist er?
+    if (mine >= 0 && !burst && heldFor() >= PAINT.pop) burst = true;
     seats.forEach((s) => {
       const e = raw.p[s.id];
-      const level = cur.p[s.id][1];
-      const on = !!e[3];
-      // Am Ende fahren die Arme aus dem Bild
-      const r = s.r * R + (end ? Math.min(1, (t - PAINT.play) / 350) * (R + 0.9 - s.r * R) : 0);
-      s.head.position.x = r;
-      s.arm.position.x = (r + R + 0.45) / 2;
-      s.arm.scale.x = Math.max(0.01, R + 0.45 - r);
-      s.jet.visible = on;
-      s.jet.scale.setScalar(1 + Math.sin(time * 40 + s.i) * 0.09);
-      s.empty = level <= 0.01 ? s.empty + dt : 0;
-      s.dots.forEach((q, k) => {
-        const full = level * DOTS > k + 0.05;
-        q.visible = full || s.empty > 0;
-        (q.material as THREE.MeshBasicMaterial).color.set(full ? colors[s.i] : Math.sin(time * 14) > 0 ? '#ef476f' : '#ffc2cf');
-      });
-      s.head.visible = s.arm.visible = !end || t - PAINT.play < 380;
+      const me = s.i === mine;
+      const messy = e[3] === PST.mess;
+      if (messy && s.st !== PST.mess) {
+        fx.burst(world.localToWorld(v.copy(s.hand)), [colors[s.i], '#ffffff'], 26, 4, 9, 1.4);
+        sfx.whoopee();
+        if (me) {
+          burst = own.b;
+          vibrate([60, 40, 60]);
+          hud.say('Zu lange gehalten!', 1500);
+          shake = 0.7;
+        }
+      }
+      s.st = e[3];
+      const held = me ? heldFor() : e[3] === PST.hold ? e[4] : 0;
+      s.held.visible = held > 0.02 && !messy && !end;
+      if (s.held.visible) {
+        // Kurz vorm Platzen zittert er
+        const nerve = Math.max(0, Math.min(1, (held - PAINT.shaky) / (PAINT.pop - PAINT.shaky)));
+        const k = wide1(sizeOf(held)) * (1 + nerve * 0.25);
+        s.held.position.copy(s.hand);
+        s.held.position.y += 0.35 * k;
+        s.held.position.x += Math.sin(time * 61) * 0.1 * nerve;
+        s.held.position.z += Math.cos(time * 53) * 0.1 * nerve;
+        s.held.scale.set(k * (1 + Math.sin(time * 30) * 0.05 * (0.4 + nerve * 2)), k * (1 + Math.cos(time * 30) * 0.05 * (0.4 + nerve * 2)), k);
+        s.held.rotation.set(0, 0, Math.sin(time * 5) * 0.08);
+      }
+      s.arm = Math.max(0, s.arm - dt * 3.5);
+      s.mess.visible = messy;
       s.tag.visible = s.f.g.visible = !end;
-      s.f.body.position.y = on ? Math.abs(Math.sin(time * 14 + s.i)) * 0.07 : 0;
-      s.f.body.rotation.z = on ? Math.sin(time * 14 + s.i) * 0.06 : 0;
-      if (on && Math.random() < dt * 7) fx.burst(s.head.localToWorld(v.set(0, 0.1, 0)), [colors[s.i]], 1, 1.6, 9, 0.7);
+      s.f.body.position.y = messy ? 0 : held ? Math.min(0.15, held * 0.1) : Math.abs(Math.sin(time * 2.4 + s.i)) * 0.05 + Math.sin(s.arm * Math.PI) * 0.4;
+      s.f.body.rotation.y = messy ? Math.sin(time * 34) * 0.5 : 0;
+      s.f.body.rotation.x = Math.sin(s.arm * Math.PI) * 0.5;
+      if (messy && Math.random() < dt * 9) fx.burst(world.localToWorld(v.copy(s.hand)), [colors[s.i]], 2, 3, 9);
     });
+    if (mine >= 0) {
+      const held = heldFor();
+      cross.visible = own.b && !burst && !end && held >= 0;
+      if (cross.visible) {
+        const p = aimAt();
+        cross.position.set(p.x * R, TOP + 0.05, -p.y * R);
+        const k = reachOf(sizeOf(held)) * R;
+        [crossFill, ...crossRing].forEach((r) => r.scale.setScalar(k));
+        (crossRing[1].material as THREE.MeshBasicMaterial).color.set(held > PAINT.shaky ? (Math.sin(time * 24) > 0 ? '#ef476f' : '#ffffff') : held >= PAINT.full ? SUN : '#ffffff');
+        help?.classList.add('a');
+        help?.classList.remove('b');
+      }
+    }
 
     shake = Math.max(0, shake - dt * 2.4);
     if (end && !shown) {
       shown = over = true;
       own.b = false;
       out?.send();
-      touch.classList.add('gone');
+      help?.remove();
       frame.visible = host.visible = true;
       kon.mood = 'laugh';
       kon.pose = 'show';
@@ -397,36 +601,21 @@ export const paint: MgStart = (ctx) => {
       st.camera.position.z += Math.cos(time * 57) * 0.13 * shake;
     }
 
-    if (mine >= 0) {
-      if (keys.has('arrowup') || keys.has('w')) setR(own.y - dt * 0.9);
-      if (keys.has('arrowdown') || keys.has('s')) setR(own.y + dt * 0.9);
-      const level = cur.p[ctx.me][1];
-      tank.style.transform = `scaleX(${level.toFixed(3)})`;
-      knob.style.top = `${(own.y * 100).toFixed(1)}%`;
-      const dry = own.b && level <= 0.01;
-      touch.classList.toggle('on', own.b && !dry);
-      touch.classList.toggle('dry', dry);
-      const txt = dry ? 'Loslassen!' : own.b ? 'Farbe läuft!' : 'Halten und schieben';
-      if (label.textContent !== txt) label.textContent = txt;
-      const sub = dry ? 'Dann füllt sich der Tank' : own.b ? 'hoch = Mitte, runter = Rand' : level < 0.98 ? 'Tank füllt sich' : 'Tank ist voll';
-      if (note.textContent !== sub) note.textContent = sub;
-    }
-    hud.goal(end ? 'Fertig!' : next === undefined ? 'Endspurt!' : `Ruck in ${Math.ceil(left)}`);
+    hud.goal(end ? 'Fertig!' : turn < 0 ? 'Endspurt!' : `Andersrum in ${Math.ceil(left)}`);
     hud.time(Math.min(t, PAINT.play));
   });
 
   return {
     stop() {
       out?.stop();
-      touch.remove();
+      if (late) clearTimeout(late);
+      help?.remove();
       ctx.root.style.touchAction = prevTouch;
       ctx.root.removeEventListener('pointerdown', down);
       ctx.root.removeEventListener('touchstart', noGesture);
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
-      removeEventListener('keydown', key);
-      removeEventListener('keyup', key);
       st.stop();
     },
     score: () => 0,

@@ -1246,107 +1246,13 @@ input.code {
   }
 }
 
-/* Schleuderklecks: Der Tank ist zugleich die Fläche für den Daumen, rechts steht, wo die Düse ist */
-.spinpad {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(14px + env(safe-area-inset-bottom));
-  height: min(24vh, 150px);
-  overflow: hidden;
-  border: 4px solid var(--ink);
-  border-radius: 22px;
-  background: #fffbf0;
-  box-shadow: 0 7px 0 var(--ink);
-  color: var(--ink);
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-  transition: transform 0.08s, opacity 0.3s;
-}
-.spinpad > i {
-  position: absolute;
-  inset: 0;
-  background: var(--c);
-  opacity: 0.55;
-  transform-origin: left;
-}
-.spinpad > span {
-  position: absolute;
-  inset: 0 74px 0 12px;
-  display: grid;
-  place-content: center;
-  gap: 4px;
-  text-align: center;
-}
-.spinpad b {
-  font: 400 21px/1.15 var(--head);
-}
-.spinpad small {
-  font: 700 14px/1.25 var(--body);
-}
-.spinpad .rail {
-  position: absolute;
-  top: 26px;
-  bottom: 26px;
-  right: 34px;
-  width: 8px;
-  border-radius: 4px;
-  background: var(--ink);
-}
-.spinpad em {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 700 12px/1 var(--body);
-}
-.spinpad em:first-child {
-  bottom: calc(100% + 5px);
-}
-.spinpad em:last-child {
-  top: calc(100% + 5px);
-}
-.spinpad u {
-  position: absolute;
-  left: 50%;
-  width: 34px;
-  height: 20px;
-  margin: -10px 0 0 -17px;
-  border: 3px solid var(--ink);
-  border-radius: 10px;
-  background: var(--c);
-}
-.spinpad.on {
-  transform: translateY(4px);
-}
-.spinpad.dry {
-  background: #ffd3de;
-}
-.spinpad.gone {
-  opacity: 0;
-}
 @media (orientation: landscape) {
-  /* Quer steht der Hinweis neben dem Blatt, nicht darauf */
+  /* Schleuderklecks quer: Der Hinweis steht neben der Scheibe, nicht darauf */
   .spinhud .hudmsg {
     justify-self: start;
     margin-left: 12px;
     max-width: 33vw;
     text-align: left;
-  }
-  .spinpad b {
-    font-size: 18px;
-  }
-  .spinpad > span {
-    inset: 0 62px 0 8px;
-  }
-  .spinpad .rail {
-    right: 28px;
-  }
-  .spinpad {
-    right: auto;
-    left: calc(20px + env(safe-area-inset-left));
-    width: min(24vw, 230px);
-    height: min(46vh, 210px);
   }
 }
 
