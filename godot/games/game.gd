@@ -202,6 +202,37 @@ func trot(f: Node3D, moved: float, k := 3.0, high := 0.12) -> float:
 	f.set_meta("trot", p)
 	return absf(sin(p)) * high
 
+## Weicher Lichtschein, immer zur Kamera gedreht. Stärke später: x.material_override.albedo_color.a
+static var _soft: GradientTexture2D
+func halo(c: Color, size: float, a := 0.8) -> MeshInstance3D:
+	if not _soft:
+		_soft = GradientTexture2D.new()
+		_soft.width = 64
+		_soft.height = 64
+		_soft.fill = GradientTexture2D.FILL_RADIAL
+		_soft.fill_from = Vector2(0.5, 0.5)
+		_soft.fill_to = Vector2(1, 0.5)
+		_soft.gradient = Gradient.new()
+		_soft.gradient.set_color(0, Color.WHITE)
+		_soft.gradient.set_color(1, Color(1, 1, 1, 0))
+		_soft.gradient.add_point(0.3, Color(1, 1, 1, 0.8))
+	var m := Kit.glow(Color(c, a))
+	m.albedo_texture = _soft
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var g := Kit.add(self, q, m)
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
+
+## Knoten umhängen, Lage bleibt die eigene
+func hang(parent: Node3D, n: Node3D, at := Vector3.ZERO) -> Node3D:
+	n.reparent(parent, false)
+	n.position = at
+	return n
+
 ## Flacher Kreis am Boden in der Farbe des Spielers
 func mark(id: int, r: float, thick := 0.04) -> MeshInstance3D:
 	var g := Kit.ring(r, thick * (1.5 if id == me else 1.0), Kit.glow(Color(tint(id), 0.95 if id == me else 0.6)))

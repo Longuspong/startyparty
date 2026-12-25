@@ -101,7 +101,7 @@ const WORLDS := {
 	zelt = [Color("4a1838"), Color("8f4a6c"), Color("ffeef2"), Color("fff0d6"), Color("6a2a50"), 1.0],
 	back = [Color("e9c79c"), Color("fff0dc"), Color("fff4ea"), Color("fff3df"), Color("f6dcb8"), 1.0],
 	neon = [Color("2a1a63"), Color("6a4fc4"), Color("ece6ff"), Color("ffeeff"), Color("2a1a63"), 1.0],
-	keller = [Color("0c0a1c"), Color("1c1838"), Color("8f86c8"), Color("b8c4ff"), Color("0c0a1c"), 0.3],
+	keller = [Color("0c0a1c"), Color("1c1838"), Color("efeaff"), Color("fff3e0"), Color("0c0a1c"), 1.0],
 }
 
 func mood(k: String) -> void:
