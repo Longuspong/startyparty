@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc | buch | regeln
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | lauf
 
 class Wire:
 	var delay := 0.0
@@ -29,6 +29,8 @@ func _ready() -> void:
 	seed(4)
 	var a := OS.get_cmdline_user_args()
 	var what := a[0] if a.size() else "alle"
+	if what in ["laden", "alle"]:
+		_load("res://")
 	if what in ["hockey", "alle"]:
 		_hockey()
 	if what in ["ice", "alle"]:
@@ -40,8 +42,27 @@ func _ready() -> void:
 	if what in ["regeln", "alle"]:
 		RegelTest.ready(ok)
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
+	if what in ["spiele", "alle"]:
+		SpieleTest.run(ok, a[1] if a.size() > 1 else "", a[2] if a.size() > 2 else "res://test/spiele.json")
+	if what in ["lauf", "alle"]:
+		SpieleTest.lauf(ok, func(net: Array) -> Wire:
+			var w := Wire.new()
+			w.delay = net[1]
+			w.jitter = net[2]
+			w.loss = net[3]
+			return w, [NETS[1], NETS[2], NETS[3]], a[1] if a.size() > 1 else "")
 	print("%s: %s" % [what, "alles gut" if fails == 0 else "%d Fehler" % fails])
 	get_tree().quit(1 if fails else 0)
+
+## Lässt sich jedes Skript laden?
+func _load(dir: String) -> void:
+	for d in DirAccess.get_directories_at(dir):
+		if not d.begins_with("."):
+			_load(dir + d + "/")
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			var g := load(dir + f) as GDScript
+			ok(g != null and g.can_instantiate(), "%s%s lädt nicht" % [dir, f])
 
 func _hockey() -> void:
 	for net: Array in NETS:

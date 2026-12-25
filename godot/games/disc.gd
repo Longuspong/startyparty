@@ -12,8 +12,6 @@ const START_X := [0.0, -2.1, 2.1, -4.0]
 const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Drehen, dann schnell gerade hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: straff mitten hindurch!" }
 
 var lanes: Array = []
-## Wirft man selbst, oder schaut man nur zu (Fernseher, Gäste)?
-var plays := true
 var stage: Array = []
 var people := {}
 var bots := {}
@@ -49,7 +47,6 @@ var fit := Vector2.ONE
 func build() -> void:
 	main.mood("wiese")
 	lanes = DiscSim.course(Net.game_seed)
-	plays = me in ids
 	var ground := PlaneMesh.new()
 	ground.size = Vector2(70, FAR * 5 + 60)
 	Kit.add(self, ground, Kit.shader("lawn"), Vector3(0, 0, -FAR * 2))

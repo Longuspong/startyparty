@@ -8,6 +8,8 @@ import type { CharId, SpaceType } from '../../src/core/types';
 import { finaleProps } from '../../src/three/finale';
 import * as gad from '../../src/three/gadgets';
 import { Konfetti, type Mood } from '../../src/three/konfetti';
+import { around, side } from '../../src/minigames/backdrop';
+import { CURL } from '../../src/minigames/rt/curlingSim';
 import { duck, gull, hotAirBalloon, sailBoat, softCloud } from '../../src/three/kit';
 import { buildMarks, ferryDocks, keepFree, keeperSpot } from '../../src/three/marks';
 import * as pc from '../../src/three/pieces';
@@ -432,3 +434,67 @@ export function board(id: string, size: number) {
 
 export const ids = BOARD_LIST.map(([id]) => id);
 void sandK;
+
+// ---------- Kulissen der Minispiele ----------
+
+/** Bühne, die nur einsammelt, was die Kulissen der Web-Version hineinstellen */
+function stage() {
+  const scene = new THREE.Scene();
+  return { scene, hemi: new THREE.HemisphereLight(), sun: new THREE.DirectionalLight(), ticks: [] as ((t: number) => void)[] } as unknown as Parameters<typeof side>[0];
+}
+/** Große Bodenplatten bleiben weg, die macht Godot selbst */
+function drop(o: THREE.Object3D) {
+  const gone: THREE.Object3D[] = [];
+  o.traverse((k) => {
+    if (!(k instanceof THREE.Mesh)) return;
+    k.geometry.computeBoundingBox();
+    const b = k.geometry.boundingBox!;
+    if (b.max.x - b.min.x > 100) gone.push(k);
+  });
+  gone.forEach((k) => k.removeFromParent());
+  return o;
+}
+/** Blick von oben: [Welt, halbe Breite, halbe Tiefe, Einstellungen wie im Spiel] */
+const TOP: Record<string, Parameters<typeof around> extends [unknown, ...infer R] ? R : never> = {
+  chests: ['hafen', 2.7, 5.6, { seed: 7, reach: 9, z: -0.6 }],
+  cookie: ['back', 2.7, 2.7, { s: 0.75, round: true, seed: 3, gap: 0.2, reach: 7 }],
+  curling: ['winter', CURL.W + 0.3, CURL.L + 0.3, { seed: 4, gap: 0.6, reach: 9 }],
+  decoy: ['wiese', 0, 0, {}],
+  dig: ['hafen', 3.6, 6.4, { reach: 4, gap: 0.6, seed: 5, turned: true }],
+  frost: ['winter', 0, 0, {}],
+  memory: ['back', 3.1, 5.6, { seed: 11, reach: 5, gap: 0.5, turned: true }],
+  mole: ['wiese', 0, 0, {}],
+  paint: ['wiese', 0, 0, {}],
+  pass: ['back', 5.4, 6.4, { seed: 8, gap: 0.2, reach: 9, z: -0.6 }],
+  pinball: ['neon', 3.7, 6.8, { reach: 6, seed: 3 }],
+  simon: ['neon', 4.7, 4.7, { round: true, seed: 21, reach: 13, gap: 0.5 }],
+  snake: ['back', 0, 0, {}],
+  trail: ['neon', 0, 0, {}],
+};
+export async function scenery(): Promise<Record<string, Part>> {
+  const out: Record<string, Part> = {};
+  const { FROST } = await import('../../src/minigames/rt/frostSim');
+  const { DECOY } = await import('../../src/minigames/rt/decoySim');
+  const { SNAKE } = await import('../../src/minigames/rt/snakeSim');
+  const { TRAIL } = await import('../../src/minigames/rt/trailSim');
+  const { MOLE } = await import('../../src/minigames/rt/moleSim');
+  const G = MOLE.gap;
+  TOP.frost = ['winter', FROST.arena + 0.9, FROST.arena + 0.9, { water: false, round: true, seed: 6, gap: 0.3, reach: 11 }];
+  TOP.decoy = ['wiese', DECOY.rx + 0.6, DECOY.rz + 0.7, { gap: -0.4, seed: 12, reach: 6 }];
+  TOP.mole = ['wiese', G * 1.5 + 0.8, G * 1.5 + 0.8, { seed: 11, gap: 0.3 }];
+  TOP.paint = ['wiese', 4.6 + 1.3, 4.6 + 1.8, { reach: 5, gap: 0.3, seed: 8, turned: true }];
+  TOP.snake = ['back', SNAKE.W + 0.4, SNAKE.D + 0.4, { seed: 21, reach: 6, gap: 0.5, turned: true }];
+  TOP.trail = ['neon', TRAIL.W + 0.4, TRAIL.D + 0.4, { seed: 9, s: 1.6, gap: 0.6, reach: 22 }];
+  for (const [id, [w, a, b, o]] of Object.entries(TOP)) {
+    const st = stage();
+    around(st, w, a, b, { ...o, floor: w === 'back' });
+    out[`um_${id}`] = part(drop(st.scene), `um_${id}`);
+  }
+  for (const w of ['wiese', 'hafen'] as const) {
+    const st = stage();
+    const all = side(st, w);
+    all.children[1].children.forEach((k, i) => name(k, `l${i}`));
+    out[`vor_${w}`] = part(drop(st.scene), `vor_${w}`);
+  }
+  return out;
+}

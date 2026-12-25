@@ -1,19 +1,12 @@
-extends Node3D
-## Rahmen für alles: Kamera, Licht, Anzeige im Minispiel und welche Seite gerade zu sehen ist.
+extends Buehne3D
+## Rahmen für alles: Anzeige im Minispiel und welche Seite gerade zu sehen ist.
 ## Die Partie selbst führt party.gd, das Brett zeigt seiten/tisch.gd, die Seiten liegen in seiten/.
 
-const SCRIPTS := { hockey = preload("res://games/hockey.gd"), ice = preload("res://games/ice.gd"), disc = preload("res://games/disc.gd") }
 ## Hier kommen iPhone, Laptop und Fernseher herein
 const ADDRESS := "startyparty-eight.vercel.app/probe"
 const MGS := ["mgIntro", "mgPlay", "mgResult"]
 
 var game: Game
-var cam: Camera3D
-var env: Environment
-var sun: DirectionalLight3D
-var shake := 0.0
-var _cam := Transform3D()
-var time := 0.0
 ## [Kantenglättung, Leuchten, Auflösung der 3D-Szene]. Die Anzeige bleibt immer scharf
 const LOOKS := [[Viewport.MSAA_2X, false, 0.7], [Viewport.MSAA_2X, false, 0.85], [Viewport.MSAA_2X, true, 1.0], [Viewport.MSAA_4X, true, 1.0]]
 const FAST := 120
@@ -33,7 +26,6 @@ var counted := 9
 var _last := 0.0
 # Anzeige
 var ui: CanvasLayer
-var pad: Pad
 var page: Control
 var hud: Control
 var t_time: Label
@@ -44,8 +36,6 @@ var msg_t := 0.0
 var big: Label
 ## menu, wait, lobby, board, intro, practice, play, result, end, stress, report
 var where := "menu"
-var top_ := 0.0
-var low_ := 0.0
 var demo := ""
 ## Brett mit allem, was dazugehört. Bleibt während der Minispiele stehen und wird nur versteckt
 var tisch: Tisch
@@ -55,6 +45,8 @@ var _wide := false
 ## Szene, die gerade aufgebaut ist: Minispiel und wer mitmacht
 var _scene_key := ""
 var _exit: Button
+## Zuschauen in mehreren Fenstern: der Fernseher, Gäste, und wer schon fertig ist
+var zu: Zuschauen
 
 func _ready() -> void:
 	Input.use_accumulated_input = false
@@ -100,136 +92,6 @@ func _ready() -> void:
 			d.main = self
 			add_child(d)
 
-func _world() -> void:
-	env = Environment.new()
-	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
-	# Neue Stimmung sofort, nicht über Sekunden eingeblendet
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
-	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.14
-	env.adjustment_contrast = 1.04
-	env.fog_enabled = true
-	env.fog_density = 0.0009
-	env.fog_sky_affect = 0.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 34, 0)
-	sun.light_angular_distance = 1.2
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.3
-	sun.shadow_bias = 0.03
-	sun.shadow_normal_bias = 1.2
-	sun.shadow_opacity = 0.82
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 40
-	add_child(sun)
-	cam = Camera3D.new()
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.fov = 30
-	cam.near = 0.5
-	cam.far = 120
-	add_child(cam)
-
-## Stimmung: Himmel, Sonne, Dunst
-func mood(k: String) -> void:
-	var m: Array = {
-		halle = [Color("7a6cc4"), Color("b9a4ee"), 0.85, 1.15, Color("fff3e0"), Color("3a2a66")],
-		eis = [Color("3f9be6"), Color("d6f1fb"), 0.5, 1.08, Color("fff4e0"), Color("cfeefa")],
-		wiese = [Color("4aa9ec"), Color("cdeefb"), 0.5, 1.12, Color("fff1d6"), Color("cfeefa")],
-	}[k]
-	var s: ProceduralSkyMaterial = env.sky.sky_material
-	s.sky_top_color = m[0]
-	s.sky_horizon_color = m[1]
-	s.ground_horizon_color = m[1]
-	s.ground_bottom_color = m[0]
-	# Im Browser zeichnet Godot mit einem einfacheren Verfahren, dort wird es sonst zu grell
-	var simple := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	env.ambient_light_energy = m[2] * (0.75 if simple else 1.0)
-	env.adjustment_saturation = 0.95 if simple else 1.14
-	env.adjustment_contrast = 1.0 if simple else 1.04
-	sun.light_energy = m[3] * (0.72 if simple else 1.0)
-	sun.light_color = m[4]
-	# Das Brett stellt Sonne und Abendglühen selbst ein, hier gilt wieder der Tag
-	sun.rotation_degrees = Vector3(-52, 34, 0)
-	sun.directional_shadow_max_distance = 40
-	RenderingServer.global_shader_parameter_set("glut", 0.0)
-	env.fog_light_color = m[5]
-	Sfx.nature = k != "halle"
-
-# ---------- Kamera ----------
-
-## Kamera so weit weg, dass alle Punkte im Bild sind. top und bottom: so viel vom Bild bleibt dort frei
-func aim(center: Vector3, pitch: float, yaw: float, points: Array, top: float, bottom: float, snap: bool) -> void:
-	var view := get_viewport().get_visible_rect().size
-	var a := deg_to_rad(pitch)
-	var back := Vector3(sin(yaw) * cos(a), sin(a), cos(yaw) * cos(a))
-	var b := Basis.looking_at(-back, Vector3.UP)
-	var ty := tan(deg_to_rad(cam.fov) / 2)
-	var tx := ty * view.x / view.y * 0.97
-	# Oben ist Platz für die Anzeige, unten für die Daumen: Die Mitte rückt entsprechend
-	var up := ty * (1 - 2 * (top + top_ / view.y))
-	var low := ty * (1 - 2 * bottom)
-	var mid := (up - low) / 2
-	var half := (up + low) / 2
-	# Die Mitte liegt genau auf der Höhe mid. e schiebt sie noch dorthin, wo die Punkte am besten hineinpassen
-	var need := func(e: float) -> float:
-		var n := 1.0
-		for p: Vector3 in points:
-			var q := p - center
-			var z := q.dot(back)
-			n = maxf(n, maxf(absf(q.dot(b.x)) / tx, absf(q.dot(b.y) - e + mid * z) / half) + z)
-		return n
-	var lo := -12.0
-	var hi := 12.0
-	for k in 24:
-		var m := (hi - lo) / 3
-		if need.call(lo + m) <= need.call(hi - m):
-			hi -= m
-		else:
-			lo += m
-	# Ist die Breite entscheidend, ist oben und unten Luft: dann genau in die Mitte
-	var e := (lo + hi) / 2
-	var d: float = need.call(e)
-	var low_y := INF
-	var top_y := -INF
-	for p: Vector3 in points:
-		var q := p - center
-		var v := (q.dot(b.y) - e + mid * d) / (d - q.dot(back)) - mid
-		low_y = minf(low_y, v)
-		top_y = maxf(top_y, v)
-	e += (low_y + top_y) / 2 * d
-	d = maxf(d, need.call(e))
-	var want := Transform3D(b, center + back * d + b.y * (e - mid * d))
-	_cam = want if snap else _cam.interpolate_with(want, 0.08)
-
-func _look() -> void:
-	shake = maxf(0.0, shake - get_process_delta_time() * 0.9)
-	var t := _cam
-	t.origin += t.basis * Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.3
-	cam.transform = t
-
-## Punkt auf dem Bildschirm → Punkt in dieser Höhe
-func under(at: Vector2, y: float) -> Vector3:
-	var o := cam.project_ray_origin(at)
-	var d := cam.project_ray_normal(at)
-	if d.y > -0.05:
-		return Vector3(o.x, y, o.z - 40)
-	return o + d * ((y - o.y) / d.y)
-
 # ---------- Eingabe ----------
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -240,8 +102,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	var t := Time.get_ticks_usec() / 1e6
 	if e is InputEventScreenTouch:
+		if tasten.visible and tasten.touch(e.index, e.position, e.pressed):
+			return
+		if pad.auto and pad.visible:
+			pad.touch(e.index, e.position, e.pressed)
 		game.touch(e.index, e.position, e.pressed, t)
 	elif e is InputEventScreenDrag:
+		if pad.auto and pad.visible:
+			pad.drag(e.index, e.position)
 		game.drag(e.index, e.position, t)
 
 func _notification(what: int) -> void:
@@ -290,6 +158,8 @@ func _process(dt: float) -> void:
 		if game:
 			game.look(false)
 			_bar(t)
+			if zu:
+				zu.frame(dt, t)
 	_look()
 
 func _count(t: float) -> void:
@@ -326,10 +196,12 @@ func _clear() -> void:
 	if game:
 		game.queue_free()
 		game = null
-	pad.visible = false
-	pad.button = ""
-	pad.on = false
+	pad.reset()
+	tasten.clear()
 	big.visible = false
+	if zu:
+		zu.queue_free()
+		zu = null
 
 ## Wo man gerade ist, fürs Sammelbuch
 func _spot() -> String:
@@ -345,10 +217,11 @@ func _open(which: String) -> void:
 	Meter.fresh()
 	_settle()
 	cam.current = true
-	game = SCRIPTS[which].new()
+	game = Spiele.script_of(which).new()
 	game.main = self
 	game.ids = Net.ids()
 	game.me = Net.me()
+	game.plays = game.me in game.ids
 	game.host = Net.hosting or Net.alone
 	add_child(game)
 	game.build()
@@ -438,7 +311,7 @@ func _drop_table() -> void:
 
 func _minigame(ph: Dictionary) -> void:
 	var mg := Party.mg
-	if mg.is_empty() or mg.game != ph.game or not SCRIPTS.has(ph.game):
+	if mg.is_empty() or mg.game != ph.game:
 		return
 	var key := "%s %s" % [mg.key, mg.ids]
 	match ph.k:
@@ -451,7 +324,7 @@ func _minigame(ph: Dictionary) -> void:
 			_hide_table()
 			hud.visible = false
 			if _scene_key != key:
-				Net.stage(Party.cast(), mg.game, mg.seed, 0.0)
+				Net.stage(Party.cast(), mg.game, mg.seed, 0.0, Party.sides())
 				_open(mg.game)
 				_scene_key = key
 			if not page is Ansage or page.key != Ansage.key_of(ph):
@@ -461,7 +334,7 @@ func _minigame(ph: Dictionary) -> void:
 				return
 			Net.alone = false
 			_hide_table()
-			Net.stage(Party.cast(), mg.game, mg.seed, mg.at)
+			Net.stage(Party.cast(), mg.game, mg.seed, mg.at, Party.sides())
 			if _scene_key != key:
 				_open(mg.game)
 				_scene_key = key
@@ -491,8 +364,20 @@ func _play(as_: String) -> void:
 	_exit.custom_minimum_size.x = 230 if as_ == "practice" else 84
 	_exit.add_theme_font_size_override("font_size", 28 if as_ == "practice" else 46)
 	_chips()
-	pad.visible = Net.game == "ice" and Net.players.has(Net.me())
+	pad.visible = pad.auto or (Net.game == "ice" and game.plays)
+	tasten.visible = tasten.list.size() > 0
+	tasten.low_ = low_
+	if as_ == "play" and not game.plays and game is SoloGame and not Spiele.by_id(Net.game).get("shared", false):
+		watch(Net.ids())
 	game.look(true)
+
+## Diese Spieler in Fenstern zeigen
+func watch(who: Array) -> void:
+	if zu:
+		zu.queue_free()
+	zu = Zuschauen.new(Net.game, who, top_ + 104)
+	ui.add_child(zu)
+	ui.move_child(zu, 0)
 
 # ---------- Üben ----------
 
@@ -503,10 +388,12 @@ func practice() -> void:
 	Party.act({t = "practice", on = true})
 	var who := {}
 	var cast := Party.cast()
+	var as_ := {}
 	for id: int in cast:
-		who[1 if id == Party.mg.ids[Party.me] else -1 - cast[id].slot] = cast[id]
+		as_[id] = 1 if id == Party.mg.ids[Party.me] else -1 - cast[id].slot
+		who[as_[id]] = cast[id]
 	Net.alone = true
-	Net.stage(who, Party.mg.game, randi() & 0x3fffffff, Net.now() + 3.3)
+	Net.stage(who, Party.mg.game, randi() & 0x3fffffff, Net.now() + 3.3, Party.sides().map(func(t: Array) -> Array: return t.map(func(id: int) -> int: return as_[id])))
 	_open(Net.game)
 	_play("practice")
 
@@ -779,6 +666,8 @@ func _hud() -> void:
 	pad = Pad.new()
 	pad.visible = false
 	ui.add_child(pad)
+	tasten = Tasten.new()
+	ui.add_child(tasten)
 	hud = Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE

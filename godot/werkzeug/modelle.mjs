@@ -1,5 +1,6 @@
 // Holt Bretter, Wahrzeichen und Figurenteile aus der Web-Version nach godot/art/welt/.
-// Aufruf im Hauptordner: GODOT=/pfad/zu/godot node godot/werkzeug/modelle.mjs
+// Aufruf im Hauptordner: GODOT=/pfad/zu/godot node godot/werkzeug/modelle.mjs [--kulissen]
+// Mit --kulissen nur das Drumherum der Minispiele (art/welt/um_*.scn, vor_*.scn).
 // Nötig nur, wenn sich in src/three/ oder an den Brettern etwas ändert. Braucht Chromium (playwright).
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,9 +23,13 @@ p.on('console', (m) => m.type() === 'error' && console.log(m.text()));
 await p.route('**/leer', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>x</title>' }));
 await p.goto(url + '/leer');
 const SIZE = 1024;
-const pieces = await p.evaluate(async () => (await import('/godot/werkzeug/modelle.ts')).pieces());
+const nur = process.argv.includes('--kulissen');
+const pieces = await p.evaluate(async (nur) => {
+  const m = await import('/godot/werkzeug/modelle.ts');
+  return { ...(nur ? {} : m.pieces()), ...(await m.scenery()) };
+}, nur);
 writeFileSync(join(tmp, 'teile.json'), JSON.stringify(pieces));
-const ids = await p.evaluate(async () => (await import('/godot/werkzeug/modelle.ts')).ids);
+const ids = nur ? [] : await p.evaluate(async () => (await import('/godot/werkzeug/modelle.ts')).ids);
 for (const id of ids) {
   const r = await p.evaluate(
     async ([id, size]) => {

@@ -6,6 +6,10 @@ var main: Node3D
 var ids: Array = []
 var me := 1
 var host := false
+## Spielt man selbst, oder schaut man nur zu (Fernseher, Gäste)?
+var plays := true
+## Fenster beim Zuschauen: nur die Runde dieses Spielers zeigen
+var watch := 0
 var figs := {}
 var closing := -1.0
 var time := 0.0

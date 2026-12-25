@@ -38,6 +38,10 @@ static func by_id(id: String) -> Dictionary:
 		_load()
 	return _by.get(id, {})
 
+## Die Szene dazu
+static func script_of(id: String) -> GDScript:
+	return load("res://games/%s.gd" % id)
+
 static func fits(m: Dictionary, players: int) -> bool:
 	return m.slots.any(func(s: String) -> bool: return players >= NEED[s])
 

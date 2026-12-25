@@ -319,8 +319,12 @@ func cast() -> Dictionary:
 	var out := {}
 	for pid: String in mg.get("ids", {}):
 		var q: Dictionary = s.players[pid]
-		out[mg.ids[pid]] = {char = Net.char_index(q.char), slot = out.size(), name = q.name}
+		out[mg.ids[pid]] = {char = Net.char_index(q.char), slot = out.size(), name = q.name, bot = q.bot, diff = Bots.diff_of(s, pid)}
 	return out
+
+## Die Seiten des anstehenden Minispiels als Nummern
+func sides() -> Array:
+	return s.phase.get("teams", []).map(func(t: Array) -> Array: return t.map(func(pid: String) -> int: return mg.ids[pid]))
 
 # ---------- Letzte Partie fortsetzen ----------
 
