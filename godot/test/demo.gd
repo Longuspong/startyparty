@@ -36,10 +36,11 @@ func finger(at: Vector2, down: bool, i := 0) -> void:
 	e.pressed = down
 	Input.parse_input_event(e)
 
-func pull(at: Vector2, i := 0) -> void:
+func pull(at: Vector2, i := 0, by := Vector2.ZERO) -> void:
 	var e := InputEventScreenDrag.new()
 	e.index = i
 	e.position = at * get_window().size.x / main.get_viewport().get_visible_rect().size.x
+	e.relative = by * get_window().size.x / main.get_viewport().get_visible_rect().size.x
 	Input.parse_input_event(e)
 
 func press(text: String, quiet := false) -> bool:
@@ -248,6 +249,11 @@ func _music_fits(tag: String, where_: String) -> void:
 	if heard != "" if not Party.is_host() else (heard == board) == inside:
 		print("FEHLER %s: In %s läuft „%s“" % [tag, where_, heard])
 
+## Liegen alle Knöpfe der offenen Karte ganz auf dem Bildschirm?
+func _whole() -> bool:
+	var room := main.get_viewport().get_visible_rect()
+	return main._over.find_children("*", "Button", true, false).all(func(b: Button) -> bool: return room.encloses(b.get_global_rect()))
+
 ## Passt die Seite in die Breite? Sonst ragt sie rechts aus dem Bild
 func narrow(what: String) -> bool:
 	if not main.page is Seite:
@@ -311,6 +317,33 @@ func schluss() -> void:
 		await shot("%s-%05.1f" % [a[2], t])
 	print("schluss: vorbei nach %.1f s: %s" % [t, main.page is Finale and main.page.over])
 
+## Menü, Einstellungen, Notiz und Pause: ganz auf dem Bildschirm, auch am kleinen und am quer gehaltenen Handy
+func _cards() -> int:
+	var bad := 0
+	for at: Vector2i in [Vector2i(720, 1560), Vector2i(720, 1280), Vector2i(1600, 900), Vector2i(1600, 720)]:
+		get_window().content_scale_size = at
+		await wait(0.2)
+		get_window().content_scale_factor = 1
+		for q: Array in [["Menü", main.open_menu], ["Einstellungen", main.open_settings], ["Notiz", main.note], ["Pause", Party.act.bind({t = "pause", on = true})]]:
+			q[1].call()
+			for k in 4:
+				await get_tree().process_frame
+			var panel: Control = main._over.find_children("*", "PanelContainer", true, false)[0]
+			var roll: ScrollContainer = main._over.find_children("*", "ScrollContainer", true, false)[0]
+			var room: Rect2 = main.get_viewport().get_visible_rect()
+			print("[fenster] %s %s: %d von %d hoch" % [q[0], at, roll.get_child(0).get_combined_minimum_size().y, roll.size.y])
+			if not room.encloses(panel.get_global_rect()):
+				bad += 1
+				print("FEHLER: Fenster %s ragt aus dem Bild: %s bei %s" % [q[0], panel.get_global_rect(), room.size])
+			# Am Fernseher kann niemand rollen
+			if at.y == 900 and roll.clip_contents:
+				bad += 1
+				print("FEHLER: Fenster %s ist zu hoch für den Fernseher" % q[0])
+			if q[0] == "Pause":
+				Party.act({t = "pause", on = false})
+			main._shut()
+	return bad
+
 ## Alle Ergebnisse mit allen Texten und den längsten Namen: Nichts darf aus dem Bild ragen, hochkant und quer
 func breit() -> void:
 	var bad := 0
@@ -325,6 +358,8 @@ func breit() -> void:
 	await wait(0.2)
 	# Ohne Bildschirm ist das Fenster quadratisch: Die Größe der Oberfläche kommt darum von hier. Erst Handy, dann Fernseher
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	bad += await _cards()
+	n += 16
 	for at: Vector2i in [Vector2i(720, 1560), Vector2i(1600, 900)]:
 		get_window().content_scale_size = at
 		await wait(0.2)
@@ -434,8 +469,21 @@ func aktualisieren() -> void:
 	want.call(up.state == Aktuell.THERE, "Neue Fassung nicht bemerkt")
 	await shot("neu-start")
 	press("Neue Version")
-	await wait(0.2)
+	await wait(0.3)
 	await shot("neu-da")
+	# Die Liste ist viel zu lang für den Bildschirm: Alle Knöpfe bleiben zu sehen, und die Liste rollt mit dem Finger
+	var lists: Array = main._over.find_children("*", "ScrollContainer", true, false)
+	var list: ScrollContainer = lists[-1]
+	want.call(_whole(), "Knöpfe ragen aus dem Bild")
+	var at := list.get_global_rect().get_center()
+	finger(at, true)
+	for k in 12:
+		pull(at - Vector2(0, 20 * k), 0, Vector2(0, -20))
+		await get_tree().process_frame
+	finger(at - Vector2(0, 240), false)
+	await wait(0.2)
+	want.call(list.scroll_vertical > 100, "Die Liste rollt nicht (%d)" % list.scroll_vertical)
+	await shot("neu-gerollt")
 	press("Jetzt laden")
 	await wait(0.5)
 	want.call(up.state == Aktuell.LOADING, "Laden beginnt nicht")

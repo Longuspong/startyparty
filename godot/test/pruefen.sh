@@ -45,4 +45,6 @@ for k in wlan code; do
 done
 # Jedes Programm muss bis zum Schluss gekommen sein
 for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
+# Ein Skriptfehler bricht nur die eine Funktion ab, danach steht trotzdem „alles gut“ da
+for f in $(grep -l "SCRIPT ERROR" "$T"/*.txt); do echo "FEHLER: Skriptfehler in $(basename "$f" .txt)"; done
 [ -n "$LOGS" ] || rm -r "$T"
