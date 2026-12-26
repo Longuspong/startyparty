@@ -1,4 +1,6 @@
 .godot/
 *.import
+# Titelbilder: Ohne diese Einstellung packt Godot sie verlustfrei ein, die App wird 10 MB größer
+!art/bild/game_*.webp.import
 *.uid
 /build/
