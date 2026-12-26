@@ -35,7 +35,7 @@ func _ready() -> void:
 	if what in ["hockey", "alle"]:
 		_hockey()
 	if what in ["ecken", "alle"]:
-		_corners()
+		await _corners()
 	if what in ["ice", "alle"]:
 		_ice()
 	if what in ["disc", "alle"]:
@@ -57,6 +57,7 @@ func _ready() -> void:
 		_buch()
 	if what in ["regeln", "alle"]:
 		RegelTest.ready(ok)
+		RegelTest.variety(ok)
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
 	if what in ["spiele", "alle"]:
 		SpieleTest.run(ok, a[1] if a.size() > 1 else "", a[2] if a.size() > 2 else "res://test/spiele.json")
@@ -192,6 +193,7 @@ func _corners() -> void:
 	var out := 0
 	var deep := 0.0
 	var pinned := 0
+	var loud := 0
 	var r := Rng.new(77)
 	for g in 400:
 		var s := HockeySim.new([1, 2], 1, false, g)
@@ -200,10 +202,14 @@ func _corners() -> void:
 		s.v = Vector2.ZERO
 		m.p = s.p + Vector2.from_angle(r.next() * TAU) * 0.7
 		var stay := 0.0
+		var told := 0
 		for k in 720:
 			# Schiebt immer weiter auf den Puck zu, bis in die Ecke
 			m.to = s.p + (s.p - m.p) * 0.6
 			s.step()
+			# Jede Meldung macht Ton, Funken und lässt das Handy zittern
+			told = told * int(k % 240 > 0) + s.news.size()
+			loud = maxi(loud, told)
 			s.news.clear()
 			if s.time() < s.live:
 				break
@@ -218,6 +224,25 @@ func _corners() -> void:
 	print("Hockey, 400-mal in die Ecke gedrückt: %d-mal durch die Bande, %d-mal eingeklemmt, Schläger steckt höchstens %.1f cm im Puck" % [out, pinned, deep * 100])
 	ok(out == 0, "Kein Puck lässt sich durch die Ecke drücken (%d von 400)" % out)
 	ok(deep < 0.05, "Schläger und Puck stecken nicht ineinander (%.1f cm)" % (deep * 100))
+	ok(loud <= 30, "Ein eingeklemmter Puck stößt nicht in jedem Schritt an (höchstens %d-mal in einer Sekunde)" % loud)
+	await _shaking()
+
+## Ein Handy, das für jedes Vibrieren 60 ms braucht, darf das Spiel nicht aufhalten
+func _shaking() -> void:
+	var did := [0]
+	var real := Sfx.vibrate
+	Sfx.vibrate = func(_ms: int, _strength: float) -> void:
+		OS.delay_msec(60)
+		did[0] += 1
+	var t := Time.get_ticks_msec()
+	for i in 100:
+		Sfx.buzz(10 + i)
+	t = Time.get_ticks_msec() - t
+	await get_tree().create_timer(0.5).timeout
+	Sfx.vibrate = real
+	print("Vibrieren, 100 Wünsche auf einmal: %d ms Wartezeit, %d-mal vibriert" % [t, did[0]])
+	ok(t < 50, "Vibrieren hält das Spiel nicht an (%d ms)" % t)
+	ok(did[0] > 0 and did[0] < 8, "Vibrieren staut sich nicht auf (%d-mal)" % did[0])
 
 func _ice() -> void:
 	for net: Array in NETS:

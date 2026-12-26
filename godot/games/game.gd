@@ -75,6 +75,11 @@ func warm(at: Vector3) -> void:
 	var brush: Pinsel = null if main.small else Pinsel.new()
 	if brush:
 		overlay(brush)
+		var pane := ColorRect.new()
+		pane.material = Ergebnis.glas()
+		pane.size = Vector2(2, 2)
+		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brush.add_child(pane)
 	# Nach Bildern aufräumen, nicht nach Zeit: Auf langsamen Handys wäre sonst noch gar nichts gezeichnet
 	for k in 12:
 		await get_tree().process_frame

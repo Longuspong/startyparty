@@ -72,7 +72,7 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 		"pillow": return "Kanone · alle getroffen!" if v >= 3 else "Am Ende noch dabei" if v >= 2 else "Raus, aber Team gewinnt" if v >= 1 else "verloren"
 		"frost": return "Alle eingefroren!" if v >= 3 else "Am Ende frei" if v >= 2 else "Eingefroren, Team gewinnt" if v >= 1 else "verloren"
 		"decoy": return "Hat die falsche Ente gefangen!" if v >= 3001 else "Team hat gewonnen" if v >= 3000 else pre.call(1, "Falsche Ente · unerkannt ·", "Krümel") if v >= 2000 else pre.call(1, "Falsche Ente · verloren ·", "Krümel") if v >= 1000 else "Nicht gefangen"
-		"statue": return "Zuerst am Pokal!" if v >= 3999 else pre.call(1, "Team am Pokal · selbst", "% geschafft") if v >= 3000 else "Ochs · Pokal bewacht · %d× erwischt" % (n - 2000) if v >= 2000 else "Ochs · Pokal verloren · %d× erwischt" % (n - 1000) if v >= 1000 else pre.call(0, "Nicht angekommen ·", "% geschafft")
+		"statue": return "Zuerst am Pokal!" if v >= 3999 else pre.call(1, "Team am Pokal · selbst", "%") if v >= 3000 else "Ochs · Pokal bewacht · %d× erwischt" % (n - 2000) if v >= 2000 else "Ochs · Pokal verloren · %d× erwischt" % (n - 1000) if v >= 1000 else pre.call(0, "Nicht angekommen ·", "%")
 		"pinball":
 			var k := n % 1000
 			var star := many(k, "Stern", "Sterne") + " getroffen"
@@ -129,10 +129,15 @@ static func pool(teams: Array) -> Array:
 	var out := all().filter(func(m: Dictionary) -> bool: return good.call(m, slot))
 	return out if out.size() else all().filter(func(m: Dictionary) -> bool: return good.call(m, "ffa"))
 
-## Zieht eins aus dem Topf und vermeidet kürzlich gespielte
+## Zieht eins aus dem Topf. Was zuletzt dran war (recent, das neueste vorn), fällt heraus,
+## bis nur noch ein Drittel übrig ist: So kommt lange nichts doppelt, und die Auswahl bleibt trotzdem offen
 static func choose(from: Array, recent: Array, rng: Rng) -> Dictionary:
-	var fresh := from.filter(func(m: Dictionary) -> bool: return m.id not in recent)
-	return rng.pick(fresh if fresh.size() else from)
+	var fresh := from
+	for id: String in recent:
+		if fresh.size() <= ceili(from.size() / 3.0):
+			break
+		fresh = fresh.filter(func(m: Dictionary) -> bool: return m.id != id)
+	return rng.pick(fresh)
 
 ## Team-Wert = Durchschnitt der Mitglieder, so ist 1 gegen 3 fair. Jeder gegen jeden: 10 / 5 / 2 / 0 Konfetti.
 ## 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnen die drei, bekommen die Besten 10, der Rest 4

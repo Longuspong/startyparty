@@ -131,7 +131,7 @@ func _draw() -> void:
 				p.append(mid + Vector2(0, -40) + q.rotated(a))
 			draw_colored_polygon(p, ink)
 		elif b.icon != "":
-			draw_texture_rect(b.pic, Rect2(mid + Vector2(-46, -86), Vector2(92, 92)), false, ink if b.icon.ends_with(".svg") and not b.icon.begins_with("b_") else Color.WHITE)
+			draw_texture_rect(b.pic, Rect2(mid + Vector2(-42, -72), Vector2(84, 84)), false, ink if b.icon.ends_with(".svg") and not b.icon.begins_with("b_") else Color.WHITE)
 		if b.lights >= 0:
 			for k in 3:
 				var p := mid + Vector2((k - 1) * 58, -40)

@@ -30,6 +30,7 @@ var page: Control
 var hud: Control
 var t_time: Label
 var chips: HBoxContainer
+var _chip_px := 32
 var _names := true
 var t_fps: Label
 var msg: PanelContainer
@@ -241,6 +242,9 @@ func _open(which: String) -> void:
 	game.host = Net.hosting or Net.alone
 	add_child(game)
 	game.build()
+	# Knüppel und Tasten gibt es erst, wenn es losgeht (_play), nicht schon hinter den Regeln
+	pad.visible = false
+	tasten.visible = false
 	game.look(true)
 	counted = 9
 	_warm()
@@ -365,6 +369,7 @@ func _minigame(ph: Dictionary) -> void:
 				Buch.add("Ergebnis %s: %s | %s" % [title(ph.game), ", ".join(Spiele.flat(ph.teams).map(func(id: String) -> String: return "%s%s %s" % [Party.s.players[id].name, " (ich)" if id == Party.me else "", str(snappedf(ph.scores.get(id, 0.0), 0.1))])), Meter.phone()])
 				Buch.hand_over()
 				pad.visible = false
+				tasten.visible = false
 				if not game:
 					_hide_table()
 					_backdrop()
@@ -912,7 +917,7 @@ func _hud() -> void:
 	_info.draw.connect(func() -> void:
 		var b: Array = _info.get_meta("bar", [-1.0, Kit.SUN])
 		if b[0] >= 0:
-			var r := Rect2(8, _info.size.y - 20, _info.size.x - 16, 10)
+			var r := Rect2(18, _info.size.y - 21, _info.size.x - 36, 8)
 			_info.draw_rect(r, Color(Kit.INK, 0.18))
 			_info.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(b[0], 0, 1), r.size.y)), b[1]))
 	_note = Ui.chip("", Color("ef476f"), 28)
@@ -956,6 +961,7 @@ func say(text: String, sec: float) -> void:
 
 func _chips() -> void:
 	_names = Net.ids().size() < 4
+	_chip_px = 32
 	for c in chips.get_children():
 		chips.remove_child(c)
 		c.queue_free()
@@ -979,8 +985,14 @@ func _bar(t: float) -> void:
 		var name_: String = "Du" if id == Net.me() else Net.animal(id)[1]
 		(c.get_node("T") as Label).text = (name_ + " " + text).strip_edges() if _names else (text if text != "" else name_)
 	# Wird es zu breit, reichen die Farben. Sonst schieben die Namen den Menüknopf aus dem Bild
-	if _names and chips.get_combined_minimum_size().x > size().x - 64 - _exit.custom_minimum_size.x - t_time.get_parent_control().size.x:
-		_names = false
+	# Reicht das nicht („im Ziel“ viermal), wird die Schrift kleiner
+	if (_names or _chip_px > 20) and chips.get_combined_minimum_size().x > size().x - 64 - _exit.custom_minimum_size.x - t_time.get_parent_control().size.x:
+		if _names:
+			_names = false
+		else:
+			_chip_px -= 3
+			for c in chips.get_children():
+				c.get_node("T").add_theme_font_size_override("font_size", _chip_px)
 		_bar(t)
 
 func _page(c: Control) -> void:

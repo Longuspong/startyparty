@@ -4,6 +4,9 @@ extends RtGame
 const SIDE: Array[Color] = [Color("3a86ff"), Color("ef476f")]
 const LEN := RowSim.LEN
 const WIDE := RowSim.WIDTH
+## So viele Stücke Fluss kommen vor dem Start und hinter dem Ziel dazu
+const BEFORE := 30
+const AFTER := 110
 var pts: Array = []
 var alone := true
 var team := -1
@@ -64,9 +67,18 @@ func scene() -> void:
 			team = k
 			oar = -1 if Net.teams[k].size() == 1 else Net.teams[k].find(me)
 	Kulisse.ground(self, "wiese", -0.04, 400)
+	# Der Fluss kommt von weiter her und fließt hinter dem Ziel weiter, sonst endet er mitten im Gras
+	var way: Array = []
+	var from := RowSim.tangent(pts, 0)
+	var on := RowSim.tangent(pts, pts.size() - 1)
+	for k in range(BEFORE, 0, -1):
+		way.append([pts[0][0] - from[0] * RowSim.STEP * k, pts[0][1] - from[1] * RowSim.STEP * k])
+	way.append_array(pts)
+	for k in range(1, AFTER):
+		way.append([pts[-1][0] + on[0] * RowSim.STEP * k, pts[-1][1] + on[1] * RowSim.STEP * k])
 	var land := Bau.new()
-	land.m(_ribbon(WIDE / 2 + 0.7, 0.0), "f3dca2")
-	land.m(_ribbon(WIDE / 2, 0.02), "2f9ec4", 0, 0, 0, {lit = 0.15})
+	land.m(_ribbon(way, WIDE / 2 + 0.7, 0.0), "f3dca2")
+	land.m(_ribbon(way, WIDE / 2, 0.02), "2f9ec4", 0, 0, 0, {lit = 0.15})
 	var r := Rng.new(Net.game_seed + 7)
 	drift = MultiMesh.new()
 	drift.transform_format = MultiMesh.TRANSFORM_3D
@@ -80,14 +92,14 @@ func scene() -> void:
 	mi.multimesh = drift
 	mi.material_override = Kit.glow(Color("bfe6ff", 0.55))
 	add_child(mi)
-	for step in int((LEN + 10) / 1.8):
-		var i := mini(pts.size() - 1, roundi(step * 1.8 / RowSim.STEP))
-		var t := RowSim.tangent(pts, i)
+	for step in int((way.size() - 2) * RowSim.STEP / 1.8):
+		var i := roundi(step * 1.8 / RowSim.STEP)
+		var t := RowSim.tangent(way, i)
 		for side: int in [-1, 1]:
 			var k := r.next()
 			var near := k > 0.72
 			var d := WIDE / 2 + (0.42 if near else 1.9 + r.next() * 3.6)
-			land.put(_thing(k), pts[i][0] + t[1] * side * d, 0, pts[i][1] - t[0] * side * d, 0.6 if near else 1.1, r.next() * 6)
+			land.put(_thing(k), way[i][0] + t[1] * side * d, 0, way[i][1] - t[0] * side * d, 0.6 if near else 1.1, r.next() * 6)
 	for q_: Array in sim.rocks:
 		land.m(Bau.ico(q_[2], 0), "9a97a8", q_[0], 0.1, q_[1], {rx = q_[0], ry = q_[1]})
 	# Zielbogen
@@ -133,14 +145,14 @@ func _thing(k: float) -> Bau:
 		return Bau.new().m(Bau.cyl(0.3, 0.3, 0.62, 14), "b0743f", 0, 0.31).m(Bau.cyl(0.32, 0.32, 0.07, 14), "6d6880", 0, 0.14).m(Bau.cyl(0.32, 0.32, 0.07, 14), "6d6880", 0, 0.48)
 	return Bau.new().m(Bau.cyl(0.12, 0.34, 0.6, 12), Bau.PINK, 0, 0.3).m(Bau.cyl(0.21, 0.27, 0.16, 12), Color.WHITE, 0, 0.36).m(Bau.ico(0.1), Bau.SUN, 0, 0.66, 0, {lit = 0.8})
 
-func _ribbon(half: float, y: float) -> Array:
+func _ribbon(way: Array, half: float, y: float) -> Array:
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var i := PackedInt32Array()
-	for k in pts.size():
-		var t := RowSim.tangent(pts, k)
+	for k in way.size():
+		var t := RowSim.tangent(way, k)
 		for side: int in [1, -1]:
-			v.append(Vector3(pts[k][0] + t[1] * half * side, y, pts[k][1] - t[0] * half * side))
+			v.append(Vector3(way[k][0] + t[1] * half * side, y, way[k][1] - t[0] * half * side))
 			n.append(Vector3.UP)
 		if k > 0:
 			var a := (k - 1) * 2
@@ -156,11 +168,12 @@ func _boat(k: int) -> Dictionary:
 	var oars: Array[Node3D] = []
 	for side: int in [-1, 1]:
 		var pivot := Node3D.new()
-		pivot.position = Vector3(side * 0.36, 0.9, 0.0 if one else side * 0.35)
+		# Das Ruder liegt auf der Bordwand: innen der Griff, außen das Blatt schräg im Wasser
+		pivot.position = Vector3(side * 0.42, 0.42, -0.1 if one else side * 0.35 - 0.1)
 		g.add_child(pivot)
-		var p := Bau.new().m(Bau.cyl(0.03, 0.03, 1.0, 6), "b07a45", 0, -0.42).m(Bau.box(0.16, 0.06, 0.06), "8a5a33", 0, 0.08)
-		p.m(Bau.box(0.04, 0.4, 0.22), "f4e2bd", 0, -0.98).m(Bau.box(0.042, 0.06, 0.13), "e0c999", 0, -1.2)
-		p.node(pivot).rotation.z = side * 0.32
+		var p := Bau.new().m(Bau.cyl(0.032, 0.032, 1.1, 6), "b07a45", 0, 0.28).m(Bau.cyl(0.045, 0.045, 0.16, 6), "8a5a33", 0, -0.24).m(Bau.cyl(0.05, 0.05, 0.07, 6), "6d6880", 0, 0.02)
+		p.m(Bau.rbox(0.2, 0.42, 0.05, 0.02), "f4e2bd", 0, 0.98).m(Bau.box(0.21, 0.07, 0.052), _color(k), 0, 1.1)
+		p.node(pivot).rotation.z = -side * (PI / 2 + 0.3)
 		oars.append(pivot)
 	for i in crew.size():
 		var f := fig(crew[i], 0.45)
@@ -170,7 +183,7 @@ func _boat(k: int) -> Dictionary:
 	var t := tag(me if me in crew else crew[0], 0.006)
 	if not one:
 		t.text = "Ihr" if me in crew else ["Blau", "Rot"][k]
-	return {g = g, oars = oars, one = one, use = 1, bump = 0, fin = 0.0, since = [9.0, 9.0], tag = t}
+	return {g = g, oars = oars, bump = 0, fin = 0.0, since = [9.0, 9.0], tag = t}
 
 func touch(i: int, at_: Vector2, down: bool, _t: float) -> void:
 	if not plays:
@@ -242,10 +255,8 @@ func draw(dt: float, t: float) -> void:
 			if since < b.since[side] - 0.05:
 				if t > 0:
 					puff(b.g.to_global(Vector3((side * 2 - 1) * 0.75, 0.1, b.oars[side].position.z)), ["ffffff", "bfe6ff"], 5, 1.8, 6, 0.7)
-				b.use = side
 			b.since[side] = since
 			var o: Node3D = b.oars[side]
-			o.visible = not b.one or side == b.use
 			# Zug: Blatt von vorn nach hinten durchs Wasser, dann angehoben zurück nach vorn
 			var a := 0.6
 			var lift := 0.0
@@ -254,9 +265,10 @@ func draw(dt: float, t: float) -> void:
 			elif since < 0.85:
 				var u := (since - 0.5) / 0.35
 				a = -0.55 + u * 1.15
-				lift = sin(u * PI) * 0.22
-			o.rotation.x = lerpf(o.rotation.x, a, minf(1, dt * 25))
-			o.position.y = 0.9 + lift
+				lift = sin(u * PI) * 0.35
+			var s1 := side * 2 - 1
+			o.rotation.y = lerpf(o.rotation.y, s1 * a, minf(1, dt * 25))
+			o.rotation.z = s1 * lift
 		if bump and not b.bump and t > 0:
 			Sfx.play("rail")
 			if k == team:

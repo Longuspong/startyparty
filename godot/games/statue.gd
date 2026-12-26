@@ -91,9 +91,9 @@ func begin() -> void:
 func look(snap: bool) -> void:
 	var w := pals.size() * 0.8 + 0.1
 	if me == boss:
-		main.aim(Vector3(0, 0.5, 1), 40, 0, [Vector3(-w, 0, 7), Vector3(w, 0, 7), Vector3(0, 2.6, 7), Vector3(-w, 0, -5.8), Vector3(w, 0, -5.8), Vector3(0, 1.4, -5.8)], 0.12, main.foot(), snap)
+		main.aim(Vector3(0, 0.5, 1), 40, 0, [Vector3(-w, 0, 7), Vector3(w, 0, 7), Vector3(0, 2.6, 7), Vector3(-w, 0, -5.8), Vector3(w, 0, -5.8), Vector3(0, 1.4, -5.8)], 0.12 if main.upright() else 0.24, main.foot(), snap)
 	else:
-		main.aim(Vector3(0, 0.5, -1), 34, 0, [Vector3(-w, 0, Z0 + 0.8), Vector3(w, 0, Z0 + 0.8), Vector3(-1.6, 0, -7), Vector3(0, 4.9, -7)], 0.1, main.foot(), snap)
+		main.aim(Vector3(0, 0.5, -1), 34, 0, [Vector3(-w, 0, Z0 + 0.8), Vector3(w, 0, Z0 + 0.8), Vector3(-1.6, 0, -7), Vector3(0, 4.9, -7)], 0.14 if main.upright() else 0.24, main.foot(), snap)
 
 func draw(dt: float, _t: float) -> void:
 	var st: int = raw.w[1]

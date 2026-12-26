@@ -68,6 +68,8 @@ func _music() -> void:
 		_song.play()
 
 func _ready() -> void:
+	if not OS.has_feature("web"):
+		_shaker.start(_shaking)
 	seed(5)
 	_s.hit = _make(0.16, func(t: float) -> float: return sin(TAU * (950.0 - 1800.0 * t) * t) * exp(-t * 55) * 0.7 + randf_range(-1, 1) * exp(-t * 260) * 0.8 + sin(TAU * 310 * t) * exp(-t * 34) * 0.45)
 	_s.wall = _make(0.18, func(t: float) -> float: return sin(TAU * 520 * t) * exp(-t * 38) * 0.6 + sin(TAU * 1180 * t) * exp(-t * 70) * 0.35 + randf_range(-1, 1) * exp(-t * 300) * 0.4)
@@ -221,10 +223,48 @@ func play(key: String, vol := 1.0, pitch := 1.0) -> void:
 	Meter.took("Klang", t)
 	Meter.heard(key)
 
+## Manche Handys brauchen für jedes Vibrieren bis zu 100 ms. Deshalb läuft es nebenher, sonst stünde so lange das Spiel.
+## Kommt inzwischen mehr dazu, zählt nur das Kräftigste davon
 func buzz(ms: int, strength := 0.5) -> void:
-	var t := Time.get_ticks_usec()
-	Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
-	Meter.took("Vibrieren", t)
+	if not _shaker.is_started():
+		# Im Browser gibt es kein Nebenher, dort geht es schnell
+		vibrate.call(ms, clampf(strength, 0.05, 1.0))
+		return
+	_shake_lock.lock()
+	if ms * strength > _shake.x * _shake.y:
+		_shake = Vector2(ms, strength)
+	_shake_lock.unlock()
+	_shake_go.post()
+
+var _shake := Vector2.ZERO
+var _shake_lock := Mutex.new()
+var _shake_go := Semaphore.new()
+var _shaker := Thread.new()
+var _bye := false
+
+func _shaking() -> void:
+	while true:
+		_shake_go.wait()
+		_shake_lock.lock()
+		var q := _shake
+		_shake = Vector2.ZERO
+		var stop := _bye
+		_shake_lock.unlock()
+		if stop:
+			return
+		if q.x > 0:
+			vibrate.call(int(q.x), clampf(q.y, 0.05, 1.0))
+
+## Die Prüfung stellt hier ein langsames Handy nach
+var vibrate := func(ms: int, strength: float) -> void: Input.vibrate_handheld(ms, strength)
+
+func _exit_tree() -> void:
+	_shake_lock.lock()
+	_bye = true
+	_shake_lock.unlock()
+	_shake_go.post()
+	if _shaker.is_started():
+		_shaker.wait_to_finish()
 
 ## Rollgeräusch: lauter und heller mit dem Tempo
 func roll(speed: float, on: bool) -> void:

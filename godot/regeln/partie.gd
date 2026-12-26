@@ -519,7 +519,6 @@ func _start_game() -> void:
 	s.round = 1
 	s.turnIdx = 0
 	s.fx = []
-	s.lastGames = []
 	if board.has("fixedTrophy"):
 		s.trophyAt = board.fixedTrophy
 	else:
@@ -1330,7 +1329,7 @@ func _start_mg_intro() -> void:
 		def = Spiele.choose(pool, s.lastGames, rng)
 		modes = cats.map(func(c: String) -> String: return mode_label(c, n, false))
 		mode = mode_label(cat, n, false)
-	s.lastGames = ([def.id] + s.lastGames).slice(0, 3)
+	_played(def.id)
 	_set_phase({k = "mgIntro", game = def.id, teams = teams, ready = _bots_of(teams), pool = _wheel_pool(pool, def), modes = modes, mode = mode})
 
 ## Teams zum gezogenen Modus. Die Feldfarben (blau, rot) entscheiden mit, wenn sie passen:
@@ -1361,7 +1360,12 @@ func _start_duel(pid: String, opp: String) -> void:
 	var teams := [[pid], [opp]]
 	var pool := Spiele.pool(teams)
 	var def := Spiele.choose(pool, s.lastGames, rng)
+	_played(def.id)
 	_set_phase(_with({k = "mgIntro", game = def.id, teams = teams, ready = _bots_of(teams), pool = _wheel_pool(pool, def), modes = ["Duell"], mode = "Duell", duel = ph.stake}, {trophy = ph.get("trophy")}))
+
+## Merkt sich, was schon dran war, auch Duelle und über die Partie hinaus. Jedes Spiel steht nur einmal da
+func _played(id: String) -> void:
+	s.lastGames = [id] + s.lastGames.filter(func(i: String) -> bool: return i != id)
 
 ## Spiele fürs Glücksrad: das gewählte und bis zu fünf weitere, gemischt
 func _wheel_pool(pool: Array, def: Dictionary) -> Array:

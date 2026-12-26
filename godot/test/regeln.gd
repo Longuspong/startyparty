@@ -147,6 +147,28 @@ static func _later(p: Partie, ms: float) -> String:
 	p.advance(ms)
 	return p.s.phase.k
 
+## Kommt lange nichts doppelt? Gemischt wie in einer Partie: jeder gegen jeden, zwei gegen zwei, einer gegen drei, Duelle
+static func variety(ok: Callable) -> void:
+	var p := Partie.new("TEST", "", 9)
+	var kinds := [[["a"], ["b"], ["c"], ["d"]], [["a", "b"], ["c", "d"]], [["a"], ["b", "c", "d"]], [["a"], ["b"]]]
+	var last := {}
+	var came := {}
+	for i in 2000:
+		var k := p.rng.whole(0, 3)
+		var pool := Spiele.pool(kinds[k])
+		var id: String = Spiele.choose(pool, p.s.lastGames, p.rng).id
+		p._played(id)
+		# So viele andere Spiele aus demselben Topf müssen dazwischen gelegen haben
+		var between := {}
+		for j in range(last.get(id, -1) + 1, i):
+			if came.get(j) in pool.map(func(m: Dictionary) -> String: return m.id):
+				between[came[j]] = true
+		if last.has(id):
+			ok.call(between.size() >= pool.size() - ceili(pool.size() / 3.0), "%s kommt nach nur %d anderen von %d wieder" % [id, between.size(), pool.size()])
+		last[id] = i
+		came[i] = id
+	ok.call(last.size() == Spiele.all().size(), "Jedes Minispiel kommt dran (%d von %d)" % [last.size(), Spiele.all().size()])
+
 static func ready(ok: Callable) -> void:
 	for m: Dictionary in Spiele.all():
 		Spiele.parts[m.id] = Pretend.new()

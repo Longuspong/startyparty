@@ -17,11 +17,18 @@ var _todo: Array = []
 var _last := "?"
 var _counts: Array = []
 
+## Die Szene dahinter unscharf und dunkel. Game.warm() zeichnet es vorher schon einmal winzig
+static func glas() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = Kit.code("milchglas")
+	m.set_shader_parameter("ton", Color(Kit.INK, 0.62))
+	return m
+
 func _ready() -> void:
 	_ph = Party.s.phase
 	step = _ph.get("step", "")
 	var dark := ColorRect.new()
-	dark.color = Color(Kit.INK, 0.62)
+	dark.material = glas()
 	dark.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(Ui.fill(dark))
 	setup(40)

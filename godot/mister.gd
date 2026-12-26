@@ -14,6 +14,7 @@ const POSE := {
 	mic = {l = [Vector3(-1.02, 0.92, 0.3), 0.2, "index"], r = [Vector3(0.56, 0.36, 0.95), -0.15, "fist"], lean = 0.0},
 	shrug = {l = [Vector3(-1.08, 0.8, 0.25), 1.1, "fist"], r = [Vector3(1.08, 0.8, 0.25), -1.1, "fist"], lean = 0.0},
 	cheer = {l = [Vector3(-1.0, 1.5, 0.2), 0.05, "thumb"], r = [Vector3(1.0, 1.5, 0.2), -0.05, "thumb"], lean = 0.0},
+	hat = {l = [Vector3(-0.66, 0.5, 1.0), 0.5, "fist"], r = [Vector3(0.66, 0.5, 1.0), -0.5, "fist"], lean = 0.0},
 	rest = {l = [Vector3(-0.9, 0.38, 0.3), 0.15, "fist"], r = [Vector3(0.9, 0.38, 0.3), -0.15, "fist"], lean = 0.0},
 }
 
@@ -35,6 +36,14 @@ static func set_talk(v: String) -> void:
 var mood := "happy"
 var pose := "hello"
 var talking := false
+## Mit dem Rücken zu uns, den Hut vor dem Bauch und darin wühlen: siehe seiten/hutzug.gd
+var away := false
+var hat_off := false
+var dig := false
+var _yaw := 0.0
+var _off := 0.0
+var _hat_home := Vector3()
+var _cam: Camera3D
 var _fig: Node3D
 var _body: Node3D
 var _faces := {}
@@ -81,6 +90,7 @@ func _init(size_: Vector2) -> void:
 	cam.near = 1
 	cam.far = 20
 	_view.add_child(cam)
+	_cam = cam
 	cam.look_at_from_position(Vector3(0, 1.35, 7.1), Vector3(0, 1.18, 0))
 	for q: Array in [[Vector3(-3, 5, 6), Color("fff3dc"), 0.95], [Vector3(4, 3, -4), Color("cfe0ff"), 0.5]]:
 		var l := DirectionalLight3D.new()
@@ -92,6 +102,7 @@ func _init(size_: Vector2) -> void:
 	_view.add_child(_fig)
 	_body = _fig.get_node("koerper")
 	_hat = _body.get_node("hut")
+	_hat_home = _hat.position
 	_micro = _fig.get_node("micro")
 	for m: String in ["happy", "talk", "wink", "wow", "sad", "sly", "laugh", "sleepy"]:
 		var g: Node3D = _body.get_node("gesicht_" + m)
@@ -128,6 +139,10 @@ func set_mood(m: String, p := "") -> void:
 	if p != "":
 		pose = p
 	hop()
+
+## Wo ein Punkt der Figur auf der Oberfläche liegt
+func spot(p: Vector3) -> Vector2:
+	return _cam.unproject_position(p) / Vector2(_view.size) * size
 
 func hop() -> void:
 	_hop = 0.0
@@ -171,8 +186,22 @@ func _process(dt: float) -> void:
 	_body.position.y = 0.07 + laugh
 	_body.rotation.z = lerpf(_body.rotation.z, POSE[pose].lean + sin(t * 1.4) * 0.025 + (sin(t * 6) * 0.03 if talking else 0.0), minf(1, dt * 8))
 	_hat_y = lerpf(_hat_y, 0.32 + sin(t * 7) * 0.03 if mood == "wow" else jump * 0.35, minf(1, dt * 12))
+	_hat.position = _hat_home
 	_hat.position.y = CY + RY * 1.04 + _hat_y
-	_hat.rotation.z = -0.2 + (sin(t * 6) * 0.08 if mood == "wow" else sin(t * 1.4 + 0.5) * 0.02)
+	_hat.rotation = Vector3(0, 0, -0.2 + (sin(t * 6) * 0.08 if mood == "wow" else sin(t * 1.4 + 0.5) * 0.02))
+	# Vom Kopf im Bogen nach vorn, mit der Öffnung nach oben
+	_off = move_toward(_off, 1.0 if hat_off else 0.0, dt / 0.35)
+	if _off > 0:
+		var o := smoothstep(0.0, 1.0, _off)
+		_hat.position = _hat.position.lerp(Vector3(0, 0.62, 1.12), o) + Vector3(0, sin(o * PI) * 0.55, sin(o * PI) * 0.35)
+		_hat.rotation = _hat.rotation.lerp(Vector3(PI, 0, 0), o)
+	_yaw = move_toward(_yaw, PI if away else 0.0, dt * PI / 0.42)
+	_fig.rotation.y = smoothstep(0.0, PI, _yaw) * PI
+	if dig:
+		_body.rotation.z += sin(t * 17) * 0.07
+		_body.position.y += absf(sin(t * 11)) * 0.06
+		_hat.rotation.z += sin(t * 23) * 0.14
+	_fig.position.x = sin(t * 9) * 0.05 if dig else lerpf(_fig.position.x, 0, minf(1, dt * 9))
 	for k: String in _hands:
 		var want: Array = POSE[pose][k]
 		var s := -1.0 if k == "l" else 1.0
@@ -224,6 +253,8 @@ func say(l: Label, text: String, then := Callable()) -> void:
 	_next = 0.0
 	_then = then
 	l.text = text
+	# Umbrechen wie mit dem ganzen Satz, sonst wächst die Blase mitten im Reden um eine Zeile
+	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	l.visible_characters = 0
 	talking = true
 

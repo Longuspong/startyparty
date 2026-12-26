@@ -184,13 +184,14 @@ static func _tent(root: Node3D, back: float, tall: float, front: float, floor_: 
 			f.m(Bau.box(0.04, 0.02, d), "b87a40", i, 0.005, cz)
 		f.m(Bau.box(40, 14, 0.2), "5b2a85", 0, -7.4, front).m(Bau.box(40, 0.18, 0.34), Bau.SUN, 0, -0.24, front + 0.02, {lit = 0.12})
 		for i in range(-18, 19):
-			f.m(Bau.ico(0.13), "fff6cf", i * 1.05, -0.78, front + 0.15, {lit = 1.0})
+			f.m(Bau.ico(0.1), "fff6cf", i * 1.05, -0.24, front + 0.2, {lit = 1.0})
 		f.node(root, 0, 0, 0, false)
 	var live := Live.new()
 	live.world = "zelt"
 	for k: float in [-1, 1]:
-		var m := Kit.glow(Color(1.0, 0.94, 0.72, 0.1))
-		var beam := Kit.add(root, Kit.cyl(0.0, 1.7, tall + 1, 24), m, Vector3(k * 2.4, tall / 2, -1.4 - back / 2))
+		var m := Kit.shader("kegel")
+		m.set_shader_parameter("tall", tall + 1)
+		var beam := Kit.add(root, Kit.cyl(0.12, 1.25, tall + 1, 32), m, Vector3(k * 2.4, tall / 2, -1.4 - back / 2))
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		live.kids.append(beam)
 	var air := Bau.new()

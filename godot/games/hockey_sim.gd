@@ -149,6 +149,15 @@ func step() -> void:
 		news.append(["again", throws + 1, t])
 		again(throws + 1, t)
 
+## Eingeklemmt stößt der Puck in jedem Schritt an. Gemeldet wird das nur alle zehntel Sekunde, oder wenn es deutlich kräftiger ist
+func _tell(what: String, at: Vector2, into: float) -> void:
+	var last: Vector2 = _told.get(what, Vector2(-9, 0))
+	if time() - last.x < 0.1 and into < last.y * 1.5:
+		return
+	_told[what] = Vector2(time(), into)
+	news.append([what, at, into])
+var _told := {}
+
 ## Ein Schritt freier Flug, mit eigenen Schlägern oder ohne
 func _puck(hits: bool) -> void:
 	v *= 1.0 - DRAG * STEP
@@ -166,7 +175,7 @@ func _puck(hits: bool) -> void:
 		p = _within(q + q - p)
 		if into < 0:
 			if hits and into < -0.4:
-				news.append(["wall", q - nn * PUCK, -into])
+				_tell("wall", q - nn * PUCK, -into)
 			v -= nn * (1 + WALL) * into
 	if not hits:
 		return
@@ -193,7 +202,7 @@ func _puck(hits: bool) -> void:
 		if into < 0:
 			v -= nn * (1 + HIT) * into
 			if -into > 0.8:
-				news.append(["hit", m.p + nn * MALLET, -into])
+				_tell("hit", m.p + nn * MALLET, -into)
 		v = v.limit_length(PUCK_MAX)
 		if not m.touching or owner != m.id:
 			n += 1

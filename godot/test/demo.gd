@@ -413,6 +413,34 @@ func aktualisieren() -> void:
 		print("FEHLER: ", b)
 	print("aktualisieren: ", "alles gut" if bad.is_empty() else "%d Fehler" % bad.size())
 
+## Regeln, Spiel und Ergebnis eines Minispiels aus einer echten Partie: seiten3:<Ordner>:<Spiel>[:<Anzahl Leute>[:ueben]]
+func seiten3() -> void:
+	await only(a[2], int(a[3]) if a.size() > 3 else 2)
+	await wait(0.4)
+	if a.size() > 4:
+		# Nach dem Üben stehen wieder die Regeln da, und nichts vom Spiel davor
+		press("Üben")
+		while main.where != "practice" or Net.now() < Net.start_at + 1.0:
+			await get_tree().process_frame
+		main._practiced({})
+		await wait(1.5)
+	if main.tasten.visible or main.pad.visible:
+		print("FEHLER: Tasten oder Knüppel sind hinter den Regeln zu sehen")
+	await shot(a[2] + "-1-regeln")
+	press("Bereit!")
+	while Party.s.phase.k != "mgPlay" or Net.now() < Net.start_at + 1.0:
+		await get_tree().process_frame
+	await shot(a[2] + "-2-spiel")
+	var sc := {}
+	for id: int in Net.ids():
+		sc[id] = randi() % 6
+	Net.finish(sc)
+	while Party.s.phase.k != "mgResult":
+		await get_tree().process_frame
+	await wait(1.6)
+	await shot(a[2] + "-3-ergebnis")
+	print("seiten3: alles gut")
+
 ## Bild für die Seite /download: die Startseite ohne Knöpfe (werkzeug/web/held.webp)
 func plakat() -> void:
 	await wait(1.0)
@@ -507,6 +535,48 @@ func szene() -> void:
 		print("%s %s: %d Eingaben, Punkte %s, Ergebnis %s" % [which, form, g.lauf.logs[1].size(), g.points(), score[0]])
 	else:
 		print("%s %s: Punkte %s, Ergebnis %s" % [which, form, g.points(), score[0]])
+
+## Mister Konfetti zieht ein Minispiel aus dem Hut: hut:<Ordner>:<Sekunden,…>. Mit „bonus“ dahinter der Bonus-Pokal am Anfang
+func hut() -> void:
+	Party.solo()
+	await wait(0.3)
+	Party.act({t = "settings", patch = {total = 4}})
+	press("Spiel starten")
+	await wait(0.4)
+	if a.size() > 3:
+		Party.p._set_phase({k = "show"})
+		while not main.page is Eroeffnung:
+			await get_tree().process_frame
+		main.page.go(main.page.steps.size() - 3)
+	else:
+		Party.p._start_mg_intro()
+	var t := 0.0
+	for x in a[2].split(","):
+		while t < x.to_float():
+			# Auch zwischen den Bildern soll er sich bewegen
+			Mister.still = false
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		await shot("hut-%s" % x)
+	print("hut: alles gut")
+
+## Schnick-Schnack mit vorgegebenen Zeichen (0 Stein, 1 Schere, 2 Papier): schnick:<Ordner>:<eigenes><anderes>:<Sekunden ab dem Aufdecken,…>
+func schnick() -> void:
+	_stage("rps", "2", 4711)
+	var g: Game = main.game
+	var times := a[3].split(",")
+	var k := 0
+	for m: Dictionary in g.men:
+		if m.id != Net.me():
+			g.picks[m.id] = [int(a[2][1])]
+	while k < times.size():
+		await get_tree().process_frame
+		Net.fake += get_process_delta_time()
+		g.choose(int(a[2][0]))
+		if Net.now() - Net.start_at >= g.times(0)[2] + times[k].to_float():
+			await shot("%s-%d" % [a[2], k])
+			k += 1
+	print("schnick: alles gut")
 
 ## Was kostet ein Spiel? messen:x:<Spiel>[:<Form>[:<Sekunden>]], mit --fixed-fps 60 und Bildschirm (xvfb-run). Alle vier spielt der Rechner.
 ## Gezählt wird das schlimmste Bild: Zeichenaufrufe der Szene und der Schatten, Dreiecke, und wie lange der eigene Code je Bild rechnet

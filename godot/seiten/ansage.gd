@@ -52,46 +52,38 @@ func _wheels(modes: Array) -> void:
 	_draw_.add_child(Ui.fill(Buehne.new()))
 	var def := Spiele.by_id(_ph.game)
 	hero.add_child(Ui.big_title("Duell!" if _ph.get("duel") else "Was spielen wir?", 80))
-	body.add_child(Ui.space())
-	var l := sheet(body, 14)
-	var pic := Ui.pic("game_" + def.id, 330 if not wide else 260)
-	pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", Ui.box(Color("e5d4ff"), 24, 4, 0, 10))
-	var ask_ := Ui.centered(Ui.one_line("?", 200, true, Color("9b5de5")))
-	frame.add_child(pic)
-	frame.add_child(ask_)
-	pic.modulate.a = 0
-	l.add_child(frame)
 	var spin_mode := modes.size() > 1
-	var wait_ := 3.0 if spin_mode else 0.0
-	l.add_child(Ui.label("Modus", 24, false, Ui.SOFT))
-	var a := Rad.new(_cat() if not spin_mode else _ph.mode, modes, 2.8, 0.15, not spin_mode)
-	l.add_child(a)
-	l.add_child(Ui.label("Spiel", 24, false, Ui.SOFT))
-	var b := Rad.new(def.name, _ph.pool.map(func(id: String) -> String: return Spiele.by_id(id).name), 3.0, wait_ + 0.4)
-	l.add_child(b)
+	var l := sheet(hero, 12)
+	if spin_mode:
+		l.add_child(Rad.new(_ph.mode, modes, 2.4, 0.15))
+	else:
+		l.add_child(Ui.centered(Ui.one_line(_cat(), 40, true)))
 	var teams := _team_row()
 	teams.modulate.a = 0.0 if spin_mode else 1.0
 	l.add_child(teams)
-	a.stopped.connect(func() -> void: teams.modulate.a = 1)
-	body.add_child(Ui.space())
-	var q := talker(hero if wide else foot, 230.0 if not wide else 300.0, 30)
-	mk = q[0]
-	bub = q[1]
-	mk.set_mood("sly", "show")
-	var line := Mister.pick("duel" if _ph.get("duel") else "draw", seed_of(_ph.game))
-	mk.say(bub.text, line.get("text", "Ich greife in den Hut …"))
+	if wide:
+		hero.add_child(Ui.space())
+	# Erst steht fest, wer mit wem spielt, dann greift er in den Hut
+	var wrong: Array = _ph.pool.filter(func(id: String) -> bool: return id != def.id)
+	var hut := Hutzug.new(def, wrong, Mister.pick("duel" if _ph.get("duel") else "draw", seed_of(_ph.game)).get("text", "Ich greife in den Hut …"))
+	hut.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hut.custom_minimum_size.y = 700 if not wide else 460
+	body.add_child(hut)
+	mk = hut.mk
+	# Was er wegwirft, darf über den Rand hinausfliegen
+	scroll.clip_contents = false
+	if spin_mode:
+		l.get_child(0).stopped.connect(func() -> void:
+			teams.modulate.a = 1
+			hut.go(0.5))
+	else:
+		hut.go(0.6)
 	var show_ := Ui.button("Zeig her!", Kit.SUN, _rules, 46)
 	show_.custom_minimum_size.y = 118
 	show_.modulate.a = 0
 	show_.disabled = true
 	foot.add_child(show_)
-	b.stopped.connect(func() -> void:
-		pic.modulate.a = 1
-		ask_.visible = false
-		party(middle(frame), 46, 700)
-		mk.set_mood("laugh", "cheer")
+	hut.drawn.connect(func() -> void:
 		show_.disabled = false
 		show_.modulate.a = 1.0 if Party.me != "" else 0.0
 		_reveal = _t + 2.4)
@@ -100,6 +92,7 @@ func _wheels(modes: Array) -> void:
 
 func _rules() -> void:
 	_reveal = INF
+	scroll.clip_contents = true
 	if _draw_:
 		var d := _draw_
 		var tw := create_tween()
