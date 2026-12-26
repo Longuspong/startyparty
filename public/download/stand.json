@@ -1,10 +1,14 @@
 {
-  "version": 12,
+  "version": 13,
   "groesse": 46344651,
-  "sha256": "de958fde6533c87250cb304c87de7cfa1ba33f714c4c2c51d56e63fe2836b2ee",
+  "sha256": "b30caf94cb081bf8d03e8ad2b60bf126793f7c02091a82231544efd495ee5d9a",
   "datum": "2026-12-26",
   "neu": [
-    "Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst",
-    "„Rüber damit!“ und viele andere Minispiele laufen flüssiger"
+    "Würfel zeigen klar ihre Zahl und springen nicht mehr um",
+    "Buddel-Duell: in Ruhe überlegen, und die Bots übersehen auch mal etwas",
+    "Strandball ist jetzt Best of 3",
+    "Beim Jubeln hüpfen Namen und Kescher mit, nichts steckt mehr ineinander",
+    "„Rüber damit!“ und viele andere Minispiele laufen flüssiger",
+    "Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst"
   ]
 }
