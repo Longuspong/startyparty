@@ -61,8 +61,11 @@ Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal ei
     godot --path . -- demo=tv:tv:cookie:/tmp/bilder:3,9            # Fernseher schaut zu, die Handys dazu: demo=tv:eins:… und demo=tv:zwei:…
     godot --path . --fixed-fps 30 -- demo=partie:/tmp/bilder:torte:4   # ganze Partie im Zeitraffer, ein Bild je neuer Lage
     godot --path . --fixed-fps 30 -- demo=seiten3:/tmp/bilder:pillow:4:ueben   # Regeln (nach dem Üben), Spiel und Ergebnis eines Minispiels
+    godot --path . --fixed-fps 30 -- demo=szene:/tmp/bilder:row:2v2:5,20   # Szene ohne Partie, Bilder nach so vielen Sekunden
     godot --path . --fixed-fps 30 -- demo=hut:/tmp/bilder:3,4,6    # Mister Konfetti zieht das Spiel aus dem Hut, mit :bonus dahinter der Bonus-Pokal
     godot --path . --fixed-fps 30 -- demo=schnick:/tmp/bilder:01:0.4,1.2   # Schnick-Schnack mit festen Zeichen: Stein gegen Schere
+
+Ohne Bildschirm, etwa in der Cloud, gehen die Bilder mit `xvfb-run -a -s "-screen 0 1280x1280x24" godot --path . --resolution 405x877 …`. Danach beendet sich Godot manchmal nicht von selbst, also `timeout` davor.
 
 - **Web:** `GODOT=… werkzeug/webexport.sh` baut nach `../public/` (Hauptadresse), dazu mit `werkzeug/download.mjs` die Seite `/download` (Vorlage `werkzeug/web/index.html`). Läuft ohne Threads, die Seite drumherum ist `werkzeug/seite.html`. Im Browser gibt es keine WLAN-Partien, nur Partien per Code. Die Musik spielt dort die Seite selbst ab.
 - **App:** Version in `project.godot` und `export_presets.cfg` hochzählen, Neues in `werkzeug/web/neu.txt` schreiben. Beim Zusammenführen baut GitHub sie und legt sie mit `stand.json` als Release ab (`../.github/workflows/app.yml`: holt Godot mit `werkzeug/godot_holen.sh`, baut mit `werkzeug/app.sh`). Zum Ausprobieren geht `werkzeug/app.sh` auch von Hand, der Aufruf steht oben in der Datei. Neue Fassungen lassen sich nur mit demselben Schlüssel über die alte installieren. Weder Schlüssel noch App gehören ins Repo.
