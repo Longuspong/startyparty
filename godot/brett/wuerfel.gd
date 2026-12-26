@@ -57,7 +57,7 @@ static func die(most: int, c: Color) -> MeshInstance3D:
 			var q := Basis(Quaternion(Vector3.BACK, f[1])) if absf((f[1] as Vector3).z) < 0.5 or f[1].z > 0 else Basis(Vector3.UP, PI)
 			var r := 0.105 if v == 1 else 0.072
 			for p: Array in PIPS[v]:
-				_part(st, Kit.cyl(r, r * 0.88, 0.03, 14), Transform3D(q, Vector3()) * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(p[0] * 0.17, p[1] * (0.185 if v == 6 else 0.17), 0.362)), pip)
+				_part(st, Kit.cyl(r, r * 0.88, 0.03, 14), Transform3D(q, Vector3()) * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(p[0] * 0.17, p[1] * (0.185 if v == 6 else 0.17), 0.352)), pip)
 		_meshes[key] = st.commit()
 	var i := MeshInstance3D.new()
 	i.mesh = _meshes[key]
@@ -235,7 +235,7 @@ func frame(dt: float, now: float, at: Variant, cam: Camera3D, spot: Callable) ->
 				Sfx.buzz(35, 0.7)
 			if _num != "":
 				var u := clampf((now - _tick) / 0.22, 0, 1)
-				signs.put("wurf", _num, p + Vector3(0, HEAD + 1.15, 0), 1.15, Kit.SUN, 0.4 + u * 0.85 if u < 1 else 1.25 - minf(0.25, (now - _tick - 0.22) / 0.7))
+				signs.put("wurf", _num, p + Vector3(0, HEAD + 1.5, 0), 1.15, Kit.SUN, 0.4 + u * 0.85 if u < 1 else 1.25 - minf(0.25, (now - _tick - 0.22) / 0.7))
 
 func _face(d: Node3D, v: int, cam: Camera3D) -> Quaternion:
 	var dir := (cam.global_position - d.global_position).normalized()

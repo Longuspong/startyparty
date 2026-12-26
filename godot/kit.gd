@@ -133,9 +133,10 @@ static func rbox(size: Vector3, r := 0.06) -> ArrayMesh:
 			for i in N - 1:
 				for j in N - 1:
 					var a := base + i * N + j
-					var quad := [a, a + 1, a + N, a + 1, a + N + 1, a + N]
+					# Godot zeichnet eine Fläche nur von der Seite, von der ihre Ecken im Uhrzeigersinn liegen
+					var quad := [a, a + N, a + 1, a + 1, a + N, a + N + 1]
 					if side > 0:
-						quad = [a, a + N, a + 1, a + 1, a + N, a + N + 1]
+						quad = [a, a + 1, a + N, a + 1, a + N + 1, a + N]
 					for v: int in quad:
 						st.add_index(v)
 			base += N * N

@@ -1,2 +1,4 @@
+Würfel zeigen wieder klar ihre Zahl: Eine 1 sah vorher aus wie eine 6
 Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst
 „Rüber damit!“ und viele andere Minispiele laufen flüssiger
+Strandball ist jetzt Best of 3

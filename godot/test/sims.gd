@@ -41,6 +41,7 @@ func _ready() -> void:
 	if what in ["bretter", "alle"]:
 		BretterTest.paths(ok)
 		BretterTest.lines(ok)
+		BretterTest.dice(ok)
 	if what == "neu":
 		RegelTest.replay(ok, 0, 1, "", true)
 		SpieleTest.run(ok, "", "res://test/spiele.json", true)

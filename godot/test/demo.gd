@@ -309,6 +309,9 @@ func rules() -> void:
 			press("Zeig her!", true)
 	await wait(0.75)
 
+## In welcher Aufstellung ein Spiel zum Prüfen läuft, sonst zu viert
+const FORMS := {tug = "2v2", lift = "2v2", lamp = "2v2", seesaw = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
+
 ## Baut eine Szene ohne Partie auf
 func _stage(which: String, form: String, sd: int) -> void:
 	var n: int = {"2": 2, "3": 3}.get(form, 4)
@@ -375,7 +378,7 @@ func szene() -> void:
 ## Gezählt wird das schlimmste Bild: Zeichenaufrufe der Szene und der Schatten, Dreiecke, und wie lange der eigene Code je Bild rechnet
 func messen() -> void:
 	a.resize(maxi(a.size(), 5))
-	var form := a[3] if a[3] else {tug = "2v2", lift = "2v2", lamp = "2v2", seesaw = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}.get(a[2], "4") as String
+	var form := a[3] if a[3] else FORMS.get(a[2], "4") as String
 	var till := a[4].to_float() if a[4] else 40.0
 	_stage(a[2], form, 4711)
 	var g: Game = main.game
@@ -422,6 +425,28 @@ func messen() -> void:
 			twins = [str(many.slice(0, 8)), sum]
 	ms.sort()
 	print("MESSEN %-10s %-4s Aufrufe %4d + Schatten %4d + Anzeige %3d, Dreiecke %4d Tsd., Code je Bild %.2f ms, 99 %% unter %.2f, %d s, gleiche Teile %s" % [a[2], form, top.bild, top.schatten, top.anzeige, top.dreiecke / 1000, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], t, twins[0]])
+
+## Alle Minispiele und Bretter einmal aufbauen (demo=herum:x): Ist irgendeine Form verkehrt herum, sodass man in sie hineinsieht? Geht ohne Bild
+func herum() -> void:
+	var seen := {}
+	var bad := 0
+	for m: Dictionary in Spiele.all():
+		_stage(m.id, FORMS.get(m.id, "4"), 4711)
+		for k in 4:
+			await get_tree().process_frame
+		for t in BretterTest.turned(main.game, seen):
+			bad += 1
+			print("FEHLER: %s: %s ist verkehrt herum" % [m.name, t])
+	for id: String in Brett.all():
+		for f in DirAccess.get_files_at(Welt.DIR):
+			f = f.trim_suffix(".remap")
+			if f.begins_with(id) and f.ends_with(".scn"):
+				var o := Welt.piece(f.get_basename())
+				for t in BretterTest.turned(o, seen):
+					bad += 1
+					print("FEHLER: %s: %s ist verkehrt herum" % [f, t])
+				o.free()
+	print("herum: %s, %d Formen" % ["alles gut" if not bad else "%d Fehler" % bad, seen.size()])
 
 ## Alle Formen aus dem Baukasten nebeneinander: Sieht man außen statt innen, stimmen die Farben?
 func formen() -> void:

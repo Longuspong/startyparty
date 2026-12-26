@@ -81,6 +81,60 @@ static func paths(ok: Callable) -> void:
 		ok.call(hits.is_empty(), "%s: %s" % [b.name, ", ".join(hits.keys().slice(0, 8))])
 		print("%s: %d Stellen auf Feldern und Wegen frei" % [b.name, pts.size()])
 
+## Anteil der Fläche, die verkehrt herum gebaut ist: Dort sieht man durch die Form hindurch auf ihre Rückseite
+static func inside_out(mesh: Mesh) -> float:
+	var good := 0.0
+	var bad := 0.0
+	for f in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(f)
+		if not arr.size() or not arr[Mesh.ARRAY_NORMAL] or (mesh is ArrayMesh and mesh.surface_get_primitive_type(f) != Mesh.PRIMITIVE_TRIANGLES):
+			continue
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] else PackedInt32Array(range(v.size()))
+		for i in range(0, ix.size() - 2, 3):
+			var c := (v[ix[i + 1]] - v[ix[i]]).cross(v[ix[i + 2]] - v[ix[i]])
+			if c.dot(n[ix[i]] + n[ix[i + 1]] + n[ix[i + 2]]) > 0:
+				bad += c.length()
+			else:
+				good += c.length()
+	return bad / maxf(good + bad, 1e-9)
+
+## Alle Netze unter einem Knoten, die verkehrt herum sind. seen merkt sich, was schon geprüft ist
+static func turned(root: Node, seen: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for c: Node in [root] + root.find_children("*", "GeometryInstance3D", true, false):
+		var m: Mesh = c.mesh if c is MeshInstance3D else c.multimesh.mesh if c is MultiMeshInstance3D and c.multimesh else null
+		if not m or seen.has(m):
+			continue
+		seen[m] = true
+		var part := inside_out(m)
+		if part > 0.02:
+			out.append("%s (%s, %d %%, %s)" % [root.get_path_to(c) if c.is_inside_tree() else c.name, m.get_class(), roundi(part * 100), m.get_aabb().size.snappedf(0.01)])
+	return out
+
+## Der Würfel zeigt der Kamera genau die gewürfelte Zahl, und kein Teil ist verkehrt herum
+static func dice(ok: Callable) -> void:
+	for most in [3, 6]:
+		var d := Wuerfel.die(most, Color.ORANGE)
+		ok.call(inside_out(d.mesh) == 0, "Würfel bis %d ist verkehrt herum gebaut, man sieht die Augen der Rückseite" % most)
+		var arr := d.mesh.surface_get_arrays(0)
+		for v in range(1, most + 1):
+			var n := Wuerfel.normal(v, most)
+			var pips := {}
+			for i in (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+				var p: Vector3 = arr[Mesh.ARRAY_VERTEX][i]
+				# Mitte jedes Augendeckels: liegt außen auf der Seite und hat eine andere Farbe als der Würfel
+				if p.dot(n) > 0.361 and arr[Mesh.ARRAY_NORMAL][i].dot(n) > 0.99:
+					var flat := p - n * p.dot(n)
+					var near := false
+					for q: Vector3 in pips:
+						near = near or q.distance_to(flat) < 0.16
+					if not near:
+						pips[flat] = true
+			ok.call(pips.size() == v, "Würfel bis %d: Seite %d zeigt %d Augen" % [most, v, pips.size()])
+		d.free()
+
 ## Höchstens zwei kurze Sätze, keine Zaubersprüche, nichts doppelt, drei Sprüche und Regeln zu jedem Minispiel
 static func lines(ok: Callable) -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://regeln/texte.json"))
