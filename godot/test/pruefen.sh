@@ -15,13 +15,15 @@ for k in insel:3 torte:4 konfetti:4 torte:3:1:teams; do
 	timeout 60 $G --headless --fixed-fps 30 --path . -- demo=partie:x:$k handy=p-${k//:/-} port=90 > "$T/partie-${k//:/-}.txt" 2>&1 &
 done
 # Mehrere Programme zugleich über das Netz. los <Name> <demo> <weitere Angaben>
-los() { local n=$1 d=$2; shift 2; timeout 150 $G --headless --path . -- demo=$d handy=$n "$@" > "$T/$n.txt" 2>&1 & }
+los() { local n=$1 d=$2; shift 2; timeout 200 $G --headless --path . -- demo=$d handy=$n "$@" > "$T/$n.txt" 2>&1 & }
 B=../node_modules/peer; W="lo peer=127.0.0.1:1"; C="peer=127.0.0.1:9000"
 # App erneuern gegen eine kleine Webseite
 timeout 160 node test/stand.mjs > /dev/null 2>&1 & SERVER=$!
 los aktuell aktualisieren:x stand=http://127.0.0.1:9100/neu/
 # Alle Minispiele und Bretter aufbauen: Keine Form darf verkehrt herum sein, sonst sieht man in sie hinein. Jede Kulisse hat Musik
 los herum herum:x port=60
+# Jedes Minispiel bis hinter das Ergebnis: Die Siegerfanfare kommt einmal und fängt nicht von vorn an
+timeout 120 $G --headless --fixed-fps 30 --path . -- demo=fanfare:x handy=fanfare port=95 > "$T/fanfare.txt" 2>&1 &
 # Ergebnisse, Bonus-Pokal und Siegerehrung mit den längsten Texten und Namen: Nichts darf aus dem Bild ragen
 los breit breit:x port=70
 [ -d $B ] && { timeout 160 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & SERVER="$SERVER $!"; sleep 1; }
@@ -42,5 +44,5 @@ for k in wlan code; do
 	[ "$n" = 1 ] && echo "Ganze Partie ($k): alle Geräte zeigen denselben Endstand" || echo "FEHLER: ganze Partie ($k), $n verschiedene Endstände"
 done
 # Jedes Programm muss bis zum Schluss gekommen sein
-for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
+for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 [ -n "$LOGS" ] || rm -r "$T"

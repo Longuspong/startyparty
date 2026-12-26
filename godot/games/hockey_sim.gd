@@ -160,7 +160,8 @@ var _told := {}
 
 ## Ein Schritt freier Flug, mit eigenen Schlägern oder ohne
 func _puck(hits: bool) -> void:
-	v *= 1.0 - DRAG * STEP
+	var hot := _heat()
+	v *= 1.0 - DRAG * (1.0 - hot) * STEP
 	p += v * STEP
 	if absf(p.y) > L + PUCK:
 		if hits:
@@ -176,7 +177,7 @@ func _puck(hits: bool) -> void:
 		if into < 0:
 			if hits and into < -0.4:
 				_tell("wall", q - nn * PUCK, -into)
-			v -= nn * (1 + WALL) * into
+			v -= nn * (1 + lerpf(WALL, 1.0, hot)) * into
 	if not hits:
 		return
 	const R := PUCK + MALLET
@@ -200,7 +201,7 @@ func _puck(hits: bool) -> void:
 			m.p = p - (p - m.p).normalized() * R
 		var into := (v - m.v).dot(nn)
 		if into < 0:
-			v -= nn * (1 + HIT) * into
+			v -= nn * (1 + lerpf(HIT, 1.0, hot)) * into
 			if -into > 0.8:
 				_tell("hit", m.p + nn * MALLET, -into)
 		v = v.limit_length(PUCK_MAX)
@@ -288,8 +289,16 @@ func take(t: float, d: Array) -> void:
 	if off.length() > 0.004:
 		slip = (slip + off).limit_length(1.2)
 
+## Nach Ablauf der Zeit entscheidet bei Gleichstand das nächste Tor
 func over() -> bool:
-	return goals[0] >= WIN or goals[1] >= WIN or time() >= TIME
+	return goals[0] >= WIN or goals[1] >= WIN or time() >= TIME and goals[0] != goals[1]
+
+func golden() -> bool:
+	return time() >= TIME and not over()
+
+## In der Verlängerung verliert der Puck immer weniger Schwung, nach zwölf Sekunden gar keinen mehr. So fällt bald ein Tor
+func _heat() -> float:
+	return clampf((time() - TIME) / 12.0, 0.0, 1.0)
 
 func _think(m: Mallet, t: float) -> void:
 	m.think -= STEP

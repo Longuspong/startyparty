@@ -364,8 +364,13 @@ func breit() -> void:
 				for id: String in ids:
 					ph.scores[id] = v
 					ph.rewards[id] = 10
-				for step in ["", "stand"]:
-					ph.step = step
+				# Zwei Teams, die drei gegen einen, und der Zwischenstand
+				for step in ["", "drei", "stand"]:
+					if step == "drei":
+						if not "1v3" in m.slots:
+							continue
+						ph.teams = [[ids[0]], [ids[1], ids[2], ids[3]]]
+					ph.step = "" if step == "drei" else step
 					Party.s.phase = ph
 					main.go(Ergebnis.new(main), "result")
 					bad += int(not narrow("Ergebnis %s (%s) %s" % [m.name, v, step]))
@@ -485,6 +490,10 @@ func seiten3() -> void:
 	var sc := {}
 	for id: int in Net.ids():
 		sc[id] = randi() % 6
+	# In Teamspielen Werte, wie sie wirklich vorkommen
+	var real: Array = {statue = [1002, 3999, 3062, 3083], pinball = [1000, 3004, 3000, 3001], row = [1168, 1168, 83, 83], tug = [38, 23, 32, 11], lift = [72, 72, 1056, 1056], frost = [3, 0, 0, 0]}.get(a[2], [])
+	for i in real.size():
+		sc[Spiele.flat(Net.teams)[i]] = real[i]
 	Net.finish(sc)
 	while Party.s.phase.k != "mgResult":
 		await get_tree().process_frame
@@ -802,6 +811,46 @@ func herum() -> void:
 					print("FEHLER: %s: %s ist verkehrt herum" % [f, t])
 				o.free()
 	print("herum: %s, %d Formen" % ["alles gut" if not bad else "%d Fehler" % bad, seen.size()])
+
+## Jedes Minispiel im Schnelldurchlauf bis zum Ende, danach bleibt es hinter dem Ergebnis stehen (demo=fanfare:x, mit --fixed-fps 30):
+## Die Fanfare kommt höchstens einmal und fängt dort nicht von vorn an
+func fanfare() -> void:
+	var bad := 0
+	for m: Dictionary in Spiele.all():
+		_stage(m.id, FORMS.get(m.id, "4"), 4711)
+		var g: Game = main.game
+		if g is RtGame:
+			g.lauf.bots[1] = true
+		var fin := [false]
+		var stop := func(_sc: Dictionary) -> void: fin[0] = true
+		Net.done.connect(stop)
+		var n := 0
+		var after := 0
+		var rest := 0
+		for k in 4000:
+			# Ohne die Sperre in Sfx.fanfare(), sonst verdeckte sie den Fehler
+			Sfx._won = -INF
+			Meter._heard = ["", 0]
+			await get_tree().process_frame
+			if Meter._heard[0] == "win":
+				n += 1
+				after += int(fin[0])
+			if not fin[0]:
+				Net.fake += 0.1
+				if m.id == "hockey":
+					g.sim.goals = [1, 0]
+				continue
+			# Ab hier wie in der Partie: Das Ergebnis liegt davor, das Spiel dahinter
+			Net.phase = "lobby"
+			main.where = "result"
+			rest += 1
+			if rest > 150:
+				break
+		Net.done.disconnect(stop)
+		if not fin[0] or after or n > 2:
+			bad += 1
+			print("FEHLER: %s: %s, Fanfare %d-mal, davon %d hinter dem Ergebnis" % [m.name, "zu Ende" if fin[0] else "wird nicht fertig", n, after])
+	print("fanfare: %s" % ["alles gut" if not bad else "%d Fehler" % bad])
 
 ## Welches Spiel lädt mitten im Spiel noch Grafikprogramme nach? Auf dem Handy steht das Bild dann kurz. Braucht Vulkan:
 ## --rendering-driver vulkan (geht auch ohne Grafikkarte, mit lavapipe). geladen:x:<Spiel,…|alle>, mit --fixed-fps 10. Ein Zufallsfinger spielt mit

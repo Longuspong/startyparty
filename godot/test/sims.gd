@@ -115,7 +115,7 @@ func _hockey() -> void:
 			var t := 0.0
 			Meter._on = true
 			Meter._wrong = []
-			while t < 90 and not (s[0].over() and s[1].over()):
+			while t < 240 and not (s[0].over() and s[1].over()):
 				t += 1.0 / 60
 				for i in 2:
 					var me := s[i]
@@ -161,6 +161,9 @@ func _fly_x(p: Vector2, v: Vector2, side: float) -> float:
 ## Kein Tor neben dem Tor: Bots spielen viele Partien, danach drückt ein Schläger den Puck aus allen Richtungen in die Ecken
 func _corners() -> void:
 	const POST := HockeySim.GOAL / 2
+	var tie := 0
+	var late := 0
+	var most := 0.0
 	var beside := 0
 	var own := 0
 	var again := 0
@@ -174,7 +177,7 @@ func _corners() -> void:
 		var by := 0
 		# Wäre der Puck auch ohne die letzte Berührung ins Tor gegangen? Dann war es nur schlecht gehalten
 		var aimed := false
-		while not s.over():
+		while not s.over() and s.time() < 600:
 			var p := s.p
 			var v := s.v
 			s.step()
@@ -191,7 +194,12 @@ func _corners() -> void:
 			s.news.clear()
 			x = s.p.x
 			by = s.owner
-	print("Hockey, 60 Partien nur mit Bots: Tore %s, %d davon neben dem Tor, %d echte Eigentore, %d-mal neu eingeworfen" % [sum, beside, own, again])
+		tie += int(s.goals[0] == s.goals[1])
+		late += int(s.time() > HockeySim.TIME + 0.1)
+		most = maxf(most, s.time() - HockeySim.TIME)
+	print("Hockey, 60 Partien nur mit Bots: Tore %s, %d davon neben dem Tor, %d echte Eigentore, %d-mal neu eingeworfen, %d-mal Verlängerung (längste %.0f s)" % [sum, beside, own, again, late, most])
+	ok(most < 90, "Die Verlängerung zieht sich nicht (%.0f s)" % most)
+	ok(tie == 0, "Kein Hockey endet unentschieden (%d von 60)" % tie)
 	ok(beside == 0, "Kein Puck geht neben dem Tor durch die Bande (%d)" % beside)
 	ok(own * 5 < sum[0] + sum[1], "Bots schießen selten ins eigene Tor (%d)" % own)
 	ok(again < 10, "Bots klemmen den Puck selten fest (%d-mal neu eingeworfen)" % again)

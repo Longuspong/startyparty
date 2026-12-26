@@ -190,6 +190,9 @@ func points() -> Dictionary:
 		out[b.id] = "" if b.fell < 0 else "%d s" % int(b.fell)
 	return out
 
+func gone_out(id: int) -> bool:
+	return sim.body(id) != null and sim.body(id).fell >= 0
+
 func seconds_left(t: float) -> float:
 	return maxf(0, IceSim.TIME - maxf(0, t))
 
@@ -249,7 +252,7 @@ func frame(dt: float, t: float) -> void:
 		if closing < 0:
 			for b in sim.alive():
 				figs[b.id].set_meta("joy", 9.0)
-			Sfx.play("win", 0.8)
+			Sfx.fanfare(0.8)
 			main.say("Aus!", 1.4)
 			main.pad.visible = false
 		close(dt, sim.scores())

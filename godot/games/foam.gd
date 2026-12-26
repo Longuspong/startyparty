@@ -112,7 +112,7 @@ func _hit(kind: int, who: int) -> void:
 	puff(mid, {good = ["ffffff", "8fd3ff"], full = ["ffd166", "ef476f", "ffffff"], hit = ["ffd166", "ffffff"]}[word], 28 if kind == 4 else 13, 6 if kind == 4 else 3.6, 8)
 	# Gut für mich: mein Treffer oder meine Abwehr
 	var good := mi < 0 or who == mi
-	Sfx.play(("win" if kind == 4 else "good" if kind == 1 else "item") if good else "thud")
+	Sfx.play(("goal" if kind == 4 else "good" if kind == 1 else "item") if good else "thud")
 	if mi >= 0:
 		Sfx.buzz(20 if good else 90)
 

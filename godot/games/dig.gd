@@ -142,7 +142,7 @@ func draw(dt: float, t: float) -> void:
 		found_at = time
 		var won: bool = w[5] == mi
 		puff(cells[cc].at + Vector3(0, 0.9, 0), Bau.CONF, 34, 5, 8)
-		Sfx.play("win" if won or mi < 0 else "minus")
+		Sfx.play("item" if won or mi < 0 else "minus")
 		Sfx.buzz(100 if won else 40)
 		main.say("Schatz gefunden!" if won or mi < 0 else "%s hat den Schatz!" % nam(w[5]), 2.3)
 	elif cc < 0:

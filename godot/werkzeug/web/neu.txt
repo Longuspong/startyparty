@@ -4,7 +4,9 @@ Schnick-Schnack: echter Stein, echte Schere, echtes Papier, dazu ein großer Spi
 Minispiele wiederholen sich viel seltener, auch bei Duellen
 Ruder-Rennen: Der Fluss fließt hinter dem Ziel weiter, die Ruder liegen im Boot
 Vor jedem Minispiel wieder die Seite mit großem Titelbild, alle 37 Bilder sind neu
-Ruhiger Hintergrund beim Ergebnis
 Nimmersatt: Kein Zusammenstoß mehr mit Luft, und der Tisch wächst mit den Schlangen
 Strandball: Der Ball wird viel schneller, und mit „Sprung!“ schmetterst du
+Die Siegerfanfare kommt nur noch einmal und wiederholt sich nicht mehr hinter dem Ergebnis
+Teamspiele: oben und im Ergebnis steht jedes Team nur einmal, und man sieht, wer zusammen gewinnt
+Luft-Hockey: Bei Gleichstand entscheidet das nächste Tor
 Musik im Spiel: Jedes Brett und jede Minispiel-Welt hat jetzt einen eigenen Song

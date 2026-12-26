@@ -43,7 +43,7 @@ func fmt(v: float) -> String:
 	return str(roundi(v))
 ## Einmal, wenn für alle Schluss ist
 func ending() -> void:
-	Sfx.play("win", 0.8)
+	Sfx.fanfare(0.8)
 	var low: bool = not def.get("higherBetter", true)
 	var best: float = ids.map(func(id: int) -> float: return -value(id) if low else value(id)).max()
 	for id: int in figs:

@@ -41,6 +41,9 @@ func look(_snap: bool) -> void:
 	pass
 func points() -> Dictionary:
 	return {}
+## Schon ausgeschieden? Dann wird der Kopf oben blass
+func gone_out(_id: int) -> bool:
+	return false
 func seconds_left(_t: float) -> float:
 	return -1.0
 ## Nach jedem Bild, wenn alles an seinem Platz ist
@@ -318,8 +321,7 @@ func blot(r: float, a := 0.3) -> MeshInstance3D:
 
 ## Gastgeber: Spiel aus, nach einem Moment zum Ergebnis
 func close(dt: float, sc: Dictionary, wait := 1.6) -> void:
-	if closing < 0:
-		closing = wait
-	closing -= dt
+	# Am Ende bleibt es bei 0 stehen. Unter 0 hieße „noch nicht zu Ende“: Dann finge der Schluss samt Fanfare immer wieder von vorn an
+	closing = maxf(0.0, (wait if closing < 0 else closing) - dt)
 	if closing <= 0 and host:
 		Net.finish(sc)
