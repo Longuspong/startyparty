@@ -53,6 +53,31 @@ static func button(text: String, bg: Color, call: Callable, size := 42) -> Butto
 		call.call())
 	return b
 
+## So hoch wie der Inhalt, aber höchstens so hoch wie most() sagt. Was dann nicht passt, lässt sich mit dem Finger rollen, auch von einem Knopf aus
+class Rolle extends ScrollContainer:
+	var most: Callable
+	var _was := -1.0
+	func _init(what: Control, most_: Callable) -> void:
+		most = most_
+		horizontal_scroll_mode = SCROLL_MODE_DISABLED
+		vertical_scroll_mode = SCROLL_MODE_SHOW_NEVER
+		mouse_filter = MOUSE_FILTER_PASS
+		what.size_flags_horizontal = SIZE_EXPAND_FILL
+		add_child(what)
+	func _process(_dt: float) -> void:
+		var need: float = get_child(0).get_combined_minimum_size().y
+		custom_minimum_size.y = minf(need, maxf(80, most.call()))
+		# Ohne Rollen bleibt der Schatten des untersten Knopfs ganz
+		clip_contents = need > custom_minimum_size.y
+		if clip_contents and need != _was:
+			_was = need
+			_soft(get_child(0))
+	func _soft(n: Node) -> void:
+		if n is Control and n.mouse_filter == MOUSE_FILTER_STOP:
+			n.mouse_filter = MOUSE_FILTER_PASS
+		for c in n.get_children():
+			_soft(c)
+
 static func label(text: String, size := 30, title := false, c := Kit.INK) -> Label:
 	var l := Label.new()
 	l.text = text

@@ -549,8 +549,13 @@ func open_update() -> void:
 			Aktuell.BROKEN: "Das Laden hat nicht geklappt."}.get(st, "Ich schaue nach …")
 		body.add_child(Ui.centered(Ui.label(text, 32)))
 		if st == Aktuell.THERE:
+			# Die Liste rollt für sich, die Knöpfe darunter bleiben immer zu sehen
+			var news := Ui.col(18)
 			for n: Variant in aktuell.info.get("neu", []):
-				body.add_child(Ui.label("• " + str(n), 28, false, Ui.SOFT))
+				news.add_child(Ui.label("• " + str(n), 28, false, Ui.SOFT))
+			var list := Ui.Rolle.new(news, _card_room)
+			list.most = func() -> float: return _card_room() - v.get_combined_minimum_size().y + list.custom_minimum_size.y
+			body.add_child(list)
 			body.add_child(Ui.button("Jetzt laden (%d MB)" % roundi(aktuell.info.groesse / 1e6), Ui.PINK, aktuell.fetch, 38))
 		elif st == Aktuell.LOADING:
 			body.add_child(bar)
@@ -663,16 +668,21 @@ func _card(text: String) -> VBoxContainer:
 	_over.add_child(Ui.fill(dark))
 	var c := CenterContainer.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_over.add_child(Ui.fill(c))
+	_over.add_child(Ui.fill(c, 0, top_, 0, low_))
 	var p := Ui.panel(Kit.CREAM, 36, 34)
 	p.custom_minimum_size.x = 600
 	c.add_child(p)
 	var v := Ui.col(18)
-	p.add_child(v)
+	p.add_child(Ui.Rolle.new(v, _card_room))
 	v.add_child(Ui.centered(Ui.label(text, 50, true)))
 	ui.add_child(_over)
 	ui.move_child(msg, -1)
 	return v
+
+## So hoch darf der Inhalt einer Karte sein, damit sie ganz auf dem Bildschirm bleibt
+func _card_room() -> float:
+	var v := get_viewport().get_visible_rect().size
+	return v.y - top_ - low_ - (110 if v.y > v.x else 84)
 
 func _shut() -> void:
 	if _over:
@@ -730,6 +740,7 @@ func _resized() -> void:
 		var on := tisch.visible
 		var old := tisch
 		tisch = null
+		old.set_process(false)
 		old.brett.get_parent().remove_child(old.brett)
 		old.queue_free()
 		old.brett.queue_free()
