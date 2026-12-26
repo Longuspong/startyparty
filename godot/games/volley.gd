@@ -166,7 +166,7 @@ func draw(dt: float, t: float) -> void:
 		if phase == VolleySim.POINT:
 			var won: bool = w[8] == mi
 			puff(Vector3(w[0] * sgn, 0.3, 0.5), ["fff0c4", "f3d596", "e9c98a"], 22, 3.6, 9)
-			Sfx.play("win" if won or mi < 0 else "minus")
+			Sfx.play("goal" if won or mi < 0 else "minus")
 			Sfx.buzz(30 if won else 50)
 			main.say(("Dein Punkt! Noch einer fehlt." if raw.p[me][4] == VolleySim.WIN - 1 else "Dein Punkt!") if won and mi >= 0 else "Punkt für %s" % nam(w[8]), 1.4)
 		elif phase == VolleySim.HANGS and t > 1 and mi >= 0:

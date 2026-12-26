@@ -86,7 +86,7 @@
 "cross": [["tap","Tippen: vor. Wischen: zur Seite oder zurück."],["warn","Achtung, Autos! Im Fluss auf den Stämmen bleiben."],["cup","Wer am weitesten kommt, gewinnt."]],
 "golf": [["sling","Zieh zurück wie eine Schleuder und lass los."],["warn","Wasser kostet einen Strafschlag."],["cup","Drei Bahnen. Die wenigsten Schläge gewinnen."]],
 "rps": [["tap","Wähl Stein, Schere oder Papier."],["clock","Bis die Zeit um ist, darfst du dich umentscheiden."],["cup","Wer zuerst zwei Runden gewinnt."]],
-"hockey": [["stick","Der Schläger folgt deinem Finger."],["warn","Tor schießen und das eigene bewachen."],["cup","Wer zuerst genug Tore hat oder am Ende führt."]],
+"hockey": [["stick","Der Schläger folgt deinem Finger."],["warn","Tor schießen und das eigene bewachen."],["cup","Wer zuerst 5 Tore hat oder am Ende führt. Steht es gleich, gewinnt das nächste Tor."]],
 "row": [["down","Zieh nach unten: ein Ruderschlag."],["side","Links dreht nach rechts, rechts nach links."],["cup","Wer zuerst im Ziel ist, gewinnt."]],
 "climb": [["down","Zieh das Seil mit dem Daumen nach unten."],["hold","Immer abwechselnd. Ohne Daumen rutschst du ab!"],["cup","Wer zuerst oben ist, gewinnt."]],
 "ice": [["stick","Rutsch mit dem Joystick über das Eis."],["tap","Der Knopf stößt alle weg. Mit Anlauf viel stärker!"],["cup","Wer am längsten oben bleibt, gewinnt."]],

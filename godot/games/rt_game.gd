@@ -23,7 +23,7 @@ func draw(_dt: float, _t: float) -> void:
 	pass
 ## Kurz vor Schluss, einmal auf jedem Gerät
 func ending() -> void:
-	Sfx.play("win", 0.8)
+	Sfx.fanfare(0.8)
 
 func diffs() -> Dictionary:
 	var out := {}

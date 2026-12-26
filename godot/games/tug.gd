@@ -60,7 +60,7 @@ func scene() -> void:
 
 func look(snap: bool) -> void:
 	# Die Kamera geht mit dem Seil mit, damit niemand aus dem Bild gezogen wird
-	var far := 3.3 + (maxi(left.size(), right.size()) - 1) * 1.5
+	var far := 3.3 + (maxi(left.size(), right.size()) - 1) * 2.4
 	main.aim(Vector3(shown, 0.8, 0), 12, 0, [Vector3(shown - far, 0, 0), Vector3(shown + far, 0, 0), Vector3(shown, 3, 0), Vector3(shown, -1.2, 0)], 0.14, maxf(0.1, main.foot()) if main.upright() else 0.1, snap)
 
 func my_score() -> float:
@@ -74,6 +74,14 @@ func _tap() -> void:
 	taps += 1
 	Sfx.play("tap")
 	Sfx.buzz(8)
+
+## Es zählt der Schnitt des Teams, also steht der auch oben
+func points() -> Dictionary:
+	var out := {}
+	for t: Array in Net.teams:
+		for id: int in t:
+			out[id] = str(roundi(_avg(t)))
+	return out
 
 func _avg(l: Array) -> float:
 	return l.reduce(func(a: float, id: int) -> float: return a + (taps if id == me and plays else value(id)), 0.0) / maxf(1, l.size())

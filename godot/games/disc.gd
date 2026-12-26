@@ -342,7 +342,7 @@ func frame(dt: float, t: float) -> void:
 	var all_done: bool = people.values().all(func(p: Dictionary) -> bool: return p.lane >= DiscSim.LANES)
 	if t > 0 and (seconds_left(t) <= 0 or all_done) and flies.all(func(q: Dictionary) -> bool: return q.down):
 		if closing < 0:
-			Sfx.play("win", 0.8)
+			Sfx.fanfare(0.8)
 			main.say("Aus!", 1.4)
 		var sc := {}
 		for id: int in people:

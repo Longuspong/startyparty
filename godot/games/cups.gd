@@ -168,7 +168,7 @@ func _news(w: Array, mix: int, t: float) -> void:
 			var hit: bool = w[10] >= 0 and w[10] == w[9]
 			var good := mi < 0 or hit != mine
 			puff(Vector3(SLOT[w[9]], TABLE + 0.9, Z), Bau.CONF if hit else ["ffd166", "ffffff"], 30 if hit else 10, 4.5, 8)
-			Sfx.play("win" if good else "minus")
+			Sfx.play("item" if good else "minus")
 			Sfx.buzz(60 if good else 50)
 			main.say(("%s hat ihn gefunden" % other if hit else "Reingelegt!") if mine else "Gefunden!" if hit else "Zu langsam!" if w[10] < 0 and mi >= 0 else "Daneben!", 1.9)
 

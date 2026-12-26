@@ -989,25 +989,49 @@ func _chips() -> void:
 	for c in chips.get_children():
 		chips.remove_child(c)
 		c.queue_free()
+	# 2 gegen 2: ein Schild je Team mit beiden Köpfen, das eigene Team zuerst und in Gelb. Sonst stünde jeder Wert doppelt da
+	if Net.teams.size() == 2 and Net.teams.all(func(t: Array) -> bool: return t.size() == 2):
+		_names = false
+		for t: Array in Net.teams if Net.me() not in Net.teams[1] else [Net.teams[1], Net.teams[0]]:
+			var c := Ui.chip("0", Kit.SUN if Net.me() in t else Kit.CREAM, 32)
+			var l: Label = c.get_node("T")
+			var heads := t.map(func(id: int) -> Control: return Ui.pic("head_" + Net.animal(id)[0], 44))
+			c.remove_child(l)
+			c.add_child(Ui.row([Ui.row(heads, -4), l], 8))
+			c.set_meta("team", t)
+			c.set_meta("heads", heads)
+			c.set_meta("T", l)
+			chips.add_child(c)
+		return
 	for id: int in Net.ids():
 		var p := Ui.chip("0", Kit.COLORS[Net.players[id].char], 32)
 		p.set_meta("id", id)
+		p.set_meta("T", p.get_node("T"))
 		p.get_node("T").add_theme_color_override("font_color", Color.WHITE if Kit.COLORS[Net.players[id].char].get_luminance() < 0.45 else Kit.INK)
 		chips.add_child(p)
 
-func _bar(t: float) -> void:
+func _bar(at: float) -> void:
 	if not hud.visible:
 		return
-	var left := game.seconds_left(t)
+	var left := game.seconds_left(at)
 	# INF: Dieses Spiel hat gerade keine Uhr
 	t_time.get_parent_control().visible = left < INF
 	t_time.text = "…" if left < 0 or left == INF else str(ceili(left))
 	var p := game.points()
 	for c in chips.get_children():
+		if c.has_meta("team"):
+			var t: Array = c.get_meta("team")
+			var both: Array = t.map(func(q: int) -> String: return p.get(q, ""))
+			var l: Label = c.get_meta("T")
+			l.text = both[0] if both[0] == both[1] else "  ".join(both.filter(func(q: String) -> bool: return q != ""))
+			l.visible = l.text != ""
+			for i in 2:
+				c.get_meta("heads")[i].modulate.a = 0.35 if game.gone_out(t[i]) else 1.0
+			continue
 		var id: int = c.get_meta("id")
 		var text: String = p.get(id, "")
 		var name_: String = "Du" if id == Net.me() else Net.animal(id)[1]
-		(c.get_node("T") as Label).text = (name_ + " " + text).strip_edges() if _names else (text if text != "" else name_)
+		(c.get_meta("T") as Label).text = (name_ + " " + text).strip_edges() if _names else (text if text != "" else name_)
 	# Wird es zu breit, reichen die Farben. Sonst schieben die Namen den Menüknopf aus dem Bild
 	# Reicht das nicht („im Ziel“ viermal), wird die Schrift kleiner
 	if (_names or _chip_px > 20) and chips.get_combined_minimum_size().x > size().x - 64 - _exit.custom_minimum_size.x - t_time.get_parent_control().size.x:
@@ -1016,8 +1040,8 @@ func _bar(t: float) -> void:
 		else:
 			_chip_px -= 3
 			for c in chips.get_children():
-				c.get_node("T").add_theme_font_size_override("font_size", _chip_px)
-		_bar(t)
+				c.get_meta("T").add_theme_font_size_override("font_size", _chip_px)
+		_bar(at)
 
 func _page(c: Control) -> void:
 	if page:

@@ -13,6 +13,7 @@ var flash := 0.0
 var board: Array[Label3D] = []
 var table: ShaderMaterial
 var team := 0
+var golden := false
 var sent := 0.0
 var hidden := 0.0
 var rang := 0.0
@@ -157,8 +158,9 @@ func points() -> Dictionary:
 		out[m.id] = str(sim.goals[m.team])
 	return out
 
+## In der Verlängerung gibt es keine Uhr mehr
 func seconds_left(t: float) -> float:
-	return maxf(0, HockeySim.TIME - maxf(0, t))
+	return INF if sim.golden() else maxf(0, HockeySim.TIME - maxf(0, t))
 
 func frame(dt: float, t: float) -> void:
 	time += dt
@@ -212,13 +214,23 @@ func frame(dt: float, t: float) -> void:
 	for i in 2:
 		board[i].text = str(sim.goals[i])
 		board[i].scale = board[i].scale.lerp(Vector3.ONE, 1.0 - exp(-dt * 6))
+	if sim.golden() and Net.phase == "play":
+		# Kam ein Tor aus der letzten Sekunde erst jetzt an, geht es doch noch weiter
+		closing = -1.0
+		if not golden:
+			golden = true
+			Sfx.play("go", 0.8)
+			Sfx.buzz(60, 0.7)
+		main.info("Gleichstand: Das nächste Tor gewinnt!")
+	elif golden:
+		main.info("")
 	if t > 0 and sim.over():
 		if closing < 0:
 			var best: int = maxi(sim.goals[0], sim.goals[1])
 			for m in sim.mallets:
 				if sim.goals[m.team] == best:
 					figs[m.id].set_meta("joy", 9.0)
-			Sfx.play("win", 0.8)
+			Sfx.fanfare(0.8)
 			main.say("Aus!", 1.4)
 		var sc := {}
 		for m in sim.mallets:

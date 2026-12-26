@@ -151,9 +151,11 @@ func draw(dt: float, _t: float) -> void:
 	if raw.w[0] and not over:
 		over = raw.w[0]
 		var id: int = ids.filter(func(q: int) -> bool: return q != boss)[int(raw.w[4])] if raw.w[4] >= 0 else boss
-		figs[id].set_meta("joy", 9.0)
-		puff(figs[id].to_global(Vector3(0, 1.4, 0)), Bau.CONF, 40, 5, 6)
-		main.say("Der Ochs hat aufgepasst!" if id == boss else "Du hast den Pokal!" if id == me else "%s hat den Pokal!" % Net.animal(id)[1], 3.0)
+		# Hat einer den Pokal, gewinnen alle Läufer zusammen
+		for q: int in [boss] if id == boss else pals.keys():
+			figs[q].set_meta("joy", 9.0)
+			puff(figs[q].to_global(Vector3(0, 1.4, 0)), Bau.CONF, 40 if q == id else 20, 5, 6)
+		main.say("Der Ochs hat aufgepasst!" if id == boss else "Du hast den Pokal, euer Team gewinnt!" if id == me else "%s hat den Pokal%s!" % [Net.animal(id)[1], ", euer Team gewinnt" if me in pals else ""], 3.0)
 		Sfx.play("win")
 	if me == boss and plays and main.tasten.list.size():
 		var free: bool = st == StatueSim.AWAY and raw.w[3] <= 0

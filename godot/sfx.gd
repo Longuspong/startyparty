@@ -212,7 +212,15 @@ func _loop(dur: float, soft: float) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+## Die Fanfare zum Schluss: nur, wenn sie nicht gerade eben schon kam. Der große Moment im Spiel und das Ergebnis danach melden sie beide
+var _won := -INF
+func fanfare(vol := 1.0) -> void:
+	if Time.get_ticks_msec() / 1000.0 - _won > 7.0:
+		play("win", vol)
+
 func play(key: String, vol := 1.0, pitch := 1.0) -> void:
+	if key == "win":
+		_won = Time.get_ticks_msec() / 1000.0
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = _s[key]

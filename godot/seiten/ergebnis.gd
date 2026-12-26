@@ -60,6 +60,12 @@ func _talk(o: String, name_ := "") -> void:
 ## Eine Zeile: Platz, Kopf, Name, darunter Werte, rechts der Gewinn
 func _line(id: String, place: int, win: bool, under: Control) -> PanelContainer:
 	var p: Dictionary = Party.s.players[id]
+	var nm := ("Du" if id == Party.me else p.name) as String
+	if Party.s.settings.mode == "teams":
+		nm += "  ·  " + ("Rot" if p.team else "Blau")
+	return _card(nm, [Ui.pic("head_" + p.char, 66)], place, win, under)
+
+func _card(nm: String, heads: Array, place: int, win: bool, under: Control) -> PanelContainer:
 	var c := PanelContainer.new()
 	c.set_meta("win", win)
 	c.add_theme_stylebox_override("panel", Ui.box(Kit.SUN if win else Kit.CREAM, 24, 4, 5, 12))
@@ -70,24 +76,23 @@ func _line(id: String, place: int, win: bool, under: Control) -> PanelContainer:
 	var v := Ui.col(-4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	var nm := ("Du" if id == Party.me else p.name) as String
-	if Party.s.settings.mode == "teams":
-		nm += "  ·  " + ("Rot" if p.team else "Blau")
 	v.add_child(Ui.name_line(nm, 31))
 	v.add_child(under)
 	var gain := Ui.row([], 4)
 	gain.name = "Gewinn"
 	gain.modulate.a = 0
-	c.add_child(Ui.row([no, Ui.pic("head_" + p.char, 66), v, gain], 12))
+	c.add_child(Ui.row([no, Ui.row(heads, -10), v, gain], 12))
 	c.set_meta("gain", gain)
 	c.set_meta("no", no)
 	return c
 
-func _gain(c: Control, r: int, cup := 0) -> void:
+func _gain(c: Control, r: int, cup := 0, each := false) -> void:
 	var g: Container = c.get_meta("gain")
 	var n := cup if cup else r
 	if not n:
 		return
+	if each:
+		g.add_child(Ui.centered(Ui.one_line("je", 26, true, Ui.SOFT)))
 	g.add_child(Ui.one_line(("+%d" if n > 0 else "−%d") % absi(n), 40, true, Color("1f8f57") if n > 0 else Color("c0392b")))
 	g.add_child(Ui.pic("z_trophy" if cup else "z_confetti", 40))
 	c.set_meta("n", n)
@@ -114,17 +119,23 @@ func _result() -> void:
 		if (a in win) != (b in win):
 			return -1 if a in win else 1
 		return int(signf((_ph.scores.get(b, def.worst) - _ph.scores.get(a, def.worst)) * up)))
+	# 2 gegen 2 und die drei bei 1 gegen 3 gewinnen zusammen, auch wenn nur die Besten das meiste Konfetti bekommen
+	var crew: Array = win
+	for t: Array in _ph.teams:
+		if win.size() and win[0] in t:
+			crew = t
+	var trio := crew.size() == 3
 	var names := " & ".join(win.map(func(w: String) -> String: return "Du" if w == Party.me and win.size() > 1 else s.players[w].name))
-	_head("Unentschieden!" if win.is_empty() else "Gewonnen!" if Party.me in win else "%s %s!" % [names, "gewinnen" if win.size() > 1 else "gewinnt"], def.name)
+	_head("Unentschieden!" if win.is_empty() else "Gewonnen!" if Party.me in crew else "Die drei gewinnen!" if trio else "%s %s!" % [names, "gewinnen" if win.size() > 1 else "gewinnt"], def.name)
 	# Die Sieger jubeln groß, die anderen stehen daneben
 	var cast := Ui.row([], 0)
 	cast.alignment = BoxContainer.ALIGNMENT_CENTER
-	var front := func(id: String) -> bool: return id in win or win.is_empty()
+	var front := func(id: String) -> bool: return id in crew or win.is_empty()
 	var parts: float = order.reduce(func(n: float, id: String) -> float: return n + (1.0 if front.call(id) else 0.66), 0.0)
 	var big := minf(250, (640.0 if not wide else 600.0) / parts)
 	for id: String in order:
 		var on: bool = front.call(id)
-		var f := Ui.pic(("cheer_" if id in win else "fig_") + s.players[id].char, big if on else big * 0.66)
+		var f := Ui.pic(("cheer_" if id in crew else "fig_") + s.players[id].char, big if on else big * 0.66)
 		f.size_flags_vertical = Control.SIZE_SHRINK_END
 		cast.add_child(f)
 	hero.add_child(cast)
@@ -150,7 +161,7 @@ func _result() -> void:
 		var v: Array = _ph.teams.map(func(t: Array) -> float: return t.reduce(func(n: float, id: String) -> float: return n + _ph.scores.get(id, def.worst), 0.0) / t.size())
 		v.sort_custom(func(a: float, b: float) -> bool: return a * up > b * up)
 		var even: bool = _ph.teams.all(func(t: Array) -> bool: return t.size() == _ph.teams[0].size())
-		_talk("close" if v.size() > 1 and even and v[0] != 0 and absf(v[0] - v[1]) <= absf(v[0]) * 0.04 else "won", s.players[win[0]].name)
+		_talk("close" if v.size() > 1 and even and v[0] != 0 and absf(v[0] - v[1]) <= absf(v[0]) * 0.04 else "won", "" if trio else s.players[win[0]].name)
 	var note := ""
 	if _ph.get("trophyMove"):
 		note = "Der Sieger nimmt dem Verlierer einen Pokal ab!"
@@ -158,22 +169,44 @@ func _result() -> void:
 		note = "Der Verlierer hatte keinen Pokal, also gibt es 20 Konfetti."
 	elif _ph.get("duel"):
 		note = "Der Sieger bekommt den Einsatz vom Verlierer."
+	var sub := ""
+	if trio:
+		note = "Teamsieg der drei!"
+		var z: Dictionary = Spiele.SOLO_PRIZE
+		sub = ["", "Der Beste bekommt %d Konfetti, die anderen je %d.", "Die Besten bekommen je %d Konfetti, der andere %d."][win.size()] % [z.best, z.rest] if win.size() < 3 else "Alle gleich gut, je %d Konfetti." % z.best
 	if note != "":
-		body.add_child(Ui.pill(note))
+		body.add_child(Ui.pill(note, sub))
 	if wide:
 		body.add_child(Ui.space())
 	var l := Ui.col(12)
 	body.add_child(l)
 	var at := 0.9
-	for i in order.size():
-		var id: String = order[i]
-		# Lange Werte brechen um. Einzeilig schöben sie die ganze Seite aus dem Bild
-		var under := Ui.label(Spiele.text_of(def, _ph.scores.get(id)), 25, false, Ui.SOFT)
-		under.add_theme_constant_override("line_spacing", -6)
-		var c := _line(id, i + 1, id in win, under)
+	var cards := []
+	var value := func(id: String) -> String: return Spiele.text_of(def, _ph.scores.get(id))
+	# Lange Werte brechen um. Einzeilig schöben sie die ganze Seite aus dem Bild
+	var small := func(text: String) -> Label:
+		var x := Ui.label(text, 25, false, Ui.SOFT)
+		x.add_theme_constant_override("line_spacing", -6)
+		return x
+	if _ph.teams.size() == 2 and _ph.teams.all(func(t: Array) -> bool: return t.size() == 2):
+		# Eine Zeile je Team, was für beide gilt steht nur einmal da
+		for t: Array in [crew] + _ph.teams.filter(func(q: Array) -> bool: return q != crew) if crew.size() else _ph.teams:
+			var call_ := func(id: String) -> String: return "Du" if id == Party.me else s.players[id].name
+			var one: String = value.call(t[0])
+			var side: String = "" if s.settings.mode != "teams" or s.players[t[0]].team != s.players[t[1]].team else "  ·  Rot" if s.players[t[0]].team else "  ·  Blau"
+			var c := _card(" & ".join(t.map(call_)) + side, t.map(func(id: String) -> Control: return Ui.pic("head_" + s.players[id].char, 60)), 1 if t == crew or crew.is_empty() else 2, t == crew,
+				small.call(one if one == value.call(t[1]) else "\n".join(t.map(func(id: String) -> String: return "%s: %s" % [call_.call(id), value.call(id)]))))
+			_gain(c, int(_ph.rewards.get(t[0], 0)), 0, true)
+			cards.append(c)
+	else:
+		for i in order.size():
+			var id: String = order[i]
+			var c := _line(id, i + 1, id in crew, small.call(value.call(id)))
+			var tm: Dictionary = _ph.get("trophyMove") if _ph.get("trophyMove") else {}
+			_gain(c, int(_ph.rewards.get(id, 0)), 1 if tm.get("to") == id else -1 if tm.get("from") == id else 0)
+			cards.append(c)
+	for c: Control in cards:
 		c.custom_minimum_size.y = ROW - 12
-		var tm: Dictionary = _ph.get("trophyMove") if _ph.get("trophyMove") else {}
-		_gain(c, int(_ph.rewards.get(id, 0)), 1 if tm.get("to") == id else -1 if tm.get("from") == id else 0)
 		l.add_child(c)
 		if c.has_meta("n"):
 			_later(at, _pop.bind(c))
@@ -181,8 +214,8 @@ func _result() -> void:
 	if wide:
 		body.add_child(Ui.space())
 	_ready_at = _t + at + 0.4
-	if Party.me in win:
-		Sfx.play("win", 0.8)
+	if Party.me in crew:
+		Sfx.fanfare(0.8)
 
 # ---------- Zwischenstand ----------
 
@@ -252,7 +285,7 @@ func _stand() -> void:
 			_title.text = "Gleichauf an der Spitze!"
 		_later(0.9, func() -> void:
 			party(middle(_rows[rank[0].id]), 30, 560)
-			Sfx.play("win", 0.5)))
+			Sfx.play("item", 0.6)))
 	_ready_at = _t + sort_at + 1.2
 
 func update() -> void:
