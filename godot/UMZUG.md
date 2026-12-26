@@ -29,13 +29,14 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 
 ## Offen
 
-Stand 26.12.2026: Version 19. In dieser Reihenfolge geht es weiter.
+Stand 26.12.2026: Version 20 (wie 19, dazu eigene Songs für jedes Brett und jede Minispiel-Welt). In dieser Reihenfolge geht es weiter.
 
-1. **Testrunde mit Version 19**, zuerst dran. Vorher wird nichts Neues gebaut, die Rückmeldungen daraus gehen vor. Darauf achten:
+1. **Testrunde mit Version 20**, zuerst dran. Vorher wird nichts Neues gebaut, die Rückmeldungen daraus gehen vor. Darauf achten:
    - Ochs am Berg: Der Gewinner-Ton lief dort laut Rückmeldung ununterbrochen. Gefunden und behoben ist das für Luft-Hockey, Eisscholle und Kreiselwurf (`Game.close()`), dazu die mehrfache Fanfare überall. Bei Ochs am Berg selbst ließ es sich nicht nachstellen
    - Neu und noch nicht auf dem Handy bestätigt: Verlängerung im Luft-Hockey, „Sprung!“ beim Strandball, Berührung und wachsender Tisch bei Nimmersatt, die Hut-Ziehung, Schnick-Schnack mit echten Zeichen, die Regelseite mit Titelbild
    - Kommt der Knopf „Aktualisieren“ auf den Handys an und lädt das Release?
    - Läuft das Bild auf dem Fire TV flüssig genug?
+   - Songs, noch nicht auf dem Handy gehört: Gefällt jeder, und passt die Lautstärke zu den Geräuschen (`SONGS` in `sfx.gd`, letzte Zahl)? Einzelne Songs ändern: `../music/README.md`. Noch zu entscheiden: Soll auch die Lobby den Reggae-Teil aus „Eine Runde noch!“ als Schleife bekommen?
 2. **Würfeltisch**, erst nach der Freigabe der Testrunde. Wer dran ist, sieht einen Filztisch von oben und wirft den Würfel mit dem Finger. Entschieden: Es bleibt Zufall, aber der Wurf macht einen Unterschied, ähnlich wie bei Mario Party. Kräftig geworfen rollt er weiter und zeigt eher hohe Zahlen, nur kurz angestupst eher niedrige. Niemand schafft jedes Mal eine Sechs, und eine Eins kommt auch nach dem besten Wurf noch vor. Wie stark, wird beim Bauen festgelegt; das Ergebnis würfelt weiter der Gastgeber. Einstieg: Die Wurfstärke kommt schon heute beim Gastgeber an (`_do_roll(power)` in `regeln/partie.gd`), ändert aber nichts am Ergebnis; Knopf und Bild sind in `seiten/tisch.gd` (`_roller()`). Transparente Würfel sind nicht gewünscht, und der Würfel darf am Ende nie von einer Zahl auf eine andere springen
 3. **Großer Würfel**, zusammen mit dem Würfeltisch: neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3), Wurf von 4 bis 6 (so entschieden). Vorbild ist `mini` in `regeln/partie.gd` und `regeln/bots.gd`. Der Preis ist noch offen. Tabelle im README mitpflegen
 4. **Neue Bretter**: Ideen kommen von Ronny. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
