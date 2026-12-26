@@ -4,7 +4,7 @@
 G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=${LOGS:-$(mktemp -d)}; mkdir -p "$T"; T=$(realpath "$T")
 $G --headless --path . --import > "$T/import.txt" 2>&1
 # Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots gegen festgehaltene Zahlen, freie Wege auf den Brettern, Sprüche
-for t in laden hockey ecken ice disc buch bots bretter; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+for t in laden hockey ecken ice schlange disc buch bots bretter; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
 # Die übrigen Echtzeit-Spiele: Schritt für Schritt wie festgehalten, und zwei Handys mit gedachtem Netz
 for k in 0 1 2 3; do for t in spiele lauf; do timeout 110 $G --headless --path . res://test/sims.tscn -- $t $k/4 > "$T/$t-$k.txt" 2>&1 & done; done
 # Spielregeln: festgehaltene Partien nachspielen. Dazu die Vermittlung für mobile Daten (api/turn.js)

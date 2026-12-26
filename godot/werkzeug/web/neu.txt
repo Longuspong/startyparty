@@ -5,3 +5,5 @@ Minispiele wiederholen sich viel seltener, auch bei Duellen
 Ruder-Rennen: Der Fluss fließt hinter dem Ziel weiter, die Ruder liegen im Boot
 Vor jedem Minispiel wieder die Seite mit großem Titelbild, alle 37 Bilder sind neu
 Ruhiger Hintergrund beim Ergebnis
+Nimmersatt: Kein Zusammenstoß mehr mit Luft, und der Tisch wächst mit den Schlangen
+Strandball: Der Ball wird viel schneller, und mit „Sprung!“ schmetterst du

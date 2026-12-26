@@ -83,6 +83,78 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json", fres
 	if fresh:
 		preload("res://test/sims.gd").save(file, all)
 
+## Nimmersatt: Der gefährliche Körper ist nie länger als der sichtbare, und wer platzt, hat sichtbar jemanden berührt
+static func schlange(ok: Callable) -> void:
+	var all := {1: true, 2: true, 3: true, 4: true}
+	var bursts := 0
+	for q in 6:
+		var z := SnakeSim.new([[1], [2], [3], [4]], 1000 + q * 77, {1: "medium", 2: "hard", 3: "medium", 4: "easy"}, 60000)
+		var last := 0
+		var long := 0.0
+		var air := 0
+		while not z.done():
+			var was := z.worms.map(func(w: Dictionary) -> float: return w.len)
+			z.step(1 / 30.0, {}, all)
+			for w: Dictionary in z.worms:
+				ok.call(absf(w.x) <= SnakeSim.W * z.big and absf(w.z) <= SnakeSim.D * z.big, "Nimmersatt: Schlange neben dem Tisch")
+			if z.bursts == last:
+				continue
+			last = z.bursts
+			bursts += 1
+			var o: Dictionary = z.worms[z.killer]
+			var at := Vector2(z.at[0], z.at[1])
+			var p := Vector2(o.x, o.z)
+			var fat := SnakeSim.thick(was[z.killer])
+			var near := at.distance_to(p) - fat * SnakeSim.HEAD
+			var way := 0.0
+			for i in range(o.xs.size() - 1, -1, -1):
+				var n := Vector2(o.xs[i], o.zs[i])
+				way += p.distance_to(n)
+				var rest := SnakeSim.body(was[z.killer]) - way
+				if rest <= 0:
+					break
+				near = minf(near, at.distance_to(n) - fat * SnakeSim.taper(rest))
+				p = n
+			air += int(near > SnakeSim.thick(was[z.who]) * SnakeSim.HEAD - 0.1)
+		for w: Dictionary in z.worms:
+			var n := SnakeSim.tail(w)
+			for i in range(w.xs.size() - n + 1, w.xs.size()):
+				long = maxf(long, Vector2(w.xs[i], w.zs[i]).distance_to(Vector2(w.xs[i - 1], w.zs[i - 1])))
+		ok.call(long < SnakeSim.GAP * 1.01, "Nimmersatt: Wegpunkte %.2f auseinander, der Körper wäre unsichtbar länger" % long)
+		ok.call(air == 0, "Nimmersatt: %d-mal geplatzt ohne sichtbare Berührung" % air)
+		ok.call(z.big > 1.1, "Nimmersatt: Der Tisch ist nicht gewachsen")
+	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung" % bursts)
+
+## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
+static func strand(ok: Callable) -> void:
+	for side in 2:
+		for far in 9:
+			var z := VolleySim.new([[1], [2]], 5, {}, 80000)
+			var way := -1 if side else 1
+			var x := -way * (0.62 + far * 0.28)
+			z.s.merge({x = [x if side == 0 else -99.0, x if side else 99.0], bx = x, by = 3.2, vy = -3.0, phase = VolleySim.PLAYS, touches = 2}, true)
+			z.s.y[side] = 0.9
+			z.s.u[side] = 0.5
+			var to := [z.s.x[0], z.s.x[1]]
+			var got := ""
+			var net := false
+			for k in 200:
+				var ev := VolleySim.move(z.s, to, 1 / 60.0)
+				net = net or (z.s.smash > 0 and ev == "net")
+				if ev in ["smash", "sand"]:
+					got = ev
+				if ev == "sand":
+					break
+			ok.call(z.s.smash == 1 and got == "sand" and not net and z.s.bx * way > 0.3, "Strandball: Schmetterball von %.2f landet bei %.2f, Netz %s, %d-mal geschmettert" % [x, z.s.bx, net, z.s.smash])
+	var most := 0.0
+	for q in 20:
+		var z := VolleySim.new([[1], [2]], 500 + q * 31, {1: "hard", 2: "hard"}, 80000)
+		while not z.done():
+			z.step(1 / 60.0, {}, {1: true, 2: true})
+		most = maxf(most, z.ms / 1000)
+	ok.call(most < 60, "Strandball: Eine Partie dauert %.0f s" % most)
+	print("Strandball: Schmetterbälle gehen von überall übers Netz, längste Partie %.0f s" % most)
+
 ## Dieselben Eingaben noch einmal spielen und festhalten, was herauskommt
 static func _record(g: Dictionary, sim: Rt, inp: Dictionary, bots: Dictionary) -> void:
 	var keep := func() -> Array:

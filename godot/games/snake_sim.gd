@@ -19,7 +19,7 @@ const GROW := 8
 const GAP := 0.15
 const DEAD := 0.15
 const FOOD := 26
-const SLOTS := 70
+const SLOTS := 110
 const EAT := 0.62
 const STAR := 5
 const STAR_PAUSE := 5.0
@@ -29,9 +29,12 @@ const HEADS := 0.95
 const EVEN := 1.0
 ## Der Kopf ist etwas dicker als der Körper
 const HEAD := 1.2
-const SLACK := 0.15
-## Weiter als das liegen zwei Wegpunkte nie auseinander
-const SPAN := 0.37
+## So tief dürfen sich Kopf und fremder Körper überlappen, bevor es zählt
+const SLACK := 0.26
+## Der Tisch wächst mit den Schlangen: so viel je gefressenem Streusel (alle zusammen), so weit höchstens, so schnell je Sekunde
+const WIDER := 0.004
+const WIDEST := 1.45
+const WIDEN := 0.05
 ## So viele Wegpunkte reichen für die längste Schlange
 const PATH := 260
 const SPOT := [[-4.0, 7.5, PI], [4.0, -7.5, 0.0], [4.0, 7.5, PI], [-4.0, -7.5, 0.0]]
@@ -50,6 +53,8 @@ var who := -1
 var killer := -1
 ## Wo es zuletzt geplatzt ist
 var at := [0.0, 0.0]
+## So viel größer als am Anfang ist der Tisch
+var big := 1.0
 
 func rate() -> int:
 	return 30
@@ -89,12 +94,12 @@ func _lay(w: Dictionary) -> void:
 func _put(x: float, z: float, v: int) -> void:
 	for i in ([0] if v > 1 else range(1, SLOTS)):
 		if not food[i][2]:
-			food[i] = [clampf(x, -W + 0.4, W - 0.4), clampf(z, -D + 0.4, D - 0.4), v]
+			food[i] = [clampf(x, 0.4 - W * big, W * big - 0.4), clampf(z, 0.4 - D * big, D * big - 0.4), v]
 			return
 
 func _scatter() -> void:
-	var x := (rng.next() * 2 - 1) * (W - 0.5)
-	_put(x, (rng.next() * 2 - 1) * (D - 0.5), 1)
+	var x := (rng.next() * 2 - 1) * (W * big - 0.5)
+	_put(x, (rng.next() * 2 - 1) * (D * big - 0.5), 1)
 
 static func _solid(w: Dictionary) -> bool:
 	return w.st <= DASHES
@@ -117,14 +122,15 @@ func _touch(me: int, x: float, z: float, pad: float) -> int:
 		var xs: PackedFloat64Array = o.xs
 		var zs: PackedFloat64Array = o.zs
 		var last := xs.size() - 1
-		var n := tail(o)
+		# Nur so weit, wie der Körper zu sehen ist
+		var rest := hyp(o.x - xs[last], o.z - zs[last])
 		var i := 1
-		while i < n:
+		while i <= last and rest + i * GAP < long - GAP:
 			var d := sqrt(pow(xs[last - i] - x, 2) + pow(zs[last - i] - z, 2))
-			if d < mine + b * taper(long - i * GAP):
+			if d < mine + b * taper(long - rest - i * GAP):
 				return k
 			# Die nächsten Punkte können so weit weg noch gar nicht treffen
-			i += maxi(1, int((d - mine - b) / SPAN))
+			i += maxi(1, int((d - mine - b) / GAP))
 	return -1
 
 func _burst(k: int, by_: int) -> void:
@@ -203,12 +209,12 @@ func _return(k: int) -> void:
 			if o.id == w.id or o.st == OUT:
 				continue
 			for i in range(o.xs.size() - tail(o), o.xs.size()):
-				d = minf(d, hyp(o.xs[i] - q[0], o.zs[i] - q[1]))
+				d = minf(d, hyp(o.xs[i] - q[0] * big, o.zs[i] - q[1] * big))
 		if d > most:
 			most = d
 			p = q
-	w.x = p[0]
-	w.z = p[1]
+	w.x = p[0] * big
+	w.z = p[1] * big
 	w.h = p[2]
 	w.want = w.h
 	w.st = SAFES
@@ -228,14 +234,19 @@ func _glide(k: int, dash: bool, dt: float) -> void:
 	w.h = turn(w.h, w.want, dt)
 	var v := pace(w.len, w.st == DASHES) * dt
 	# Am Rand entlanggleiten statt platzen
-	w.x = clampf(w.x + sin(w.h) * v, -W + R, W - R)
-	w.z = clampf(w.z + cos(w.h) * v, -D + R, D - R)
-	if hyp(w.x - w.xs[-1], w.z - w.zs[-1]) >= GAP:
-		w.xs.append(w.x)
-		w.zs.append(w.z)
-		if w.xs.size() > PATH + 40:
-			w.xs = w.xs.slice(40)
-			w.zs = w.zs.slice(40)
+	w.x = clampf(w.x + sin(w.h) * v, R - W * big, W * big - R)
+	w.z = clampf(w.z + cos(w.h) * v, R - D * big, D * big - R)
+	# Die Punkte liegen genau GAP auseinander, sonst ist der Körper beim Zusammenstoß länger, als er aussieht
+	var gone := hyp(w.x - w.xs[-1], w.z - w.zs[-1])
+	while gone >= GAP:
+		var ax: float = w.xs[-1]
+		var az: float = w.zs[-1]
+		w.xs.append(ax + (w.x - ax) * GAP / gone)
+		w.zs.append(az + (w.z - az) * GAP / gone)
+		gone -= GAP
+	if w.xs.size() > PATH + 40:
+		w.xs = w.xs.slice(40)
+		w.zs = w.zs.slice(40)
 	for i in SLOTS:
 		var f: Array = food[i]
 		if f[2] and hyp(f[0] - w.x, f[1] - w.z) <= EAT + (0.0 if i else 0.2):
@@ -292,16 +303,21 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 	for q: Array in hit:
 		if _solid(worms[q[0]]):
 			_burst(q[0], q[1])
+	# Je länger alle sind, desto größer der Tisch. Kleiner wird er nicht mehr
+	var sum := 0.0
+	for w: Dictionary in worms:
+		sum += w.len - START
+	big = maxf(big, minf(big + WIDEN * dt, minf(WIDEST, 1 + sum * WIDER)))
 	if tick % GROW == 0:
 		var n := 0
 		for i in range(1, SLOTS):
 			if food[i][2]:
 				n += 1
-		if n < FOOD:
+		if n < FOOD * big * big:
 			_scatter()
 	if not food[0][2] and t >= star_at:
-		var x := (rng.next() * 2 - 1) * (W - 1.5)
-		_put(x, (rng.next() * 2 - 1) * (D - 2.5), STAR)
+		var x := (rng.next() * 2 - 1) * (W * big - 1.5)
+		_put(x, (rng.next() * 2 - 1) * (D * big - 2.5), STAR)
 
 ## p: x, z, Blick, Zustand, Länge. w: wie oft geplatzt, wer zuletzt, durch wen. Körper und Futter liest das Spiel direkt
 func snap() -> Dictionary:

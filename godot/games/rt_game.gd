@@ -60,7 +60,7 @@ func heard(id: int, what: String, _d: Array) -> void:
 func frame(dt: float, t: float) -> void:
 	time += dt
 	now = t
-	if main.pad.auto:
+	if main.pad.auto and main.pad.knob:
 		steer(main.pad.stick.x, -main.pad.stick.y, main.pad.held)
 	if t > 0 and not (_ended and closing < 0 and not host):
 		if plays and not _ended:

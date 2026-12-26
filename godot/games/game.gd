@@ -175,12 +175,13 @@ func name_tag(text: String, size := 0.0035) -> Label3D:
 	add_child(l)
 	return l
 
-## Kurzer Ring, der sich öffnet
-func pulse(at: Vector3, c: Color, r: float, sec := 0.35, thick := 0.06) -> void:
+## Kurzer Ring, der sich öffnet. Mit up steht er aufrecht, für Spiele von der Seite
+func pulse(at: Vector3, c: Color, r: float, sec := 0.35, thick := 0.06, up := false) -> void:
 	var m := Kit.glow(c)
 	var g := Kit.ring(1.0, thick, m)
 	g.position = at
 	g.scale = Vector3(0.2, 0.3, 0.2)
+	g.rotation.x = PI / 2 if up else 0.0
 	add_child(g)
 	var t := create_tween().set_parallel()
 	t.tween_property(g, "scale", Vector3(r, 0.3, r), sec).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)

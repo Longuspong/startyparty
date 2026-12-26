@@ -110,7 +110,7 @@
 "cups": [["tap","Einer mischt: schnell Hut um Hut antippen, jeder Tipp tauscht."],["eye","Der andere behält den Stern im Blick und zeigt darauf."],["cup","Wer mehr Sterne findet, gewinnt."]],
 "dig": [["tap","Grabt abwechselnd ein Feld auf."],["eye","Die Zahl sagt, wie viele Schritte es zum Schatz sind."],["cup","Wer zuerst zwei Schätze hat, gewinnt."]],
 "foam": [["tap","Stich: Der andere muss einen Schritt zurück."],["warn","Abwehren ohne Stich: Du stehst offen da, und ein Treffer zählt doppelt!"],["cup","Wer den anderen zweimal ins Wasser schubst, gewinnt."]],
-"volley": [["side","Zieh den Finger, deine Figur läuft mit."],["eye","Stell dich unter den Ball. Köpfen geht von allein."],["cup","Best of 3: Wer zuerst zwei Punkte hat, gewinnt."]],
+"volley": [["side","Lauf unter den Ball. Köpfen geht von allein."],["tap","„Sprung!“ kurz vor dem Ball: Du schmetterst!"],["cup","Best of 3: Wer zuerst zwei Punkte hat, gewinnt."]],
 "paint": [["hold","Halten: Der Ballon wächst. Loslassen: Er fliegt. Zu lange: Er platzt in der Hand!"],["eye","Nur ein Nagel lässt ihn platzen. Ziel vor den Nagel, die Scheibe dreht sich!"],["cup","Wer am Ende die größte Farbfläche hat, gewinnt."]],
 "bike": [["hold","Rechts Gas, links Bremse. Mehr gibt es nicht."],["warn","Lande gerade auf beiden Rädern."],["cup","Wer zuerst im Ziel ist, gewinnt."]]
 }}

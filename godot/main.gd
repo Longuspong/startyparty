@@ -18,6 +18,9 @@ var mobile := OS.has_feature("mobile")
 var _calm := {}
 ## Leichtere Grafik für die nächste Szene. Mitten in der Runde wird nur umgestellt, wenn es gar nicht anders geht
 var _later := -1
+## App gerade nicht vorn? Und wann (in Sekunden) hat das Spiel zuletzt auf ruhige 60 geschaltet?
+var _away := false
+var _calmed := -99.0
 const LOOK_FILE := "user://bild.txt"
 var _low := 0
 var _frames := 0
@@ -127,6 +130,11 @@ func _unhandled_input(e: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_left_app()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
+		_away = false
+		_measure_later()
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
@@ -806,6 +814,21 @@ func _scene(key: String) -> void:
 	set_rate(CALM if _calm.has(key) else FAST)
 	set_meta("scene", key)
 
+## Beim Wegwischen und Zurückkommen stockt jede App kurz. Daran ist das Spiel nicht schuld
+func _measure_later() -> void:
+	_frames = 0
+	_frame_t = -2.0
+	_low = 0
+
+func _left_app() -> void:
+	_away = true
+	_measure_later()
+	if time - _calmed < 4 and _calm.has(get_meta("scene", "")):
+		_calmed = -99.0
+		_calm.erase(get_meta("scene"))
+		Buch.add("Lag nur am Verlassen der App, weiter mit 120")
+		set_rate(FAST)
+
 ## Läuft es unruhig, regelt das Spiel selbst: erst von 120 auf ruhige 60 Bilder, dann die Grafik eine Stufe leichter
 func _quality(dt: float) -> void:
 	_frame_t += dt
@@ -820,7 +843,7 @@ func _quality(dt: float) -> void:
 	t_fps.text = "%d Bilder/s%s" % [roundi(fps), "  ·  Ping %d ms" % roundi(Net.rtt * 1000) if Net.online and not Net.hosting else ""]
 	if mobile:
 		pace()
-	if demo != "" or time < 4 or where == "stress":
+	if demo != "" or time < 4 or where == "stress" or _away:
 		return
 	var goal: float = rate if rate else CALM
 	# Gibt der Bildschirm nicht mehr her, ist nicht die Grafik schuld
@@ -833,6 +856,7 @@ func _quality(dt: float) -> void:
 	# Bei einem Bildschirm mit 60 Hz gibt es keinen ruhigeren Takt, da hilft nur leichtere Grafik
 	if rate == FAST and goal > CALM * 1.1:
 		_calm[get_meta("scene", "")] = true
+		_calmed = time
 		Buch.add("Nur %d Bilder/s, ab jetzt ruhige 60: %s" % [roundi(fps), _spot()])
 		set_rate(CALM)
 	elif quality > 0 and (Meter.gpu_ms < 0.05 or Meter.gpu_ms > 600.0 / goal):

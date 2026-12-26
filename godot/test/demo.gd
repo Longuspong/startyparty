@@ -593,7 +593,7 @@ const TITEL := {
 	"reaction": {at = 1.5, cut = [0.12, 0.08, 0.76]}, "row": {at = 5.0, cut = [0.17, 0.16, 0.6]}, "rps": {at = -0.4, cut = [0.21, 0.395, 0.56]},
 	"scratch": {at = 2.0, cut = [0.14, 0.11, 0.73]}, "seesaw": {at = 9.0, cut = [0.1, 0.16, 0.82]}, "simon": {at = 1.5, cut = [0.08, 0.1, 0.84]},
 	"snake": {at = 16.0, cut = [0.05, 0.04, 0.9]}, "statue": {at = 4.0, form = "3v1", cut = [0.235, 0.325, 0.56]}, "stopwatch": {at = 1.5, cut = [0.05, 0.07, 0.66], signs = true},
-	"tower": {at = 4.0, cut = [0.15, 0.25, 0.7]}, "trail": {at = 5.0, cut = [0.08, 0.04, 0.86]}, "tug": {at = 1.5, cut = [0.0, 0.0, 1.0]}, "volley": {at = 5.0, cut = [0.05, 0.03, 0.9]},
+	"tower": {at = 4.0, cut = [0.15, 0.25, 0.7]}, "trail": {at = 5.0, cut = [0.08, 0.04, 0.86]}, "tug": {at = 1.5, cut = [0.0, 0.0, 1.0]}, "volley": {at = 2.72, sd = 11, cut = [0.05, 0.03, 0.9]},
 }
 const TITEL_SIZE := Vector2i(1080, 654)
 

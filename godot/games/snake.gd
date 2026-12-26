@@ -8,7 +8,13 @@ const BEAD := 0.27
 const MOST := 150
 ## Breite des Rands um eine Schlange
 const RIM := 0.07
+## Seite eines Karos auf der Tischdecke
+const CHECK := 1.015
 const CRUMBS := ["ef476f", "ffc928", "3a86ff", "2bb673", "9b5de5", "ff8c42"]
+## Der Tisch wächst: Rand und Umgebung werden größer, die Karos bleiben gleich groß, es kommen also neue dazu
+var table: Node3D
+var around: Node3D
+var cloth: StandardMaterial3D
 var crumbs: MultiMesh
 var food: Array = []
 var star: Node3D
@@ -23,14 +29,16 @@ func make() -> Rt:
 	return SnakeSim.new(Net.teams, Net.game_seed, diffs(), secs() * 1000)
 
 func scene() -> void:
-	Kulisse.around(self, "snake", "back")
+	around = Kulisse.around(self, "snake", "back")
 	# Tischdecke mit Karos
-	var b := Bau.new().m(Bau.rbox(W * 2 + 0.5, 0.1, D * 2 + 0.5, 0.04), Bau.PINK, 0, 0, 0, {lit = 0.15}).m(Bau.box(W * 2, 0.04, D * 2), "fdebcb", 0, 0.05)
-	for i in 13:
-		for j in 21:
-			if (i + j) % 2:
-				b.m(Bau.plate(1.015 * W * 2 / 13 / sqrt(2), 0, 4, TAU, PI / 4), "fff6e4", (i - 6) * W * 2 / 13, 0.072, (j - 10) * D * 2 / 21, {rx = -PI / 2})
-	b.node(self)
+	table = Bau.new().m(Bau.rbox(W * 2 + 0.5, 0.1, D * 2 + 0.5, 0.04), Bau.PINK, 0, 0, 0, {lit = 0.15}).node(self)
+	var top := PlaneMesh.new()
+	top.size = Vector2(W, D) * 2
+	cloth = StandardMaterial3D.new()
+	cloth.roughness = 1.0
+	cloth.metallic_specular = 0.0
+	cloth.albedo_texture = _checks()
+	Kit.add(table, top, cloth, Vector3(0, 0.072, 0))
 	# Streusel: ein Platz je Futterstück, Platz 0 ist der Stern
 	var cap := CapsuleMesh.new()
 	cap.radius = 0.14
@@ -65,7 +73,7 @@ func scene() -> void:
 		h.node(head)
 		Kit.add(head, ball, edge).scale = Vector3(1, 0.85, 1.12) * 1.13
 		# Die eigene Figur reitet vorn mit
-		worms[id] = {i = i, c = c, skin = skin, body = body, rim = rim, head = head, f = fig(id, 0.62), tag = tag(id, 0.0105), st = -1, len = SnakeSim.START, pop = 0.0, flash = 0.0}
+		worms[id] = {i = i, c = c, skin = skin, body = body, rim = rim, head = head, f = fig(id, 0.62), tag = tag(id, 0.0105), px = 0.0, st = -1, len = SnakeSim.START, pop = 0.0, flash = 0.0}
 	add_child(crash)
 	boom = Kit.ring(0.8, 0.16, Kit.glow(Bau.PINK))
 	crash.add_child(boom)
@@ -76,6 +84,15 @@ func scene() -> void:
 	if plays:
 		main.pad.setup("Flitzen")
 
+## Zwei mal zwei Karos, der Rest wiederholt sich
+static func _checks() -> ImageTexture:
+	var q := Image.create_empty(64, 64, false, Image.FORMAT_RGB8)
+	for x in 64:
+		for y in 64:
+			q.set_pixel(x, y, Color("fff6e4" if (x < 32) == (y < 32) else "fdebcb"))
+	q.generate_mipmaps()
+	return ImageTexture.create_from_image(q)
+
 func _many(mesh: Mesh, n: int, m: Material) -> MultiMesh:
 	var q := MultiMesh.new()
 	q.transform_format = MultiMesh.TRANSFORM_3D
@@ -85,15 +102,15 @@ func _many(mesh: Mesh, n: int, m: Material) -> MultiMesh:
 	var g := MultiMeshInstance3D.new()
 	g.multimesh = q
 	g.material_override = m
-	g.custom_aabb = AABB(Vector3(-W, 0, -D), Vector3(W * 2, 2, D * 2))
+	g.custom_aabb = AABB(Vector3(-W, 0, -D) * SnakeSim.WIDEST, Vector3(W * 2, 2, D * 2) * SnakeSim.WIDEST)
 	add_child(g)
 	for k in n:
 		q.set_instance_color(k, Color.WHITE)
 	return q
 
 func look(snap: bool) -> void:
-	var w := W + 0.35
-	var d := D + 0.35
+	var w: float = (W + 0.35) * sim.big
+	var d: float = (D + 0.35) * sim.big
 	main.aim(Vector3.ZERO, 72, 0.0 if main.upright() else -PI / 2, [Vector3(-w, 0, -d), Vector3(w, 0, -d), Vector3(-w, 0, d), Vector3(w, 0, d)], 0.08, 0.12 if main.upright() and plays else 0.02, snap)
 
 func frame(dt: float, t: float) -> void:
@@ -102,6 +119,12 @@ func frame(dt: float, t: float) -> void:
 		steer(-main.pad.stick.y, -main.pad.stick.x, main.pad.held)
 
 func draw(dt: float, t: float) -> void:
+	var big: float = sim.big
+	table.scale = Vector3(big, 1, big)
+	around.scale = Vector3.ONE * big
+	# Die Karos bleiben liegen, wo sie sind
+	cloth.uv1_scale = Vector3(W, D, 1) * big / CHECK
+	cloth.uv1_offset = Vector3(-W, -D, 0) * big / CHECK / 2 + Vector3(0.25, 0.25, 0)
 	var first: bool = food[0].v < 0
 	for i in food.size():
 		var f: Dictionary = food[i]
@@ -216,7 +239,11 @@ func _worm(v: Dictionary, w: Dictionary, dt: float) -> void:
 	v.head.scale = Vector3.ONE * big * SnakeSim.HEAD * (1 + v.pop * 0.12)
 	v.f.position = Vector3(at.x - sin(h) * 0.32, 0.1 + big * 1.75 + breathe(v.f, dt) + absf(sin(time * (18 if st == SnakeSim.DASHES else 9) + v.i)) * 0.08, at.z - cos(h) * 0.32)
 	v.f.rotation.y = h
-	v.tag.position = at + Vector3(0, 2.2, 0) + (Vector3(0, 0, -1.0) if main.upright() else Vector3(1.0, 0, 0))
+	# Das Schild bleibt auf dem Schirm gleich groß, auch wenn die Kamera weiter weg geht
+	if not v.px:
+		v.px = v.tag.pixel_size
+	v.tag.pixel_size = v.px * sim.big
+	v.tag.position = at + Vector3(0, 2.2, 0) + (Vector3(0, 0, -1.0) if main.upright() else Vector3(1.0, 0, 0)) * sim.big
 	if st == SnakeSim.DASHES and randf() < dt * 14:
 		puff(tail_end + Vector3(0, 0.3, 0), [v.c, Color.WHITE], 2, 1.2, 5, 0.8)
 

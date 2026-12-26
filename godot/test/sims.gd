@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | disc | buch | regeln | spiele | bots | lauf | bretter
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | schlange | disc | buch | regeln | spiele | bots | lauf | bretter
 ## Mit „neu“ schreibt Godot die Vergleichszahlen selbst neu (test/*.json). Nur, wenn sich Regeln mit Absicht geändert haben
 
 class Wire:
@@ -38,6 +38,9 @@ func _ready() -> void:
 		await _corners()
 	if what in ["ice", "alle"]:
 		_ice()
+	if what in ["schlange", "alle"]:
+		SpieleTest.schlange(ok)
+		SpieleTest.strand(ok)
 	if what in ["disc", "alle"]:
 		_disc("")
 	if what in ["bretter", "alle"]:
