@@ -30,6 +30,7 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 
 ## Wünsche für später
 
-- Würfeln als kleines Spiel für sich: Wer dran ist, sieht einen Filztisch von oben, schüttelt den Würfel und wirft ihn mit dem Finger gegen die Bande. Offen ist, ob der Wurf nur Schau ist (die Zahl bleibt Zufall) oder ob Geschick zählt
+- Würfeln als kleines Spiel für sich, nach Ronnys Testrunde: Wer dran ist, sieht einen Filztisch von oben und wirft den Würfel mit dem Finger. Entschieden: Es bleibt Zufall, aber der Wurf macht einen Unterschied, ähnlich wie bei Mario Party. Kräftig geworfen rollt er weiter und zeigt eher hohe Zahlen, nur kurz angestupst eher niedrige. Niemand schafft jedes Mal eine Sechs, und eine Eins kommt auch nach dem besten Wurf noch vor. Wie stark, wird beim Bauen festgelegt; das Ergebnis würfelt weiter der Gastgeber
+- Großer Würfel als neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3): Wurf von 4 bis 6 (Vorschlag)
 - Neue Bretter: Ronny hat Ideen dafür. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
 - Kreiselwurf: mehr und verschiedene Hindernisse

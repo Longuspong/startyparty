@@ -194,7 +194,14 @@ Ordner: `godot/` das Spiel, `public/` die fertige Webseite (wird gebaut, nichts 
 Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht, gebaut wird dort nichts:
 
 - `/`: das Spiel im Browser. Neu bauen mit `godot/werkzeug/webexport.sh`.
-- `/download`: Seite mit der neuesten Android-App. `godot/werkzeug/app.sh` baut die App und legt sie samt Seite und `stand.json` dorthin; daran merken die Apps auf den Handys, dass es etwas Neues gibt. `/downloade`, `/downloads`, `/app` und `/laden` leiten dorthin um.
+- `/download`: Seite zur Android-App. Die App selbst liegt unter GitHub Releases, `/download/StartyParty.apk` und `/download/stand.json` leiten dorthin um (daran merken die Apps auf den Handys, dass es etwas Neues gibt). `/downloade`, `/downloads`, `/app` und `/laden` leiten auf die Seite um.
+
+## Android-App veröffentlichen
+
+Das macht GitHub von allein (`.github/workflows/app.yml`): Kommt eine neue Versionsnummer in den Haupt-Branch, wird die App gebaut, unterschrieben und als Release abgelegt. Bei jedem Pull Request wird sie zur Probe gebaut. Einmalig einrichten unter Settings → Secrets and variables → Actions:
+
+- `SCHLUESSEL`: `startyparty.keystore` als Base64-Text (`base64 -w0 startyparty.keystore`)
+- `KENNWORT`: das Kennwort dazu
 
 ## Mobile Daten: Vermittlung (TURN) einrichten
 

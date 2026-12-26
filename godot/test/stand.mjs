@@ -1,12 +1,14 @@
-// Kleine Webseite zum Prüfen von aktuell.gd, Port 9100: /neu/ hat eine neuere App, /alt/ die alte, /kaputt/ eine falsche Prüfsumme
+// Kleine Webseite zum Prüfen von aktuell.gd, Port 9100: /neu/ hat eine neuere App, /alt/ die alte, /kaputt/ eine falsche Prüfsumme.
+// Wie im Netz geht es über zwei Umleitungen: Webseite (307), GitHub Releases (302), Datei
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 const app = randomBytes(3e6);
 const sha256 = createHash('sha256').update(app).digest('hex');
 const stand = { neu: { version: 99, sha256 }, alt: { version: 1, sha256 }, kaputt: { version: 99, sha256: '0'.repeat(64) } };
 createServer((q, r) => {
-  const [, which, what] = q.url.split('/');
+  const [, which, what, hop] = q.url.split('/');
   if (!stand[which]) return r.writeHead(404).end();
+  if (hop !== 'da') return r.writeHead(hop ? 302 : 307, { location: `http://127.0.0.1:9100/${which}/${what}/${hop ? 'da' : 'weiter'}` }).end();
   if (what === 'stand.json') return r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...stand[which], groesse: app.length, datum: '2026-12-26', neu: ['Etwas Neues', 'Noch etwas'] }));
   r.writeHead(200, { 'content-type': 'application/vnd.android.package-archive', 'content-length': app.length });
   // Langsam wie ein echtes Netz

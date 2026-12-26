@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Vorlage für /download. werkzeug/app.sh setzt Version, Datum, Größe und Neuigkeiten ein und legt alles nach public/download -->
+<!-- Vorlage für /download. werkzeug/download.mjs setzt Version und Neuigkeiten ein und legt alles nach public/download -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -77,7 +77,7 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'Mac
 		<p class="satz">Brettspiel, Minispiele und viel zu viel Konfetti. Für bis zu vier Leute, jeder mit dem eigenen Handy.</p>
 		<div class="android">
 			<a class="knopf" href="/download/StartyParty.apk" download>Für Android laden</a>
-			<p class="klein">Version 15 vom 26. Dezember 2026, 47 MB. Hier liegt immer die neueste.</p>
+			<p class="klein"><span id="stand"></span>Hier liegt immer die neueste.</p>
 		</div>
 		<div class="browser">
 			<a class="knopf zwei" href="/">Im Browser spielen</a>
@@ -110,6 +110,13 @@ if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'Mac
 		<div class="spiele"><figure><img src="/download/game_ice.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Eisscholle</figcaption></figure><figure><img src="/download/game_pass.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Rüber damit!</figcaption></figure><figure><img src="/download/game_golf.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Minigolf</figcaption></figure><figure><img src="/download/game_hockey.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Luft-Hockey</figcaption></figure><figure><img src="/download/game_snake.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Nimmersatt</figcaption></figure><figure><img src="/download/game_cross.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Hüpf-Parcours</figcaption></figure><figure><img src="/download/game_decoy.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Falsche Ente</figcaption></figure><figure><img src="/download/game_mole.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Maulwurf-Jagd</figcaption></figure><figure><img src="/download/game_curling.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Eisstock</figcaption></figure><figure><img src="/download/game_seesaw.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Wippenflug</figcaption></figure><figure><img src="/download/game_memory.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Memory</figcaption></figure><figure><img src="/download/game_tower.webp" width="720" height="436" alt="" loading="lazy"><figcaption>Wackelturm</figcaption></figure></div>
 	</div></section>
 </main>
+<script>
+// Welche Version unter Releases liegt. Klappt das nicht, fehlt nur diese Angabe
+fetch('https://api.github.com/repos/Longuspong/startyparty/releases/latest').then((r) => r.ok && r.json()).then((d) => {
+	const app = d && d.assets.find((a) => a.name === 'StartyParty.apk');
+	if (app) document.getElementById('stand').textContent = `Version ${d.tag_name.slice(1)} vom ${new Date(d.published_at).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })}, ${Math.round(app.size / 1e6)} MB. `;
+}).catch(() => {});
+</script>
 <footer><p>Kostenlos, ohne Werbung und ohne Anmeldung. <a href="/">Gleich losspielen</a></p></footer>
 </body>
 </html>

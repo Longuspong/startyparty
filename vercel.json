@@ -6,6 +6,16 @@
   "outputDirectory": "public",
   "redirects": [
     {
+      "source": "/download/StartyParty.apk",
+      "destination": "https://github.com/Longuspong/startyparty/releases/latest/download/StartyParty.apk",
+      "permanent": false
+    },
+    {
+      "source": "/download/stand.json",
+      "destination": "https://github.com/Longuspong/startyparty/releases/latest/download/stand.json",
+      "permanent": false
+    },
+    {
       "source": "/:name(downloade|downloads|app|laden)",
       "destination": "/download",
       "permanent": false
@@ -14,34 +24,6 @@
       "source": "/probe/:rest*",
       "destination": "/",
       "permanent": false
-    }
-  ],
-  "headers": [
-    {
-      "source": "/download/StartyParty.apk",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "application/vnd.android.package-archive"
-        },
-        {
-          "key": "Content-Disposition",
-          "value": "attachment; filename=\"StartyParty.apk\""
-        },
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/download/stand.json",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
-        }
-      ]
     }
   ]
 }

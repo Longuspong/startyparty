@@ -1,7 +1,7 @@
 class_name Aktuell
 extends Node
-## Neue Fassung der Android-App finden, laden und einspielen. Auf der Webseite liegt neben der App stand.json mit Nummer, Größe und
-## Prüfsumme (beides legt werkzeug/app.sh ab). Im Browser braucht es das nicht, der lädt immer die neueste.
+## Neue Fassung der Android-App finden, laden und einspielen. Unter GitHub Releases liegt neben der App stand.json mit Nummer, Größe und
+## Prüfsumme (macht werkzeug/app.sh), die Webseite leitet beides dorthin um. Im Browser braucht es das nicht, der lädt immer die neueste.
 
 signal changed
 ## Beim Laden jedes Bild: wie weit, von 0 bis 1
