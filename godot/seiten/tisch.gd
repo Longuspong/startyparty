@@ -62,6 +62,7 @@ func _init(main_: Node3D, board: String) -> void:
 			Sfx.play("tap", 0.6)
 			Party.act({t = "branch", to = to}))
 	brett.looked.connect(_tools)
+	brett.warm()
 
 func _ready() -> void:
 	top_ = main.top_

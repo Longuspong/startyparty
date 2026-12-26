@@ -87,6 +87,23 @@ func talker(into: Container, size_: float, font := 29) -> Array:
 	into.add_child(Ui.row([mk, bub], 10))
 	return [mk, bub]
 
+## Was beide Teams zusammen haben
+func sums(ps: Array) -> Control:
+	var row := []
+	for t in 2:
+		var tr := 0
+		var cf := 0
+		for p: Dictionary in ps:
+			if p.team == t:
+				tr += p.trophies
+				cf += p.confetti
+		var c := Ui.panel(Kit.CREAM.lerp(Spielbrett.TEAM[t], 0.35), 24, 14)
+		var h := Ui.row([Ui.one_line("Rot" if t else "Blau", 30, true), Ui.count("trophy", tr, 30), Ui.count("confetti", cf, 30)], 14)
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		c.add_child(h)
+		row.append(c)
+	return Ui.row(row, 12, true)
+
 func wipe(c: Node) -> void:
 	for k in c.get_children():
 		c.remove_child(k)

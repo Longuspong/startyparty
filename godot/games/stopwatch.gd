@@ -15,6 +15,9 @@ var target: Node3D
 var knob: Node3D
 var fog: Node3D
 var digits: Label3D
+## Schild mit der Zielzeit, hängt groß neben der Uhr
+var sign_: Node3D
+var aim_text: Label3D
 var round_ := 0
 var total := 0
 var running := false
@@ -69,14 +72,33 @@ func scene() -> void:
 	fog.scale = Vector3.ONE * 0.01
 	digits = name_tag("0,00", 0.02)
 	digits.position = Vector3(0, -0.1, 1.6)
+	var s := Bau.new().m(Bau.rbox(3.3, 0.95, 0.16, 0.08), "2bb673", 0, 0, 0, {lit = 0.35}).m(Bau.rbox(3.5, 1.15, 0.1, 0.05), "fffaf0", 0, 0, -0.08, {lit = 0.5})
+	for x: float in [-1.3, 1.3]:
+		s.m(Bau.cyl(0.03, 0.03, 9, 6), "ffd166", x, 5, -0.1)
+	sign_ = s.node(self)
+	aim_text = name_tag("", 0.0098)
+	hang(sign_, aim_text, Vector3(0, 0, 0.2))
 
 func look(snap: bool) -> void:
-	main.aim(Vector3(0, 2.4, 0), 5, 0, [Vector3(-2.5, 1, 0), Vector3(2.5, 1, 0), Vector3(0, 5.4, 0), Vector3(0, -0.8, 1.6)], 0.17, 0.1, snap)
+	# Hochkant hängt das Schild über der Uhr, quer daneben
+	var tall: bool = main.upright()
+	sign_.position = Vector3(0, 6.2, 0) if tall else Vector3(-4.6, 3.2, 0)
+	main.aim(Vector3(0, 2.4, 0), 5, 0, [Vector3(-2.5, 1, 0), Vector3(2.5, 1, 0), Vector3(0, 6.9 if tall else 5.4, 0), Vector3(0, -0.8, 1.6)] + ([] if tall else [Vector3(-6.4, 3, 0)]), 0.17, 0.1, snap)
 
 func my_score() -> float:
 	return total + (ROUNDS - round_) * MAXOVER
 func fmt(v: float) -> String:
 	return ("%d ms" if ids.size() < 3 else "%d") % roundi(v)
+
+## Hier läuft nirgends eine Uhr mit, an der man abzählen könnte
+func seconds_left(_t: float) -> float:
+	return INF
+## Auch nicht an den anderen: Ihre Punkte springen, wenn sie stoppen. Darum stehen sie still, solange die eigene Uhr läuft
+var _pts := {}
+func points() -> Dictionary:
+	if not (plays and running) or _pts.is_empty():
+		_pts = super()
+	return _pts
 
 func touch(_i: int, _at: Vector2, down: bool, _t: float) -> void:
 	if down and running and plays and not over.has(me):
@@ -133,10 +155,11 @@ func draw(dt: float, t_: float) -> void:
 	var k := mini(round_, ROUNDS - 1)
 	var ready := round_ < ROUNDS and (running or shown == 0)
 	var goal: float = goals[k if ready or round_ == 0 else round_ - 1]
-	main.info("Versuch %d/%d  ·  Ziel %s s" % [(k if ready or round_ == 0 else round_ - 1) + 1, ROUNDS, sec(goal)])
+	main.info("Versuch %d/%d" % [(k if ready or round_ == 0 else round_ - 1) + 1, ROUNDS])
+	aim_text.text = "Ziel  %s s" % sec(goal)
 	target.rotation.z = -goal / LAP * TAU
-	# Wer zuschaut, sieht die echte Zeit, wer spielt, nur die Wolke
-	var hidden: bool = running and shown >= VISIBLE and plays
+	# Auch wer zuschaut, sieht nur die Wolke: Sonst liest man die Zeit am Fernseher oder nebenan ab
+	var hidden: bool = running and shown >= VISIBLE
 	digits.text = "?,??" if hidden else sec(shown)
 	hand.rotation.z = -shown / LAP * TAU
 	var f := lerpf(fog.scale.x, 1.0 if hidden else 0.01, minf(1, dt * 8))

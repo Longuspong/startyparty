@@ -202,6 +202,7 @@ func play_through(tag: String, until := "over") -> void:
 			continue
 		if not seen.has(name_):
 			seen[name_] = true
+			narrow(name_)
 			await shot("%s-%02d-%s" % [tag, seen.size(), name_])
 		if ph.k == until:
 			print("%s: alles gut bis %s, %d Runden, gesehen: %s" % [tag, until, Party.s.settings.rounds, " ".join(seen.keys())])
@@ -237,6 +238,132 @@ func play_through(tag: String, until := "over") -> void:
 					var l := buttons(main.tisch.panel)
 					if l.size():
 						tip(l.pick_random())
+
+## Passt die Seite in die Breite? Sonst ragt sie rechts aus dem Bild
+func narrow(what: String) -> bool:
+	if not main.page is Seite:
+		return true
+	var w: float = main.page._pad.get_combined_minimum_size().x
+	if w > main.page.view.x + 0.5:
+		print("FEHLER: %s ist %d breit, der Bildschirm nur %d" % [what, w, main.page.view.x])
+		return false
+	return true
+
+## Ein erfundener Endstand zu viert: Alles für den Bonus-Pokal dieser Kategorie ist mitgeschrieben
+func _pretend(bonus: String, names: Array, teams := false) -> void:
+	var p: Partie = Party.p
+	var s := p.s
+	var ids: Array = s.players.keys()
+	var r := Rng.new(bonus.length() * 77 + 5)
+	s.settings.mode = "teams" if teams else "ffa"
+	s.settings.rounds = 5
+	s.round = 5
+	s.order = ids
+	s.bonus = bonus
+	s.tale = {}
+	for i in ids.size():
+		s.players[ids[i]].merge({name = names[i % names.size()], stats = Partie._new_stats(), trophies = [2, 1, 0, 6][i], confetti = [31, 8, 17, 44][i], team = i % 2}, true)
+	for k in (18 if bonus == "steps" else 7 if bonus == "confetti" else 5):
+		for pid: String in ids:
+			var one: Dictionary = s.players[pid]
+			var hit := r.next() < 0.45
+			match bonus:
+				"steps":
+					var v := r.whole(1, 6)
+					p._note("steps", str(v), pid, v)
+					one.stats.steps += v
+				"confetti": p._gain(one, r.whole(1, 9), Bonus.FROM.keys()[r.whole(0, 4)])
+				"events":
+					if hit:
+						p._note("events", Bonus.EVENTS.keys()[r.whole(0, 4)], pid, 1)
+						one.stats.events += 1
+				"reds":
+					if hit:
+						p._note("reds", str(k + 1), pid, 1)
+						one.stats.reds += 1
+				_:
+					p._note(bonus, "%d|%s" % [k, ["tug", "lift", "hockey", "simon", "stopwatch"][k]], pid, int(hit))
+					one.stats[Bonus.ALL[bonus].stat] += int(hit)
+	p._start_final()
+
+## Der Bonus-Pokal zum Ansehen, Bilder nach so vielen Sekunden: schluss:<Ordner>:<Kategorie>:<Sekunden,…>[:teams]
+func schluss() -> void:
+	Party.solo()
+	await wait(0.3)
+	Party.act({t = "settings", patch = {total = 4}})
+	press("Spiel starten")
+	await wait(0.3)
+	_pretend(a[2], ["Ronny", "Funki", "Hopsi", "Quaki"], a.size() > 4)
+	var t := 0.0
+	for x in a[3].split(","):
+		while t < float(x):
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		await shot("%s-%05.1f" % [a[2], t])
+	print("schluss: vorbei nach %.1f s: %s" % [t, main.page is Finale and main.page.over])
+
+## Alle Ergebnisse mit allen Texten und den längsten Namen: Nichts darf aus dem Bild ragen, hochkant und quer
+func breit() -> void:
+	var bad := 0
+	var n := 0
+	var texts := []
+	for g: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://test/bots.json")):
+		texts.append_array(g.get("texte", []))
+	Party.solo()
+	await wait(0.2)
+	Party.act({t = "settings", patch = {total = 4}})
+	press("Spiel starten")
+	await wait(0.2)
+	# Ohne Bildschirm ist das Fenster quadratisch: Die Größe der Oberfläche kommt darum von hier. Erst Handy, dann Fernseher
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	for at: Vector2i in [Vector2i(720, 1560), Vector2i(1600, 900)]:
+		get_window().content_scale_size = at
+		await wait(0.2)
+		get_window().content_scale_factor = 1
+		var size_: Vector2 = main.get_viewport().get_visible_rect().size
+		if not size_.is_equal_approx(at):
+			bad += 1
+			print("FEHLER: Oberfläche ist %s statt %s" % [size_, at])
+		for q: String in Bonus.ALL:
+			for teams: bool in [false, true]:
+				_pretend(q, ["Maximiliane WM", "WWWWWWWWWWWWWW"], teams)
+				while not main.page is Finale:
+					await get_tree().process_frame
+				for step in ["Pokalstand", "Auflösung", "Schluss"]:
+					if step == "Auflösung":
+						main.page._open()
+						main.page._step(0)
+					elif step == "Schluss":
+						main.page._jump()
+					bad += int(not narrow("Bonus-Pokal %s, %s" % [q, step]))
+					# Am Fernseher kann niemand rollen
+					await get_tree().process_frame
+					await get_tree().process_frame
+					var high: Vector2 = Vector2(main.page.body.get_combined_minimum_size().y, main.page.scroll.size.y)
+					if high.x > high.y + 0.5:
+						bad += 1
+						print("FEHLER: Bonus-Pokal %s, %s: %d hoch, Platz nur %d (%s, Teams %s)" % [q, step, high.x, high.y, at, teams])
+					n += 1
+				Party.p._finish_game()
+				while not main.page is Ehrung:
+					await get_tree().process_frame
+				bad += int(not narrow("Siegerehrung"))
+		var ids: Array = Party.s.players.keys()
+		for m: Dictionary in Spiele.all():
+			for v: float in texts.filter(func(t: Array) -> bool: return t[0] == m.id).map(func(t: Array) -> float: return t[1]):
+				var ph := {k = "mgResult", game = m.id, winners = [ids[1], ids[3]], teams = [[ids[0], ids[2]], [ids[1], ids[3]]], scores = {}, rewards = {}}
+				for id: String in ids:
+					ph.scores[id] = v
+					ph.rewards[id] = 10
+				for step in ["", "stand"]:
+					ph.step = step
+					Party.s.phase = ph
+					main.go(Ergebnis.new(main), "result")
+					bad += int(not narrow("Ergebnis %s (%s) %s" % [m.name, v, step]))
+					n += 1
+				if n % 20 == 0:
+					await get_tree().process_frame
+	print("breit: %s, %d Seiten" % ["alles gut" if not bad else "%d Fehler" % bad, n])
 
 ## App erneuern: gibt es etwas Neues, laden, einspielen. Braucht test/stand.mjs und -- stand=http://127.0.0.1:9100/neu/
 func aktualisieren() -> void:
@@ -454,6 +581,33 @@ func herum() -> void:
 					print("FEHLER: %s: %s ist verkehrt herum" % [f, t])
 				o.free()
 	print("herum: %s, %d Formen" % ["alles gut" if not bad else "%d Fehler" % bad, seen.size()])
+
+## Welches Spiel lädt mitten im Spiel noch Grafikprogramme nach? Auf dem Handy steht das Bild dann kurz. Braucht Vulkan:
+## --rendering-driver vulkan (geht auch ohne Grafikkarte, mit lavapipe). geladen:x:<Spiel,…|alle>, mit --fixed-fps 10. Ein Zufallsfinger spielt mit
+func geladen() -> void:
+	var list: Array = Spiele.all().map(func(m: Dictionary) -> String: return m.id) if a[2] == "alle" else Array(a[2].split(","))
+	_draw(true)
+	for id: String in list:
+		_stage(id, FORMS.get(id, "4"), 4711)
+		var n := 0
+		var log_ := []
+		var t := 0.0
+		while t < 20 and main.game:
+			await get_tree().process_frame
+			Net.fake += get_process_delta_time()
+			t = Net.now() - Net.start_at
+			if t > 0.3:
+				var at := Vector2(randf(), randf()) * main.get_viewport().get_visible_rect().size * Vector2(1, 0.88) + Vector2(0, 160)
+				match randi() % 4:
+					0, 1: finger(at, true)
+					2: pull(at)
+					3: finger(at, false)
+			# Beim Aufbau und Vorwärmen darf alles laden, danach nichts mehr
+			if t > 0.0 and Meter._programs() > n:
+				if n:
+					log_.append("%.1f s: +%d" % [t, Meter._programs() - n])
+				n = Meter._programs()
+		print("geladen %s: %s" % [id, "nichts" if log_.is_empty() else ", ".join(log_)])
 
 ## Alle Formen aus dem Baukasten nebeneinander: Sieht man außen statt innen, stimmen die Farben?
 func formen() -> void:

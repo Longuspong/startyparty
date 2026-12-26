@@ -71,14 +71,39 @@ func warm(at: Vector3) -> void:
 	var bits: Array[Node3D] = [band]
 	for top: bool in [false, true]:
 		bits.append(Kit.add(self, ball, Kit.glow(Color(1, 1, 1, 0.02), false, top), at))
+	# Gezeichnete Oberfläche (Zielhilfe, Anzeigen) braucht eigene Programme
+	var brush: Pinsel = null if main.small else Pinsel.new()
+	if brush:
+		overlay(brush)
 	# Nach Bildern aufräumen, nicht nach Zeit: Auf langsamen Handys wäre sonst noch gar nichts gezeichnet
 	for k in 12:
 		await get_tree().process_frame
 	for b in bits:
 		if is_instance_valid(b):
 			b.queue_free()
+	if brush:
+		brush.queue_free()
 	if flock:
 		flock.warm = false
+
+## Von allem, womit Control._draw() malen kann, ein kaum sichtbarer Punkt
+class Pinsel extends Control:
+	func _draw() -> void:
+		var c := Color(1, 1, 1, 0.01)
+		var p := Vector2(30, 30)
+		var three := PackedVector2Array([p, p + Vector2(3, 0), p + Vector2(0, 3)])
+		for soft: bool in [false, true]:
+			draw_line(p, p + Vector2(3, 3), c, 2, soft)
+			draw_arc(p, 3, 0, TAU, 8, c, 2, soft)
+			draw_polyline(three, c, 2, soft)
+			draw_circle(p, 3, c, true, -1.0, soft)
+			draw_circle(p, 3, c, false, 1.0, soft)
+			draw_rect(Rect2(p, Vector2(3, 3)), c, false, 1, soft)
+		draw_rect(Rect2(p, Vector2(3, 3)), c)
+		draw_colored_polygon(three, c)
+		draw_polygon(three, PackedColorArray([c, c, c]))
+		draw_string(Ui.head, p, "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
+		draw_string_outline(Ui.head, p, "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 4, c)
 
 ## Ein Teil von vielen gleichen: wird mit den anderen in einem Rutsch gezeichnet statt einzeln, sonst ändert sich nichts
 func gather(p: MeshInstance3D) -> MeshInstance3D:

@@ -42,7 +42,9 @@ func _ready() -> void:
 		BretterTest.paths(ok)
 		BretterTest.lines(ok)
 		BretterTest.dice(ok)
-	if what == "neu":
+	if what == "neu" and a.size() > 1 and a[1] == "regeln":
+		RegelTest.replay(ok, 0, 1, "", true)
+	elif what == "neu":
 		RegelTest.replay(ok, 0, 1, "", true)
 		SpieleTest.run(ok, "", "res://test/spiele.json", true)
 		BotsTest.run(ok, "", true)

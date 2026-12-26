@@ -151,6 +151,13 @@ static func one_line(text: String, size := 30, title := false, c := Kit.INK) -> 
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	return l
 
+## Name in einer Zeile: nimmt den Platz, der da ist. Zu lange enden mit „…“, statt die Seite breiter zu machen
+static func name_line(text: String, size := 30, c := Kit.INK) -> Label:
+	var l := one_line(text, size, true, c)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
 static func centered(l: Label) -> Label:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l

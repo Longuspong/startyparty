@@ -267,14 +267,14 @@ func _sync() -> void:
 			go(Warteraum.new(self), "lobby")
 			Buch.hand_over()
 	elif ph.k in ["final", "over"]:
-		if not page is Ehrung or page.kind != ph.k:
+		if not page is Finale if ph.k == "final" else not page is Ehrung:
 			if not game or where != "end":
 				_hide_table()
 				_backdrop()
 			if ph.k == "over":
 				Buch.add("Partie zu Ende gespielt: %s, %d Runden" % [s.settings.board, s.settings.rounds])
 				Buch.hand_over()
-			go(Ehrung.new(self), "end")
+			go(Finale.new(self) if ph.k == "final" else Ehrung.new(self), "end")
 	else:
 		_table(ph)
 	if page is Seite:
@@ -721,7 +721,7 @@ func _resized() -> void:
 		"lobby": go(Warteraum.new(self))
 		"intro": go(Ansage.new(self))
 		"result": go(Ergebnis.new(self))
-		"end": go(Ehrung.new(self))
+		"end": go(Finale.new(self) if Party.s.get("phase", {}).get("k", "") == "final" else Ehrung.new(self))
 		"report": report()
 
 ## Platz für Kamera und Rundungen, und quer ein größerer Maßstab: Ein Fernseher steht weiter weg

@@ -106,7 +106,7 @@ func update(s: Dictionary, color: Color, now: float, b: Dictionary) -> void:
 				_go("fly", now)
 			if ph.value != null and not _vals.size():
 				var v := int(ph.value)
-				_vals.assign([ceili(v / 2.0), v - ceili(v / 2.0)] if ph.dice == 2 else [v])
+				_vals.assign(Partie.split(v, int(ph.dice)))
 	elif mode != "off":
 		clear()
 	_reach(s, b)

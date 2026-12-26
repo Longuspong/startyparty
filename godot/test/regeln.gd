@@ -31,7 +31,25 @@ static func canon(s: Dictionary) -> String:
 			ph[k] = d
 	var out := s.duplicate()
 	out.phase = ph
+	# Mitschrift für den Bonus-Pokal: geprüft wird sie in tale()
+	out.erase("tale")
 	return JSON.stringify(out, "", true)
+
+## Der Bonus-Pokal wird Schritt für Schritt aufgelöst: Zusammen müssen die Schritte genau die Endwerte ergeben,
+## und bis auf die gezählten Ausnahmen darf kein Rest übrig bleiben, den niemand erklären kann
+static func tale(ok: Callable, s: Dictionary, had: Dictionary) -> void:
+	var id: String = s.bonus
+	var sum := {}
+	var steps := Bonus.tale(s, id)
+	for q: Dictionary in steps:
+		ok.call(q.title != "" and ResourceLoader.exists("res://art/bild/%s.webp" % q.get("pic", "")), "Bonus-Pokal %s: Schritt ohne Name oder Bild: %s" % [id, q])
+		for pid: String in q.add:
+			sum[pid] = sum.get(pid, 0) + q.add[pid]
+			ok.call(q.add[pid] % int(q.each) == 0, "Bonus-Pokal %s: krumme Zahl in %s" % [id, q])
+	for pid: String in s.players:
+		ok.call(sum.get(pid, 0) == Bonus.value(s.players[pid], id), "Bonus-Pokal %s: %s hat %d, die Schritte ergeben %d" % [id, pid, Bonus.value(s.players[pid], id), sum.get(pid, 0)])
+	ok.call(not steps.any(func(q: Dictionary) -> bool: return q.title in ["Alles zusammen", "Und noch dazu"]), "Bonus-Pokal %s: nicht alles mitgeschrieben" % id)
+	had[id] = had.get(id, 0) + 1
 
 ## Partien part, part + of, part + 2 of … (mehrere Programme teilen sich die Arbeit). full = Ordner, in den jeder Spielstand geschrieben wird (<Nummer>.txt).
 ## Weicht etwas ab: einmal vor und einmal nach der Änderung schreiben lassen und vergleichen. fresh = neu festhalten
@@ -45,6 +63,7 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 		DirAccess.make_dir_recursive_absolute(full)
 	var states := 0
 	var kinds := {}
+	var tales := {}
 	for i in range(part, games.size(), of):
 		var g: Dictionary = games[i]
 		var out := FileAccess.open("%s/%d.txt" % [full, i], FileAccess.WRITE) if full != "" else null
@@ -56,6 +75,8 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 			var s: Dictionary = box[0].s
 			log.n += 1
 			kinds[s.phase.get("kind", s.phase.k)] = true
+			if s.phase.k == "final" and not s.phase.has("ok"):
+				tale(ok, s, tales)
 			var text := canon(s)
 			if log.n % 7 == 0:
 				text += canon(Partie.visible_to(s, "h1")) + canon(Partie.visible_to(s, ""))
@@ -100,6 +121,7 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 			g.merge({hash = log.hash, emits = log.n}, true)
 		ok.call(log.bad == "" and log.hash == g.hash and log.n == int(g.emits), "Partie %d (%d) weicht ab bei Spielstand %s von %d: %s" % [i, g.seed, log.get("at", log.n), g.emits, log.bad])
 	print("Regeln: %d Spielstände wie festgehalten, gesehen: %s" % [states, " ".join(kinds.keys())])
+	print("Bonus-Pokale aufgelöst: ", tales)
 	Spiele.parts.clear()
 	if fresh:
 		preload("res://test/sims.gd").save("res://test/partien.json", games)

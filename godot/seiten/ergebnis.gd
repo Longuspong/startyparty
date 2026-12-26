@@ -66,7 +66,7 @@ func _line(id: String, place: int, win: bool, under: Control) -> PanelContainer:
 	var nm := ("Du" if id == Party.me else p.name) as String
 	if Party.s.settings.mode == "teams":
 		nm += "  ·  " + ("Rot" if p.team else "Blau")
-	v.add_child(Ui.one_line(nm, 31, true))
+	v.add_child(Ui.name_line(nm, 31))
 	v.add_child(under)
 	var gain := Ui.row([], 4)
 	gain.name = "Gewinn"
@@ -160,7 +160,10 @@ func _result() -> void:
 	var at := 0.9
 	for i in order.size():
 		var id: String = order[i]
-		var c := _line(id, i + 1, id in win, Ui.one_line(Spiele.text_of(def, _ph.scores.get(id)), 25, false, Ui.SOFT))
+		# Lange Werte brechen um. Einzeilig schöben sie die ganze Seite aus dem Bild
+		var under := Ui.label(Spiele.text_of(def, _ph.scores.get(id)), 25, false, Ui.SOFT)
+		under.add_theme_constant_override("line_spacing", -6)
+		var c := _line(id, i + 1, id in win, under)
 		c.custom_minimum_size.y = ROW - 12
 		var tm: Dictionary = _ph.get("trophyMove") if _ph.get("trophyMove") else {}
 		_gain(c, int(_ph.rewards.get(id, 0)), 1 if tm.get("to") == id else -1 if tm.get("from") == id else 0)
@@ -198,20 +201,7 @@ func _stand() -> void:
 	if wide:
 		body.add_child(Ui.space())
 	if s.settings.mode == "teams":
-		var row := []
-		for t in 2:
-			var tr := 0
-			var cf := 0
-			for p: Dictionary in ps:
-				if p.team == t:
-					tr += p.trophies
-					cf += p.confetti
-			var c := Ui.panel(Kit.CREAM.lerp(Spielbrett.TEAM[t], 0.35), 24, 14)
-			var h := Ui.row([Ui.one_line("Rot" if t else "Blau", 30, true), Ui.count("trophy", tr, 30), Ui.count("confetti", cf, 30)], 14)
-			h.alignment = BoxContainer.ALIGNMENT_CENTER
-			c.add_child(h)
-			row.append(c)
-		body.add_child(Ui.row(row, 12, true))
+		body.add_child(sums(ps))
 	_list = Control.new()
 	_list.custom_minimum_size.y = ps.size() * ROW
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE

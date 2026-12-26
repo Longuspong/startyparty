@@ -68,7 +68,7 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 			var p := floori(v + 1e-6)
 			var rest := roundi((v - p) * 1000)
 			return many(p, "Punkt", "Punkte") + ("  ·  bester Stein %s m neben der Mitte" % ("%.2f" % ((999 - rest) / 100.0)).replace(".", ",") if rest > 0 else "")
-		"mole": return pre.call(1, "Maulwurf · Team hat das Konfetti-Ziel geschafft · selbst", "gesammelt") if v >= 3000 else pre.call(1, "Hammer · Ziel der Maulwürfe verhindert ·", "Treffer") if v >= 2000 else pre.call(1, "Hammer · Maulwürfe haben ihr Ziel geschafft ·", "Treffer") if v >= 1000 else pre.call(0, "Maulwurf · Konfetti-Ziel verpasst · selbst", "gesammelt")
+		"mole": return pre.call(1, "Maulwurf · Ziel geschafft · selbst", "gesammelt") if v >= 3000 else pre.call(1, "Hammer · Maulwürfe gestoppt ·", "Treffer") if v >= 2000 else pre.call(1, "Hammer · Maulwürfe am Ziel ·", "Treffer") if v >= 1000 else pre.call(0, "Maulwurf · Ziel verpasst · selbst", "gesammelt")
 		"pillow": return "Kanone · alle getroffen!" if v >= 3 else "Am Ende noch dabei" if v >= 2 else "Raus, aber Team gewinnt" if v >= 1 else "verloren"
 		"frost": return "Alle eingefroren!" if v >= 3 else "Am Ende frei" if v >= 2 else "Eingefroren, Team gewinnt" if v >= 1 else "verloren"
 		"decoy": return "Hat die falsche Ente gefangen!" if v >= 3001 else "Team hat gewonnen" if v >= 3000 else pre.call(1, "Falsche Ente · unerkannt ·", "Krümel") if v >= 2000 else pre.call(1, "Falsche Ente · verloren ·", "Krümel") if v >= 1000 else "Nicht gefangen"
@@ -85,7 +85,7 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 		"cups": return many(v, "Stern", "Sterne") + " gefunden"
 		"foam":
 			var on := n % 20 - 10
-			return "%d× ins Wasser geschubst" % (n / 20) + (" · %s %s" % [many(absi(on), "Schritt", "Schritte"), "vorn" if on > 0 else "zurück"] if on else "")
+			return "%d× reingeschubst" % (n / 20) + (" · %s %s" % [many(absi(on), "Schritt", "Schritte"), "vorn" if on > 0 else "zurück"] if on else "")
 		"bike": return "%s m geradelt" % num(v)
 	return many(v, {disc = "Korb", dig = "Schatz"}.get(m.id, SINGULAR.get(m.unit, m.unit)), m.unit)
 

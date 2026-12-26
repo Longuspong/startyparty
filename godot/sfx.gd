@@ -124,6 +124,10 @@ func _ready() -> void:
 	_s.bad = _make(0.24, func(t: float) -> float: return sin(TAU * (190 - 160 * t) * t) * exp(-t * 11) * 0.7)
 	_s.thud = _make(0.24, func(t: float) -> float: return (sin(TAU * (150 - 120 * t) * t) + 0.6 * sin(TAU * 88 * t)) * exp(-t * 17) * 0.6)
 	_s.boom = _make(0.8, func(t: float) -> float: return randf_range(-1, 1) * exp(-t * 7) * 0.7 + sin(TAU * (90 - 45 * t) * t) * exp(-t * 6) * 0.9, 0.3)
+	# Trommelwirbel, wird alle halbe Sekunde neu angestoßen
+	_s.wirbel = _make(0.6, func(t: float) -> float:
+		var u := fmod(t, 0.05)
+		return (randf_range(-1, 1) * exp(-u * 75) * (1.0 if int(t / 0.05) % 2 else 0.8) + sin(TAU * 185 * u) * exp(-u * 60) * 0.5) * minf(1.0, minf(t, 0.6 - t) * 10) * 0.8, 0.6)
 	# Mister Konfetti brabbelt: ein kurzer Laut je Silbe
 	for v in 3:
 		var f := [300.0, 390.0, 500.0][v] as float
