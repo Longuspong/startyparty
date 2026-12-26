@@ -1,14 +1,15 @@
 {
-  "version": 13,
-  "groesse": 46344651,
-  "sha256": "b30caf94cb081bf8d03e8ad2b60bf126793f7c02091a82231544efd495ee5d9a",
+  "version": 14,
+  "groesse": 46361180,
+  "sha256": "ce1d01dd2e936a06efff9f063cfe7ec12bac4fc85e9c1f73cfbe32f272fe0d65",
   "datum": "2026-12-26",
   "neu": [
+    "Bonus-Pokal mit Trommelwirbel: erst alle Pokale, dann Schritt für Schritt bis zum Sieger",
+    "Punktlandung: große Zielzeit, und keine Uhr mehr, an der man abzählen kann",
+    "Ergebnisse passen immer ganz ins Bild",
+    "Weniger Ruckler bei Ereignissen und beim Minigolf",
     "Würfel zeigen klar ihre Zahl und springen nicht mehr um",
     "Buddel-Duell: in Ruhe überlegen, und die Bots übersehen auch mal etwas",
-    "Strandball ist jetzt Best of 3",
-    "Beim Jubeln hüpfen Namen und Kescher mit, nichts steckt mehr ineinander",
-    "„Rüber damit!“ und viele andere Minispiele laufen flüssiger",
-    "Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst"
+    "Strandball ist jetzt Best of 3"
   ]
 }
