@@ -25,9 +25,7 @@ func build() -> void:
 	team = sim.mallet(me).team if sim.mallet(me) else 0
 	var c0 := tint(ids[0])
 	var c1 := tint(ids[1]) if ids.size() > 1 else Color("3a86ff")
-	var floor_ := PlaneMesh.new()
-	floor_.size = Vector2(60, 60)
-	Kit.add(self, floor_, Kit.shader("floor"), Vector3(0, -2.4, 0))
+	Kulisse.night(self, W + 0.9, L + 0.7, -2.4, [Vector2(-2.7, -7.6), Vector2(2.9, 6.6), Vector2(6, -3), Vector2(-6.4, 2.6)])
 	# Tisch
 	Kit.add(self, Kit.rbox(Vector3(W * 2 + 1.0, 0.7, L * 2 + 1.0), 0.3), Kit.mat(Color("5b3df0"), 0.35), Vector3(0, -0.42, 0))
 	var leg := Kit.cyl(0.24, 0.16, 1.7, 16)

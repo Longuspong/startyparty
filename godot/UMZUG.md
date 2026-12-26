@@ -30,4 +30,6 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 
 ## Wünsche für später
 
-- Kreiselwurf: Flugvorschau etwas länger, die Drehung lässt nach, wenn man zu lange zielt, mehr und verschiedene Hindernisse
+- Würfeln als kleines Spiel für sich: Wer dran ist, sieht einen Filztisch von oben, schüttelt den Würfel und wirft ihn mit dem Finger gegen die Bande. Offen ist, ob der Wurf nur Schau ist (die Zahl bleibt Zufall) oder ob Geschick zählt
+- Neue Bretter: Ronny hat Ideen dafür. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
+- Kreiselwurf: mehr und verschiedene Hindernisse

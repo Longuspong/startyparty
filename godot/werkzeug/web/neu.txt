@@ -1,7 +1,6 @@
+Luft-Hockey: schräge Ecken, der Puck rutscht nicht mehr durch die Bande ins Tor
+Luft-Hockey: Bots räumen die Ecke frei und schießen kaum noch Eigentore
+Kreiselwurf: gerade ziehen für den straffen Schuss, im Bogen ziehen für die Kurve
+Kreiselwurf: Die Punkte zeigen doppelt so weit, wohin die Scheibe fliegt
+Neue Kulissen: Planeten beim Luft-Hockey, Festzelte und Blumen beim Kreiselwurf
 Bonus-Pokal mit Trommelwirbel: erst alle Pokale, dann Schritt für Schritt bis zum Sieger
-Punktlandung: große Zielzeit, und keine Uhr mehr, an der man abzählen kann
-Ergebnisse passen immer ganz ins Bild
-Weniger Ruckler bei Ereignissen und beim Minigolf
-Würfel zeigen klar ihre Zahl und springen nicht mehr um
-Buddel-Duell: in Ruhe überlegen, und die Bots übersehen auch mal etwas
-Strandball ist jetzt Best of 3

@@ -39,6 +39,74 @@ static func around(g: Game, id: String, world: String, y := 0.0, own_floor := fa
 	g.add_child(o)
 	return o
 
+## Nachthimmel rund um ein Feld (halbe Breite w, halbe Tiefe d): Boden mit Sternen, Planeten, Sternbilder und Funkeln.
+## first: Dort steht auf jeden Fall ein Planet
+static func night(to: Node3D, w: float, d: float, y: float, first: Array[Vector2] = [], reach := 9.0) -> void:
+	ground(to, "neon", y)
+	var r := RandomNumberGenerator.new()
+	r.seed = 12
+	var b := Bau.new()
+	var used: Array[Vector3] = []
+	for i in 180:
+		var big := 1.25 if i < 7 else 1.6 if i < 16 else 0.3
+		for t in 14:
+			var p := Vector3(r.randf_range(-1, 1) * (w + reach), 0, r.randf_range(-1, 1) * (d + reach))
+			if i < first.size():
+				p = Vector3(first[i].x, 0, first[i].y)
+			elif absf(p.x) < w + big and absf(p.z) < d + big or used.any(func(q: Vector3) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < q.y + big):
+				continue
+			used.append(Vector3(p.x, big, p.z))
+			if i < 7:
+				var c: Color = [Bau.PINK, Bau.BLUE, Bau.ORANGE, Bau.VIOLET][i % 4]
+				b.m(Bau.ico(0.7, 2), c, p.x, 0.5, p.z, {lit = 0.3}).m(Bau.torus(1.05, 0.09, 6, 30), "ffd9a8", p.x, 0.5, p.z, {rx = 0.45, rz = 0.4, lit = 0.5})
+			elif i < 16:
+				var last := Vector3.INF
+				for k in 4:
+					var q := p + Vector3(-1.2 + k * 0.8, 0.05, r.randf_range(-0.7, 0.7))
+					b.m(Bau.gem(0.14), "fff3c9", q.x, q.y, q.z, {lit = 1.0})
+					if last != Vector3.INF:
+						b.m(Bau.box(q.distance_to(last), 0.02, 0.05), "8f7bea", (q.x + last.x) / 2, 0.03, (q.z + last.z) / 2, {ry = -atan2(q.z - last.z, q.x - last.x), lit = 0.6})
+					last = q
+			else:
+				b.m(Bau.gem(r.randf_range(0.06, 0.13)), Color("ffe08a") if i % 3 == 0 else Color.WHITE, p.x, 0.05, p.z, {lit = 1.0})
+			break
+	b.node(to, 0, y, 0, false)
+
+## Gestreiftes Festzelt mit Wimpel
+static func tent(a: Color, b := Color("fff3dc")) -> Bau:
+	var g := Bau.new()
+	const N := 10
+	for i in N:
+		var p := i * TAU / N
+		var q := (i + 1) * TAU / N
+		var u := Vector3(sin(p), 0, cos(p))
+		var v := Vector3(sin(q), 0, cos(q))
+		const UP := Vector3(0, 0.8, 0)
+		g.m(Bau.flat([[u, v, v + UP], [u, v + UP, u + UP]]), a if i % 2 else b, 0, 0, 0, {lit = 0.1})
+		g.m(Bau.flat([[u * 1.16 + UP, v * 1.16 + UP, Vector3(0, 1.7, 0)]], Vector3(0, 0.8, 0)), b if i % 2 else a, 0, 0, 0, {lit = 0.1})
+	return g.m(Bau.cyl(0.025, 0.025, 0.5, 6), Bau.INK, 0, 1.85).m(Bau.shape([[0, 0], [0.42, 0.11], [0, 0.24]], 0.03), Bau.SUN, 0, 1.85)
+
+## Blumen und Grasbüschel auf einem Rechteck
+static func meadow(g: Bau, n: int, x0: float, x1: float, z0: float, z1: float, sd := 4, s := 1.3) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	for i in n:
+		var x := r.randf_range(x0, x1)
+		var z := r.randf_range(z0, z1)
+		if i % 2:
+			for k in 3:
+				g.m(Bau.cone(0.05 * s, 0.28 * s, 5), "5fb44d", x + (k - 1) * 0.06 * s, 0.12 * s, z, {rz = (1 - k) * 0.35, lit = 0.1})
+		else:
+			g.m(Bau.cyl(0.016 * s, 0.016 * s, 0.16 * s, 5), "3f9a45", x, 0.08 * s, z).m(Bau.ico(0.09 * s, 0), ["ffffff", "ffd166", "ff9ec4", "c9a6ff"][r.randi() % 4], x, 0.16 * s, z, {sy = 0.6, lit = 0.25})
+
+## Wimpelkette zwischen zwei Punkten
+static func bunting(g: Bau, a: Vector3, b: Vector3, sag := 0.6, n := 9, s := 1.0) -> void:
+	var at := func(t: float) -> Vector3: return a.lerp(b, t) - Vector3(0, sag * 4 * t * (1 - t), 0)
+	g.m(Bau.tube(range(17).map(func(i: int) -> Vector3: return at.call(i / 16.0)), 0.02 * s, 5), Color.WHITE, 0, 0, 0, {lit = 0.3})
+	for i in n:
+		var p: Vector3 = at.call((i + 0.5) / n)
+		g.m(Bau.shape([[-0.17 * s, 0], [0, -0.36 * s], [0.17 * s, 0]], 0.03), Bau.CONF[i % 6], p.x, p.y, p.z, {lit = 0.22})
+
 ## o: y, back (so weit hinten steht sie), tall und front (Zelt: Höhe des Vorhangs, Vorderkante der Bühne), floor
 static func side(g: Game, world: String, o := {}) -> Node3D:
 	g.main.world(world)

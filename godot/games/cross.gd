@@ -370,8 +370,10 @@ func scene() -> void:
 	b.m(Bau.box(W, 0.4, 14), "7cc464", 0, -0.2, 7.5).m(Bau.box(W, 0.4, 14), "86cf6c", 0, -0.2, -goal - 7.5)
 	for q: Array in [[-1.7, 5], [1.4, 3.4], [-5, 2.4], [5, 2.6], [0, 6.6], [-3, -goal - 3], [2.6, -goal - 2.4], [5.2, -goal - 4], [-5.4, -goal - 5]]:
 		b.put(Bau.tree(), q[0], 0, q[1])
-	for q: Array in [[-3.4, 3.6, "ef476f"], [3.2, 4.2, "3a86ff"], [0.2, -goal - 5, "ffd166"]]:
-		b.m(Bau.cyl(0.8, 0.86, 0.9, 12), "fff6e6", q[0], 0.45, q[1]).m(Bau.cone(1.05, 0.9, 12), q[2], q[0], 1.35, q[1], {lit = 0.1}).m(Bau.ball(0.09, 8), "ffd166", q[0], 1.85, q[1])
+	for q: Array in [[-3.4, 3.8, Bau.PINK], [3.4, 4.4, Bau.BLUE], [-8.5, 3.4, Bau.VIOLET], [8.8, 3.6, Bau.ORANGE], [0.2, -goal - 5, Bau.SUN], [-8, -goal - 4, Bau.BLUE], [8.2, -goal - 4.4, Bau.PINK]]:
+		b.put(Kulisse.tent(q[2]), q[0], 0, q[1], 0.95)
+	Kulisse.meadow(b, 150, -10, 10, 0.9, 5)
+	Kulisse.meadow(b, 130, -10, 10, -goal - 8, -goal - 1.2, 9)
 	for k: int in [-1, 1]:
 		b.m(Bau.rbox(0.2, 2.4, 0.2, 0.05), "ffffff", k * (COLS + 0.6), 1.2, -goal - 0.3)
 	for i in 23:
@@ -384,7 +386,7 @@ func scene() -> void:
 	dim.albedo_color = Color(Kit.INK, 0.2)
 	for k: int in [-1, 1]:
 		var q := QuadMesh.new()
-		q.size = Vector2(12, rows.size())
+		q.size = Vector2(12, rows.size() + 28)
 		var d := Kit.add(self, q, dim, Vector3(k * (COLS + 0.5 + 6), 0.03, -goal / 2.0), Vector3(-PI / 2, 0, 0))
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var kept := {}

@@ -703,7 +703,9 @@ func disc() -> void:
 			tries += 1
 			var w: Dictionary = g.lanes[lane].best[0]
 			await _gesture(g, w, lane, tries)
-			var fl: Dictionary = g.flies[-1] if g.flies.size() else {}
+			# Nur der eigene Wurf, die Bots werfen dazwischen
+			var own: Array = g.flies.filter(func(q: Dictionary) -> bool: return q.id == g.me)
+			var fl: Dictionary = own[-1] if own.size() else {}
 			print("Bahn %d %s: gewollt a %.2f r %.1f b %.2f s %d -> geworfen %s, Treffer %s" % [lane + 1, g.lanes[lane].kind, w.a, w.r, w.b, w.s, fl.get("w", {}), fl.f.hit if fl.size() else "-"])
 			if tries == 1:
 				await wait(0.35)
@@ -719,15 +721,10 @@ func _gesture(g: Game, w: Dictionary, lane: int, tries: int) -> void:
 	var d: Vector2 = (end - f.o) / DiscSim.ZOOM
 	if w.s:
 		d = d.normalized() * 330
-		var c := from + Vector2(0, -80)
 		finger(from, true)
-		for i in 26:
+		for i in 10:
 			await get_tree().process_frame
-			var q := i / 25.0 * TAU * 1.06
-			pull(c + Vector2(sin(q), cos(q)) * 80)
-		for i in 7:
-			await get_tree().process_frame
-			pull(from + d * (i + 1) / 7.0)
+			pull(from + d * (i + 1) / 10.0)
 	else:
 		finger(from, true)
 		var half: float = w.b / 2

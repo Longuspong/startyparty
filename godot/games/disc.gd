@@ -8,8 +8,10 @@ const HELD := 1.7
 const REST := DiscSim.Z0 - 0.6
 const FAR := 22.8
 const GOLD := Color("ff9f1c")
+## So viele Punkte zeigen den Flug voraus
+const AHEAD := 14
 const START_X := [0.0, -2.1, 2.1, -4.0]
-const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Drehen, dann schnell gerade hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: straff mitten hindurch!" }
+const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Gerade hochziehen, mitten hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: ganz gerade hindurch!" }
 
 var lanes: Array = []
 var stage: Array = []
@@ -18,21 +20,14 @@ var bots := {}
 var view := 0.0
 # Eigener Wurf
 var finger := -1
-var pts: Array = []
-var anchor := Vector2.ZERO
-var way := INF
-var sum := 0.0
-var run := 0.0
-var most := 0.0
-var lit := 0
+var pts: PackedVector2Array = []
 var landed := 0
 var next_at := 0.0
 var hand: Node3D
-var arcs: Array[StandardMaterial3D] = []
-var spinner: Node3D
 var plan: Array[MeshInstance3D] = []
 var trail := { path = [], from = -99.0, sec = 1.0, c = Color.WHITE, lane = 0 }
 var dots: Array[MeshInstance3D] = []
+var inks: Array[Material] = []
 var flies: Array = []
 var hold := Vector3(0, HIGH, REST)
 var vel := Vector3.ZERO
@@ -74,6 +69,18 @@ func build() -> void:
 				woods[key] = []
 			var x := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(5.5, 6.6)
 			woods[key].append(Kit.at(Vector3(x, 0, -k * FAR + rng.randf_range(-13.0, 10.0)), Vector3.ONE * rng.randf_range(1.0, 1.7), Vector3(0, rng.randf() * TAU, 0)))
+		# Blumen auf dem Rasen, nie auf Korb oder Abwurf
+		for i in 15:
+			var mid := Vector3(rng.randf_range(-5.2, 5.2), 0, -k * FAR + rng.randf_range(-12.0, 11.5))
+			var hole := Vector3(lanes[k].basket[0], 0, lanes[k].basket[1] - k * FAR)
+			if mid.distance_to(hole) < 2.2 or absf(mid.z + k * FAR - DiscSim.Z0 - 0.5) < 1.9:
+				continue
+			for q in rng.randi_range(3, 5):
+				var key: String = ["f0", "f1", "f2"][i % 3]
+				if not woods.has(key):
+					woods[key] = []
+				woods[key].append(Kit.at(mid + Vector3(rng.randf_range(-0.55, 0.55), 0, rng.randf_range(-0.55, 0.55)), Vector3.ONE * rng.randf_range(1.9, 2.7), Vector3(0, rng.randf() * TAU, 0)))
+		_fair(k)
 	# Je Bahn ein eigenes Paket: Was nicht im Bild ist, wird so auch nicht gezeichnet
 	var plants := { tree = Kit.tree(rng), pine = Kit.pine(rng), bush = Kit.bush(rng), rock = Kit.rock(rng), f0 = Kit.flower(Color("ff8fab")), f1 = Kit.flower(Color.WHITE), f2 = Kit.flower(Color("b79cff")) }
 	for woods: Dictionary in all:
@@ -91,29 +98,31 @@ func build() -> void:
 		if id < 0 and host:
 			bots[id] = DiscSim.bot(lanes, Net.game_seed + id)
 	hand = _disc(tint(me) if plays else Color.WHITE)
-	spinner = Node3D.new()
-	add_child(spinner)
-	for i in 3:
-		var m := Kit.glow(Color.WHITE)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for q in 17:
-			var a := i * TAU / 3 + q / 16.0 * TAU * 0.28
-			for r: float in [0.94, 1.18]:
-				st.add_vertex(Vector3(sin(a) * r, 0, cos(a) * r))
-		var g := Kit.add(spinner, st.commit(), m)
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arcs.append(m)
-	for i in 6:
-		plan.append(_dot(0.13))
+	var ball := Kit.ball(0.13, 10)
+	for c: Color in LOOK:
+		inks.append(Kit.glow(c, false, true))
+	inks.append(Kit.glow(Color.WHITE))
+	for i in AHEAD * 2:
+		plan.append(_dot(ball, inks[i / AHEAD]))
 	for i in 26:
-		dots.append(_dot(0.1))
+		dots.append(_dot(ball, inks[2]))
 
-func _dot(r: float) -> MeshInstance3D:
-	var d := Kit.add(self, Kit.ball(r, 10), Kit.glow(Color.WHITE, false, r > 0.12))
+## Hinter jeder Bahn: Wimpelkette und Festzelte
+func _fair(k: int) -> void:
+	var b := Bau.new()
+	for x: float in [-5.8, 0.0, 5.8]:
+		b.m(Bau.cyl(0.07, 0.1, 2.6, 10), "fffaf0", x, 1.3).m(Bau.ball(0.14, 12), Bau.SUN, x, 2.66)
+	Kulisse.bunting(b, Vector3(-5.8, 2.55, 0), Vector3(0, 2.55, 0), 0.5, 9, 1.35)
+	Kulisse.bunting(b, Vector3(0, 2.55, 0), Vector3(5.8, 2.55, 0), 0.5, 9, 1.35)
+	for i in 4:
+		b.put(Kulisse.tent(Bau.CONF[(i + k) % 6]), [-7.8, -3.0, 3.0, 7.8][i], 0, [-0.6, -1.5, -1.5, -0.6][i], [1.3, 1.0, 1.0, 1.3][i], i)
+	b.node(self, 0, 0, -k * FAR - 10.7)
+
+func _dot(ball: Mesh, ink: Material) -> MeshInstance3D:
+	var d := Kit.add(self, ball, ink)
 	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	d.visible = false
-	return d
+	return gather(d)
 
 ## Die Stücke der Ketten an den Körben werden zusammen gezeichnet
 var link: Mesh
@@ -190,66 +199,29 @@ func _field() -> Dictionary:
 	var f := _px(0, DiscSim.Z0 - 16)
 	return { o = o, len = o.distance_to(f), d = (f - o).normalized() }
 
-func spin() -> float:
-	return absf(sum) / TAU
-
-func _reset() -> void:
-	sum = 0
-	run = 0
-	way = INF
-	pts = []
-	most = 0
-	lit = 0
-
-func touch(i: int, at: Vector2, down: bool, t: float) -> void:
+func touch(i: int, at: Vector2, down: bool, _t: float) -> void:
 	if down:
 		if plays and finger < 0 and now >= 0 and landed < DiscSim.LANES:
 			finger = i
-			_reset()
-			anchor = at
-			pts.append([at, t])
+			pts = [at]
 	elif i == finger:
 		finger = -1
-		_throw(t)
+		_throw()
 
-func drag(i: int, at: Vector2, t: float) -> void:
-	if i != finger or (pts.size() and at.distance_to(pts[-1][0]) < 2):
-		return
-	pts.append([at, t])
-	var d := at - anchor
-	if d.length() < 14:
-		return
-	var a := atan2(d.y, d.x)
-	if way != INF:
-		var turn := wrapf(a - way, -PI, PI)
-		# Spitze Kehrtwenden sind kein Drehen
-		if absf(turn) < 2:
-			if run and signf(turn) != signf(run) and absf(turn) > 0.05:
-				run = 0
-			run += turn
-			sum += turn
-			if signf(run) != signf(sum) and absf(run) > 2.2:
-				sum = run
-	way = a
-	anchor = at
-	most = maxf(most, spin())
-	var n := mini(3, int(spin() / DiscSim.LOADED * 3))
-	if n > lit and spin() > 0.3:
-		Sfx.play("go" if n == 3 else "count", 0.6, 0.8 + n * 0.12)
-		Sfx.buzz(35 if n == 3 else 12, 0.6)
-	lit = n
+func drag(i: int, at: Vector2, _t: float) -> void:
+	if i == finger and (pts.is_empty() or at.distance_to(pts[-1]) >= 2):
+		pts.append(at)
 
 ## Was gerade geworfen würde: Der Zug wird auf dem Bildschirm verdoppelt, dort landet sie
-func _aim(t: float) -> Dictionary:
+func _aim() -> Dictionary:
 	if pts.size() < 2:
 		return {}
 	var f := _field()
 	var side := Vector2(-f.d.y, f.d.x)
 	var list := []
-	for q: Array in pts:
-		list.append([(q[0] as Vector2).dot(side) / f.len, (q[0] as Vector2).dot(f.d) / f.len, q[1]])
-	list.append([list[-1][0], list[-1][1], maxf(t, list[-1][2])])
-	var k := DiscSim.stroke_of(list, spin() >= DiscSim.LOADED, most > 0.6)
+	for q in pts:
+		list.append([q.dot(side) / f.len, q.dot(f.d) / f.len])
+	var k := DiscSim.stroke_of(list)
 	if k.is_empty():
 		return {}
 	var at: Vector3 = main.under(f.o + (f.d * k.dv + side * k.du) * DiscSim.ZOOM * f.len, HIGH)
@@ -259,10 +231,9 @@ func _aim(t: float) -> Dictionary:
 		return {}
 	return DiscSim.throw_of(k, a, sqrt(at.x * at.x + dz * dz))
 
-func _throw(t: float) -> void:
-	var w := _aim(t)
-	var loaded := spin() >= DiscSim.LOADED
-	_reset()
+func _throw() -> void:
+	var w := _aim()
+	pts = []
 	if now < next_at or landed >= DiscSim.LANES or closing >= 0 or seconds_left(now) <= 0:
 		return
 	if w.is_empty():
@@ -274,11 +245,9 @@ func _throw(t: float) -> void:
 	next_at = now + f.sec + (DiscSim.NEXT if f.hit else DiscSim.AGAIN)
 	Sfx.play("whoosh", 0.9, 1.25 if w.s else 0.95)
 	Sfx.buzz(24, 0.6)
-	if w.s or absf(w.b) > 0.55:
+	if w.s or absf(w.b) > 1.2:
 		pop(Vector3(0, 2.4, DiscSim.Z0 + cam_z), "Straffer Schuss!" if w.s else "Weiter Bogen!", Color("ff8fab") if w.s else Color("8fd3ff"), 0.009)
 	trail = { path = f.path, from = now, sec = f.sec, c = LOOK[1 if w.s else 0], lane = landed }
-	if loaded and not w.s and absf(w.b) < 0.55 and throws < 9:
-		main.say("Nach dem Drehen schneller ziehen!", 1.6)
 
 func launch(id: int, t: float, lane: int, w: Dictionary, from := Vector3.INF) -> Dictionary:
 	var f := DiscSim.fly(lanes[lane], w)
@@ -385,42 +354,34 @@ func _hand(dt: float, t: float) -> void:
 	hand.visible = ready and t > -3.0
 	var to := Vector3(0, HIGH, REST)
 	if finger >= 0 and pts.size():
-		var g: Vector3 = main.under(pts[-1][0], HIGH)
+		var g: Vector3 = main.under(pts[-1], HIGH)
 		g.z -= cam_z
 		var home := Vector3(0, HIGH, REST)
 		to = home + ((g - home) * 0.35).limit_length(LEASH)
 	vel += (to - hold) * 420 * dt - vel * 26 * dt
 	hold += vel * dt
-	whirl = lerpf(whirl, 4.0 + spin() * 30 if finger >= 0 else 1.5, 1.0 - exp(-dt * 6))
+	whirl = lerpf(whirl, 9.0 if finger >= 0 else 1.5, 1.0 - exp(-dt * 6))
 	hand.position = hold + Vector3(0, 0, cam_z)
 	hand.scale = Vector3.ONE * HELD
 	var tip := vel * 0.05
 	hand.transform.basis = (Basis(Vector3(tip.z, 0, -tip.x).normalized(), minf(tip.length(), 0.5)) if tip.length() > 0.01 else Basis()) * Basis(Vector3.UP, time * whirl) * Basis().scaled(Vector3.ONE * HELD)
-	spinner.visible = hand.visible and finger >= 0 and spin() > 0.12
-	spinner.position = hand.position
-	spinner.rotation.y = -time * 3 * signf(sum)
-	for i in 3:
-		var on := lit > i
-		arcs[i].albedo_color = Color(LOOK[1] if lit == 3 else Color("ffd166"), 1.0) if on else Color(1, 1, 1, 0.35)
-	spinner.scale = Vector3.ONE * (1.0 + 0.12 * sin(time * 18) if lit == 3 else 1.0)
 
 func _marks(t: float) -> void:
-	var w := _aim(Time.get_ticks_usec() / 1e6) if finger >= 0 and hand.visible else {}
-	var n := 0
-	if not w.is_empty():
-		var f := DiscSim.fly({ basket = [99.0, 99.0], trees = [] }, w)
-		for i in plan.size():
-			var k := int((i + 1) * DiscSim.HINT / plan.size() / DiscSim.STEP) + 1
-			if k >= f.path.size():
-				break
-			var d := plan[i]
-			d.visible = true
-			d.position = Vector3(f.path[k][0], HIGH, f.path[k][1] + cam_z)
-			(d.material_override as StandardMaterial3D).albedo_color = Color(LOOK[1 if w.s else 0], 1.0 - i / float(plan.size()) * 0.85)
-			n += 1
-	for i in range(n, plan.size()):
-		plan[i].visible = false
+	var w := _aim() if finger >= 0 and hand.visible else {}
+	var path: Array = DiscSim.fly({ basket = [99.0, 99.0], trees = [] }, w).path if not w.is_empty() else []
+	for i in plan.size():
+		# Zwei Farben: blau im Bogen, rot beim straffen Schuss
+		var q := i % AHEAD
+		var at := (q + 1) * DiscSim.HINT / AHEAD / DiscSim.STEP
+		var d := plan[i]
+		d.visible = path.size() > at + 1 and i / AHEAD == (1 if w.s else 0)
+		if d.visible:
+			var a: Array = path[int(at)]
+			var b: Array = path[int(at) + 1]
+			d.position = Vector3(lerpf(a[0], b[0], fmod(at, 1.0)), HIGH, lerpf(a[1], b[1], fmod(at, 1.0)) + cam_z)
+			d.scale = Vector3.ONE * (1.15 - 0.75 * q / AHEAD)
 	# Spur des letzten Wurfs bleibt liegen, bis der nächste kommt
+	(inks[2] as StandardMaterial3D).albedo_color = Color(trail.c, 0.5)
 	var u := clampf((t - trail.from) / trail.sec, 0.0, 1.0)
 	for i in dots.size():
 		var k := i / float(dots.size() - 1)
@@ -428,7 +389,7 @@ func _marks(t: float) -> void:
 		if dots[i].visible:
 			var q: Array = trail.path[int(k * (trail.path.size() - 1))]
 			dots[i].position = Vector3(q[0], 0.12, q[1] - trail.lane * FAR)
-			(dots[i].material_override as StandardMaterial3D).albedo_color = Color(trail.c, 0.5)
+			dots[i].scale = Vector3.ONE * 0.75
 
 func _flights(dt: float, t: float) -> void:
 	for q: Dictionary in flies:

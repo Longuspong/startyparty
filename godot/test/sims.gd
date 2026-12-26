@@ -46,6 +46,8 @@ func _ready() -> void:
 		BretterTest.dice(ok)
 	if what == "neu" and a.size() > 1 and a[1] == "regeln":
 		RegelTest.replay(ok, 0, 1, "", true)
+	elif what == "neu" and a.size() > 1 and a[1] == "disc":
+		_disc("neu")
 	elif what == "neu":
 		RegelTest.replay(ok, 0, 1, "", true)
 		SpieleTest.run(ok, "", "res://test/spiele.json", true)
@@ -297,13 +299,22 @@ func _disc(x: String) -> void:
 	ok(far < 1e-6, "Bahnen gleich, größter Abstand %f" % far)
 	var strokes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/strokes.json"))
 	for q: Dictionary in strokes:
-		var k := DiscSim.stroke_of(q.pts, q.loaded, q.circled)
+		var k := DiscSim.stroke_of(q.pts)
 		if x == "neu":
 			q.k = null if k.is_empty() else {tight = k.tight, bow = k.bow, du = k.du, dv = k.dv}
 		if q.k == null:
 			ok(k.is_empty(), "kein Wurf")
 		else:
 			ok(not k.is_empty() and k.tight == q.k.tight and absf(k.bow - q.k.bow) < 1e-6 and absf(k.du - q.k.du) < 1e-6 and absf(k.dv - q.k.dv) < 1e-6, "Zug gleich: %s / %s" % [k, q.k])
+	# Weiter Bogen, weite Kurve; mit zittriger Hand gerade gezogen bleibt gerade
+	for b: float in [-1.8, -1.2, -0.6, 0.0, 0.6, 1.2, 1.8]:
+		var pts := []
+		for i in 21:
+			var a := -b / 2 + b * i / 20.0
+			var p := Vector2(0, i / 20.0) if b == 0 else Vector2(cos(b / 2) - cos(a), sin(a) + sin(b / 2)) / (2 * sin(b / 2))
+			pts.append([p.x * 0.4 + sin(i * 2.1) * 0.004, p.y * 0.4])
+		var k := DiscSim.stroke_of(pts)
+		ok(absf(k.bow - b) < 0.12 and k.tight == (b == 0), "Bogen %.1f gezogen, %.2f geworfen" % [b, k.bow])
 	if x == "neu":
 		save("res://test/disc.json", data)
 		save("res://test/strokes.json", strokes)

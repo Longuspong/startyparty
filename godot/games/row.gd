@@ -36,9 +36,12 @@ class Zug extends Control:
 			var r := box(i)
 			draw_style_box(Ui.box(Color(Kit.INK, 0.30 + 0.12 * sink[i]), 40, 0, 0), r)
 			var mid := r.get_center()
+			# Zwischen Wort und Balken, quer ist dort weniger Platz
+			var top := r.position.y + 76
+			var z := minf(1, (r.end.y - 62 - top) / 134)
 			for k in 3:
-				var y: float = mid.y - 60 + k * 44 + sink[i] * 34
-				draw_polyline([Vector2(mid.x - 46, y - 22), Vector2(mid.x, y + 14), Vector2(mid.x + 46, y - 22)], Color(1, 1, 1, 0.95 - k * 0.25), 14, true)
+				var y: float = lerpf(top, r.end.y - 62, 0.5) + (k * 44 - 40 + sink[i] * 34) * z
+				draw_polyline([Vector2(mid.x - 46 * z, y - 22 * z), Vector2(mid.x, y + 14 * z), Vector2(mid.x + 46 * z, y - 22 * z)], Color(1, 1, 1, 0.95 - k * 0.25), 14 * z, true)
 			var word: String = ["Links", "Rechts"][i]
 			var w := Ui.head.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
 			draw_string(Ui.head, Vector2(mid.x - w / 2, r.position.y + 58), word, HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Color.WHITE)

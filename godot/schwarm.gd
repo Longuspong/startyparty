@@ -9,6 +9,8 @@ class Lot:
 	var multi: MultiMesh
 	var node: MultiMeshInstance3D
 	var data := PackedFloat32Array()
+	## So groß ist der Schwarm. Was außerhalb der Kamera liegt, zeichnet Godot nicht
+	var box := AABB(Vector3(-30, -10, -30), Vector3(60, 40, 60))
 
 ## Für einen Moment jede Sorte mindestens einmal winzig zeigen, damit das Handy sie schon kennt (Game.warm)
 var warm := false
@@ -28,8 +30,8 @@ func take(p: MeshInstance3D) -> MeshInstance3D:
 		l.node.material_override = p.material_override
 		l.node.cast_shadow = p.cast_shadow
 		l.node.top_level = true
-		# Fest, sonst rechnet Godot die Größe jedes Bild neu aus
-		l.node.custom_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 40, 60))
+		# Fest, sonst rechnet Godot die Größe jedes Bild neu aus. Wächst nur, wenn ein Teil weiter draußen liegt
+		l.node.custom_aabb = l.box
 		add_child(l.node)
 		_lots[key] = l
 	_lots[key].parts.append(p)
@@ -52,6 +54,9 @@ func frame() -> void:
 			var t := p.global_transform
 			var b := t.basis
 			var o := t.origin
+			if not l.box.has_point(o) and o.is_finite():
+				l.box = l.box.expand(o).grow(6)
+				l.node.custom_aabb = l.box
 			var k := n * 12
 			l.data[k] = b.x.x
 			l.data[k + 1] = b.y.x
