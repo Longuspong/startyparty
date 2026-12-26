@@ -169,7 +169,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Hütchenspieler | Duell (1 gegen 1) | Einer mischt drei gleiche Hüte (Hut um Hut antippen, jeder Tipp tauscht, beim Mischen wird es immer schneller), der andere verfolgt den Stern und zeigt darauf, dann wird gewechselt. Drei Runden, jede schneller; bei Gleichstand höchstens zwei Zusatzrunden |
 | Buddel-Duell | Duell (1 gegen 1) | Abwechselnd ein Feld aufgraben, die Zahl im Loch sagt, wie viele Schritte es zum Schatz sind (alle passenden Felder blinken kurz auf). Der andere liest mit; wer zuerst zwei Schätze hat, gewinnt |
 | Schaumstoff-Duell | Duell (1 gegen 1) | Seitenansicht auf einem Steg: Stechen schiebt den anderen einen Schritt zurück. Abwehren schiebt nicht, bringt den Angreifer aber ins Taumeln (Zeit für den Gegenstich). Wer abwehrt, ohne dass ein Stich kommt, steht offen da, und ein Treffer zählt doppelt. Aus dem Ausholen heraus abwehren = antäuschen. Zweimal ins Wasser schubsen gewinnt |
-| Strandball | Duell (1 gegen 1) | Seitenansicht: Finger ziehen = laufen, geköpft wird von allein, die Stelle am Kopf und der Anlauf bestimmen den Flug. Der Ring zeigt, wo der Ball landet; jeder Ballwechsel wird schneller. Bis fünf Punkte oder 60 Sekunden |
+| Strandball | Duell (1 gegen 1) | Seitenansicht: Finger ziehen = laufen, geköpft wird von allein, die Stelle am Kopf und der Anlauf bestimmen den Flug. Der Ring zeigt, wo der Ball landet; jeder Ballwechsel wird schneller. Best of 3 (zwei Punkte gewinnen), höchstens 60 Sekunden |
 
 Vorerst aus dem Spiel genommen: Tandem-Tour (Trial-Rennen mit Gas und Bremse). Der Code liegt nur noch in der Git-Geschichte, siehe `godot/UMZUG.md`.
 

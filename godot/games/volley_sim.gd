@@ -13,7 +13,8 @@ const UP := 9.4
 const FWD := 0.95
 const EDGE := 3.1
 const RUN := 0.34
-const WIN := 5
+## Best of 3: Wer zuerst zwei Punkte hat, gewinnt
+const WIN := 2
 const GOLDEN := 20000.0
 const PAUSE := 1.2
 const HANG := 0.9
