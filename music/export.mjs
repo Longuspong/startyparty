@@ -16,12 +16,14 @@ synth.loopRepeatCount = 1;
 const bar = synth.getSamplesPerBar();
 const end = Math.round((song.loopStart + song.loopLength + 2) * bar);
 const period = Math.round(song.loopLength * bar);
-const len = end + RATE / 2;
+const len = end + Math.round(RATE * 0.33);
 const ch = [new Float32Array(len), new Float32Array(len)];
 synth.synthesize(ch[0], ch[1], len, true);
 
-// Ab dort eine halbe Sekunde lang genau dasselbe wie eine Schleife vorher, sanft übergeblendet:
-// Der Sprung zurück darf irgendwo in diesem Stück liegen und bleibt unhörbar.
+// Ab dort genau dasselbe wie eine Schleife vorher, sanft übergeblendet: Der Sprung zurück darf irgendwo in diesem Stück liegen
+// und bleibt unhörbar. Nach HOP Sekunden (wie in godot/sfx.gd) springt Godot und mischt dabei noch ein paar Millisekunden von dem
+// dazu, was danach käme: Dort ist Stille
+const HOP = 0.23;
 const fade = Math.round(RATE * 0.03);
 let peak = 0;
 for (const c of ch) {
@@ -30,6 +32,7 @@ for (const c of ch) {
     c[i] = c[i] * (1 - k) + c[i - period] * k;
   }
   for (const v of c) peak = Math.max(peak, Math.abs(v));
+  c.fill(0, end + Math.round(RATE * HOP) + 3);
 }
 const pcm = new Float32Array(len * 2);
 for (let i = 0; i < len; i++) for (const k of [0, 1]) pcm[2 * i + k] = (ch[k][i] / peak) * 0.9;

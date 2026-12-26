@@ -200,6 +200,7 @@ func play_through(tag: String, until := "over") -> void:
 			return
 		if since < (0.05 if head else 1.1 if ph.k not in ["show", "mgResult", "final", "over"] else 2.2):
 			continue
+		_music_fits(tag, name_)
 		if not seen.has(name_):
 			seen[name_] = true
 			narrow(name_)
@@ -238,6 +239,14 @@ func play_through(tag: String, until := "over") -> void:
 					var l := buttons(main.tisch.panel)
 					if l.size():
 						tip(l.pick_random())
+
+## Musik kommt nur vom Gastgeber: auf dem Brett und während der Ziehung die vom Brett, im Minispiel eine andere (oder keine)
+func _music_fits(tag: String, where_: String) -> void:
+	var heard: String = Sfx._want
+	var board: String = Party.s.settings.board
+	var inside: bool = Party.s.phase.k in main.MGS and not (main.page is Ansage and main.page.secret())
+	if heard != "" if not Party.is_host() else (heard == board) == inside:
+		print("FEHLER %s: In %s läuft „%s“" % [tag, where_, heard])
 
 ## Passt die Seite in die Breite? Sonst ragt sie rechts aus dem Bild
 func narrow(what: String) -> bool:
@@ -782,9 +791,13 @@ func herum() -> void:
 	var seen := {}
 	var bad := 0
 	for m: Dictionary in Spiele.all():
+		main.scenery = ""
 		_stage(m.id, FORMS.get(m.id, "4"), 4711)
 		for k in 4:
 			await get_tree().process_frame
+		if not Sfx.SONGS.has(Sfx.LIKE.get(main.scenery, main.scenery)):
+			bad += 1
+			print("FEHLER: %s hat keine Musik, Kulisse „%s“" % [m.name, main.scenery])
 		for t in BretterTest.turned(main.game, seen):
 			bad += 1
 			print("FEHLER: %s: %s ist verkehrt herum" % [m.name, t])

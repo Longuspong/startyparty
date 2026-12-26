@@ -43,6 +43,10 @@ func _ready() -> void:
 func _mine() -> String:
 	return "%s %s" % [Party.mg.get("seed", 0), key]
 
+## Noch zieht Mister Konfetti: So lange darf auch die Musik das Spiel nicht verraten
+func secret() -> bool:
+	return _draw_ != null
+
 func _cat() -> String:
 	if _ph.get("duel"):
 		return "Duell um %s" % ("einen Pokal" if _ph.get("trophy") else "%d Konfetti" % _ph.duel)

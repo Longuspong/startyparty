@@ -17,6 +17,8 @@ var pad: Pad
 var tasten: Tasten
 ## Kleines Fenster beim Zuschauen
 var small := false
+## Aufgebaute Kulisse (Name aus WORLDS oder MOODS). Danach richtet sich im Minispiel die Musik
+var scenery := ""
 
 ## Bühne ohne Anzeige: Knöpfe und Texte gibt es hier nicht
 func setup() -> void:
@@ -141,6 +143,7 @@ func _plain(around: Color, much: float) -> void:
 	sun.light_energy = (0.25 if simple else 0.86) * much
 
 func _mood(k: String, top: Color, low: Color, light: Color, mist: Color) -> void:
+	scenery = k
 	var s: ProceduralSkyMaterial = env.sky.sky_material
 	s.sky_top_color = top
 	s.sky_horizon_color = low

@@ -6,6 +6,7 @@
 |---|---|---|
 | Startbildschirm und Menüs | „Eine Runde noch!“ mit Live-Band, ohne Gesang | `godot/ton/start.mp3` |
 | Lobby | Mittelteil der BeepBox-Fassung als Schleife | `godot/ton/lobby.mp3` |
+| Drei Bretter, sechs Minispiel-Welten | je ein eigener Song, siehe unten | `godot/ton/<brett oder welt>.mp3` |
 
 Das Spiel spielt fertige MP3s ab, damit nicht jedes Handy den Song selbst berechnen muss. Die Lobby-Schleife kommt direkt aus BeepBox. Nach einer Änderung am Song neu erzeugen (braucht ffmpeg):
 
@@ -14,7 +15,7 @@ npm i --no-save beepbox@4.2.0
 node music/export.mjs music/startyparty-theme-eine-runde-noch-mittelteil.json godot/ton/lobby.mp3
 ```
 
-Das Skript lässt die Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR` und `SONGS` in `godot/sfx.gd` stimmen.
+Das Skript lässt die Datei zwei Takte und 0,23 Sekunden über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Dahinter ist Stille, weil Godot beim Sprung noch ein paar Millisekunden von dem dazumischt, was danach käme. Ändern sich Tempo oder Länge, müssen auch die Zahlen in `SONGS` in `godot/sfx.gd` stimmen. `godot/test/musik.gd` prüft bei jedem Song, ob man den Sprung hört.
 
 ### Live-Fassung für den Startbildschirm
 
@@ -25,6 +26,34 @@ Das Skript lässt die Datei gut zwei Takte über das Ende hinauslaufen. Dort kli
 3. Der Mittelteil (1:16 bis 1:45) ist neu gesetzt: dieselbe gepfiffene Melodie über einer Reggae-Band, 16 statt 8 Takte, mit Dub-Pause in der Mitte.
 
 Aufbau in Takten: 0–2 Intro, 2–10 Refrain, 10–18 Strophe (hier beginnt die Schleife), 18–26 Aufbau, 26–42 doppelter Refrain, 42–58 Reggae, 58–66 Solo, 66–74 Aufbau, 74–90 doppelter Refrain einen Ton höher, 90–94 Ausklang zurück zur Strophe. Auch diese Datei läuft gut zwei Takte über das Ende hinaus.
+
+### Songs für Bretter und Minispiel-Welten
+
+Die neun Songs stehen als Noten in `music/band/<name>.py` und werden von dort komplett gebaut, ohne KI: Aufgenommene Instrumente spielt FluidSynth mit zwei freien Klangsammlungen, die Synthesizer der Neon-Nacht (`synth.py`), die Dampforgel im Showzelt (`dampforgel.py`) und das Pfeifen (`werk.py`) sind selbst gebaut.
+
+| Name | Song | Tonart, Tempo | Schleife |
+|---|---|---|---|
+| `insel` | Spaziergang mit Ukulele, gepfiffener Melodie und Reggae-Mittelteil | D-Dur, 112 | 103 s |
+| `konfetti` | Calypso mit Steeldrum und Bläsern, Melodie aus „Inselsonne“ (Vorschlag 2) | F-Dur, 116 | 99 s |
+| `torte` | der „Tortenwalzer“ (siehe unten), ausgebaut für Spieluhr und Orchester | D-Dur, 170 im 3/4-Takt | 102 s |
+| `wiese` | Folk zum Mitklatschen mit Akkordeon, Geige, Klarinette und Banjo | G-Dur, 124 | 77 s |
+| `zelt` | Zirkusgalopp mit Blaskapelle, Xylophon und Dampforgel | C-Dur, 140 | 69 s |
+| `hafen` | Seemannstanz mit ruhigem Strandteil | d-Moll/F-Dur, 174 im 6/8-Takt | 66 s |
+| `winter` | Schlittenfahrt mit Celesta, Glöckchen und Hufgetrappel | F-Dur, 132 | 73 s |
+| `back` | Swing mit Klarinette, Geige, Trompete und Kochlöffeln | d-Moll, 176 | 65 s |
+| `neon` | Synthwave im Weltall mit Theremin | a-Moll, 110 | 87 s |
+
+In jedem steckt irgendwo der Ruf „Star-ty Par-ty“ aus dem Themensong. Jeder beginnt mit zwei Takten Vorlauf (`hafen` und `torte` vier kurze), danach kommt die Schleife.
+
+Noten ändern und neu bauen (Debian/Ubuntu):
+
+```bash
+sudo apt install fluidsynth ffmpeg musescore-general-soundfont fluid-soundfont-gm
+pip install mido numpy scipy soundfile pedalboard pyloudnorm numba
+python3 music/band/bauen.py zelt
+```
+
+Das legt `godot/ton/zelt.mp3` ab, meldet Töne, die sich reiben, und druckt am Ende die Zahlen für `SONGS` in `godot/sfx.gd`. Spuren, an denen sich nichts geändert hat, werden nicht noch einmal gespielt (`music/band/arbeit/`, nicht im Git).
 
 ## Vorschlag 1: Themensong
 

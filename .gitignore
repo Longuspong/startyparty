@@ -1,5 +1,7 @@
 node_modules
 *.log
+music/band/arbeit
+__pycache__
 
 # Die App liegt unter GitHub Releases, der Schlüssel zum Unterschreiben nirgends im Netz
 *.apk

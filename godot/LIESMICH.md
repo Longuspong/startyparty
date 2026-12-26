@@ -15,7 +15,7 @@ Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal ei
 - `games/*_sim.gd` nur Rechnung, `games/<spiel>.gd` Bild und Eingabe, Grundlage ist `games/game.gd`; spielt jeder für sich (Keks, Turm, Minigolf …), ist es `games/solo_game.gd`, dort rechnet auch jedes Gerät die Bots aus demselben Startwert. `me` kann fehlen: Fernseher und Gäste schauen nur zu.
 - Figuren hüpfen beim Jubeln (`breathe()` gibt die Höhe zurück). Was sie tragen, hängt an der Figur oder bekommt dieselbe Höhe dazu, sonst stößt der Kopf hinein. Namen aus `tag()` gehen von allein mit. Ansehen: `demo=szene:<Ordner>:<Spiel>:<Aufteilung>:<Sekunden>:jubel`, da jubeln alle ohne Pause.
 - `aktuell.gd` findet, lädt und startet neue Fassungen der Android-App (Knopf auf der Startseite und in den Einstellungen). Es liest `/download/stand.json` (leitet wie die App selbst zu GitHub Releases um), prüft die Prüfsumme und übergibt die Datei Android. Dafür hat die App das Recht `REQUEST_INSTALL_PACKAGES`.
-- `sfx.gd` Töne und Musik (`ton/`), `qr.gd` der QR-Code im Warteraum, `buch.gd` der Bericht. Einstellungen und Notiz stehen in `main.gd`.
+- `sfx.gd` Töne und Musik (`ton/`). Was gerade läuft, entscheidet `_tune()` in `main.gd`, im Minispiel nach der Kulisse. `qr.gd` der QR-Code im Warteraum, `buch.gd` der Bericht. Einstellungen und Notiz stehen in `main.gd`.
 - `art/zeichen.woff2` ist ein Auszug aus DejaVu Sans Bold für Zeichen, die den Spielschriften fehlen: Im Browser gibt es keine Schriften des Geräts.
 - Lichtabhängige Materialien immer über `Kit.mat()` oder `Kit.toy()`: Das eingebaute Standard-Material verlor beim Prüfen im Handy-Modus das Sonnenlicht.
 

@@ -8,6 +8,8 @@ var me := 1
 var host := false
 ## Spielt man selbst, oder schaut man nur zu (Fernseher, Gäste)?
 var plays := true
+## Hier läuft beim Spielen keine Musik
+var silent := false
 ## Fenster beim Zuschauen: nur die Runde dieses Spielers zeigen
 var watch := 0
 var figs := {}

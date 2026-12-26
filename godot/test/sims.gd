@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | schlange | disc | buch | regeln | spiele | bots | lauf | bretter
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | schlange | disc | buch | regeln | spiele | bots | lauf | bretter | musik
 ## Mit „neu“ schreibt Godot die Vergleichszahlen selbst neu (test/*.json). Nur, wenn sich Regeln mit Absicht geändert haben
 
 class Wire:
@@ -47,6 +47,8 @@ func _ready() -> void:
 		BretterTest.paths(ok)
 		BretterTest.lines(ok)
 		BretterTest.dice(ok)
+	if what in ["musik", "alle"]:
+		MusikTest.run(ok)
 	if what == "neu" and a.size() > 1 and a[1] == "regeln":
 		RegelTest.replay(ok, 0, 1, "", true)
 	elif what == "neu" and a.size() > 1 and a[1] == "disc":

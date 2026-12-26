@@ -52,6 +52,8 @@ static func sec(ms: float) -> String:
 
 func scene() -> void:
 	goals = targets(Net.game_seed)
+	# Sonst könnte man die Sekunden am Takt abzählen
+	silent = true
 	Kulisse.side(self, "zelt", {back = -0.5, tall = 11, front = 2.6})
 	watch_ = Node3D.new()
 	watch_.position.y = 2.6
