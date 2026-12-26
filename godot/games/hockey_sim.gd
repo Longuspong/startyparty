@@ -9,6 +9,10 @@ const L := 3.3
 const PUCK := 0.2
 const MALLET := 0.32
 const GOAL := 1.8
+## Schräge Ecken, 45 Grad: So lang sind die Seiten des Dreiecks, das fehlt
+const CUT := 0.75
+## So weit darf die Mitte des Pucks im Tor zur Seite
+const MOUTH := GOAL / 2 - PUCK * 0.3
 const STEP := 1.0 / 240.0
 const FAST := 26.0
 const PUCK_MAX := 11.5
@@ -92,7 +96,19 @@ func mallet(id: int) -> Mallet:
 func clampm(m: Mallet, q: Vector2) -> Vector2:
 	var s := _side(m.team)
 	var z := clampf(q.y * s, MALLET + m.zone.x * (L - 2 * MALLET), MALLET + m.zone.y * (L - 2 * MALLET))
-	return Vector2(clampf(q.x, MALLET - W, W - MALLET), z * s)
+	return _cut(Vector2(clampf(q.x, MALLET - W, W - MALLET), z * s), MALLET)
+
+## Vor die Schräge geschoben, r = Halbmesser
+static func _cut(q: Vector2, r: float) -> Vector2:
+	var over_ := absf(q.x) + absf(q.y) - (W + L - CUT - r * sqrt(2.0))
+	return q - Vector2(signf(q.x), signf(q.y)) * over_ / 2 if over_ > 0 else q
+
+## Der nächste Platz für den Puck: vor Banden und Schrägen, im Tor zwischen den Pfosten
+static func _within(q: Vector2) -> Vector2:
+	const YS := L - PUCK
+	if absf(q.y) > YS and absf(q.x) - MOUTH < absf(q.y) - YS and absf(q.x) < GOAL / 2 + PUCK:
+		return Vector2(clampf(q.x, -MOUTH, MOUTH), q.y)
+	return _cut(Vector2(clampf(q.x, PUCK - W, W - PUCK), clampf(q.y, -YS, YS)), PUCK)
 
 ## Wer entscheidet, ob es ein Tor für ein Team gab: der Erste aus dem anderen
 func _judge(team: int) -> Mallet:
@@ -137,26 +153,21 @@ func step() -> void:
 func _puck(hits: bool) -> void:
 	v *= 1.0 - DRAG * STEP
 	p += v * STEP
-	var xs := W - PUCK
-	if absf(p.x) > xs:
-		p.x = signf(p.x) * (2 * xs - absf(p.x))
-		if hits and absf(v.x) > 0.4:
-			news.append(["wall", Vector2(signf(p.x) * W, p.y), absf(v.x)])
-		v.x *= -WALL
-	var ys := L - PUCK
-	if absf(p.y) > ys:
-		if absf(p.x) < GOAL / 2 - PUCK * 0.3 or absf(p.y) > L:
-			if absf(p.y) > L + PUCK:
-				if hits:
-					_goal()
-				p.y = clampf(p.y, -L - PUCK - 0.02, L + PUCK + 0.02)
-				v = Vector2.ZERO
-				return
-		else:
-			p.y = signf(p.y) * (2 * ys - absf(p.y))
-			if hits and absf(v.y) > 0.4:
-				news.append(["wall", Vector2(p.x, signf(p.y) * L), absf(v.y)])
-			v.y *= -WALL
+	if absf(p.y) > L + PUCK:
+		if hits:
+			_goal()
+		p.y = clampf(p.y, -L - PUCK - 0.02, L + PUCK + 0.02)
+		v = Vector2.ZERO
+		return
+	var q := _within(p)
+	if q != p:
+		var nn := (q - p).normalized()
+		var into := v.dot(nn)
+		p = _within(q + q - p)
+		if into < 0:
+			if hits and into < -0.4:
+				news.append(["wall", q - nn * PUCK, -into])
+			v -= nn * (1 + WALL) * into
 	if not hits:
 		return
 	const R := PUCK + MALLET
@@ -169,8 +180,15 @@ func _puck(hits: bool) -> void:
 				m.touching = false
 			continue
 		var nn := d.normalized() if d.length() > 0.0001 else Vector2(0, -_side(m.team))
-		p = m.p + nn * R
-		p.x = clampf(p.x, -xs, xs)
+		p = _within(m.p + nn * R)
+		# An der Bande weicht der Puck zur Seite aus. Geht das nicht, bleibt der Schläger stehen
+		for i in 4:
+			var e := p - m.p
+			if e.length() > R - 0.002:
+				break
+			p = _within(m.p + (e.normalized() if e.length() > 0.0001 else nn) * R)
+		if p.distance_to(m.p) < R - 0.002:
+			m.p = p - (p - m.p).normalized() * R
 		var into := (v - m.v).dot(nn)
 		if into < 0:
 			v -= nn * (1 + HIT) * into
@@ -285,9 +303,15 @@ func _think(m: Mallet, t: float) -> void:
 			m.aim = (rng.next() - 0.5) * 2 * (GOAL * 0.5 + 0.8)
 		var f := p + v * 0.12
 		var d := (Vector2(m.aim, -L * s) - f).normalized()
-		var back := f - d * (PUCK + MALLET + 0.12)
-		if not m.wind and m.p.distance_to(clampm(m, back)) > 0.18:
-			m.to = back
+		# Hinten neben dem Tor: nach außen an der Bande entlang hinaus, nie quer vors eigene Tor
+		if own > L - 1.1 and absf(f.x) > MOUTH * 0.6:
+			d = Vector2(signf(f.x) * 0.75, -0.66 * s)
+		var back := clampm(m, f - d * (PUCK + MALLET + 0.12))
+		if m.wind and (m.p - p).dot(d) > 0:
+			# Vorbeigerutscht: neu anlaufen
+			m.wind = 0
+		if not m.wind and m.p.distance_to(back) > 0.18:
+			m.to = _round(m, back)
 			m.think = 0.1
 		else:
 			m.wind = 1
@@ -308,3 +332,12 @@ func _think(m: Mallet, t: float) -> void:
 		return
 	m.plan = "home"
 	m.to = Vector2(p.x * 0.45, clampf(L - 0.75, lo, hi) * s)
+
+## Zum Ziel, aber um den Puck herum: Wer von vorn dagegen fährt, schiebt ihn ins eigene Tor. Vorbei geht es auf der Torseite
+func _round(m: Mallet, to: Vector2) -> Vector2:
+	const R := PUCK + MALLET + 0.06
+	var way := to - m.p
+	if way.length() < 0.01 or p.distance_to(Geometry2D.get_closest_point_to_segment(p, m.p, to)) > R:
+		return to
+	var side := -signf(p.x) if absf(p.x) > 0.5 else (signf(m.p.x - p.x) if m.p.x != p.x else 1.0)
+	return clampm(m, Vector2(p.x + side * (R + 0.16), p.y + _side(m.team) * 0.1))

@@ -36,7 +36,7 @@ func build() -> void:
 		for z: float in [-1, 1]:
 			gather(Kit.add(self, leg, dark, Vector3(x * 1.8, -1.6, z * 3.0)))
 	var top := PlaneMesh.new()
-	top.size = Vector2(W * 2, L * 2)
+	top.size = Vector2(W * 2 + 0.2, L * 2)
 	table = Kit.shader("table")
 	table.set_shader_parameter("near", c0)
 	table.set_shader_parameter("away", c1)
@@ -44,16 +44,25 @@ func build() -> void:
 	var wood := Kit.mat(Color("fffbf0"), 0.3)
 	const T := 0.3
 	const H := 0.26
+	const C := HockeySim.CUT
+	# Schräge Ecken: ein Keil bis in den Rahmen hinein
+	var wedge := PrismMesh.new()
+	wedge.size = Vector3(C * sqrt(2.0) + 0.3, C / sqrt(2.0) + 0.15, H)
 	for s: float in [-1, 1]:
 		var c := c0 if s > 0 else c1
 		Kit.add(self, Kit.rbox(Vector3(T, H, L * 2 + T * 2), 0.09), wood, Vector3(s * (W + T / 2), H / 2 - 0.02, 0))
 		var part := W - HockeySim.GOAL / 2
 		for x: float in [-1, 1]:
 			Kit.add(self, Kit.rbox(Vector3(part, H, T), 0.09), wood, Vector3(x * (W - part / 2), H / 2 - 0.02, s * (L + T / 2)))
-			_neon(Vector3(part - 0.05, 0.05, 0.05), Vector3(x * (W - part / 2), H - 0.01, s * (L + 0.05)), c)
+			_neon(Vector3(part - C - 0.04, 0.05, 0.05), Vector3(x * (W - C - (part - C) / 2), H - 0.01, s * (L + 0.05)), c)
+			var to := Vector3(x, 0, s).normalized()
+			var mid := Vector3(x * (W - C / 2), 0, s * (L - C / 2))
+			var slant := Kit.add(self, wedge, wood)
+			slant.transform = Transform3D(Basis(to.cross(Vector3.UP), to, Vector3.UP), mid + to * wedge.size.y / 2 + Vector3(0, H / 2 - 0.025, 0))
+			_neon(Vector3(C * sqrt(2.0), 0.05, 0.05), mid + to * 0.05 + Vector3(0, H - 0.01, 0), c, x * s * PI / 4)
 		# Seiten: vorn und hinten in der Farbe des Teams
 		for z: float in [-1, 1]:
-			_neon(Vector3(0.05, 0.05, L - 0.04), Vector3(s * (W + 0.05), H - 0.01, z * L / 2), c0 if z > 0 else c1)
+			_neon(Vector3(0.05, 0.05, L - C - 0.02), Vector3(s * (W + 0.05), H - 0.01, z * (L - C) / 2), c0 if z > 0 else c1)
 		# Tor
 		Kit.add(self, Kit.rbox(Vector3(HockeySim.GOAL, 0.3, 0.6), 0.05), Kit.mat(Color("1d1b26"), 0.9), Vector3(0, -0.17, s * (L + 0.3)))
 		var arch := Kit.ring(HockeySim.GOAL / 2 + 0.02, 0.07, Kit.mat(c, 0.35))
@@ -88,11 +97,11 @@ func build() -> void:
 		f.position = Vector3((n.find(m) - (n.size() - 1) / 2.0) * 1.6, -0.55, s * (L + 1.25))
 		f.rotation.y = PI if s > 0 else 0.0
 
-func _neon(size: Vector3, at: Vector3, c: Color) -> void:
+func _neon(size: Vector3, at: Vector3, c: Color, turn := 0.0) -> void:
 	var m := Kit.shader("neon")
 	m.set_shader_parameter("tint", c)
 	neon.append(m)
-	var i := Kit.add(self, Kit.rbox(size, 0.024), m, at)
+	var i := Kit.add(self, Kit.rbox(size, 0.024), m, at, Vector3(0, turn, 0))
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _bat(m: HockeySim.Mallet) -> Node3D:

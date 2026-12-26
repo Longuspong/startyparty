@@ -1,5 +1,5 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | bots | lauf | bretter
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | disc | buch | regeln | spiele | bots | lauf | bretter
 ## Mit „neu“ schreibt Godot die Vergleichszahlen selbst neu (test/*.json). Nur, wenn sich Regeln mit Absicht geändert haben
 
 class Wire:
@@ -34,6 +34,8 @@ func _ready() -> void:
 		_load("res://")
 	if what in ["hockey", "alle"]:
 		_hockey()
+	if what in ["ecken", "alle"]:
+		_corners()
 	if what in ["ice", "alle"]:
 		_ice()
 	if what in ["disc", "alle"]:
@@ -135,6 +137,85 @@ func _hockey() -> void:
 		ok(stuck < 6.5, "Puck liegt nie lange fest (%.1f s)" % stuck)
 		ok(same == 8, "%s: gleicher Endstand auf beiden Handys (%d von 8)" % [net[0], same])
 		print("Hockey, %s: gleicher Endstand %d/8, Tore %s, neu eingeworfen %d, im Schnitt %.0f s, Korrektur Mitte %.1f cm, 95 %% unter %.1f, 99 %% unter %.1f cm" % [net[0], same, sum, again, len_ / 8, Meter.pick(wrong, 0.5), Meter.pick(wrong, 0.95), Meter.pick(wrong, 0.99)])
+
+## Wo der Puck die Grundlinie erreicht, mit Banden
+func _fly_x(p: Vector2, v: Vector2, side: float) -> float:
+	for i in 2000:
+		if p.y * side > HockeySim.L - HockeySim.PUCK:
+			break
+		p += v * HockeySim.STEP
+		var q := HockeySim._within(p)
+		if q != p:
+			v = v.bounce((q - p).normalized())
+			p = q
+	return p.x
+
+## Kein Tor neben dem Tor: Bots spielen viele Partien, danach drückt ein Schläger den Puck aus allen Richtungen in die Ecken
+func _corners() -> void:
+	const POST := HockeySim.GOAL / 2
+	var beside := 0
+	var own := 0
+	var again := 0
+	var sum := [0, 0]
+	for g in 60:
+		var s := HockeySim.new([1, 2] if g < 30 else [1, 2, -1, -2], 1, true, 500 + g)
+		for m in s.mallets:
+			m.bot = true
+			m.mine = true
+		var x := 0.0
+		var by := 0
+		# Wäre der Puck auch ohne die letzte Berührung ins Tor gegangen? Dann war es nur schlecht gehalten
+		var aimed := false
+		while not s.over():
+			var p := s.p
+			var v := s.v
+			s.step()
+			if s.owner != by or s.n == 0:
+				by = s.owner
+				var side := HockeySim._side(s.mallet(by).team)
+				aimed = v.y * side > 0.5 and absf(_fly_x(p, v, side)) < POST
+			for e: Array in s.news:
+				if e[0] == "goal":
+					sum[e[1]] += 1
+					beside += 1 if absf(x) > POST else 0
+					own += 1 if s.mallet(by).team != e[1] and not aimed else 0
+				again += 1 if e[0] == "again" else 0
+			s.news.clear()
+			x = s.p.x
+			by = s.owner
+	print("Hockey, 60 Partien nur mit Bots: Tore %s, %d davon neben dem Tor, %d echte Eigentore, %d-mal neu eingeworfen" % [sum, beside, own, again])
+	ok(beside == 0, "Kein Puck geht neben dem Tor durch die Bande (%d)" % beside)
+	ok(own * 5 < sum[0] + sum[1], "Bots schießen selten ins eigene Tor (%d)" % own)
+	ok(again < 10, "Bots klemmen den Puck selten fest (%d-mal neu eingeworfen)" % again)
+	var out := 0
+	var deep := 0.0
+	var pinned := 0
+	var r := Rng.new(77)
+	for g in 400:
+		var s := HockeySim.new([1, 2], 1, false, g)
+		var m := s.mallet(1)
+		s.p = Vector2(-1.0 if g % 2 else 1.0, 1) * Vector2(1.1 + r.next() * 0.7, 2.2 + r.next() * 0.7)
+		s.v = Vector2.ZERO
+		m.p = s.p + Vector2.from_angle(r.next() * TAU) * 0.7
+		var stay := 0.0
+		for k in 720:
+			# Schiebt immer weiter auf den Puck zu, bis in die Ecke
+			m.to = s.p + (s.p - m.p) * 0.6
+			s.step()
+			s.news.clear()
+			if s.time() < s.live:
+				break
+			if absf(s.p.y) > HockeySim.L and absf(s.p.x) > POST:
+				out += 1
+				break
+			deep = maxf(deep, HockeySim.PUCK + HockeySim.MALLET - s.p.distance_to(m.p))
+			stay = stay + HockeySim.STEP if s.v.length() < 0.3 else 0.0
+			if stay > 2:
+				pinned += 1
+				break
+	print("Hockey, 400-mal in die Ecke gedrückt: %d-mal durch die Bande, %d-mal eingeklemmt, Schläger steckt höchstens %.1f cm im Puck" % [out, pinned, deep * 100])
+	ok(out == 0, "Kein Puck lässt sich durch die Ecke drücken (%d von 400)" % out)
+	ok(deep < 0.05, "Schläger und Puck stecken nicht ineinander (%.1f cm)" % (deep * 100))
 
 func _ice() -> void:
 	for net: Array in NETS:
