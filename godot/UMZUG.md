@@ -13,7 +13,6 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 - Partie per Code (`raum.gd`): direkte Verbindung (WebRTC) zwischen App und Browsern, der PeerJS-Dienst reicht nur die Adressen weiter. In beide Richtungen geprüft.
 - Ohne Internet eröffnet die App die Partie nur im WLAN oder Hotspot (ENet), dann ohne Browser.
 - Der Fernseher zählt nicht als Mitspieler, er zeigt nur das Brett und schaut bei den Minispielen zu.
-- Noch offen: Läuft das Bild auf dem Fire TV flüssig genug?
 
 ## Reihenfolge
 
@@ -28,9 +27,16 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 - QR-Code in der App scannen: Die Kamera-App des Handys öffnet den Link, in der App tippt man den Code ein.
 - Spiel-Logs als JSON: Dafür gibt es den Bericht („Alles teilen“).
 
-## Wünsche für später
+## Offen
 
-- Würfeln als kleines Spiel für sich, nach Ronnys Testrunde: Wer dran ist, sieht einen Filztisch von oben und wirft den Würfel mit dem Finger. Entschieden: Es bleibt Zufall, aber der Wurf macht einen Unterschied, ähnlich wie bei Mario Party. Kräftig geworfen rollt er weiter und zeigt eher hohe Zahlen, nur kurz angestupst eher niedrige. Niemand schafft jedes Mal eine Sechs, und eine Eins kommt auch nach dem besten Wurf noch vor. Wie stark, wird beim Bauen festgelegt; das Ergebnis würfelt weiter der Gastgeber
-- Großer Würfel als neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3): Wurf von 4 bis 6 (so entschieden)
-- Neue Bretter: Ronny hat Ideen dafür. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
-- Kreiselwurf: mehr und verschiedene Hindernisse
+Stand 26.12.2026: Version 19. In dieser Reihenfolge geht es weiter.
+
+1. **Testrunde mit Version 19**, zuerst dran. Vorher wird nichts Neues gebaut, die Rückmeldungen daraus gehen vor. Darauf achten:
+   - Ochs am Berg: Der Gewinner-Ton lief dort laut Rückmeldung ununterbrochen. Gefunden und behoben ist das für Luft-Hockey, Eisscholle und Kreiselwurf (`Game.close()`), dazu die mehrfache Fanfare überall. Bei Ochs am Berg selbst ließ es sich nicht nachstellen
+   - Neu und noch nicht auf dem Handy bestätigt: Verlängerung im Luft-Hockey, „Sprung!“ beim Strandball, Berührung und wachsender Tisch bei Nimmersatt, die Hut-Ziehung, Schnick-Schnack mit echten Zeichen, die Regelseite mit Titelbild
+   - Kommt der Knopf „Aktualisieren“ auf den Handys an und lädt das Release?
+   - Läuft das Bild auf dem Fire TV flüssig genug?
+2. **Würfeltisch**, erst nach der Freigabe der Testrunde. Wer dran ist, sieht einen Filztisch von oben und wirft den Würfel mit dem Finger. Entschieden: Es bleibt Zufall, aber der Wurf macht einen Unterschied, ähnlich wie bei Mario Party. Kräftig geworfen rollt er weiter und zeigt eher hohe Zahlen, nur kurz angestupst eher niedrige. Niemand schafft jedes Mal eine Sechs, und eine Eins kommt auch nach dem besten Wurf noch vor. Wie stark, wird beim Bauen festgelegt; das Ergebnis würfelt weiter der Gastgeber. Einstieg: Die Wurfstärke kommt schon heute beim Gastgeber an (`_do_roll(power)` in `regeln/partie.gd`), ändert aber nichts am Ergebnis; Knopf und Bild sind in `seiten/tisch.gd` (`_roller()`). Transparente Würfel sind nicht gewünscht, und der Würfel darf am Ende nie von einer Zahl auf eine andere springen
+3. **Großer Würfel**, zusammen mit dem Würfeltisch: neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3), Wurf von 4 bis 6 (so entschieden). Vorbild ist `mini` in `regeln/partie.gd` und `regeln/bots.gd`. Der Preis ist noch offen. Tabelle im README mitpflegen
+4. **Neue Bretter**: Ideen kommen von Ronny. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
+5. **Kreiselwurf**: mehr und verschiedene Hindernisse (`games/disc_sim.gd`)

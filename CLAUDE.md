@@ -10,6 +10,8 @@
   oder der Gastgeber sichtbar drängelt. Tests dazu in `godot/test/regeln.gd` („Bereit“).
 - Layout: Platz für die Kamera oben und unten hält jede Seite selbst genau einmal frei (`godot/seiten/seite.gd` mit `main.top_`, `main.low_`, `main.side_`).
 - Bretter: Felder und Wege müssen frei bleiben. Wahrzeichen und Deko prüft `godot/test/bretter.gd`.
+- Was als Nächstes dran ist und was dazu schon entschieden wurde, steht in `godot/UMZUG.md` unter „Offen“. Erledigtes dort streichen, Neues eintragen.
+- In Teamspielen steht jeder Wert je Team nur einmal da, oben im Spiel und im Ergebnis. Die Siegerfanfare kommt einmal je Runde (`Sfx.fanfare()`).
 - StartyParty ist in Godot 4.8 gebaut (`godot/`, Aufbau in `godot/LIESMICH.md`, Entscheidungen in `godot/UMZUG.md`). Die alte Web-Version ist gelöscht, letzter Stand in der Git-Geschichte: `76cc8ab`.
 - Viele gleiche, bewegte Teile in einem Minispiel immer durch `gather()` geben (`godot/schwarm.gd`), sonst zeichnet das Handy jedes einzeln.
 - Godot-Partie per Code: Der öffentliche PeerJS-Dienst nimmt nur echte PeerJS-Nachrichten an (`godot/raum.gd`), der eigene Vermittler `godot/test/vermittler.mjs` prüft das genauso streng.
