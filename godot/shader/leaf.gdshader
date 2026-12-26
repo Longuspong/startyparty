@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley;
+#include "ecke.gdshaderinc"
 #include "noise.gdshaderinc"
 varying vec3 w;
 varying vec3 wn;
@@ -18,7 +19,7 @@ void fragment() {
 	float n2 = texture(noise_tex, uv + 0.37).r;
 	float leafy = COLOR.a;
 	vec3 nn = normalize(wn + (vec3(n, n2, n * n2 * 2.0) - 0.5) * 0.9 * leafy);
-	ALBEDO = lin(COLOR.rgb) * mix(1.0, 0.72 + 0.56 * n, leafy) * cloud(w.xz);
+	ALBEDO = ecke(COLOR.rgb) * mix(1.0, 0.72 + 0.56 * n, leafy) * cloud(w.xz);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
 	RIM = 0.12 * leafy;

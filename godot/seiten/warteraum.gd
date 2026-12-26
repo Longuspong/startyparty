@@ -11,6 +11,7 @@ func _ready() -> void:
 
 func set_(patch: Dictionary) -> void:
 	Party.act({t = "settings", patch = patch})
+	Party.keep_rules()
 
 func update() -> void:
 	var s := Party.s
@@ -39,7 +40,8 @@ func update() -> void:
 		_code(host)
 	_seats(humans, bots, teams, host)
 	if Party.me != "" and s.players.has(Party.me):
-		var l := sheet(hero, 12)
+		# Quer ist links neben dem QR-Code kein Platz mehr
+		var l := sheet(body if wide and host and not solo else hero, 12)
 		ask(l, "Deine Figur")
 		var mine: Dictionary = s.players[Party.me]
 		animals(l, mine.char, humans.filter(func(p: Dictionary) -> bool: return p.id != Party.me).map(func(p: Dictionary) -> String: return p.char), func(c: String) -> void:
@@ -51,7 +53,9 @@ func update() -> void:
 		_rules(st, humans.size(), teams)
 	elif not st.mgOnly:
 		var l := sheet(body, 2)
-		l.add_child(Ui.row([Ui.pic("board_" + st.board, 110), Ui.label("%s, %d Runden" % [Brett.by_id(st.board).name, st.rounds], 32, true)], 16))
+		var name_ := Ui.label("%s, %d Runden" % [Brett.by_id(st.board).name, st.rounds], 32, true)
+		name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.add_child(Ui.row([Ui.pic("board_" + st.board, 110), name_], 16))
 	var line: String = ["Noch ist niemand da.", "Einer ist da", "Zwei sind da", "Drei sind da", "Alle vier sind da!"][humans.size()]
 	var free := 4 - humans.size()
 	if humans.size() and free:
@@ -73,14 +77,18 @@ func update() -> void:
 func _code(host: bool) -> void:
 	var l := sheet(hero, 4)
 	if host and Net.code != "":
-		var c := Ui.one_line(" ".join(Array(Net.code.split(""))), 84, true)
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var t := Ui.col(0)
+		# Kamera draufhalten und schon ist man drin. Am Fernseher groß, denn dort steht man weiter weg
+		var side := 210.0 if not wide else 300.0 if Party.tv else 230.0
+		var t := Ui.col(4)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_child(Ui.label("Die anderen tippen auf „Mitspielen“ und geben ein:", 25, false, Ui.SOFT))
-		t.add_child(c)
-		l.add_child(t)
-		l.add_child(Ui.label("Mit der App oder im Browser (iPhone, Laptop): %s" % main.ADDRESS, 23, false, Ui.SOFT))
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		t.add_child(Ui.label("Mit der Kamera scannen oder den Code eingeben:", 25, false, Ui.SOFT))
+		t.add_child(Ui.one_line(" ".join(Array(Net.code.split(""))), 74, true))
+		var go := Ui.button("Link teilen", Kit.SUN, main.invite, 28)
+		go.custom_minimum_size.y = 72
+		t.add_child(go)
+		l.add_child(Ui.row([Qr.new(main.link(), side), t], 20))
+		l.add_child(Ui.label("Mit der App: „Mitspielen“. Im Browser (iPhone, Laptop): %s" % main.ADDRESS, 23, false, Ui.SOFT))
 	elif host:
 		l.add_child(Ui.label("Partie im WLAN", 38, true))
 		l.add_child(Ui.label("Gerade ohne Internet: Die anderen öffnen die App im selben WLAN oder in deinem Hotspot. Die Partie erscheint dort von selbst.", 26))

@@ -1,7 +1,7 @@
 class_name Raum
 extends Node
 ## Eine Partie per Code: Alle Geräte verbinden sich direkt (WebRTC), auch Browser auf iPhone und Fernseher.
-## Der öffentliche PeerJS-Dienst, den auch die Web-Version nutzt, reicht nur die Adressen weiter.
+## Der öffentliche PeerJS-Dienst reicht nur die Adressen weiter.
 ## Klappt es damit, spricht net.gd ganz normal weiter: Für die Spiele ist es egal, wie die Verbindung zustande kam.
 
 signal opened(code: String)

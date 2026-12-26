@@ -1,5 +1,5 @@
 class_name DiscSim
-## Kreiselwurf ohne Bild, eins zu eins aus der Web-Version (src/minigames/sims/disc.ts): gleicher Startwert, gleiche Bahnen, gleicher Flug.
+## Kreiselwurf ohne Bild: gleicher Startwert, gleiche Bahnen, gleicher Flug.
 ## Alles in einfachen Kommazahlen statt Vector2, damit wirklich dasselbe herauskommt.
 
 const TIME := 80.0
@@ -8,16 +8,16 @@ const RACE := 6.0
 const Z0 := 7.0
 const ZOOM := 2.0
 const FAR := 17.0
-const LOADED := 0.86
-const QUICK := 1.5
-const STRAIGHT := 0.85
+## Fast gerade gezogen: Mit dem Finger wird keine Linie ganz gerade
+const STRAIGHT := 0.45
 const SPEED := [10.0, 21.0]
 const BASKET := 0.85
 const TREE := 0.6
 const W := 5.6
 const AGAIN := 0.2
 const NEXT := 1.0
-const HINT := 4.2
+## So weit zeigen die Punkte den Flug voraus, in Metern
+const HINT := 8.5
 const LEAST := 0.06
 const STEP := 0.25
 const SHOTS := [0.0, 0.8, -0.8, 1.3, -1.3, 1.8, -1.8]
@@ -33,7 +33,7 @@ static func js_round(x: float) -> float:
 static func r3(x: float) -> float:
 	return js_round(x * 1000.0) / 1000.0
 
-## Punkte: [nach rechts, zum Ziel hin, Sekunden], 1 = ganze Wiese
+## Wie weit der Zug sich biegt, im Bogenmaß. Punkte: [nach rechts, zum Ziel hin], 1 = ganze Wiese
 static func bow_of(pts: Array, from: int) -> float:
 	var a: Array = pts[from]
 	var e: Array = pts[-1]
@@ -59,37 +59,24 @@ static func _chord(pts: Array, i: int) -> Dictionary:
 	var v: float = pts[-1][1] - pts[i][1]
 	return { du = u, dv = v, len = sqrt(u * u + v * v) }
 
-## Der Zug bis zum Finger: { du, dv, len, bow, tight } oder leer
-static func stroke_of(pts: Array, loaded: bool, circled: bool) -> Dictionary:
+## Der Zug bis zum Finger: { du, dv, len, bow, tight } oder leer. Er beginnt dort, wo der Finger am tiefsten war
+static func stroke_of(pts: Array) -> Dictionary:
 	var n := pts.size() - 1
 	if n < 1:
 		return {}
-	var end: Array = pts[n]
 	var i0 := n
 	for i in range(n - 1, -1, -1):
-		if circled and end[1] - pts[i0][1] > 0.12 and pts[i][1] > pts[i0][1] + 0.05:
-			break
 		if pts[i][1] < pts[i0][1]:
 			i0 = i
-	var all := _chord(pts, i0)
-	if all.len < LEAST:
+	var u: float = pts[n][0] - pts[i0][0]
+	var v: float = pts[n][1] - pts[i0][1]
+	var k := { du = u, dv = v, len = sqrt(u * u + v * v), bow = bow_of(pts, i0) }
+	if k.len < LEAST:
 		return {}
-	if loaded:
-		var m := i0
-		while m < n - 1 and pts[m][1] < pts[i0][1] + all.dv * 0.35:
-			m += 1
-		var j := n - 1
-		while j > i0 and end[2] - pts[j][2] < 0.15:
-			j -= 1
-		var pace: float = _chord(pts, j).len / maxf(0.016, end[2] - pts[j][2])
-		if pace >= QUICK and absf(bow_of(pts, m)) < STRAIGHT:
-			var c := _chord(pts, m)
-			c.bow = 0.0
-			c.tight = true
-			return c
-	all.bow = bow_of(pts, i0)
-	all.tight = false
-	return all
+	k.tight = absf(k.bow) < STRAIGHT
+	if k.tight:
+		k.bow = 0.0
+	return k
 
 ## Wurf: { a, r, b, s }
 static func throw_of(k: Dictionary, a: float, r: float) -> Dictionary:

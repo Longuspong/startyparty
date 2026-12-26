@@ -25,6 +25,8 @@ const BAD := [["normal", 0.0, 0.0, 0.0], ["mäßig", 0.03, 0.015, 0.01], ["schle
 
 ## Wer im Minispiel dabei ist: id -> { char, slot, name }. Unter 0 rechnet der Gastgeber (Bots)
 var players := {}
+## Die Seiten im Minispiel als Listen von Nummern. Bei 1 gegen 3 steht der Einzelne vorn
+var teams: Array = []
 var hosting := false
 var online := false
 ## Übung: nur auf diesem Gerät, die anderen bekommen nichts davon mit
@@ -65,8 +67,11 @@ var _late: Array = []
 func me() -> int:
 	return multiplayer.get_unique_id() if online and not alone else 1
 
+## Nur zum Prüfen: eigene Uhr, damit eine Runde so schnell laufen kann wie der Rechner
+var fake := -1.0
+
 func clock() -> float:
-	return Time.get_ticks_usec() / 1000000.0
+	return fake if fake >= 0 else Time.get_ticks_usec() / 1000000.0
 
 ## Auf allen Handys (fast) dieselbe Zeit
 func now() -> float:
@@ -107,8 +112,9 @@ func solo() -> void:
 	phase = "lobby"
 
 ## Dieses Minispiel steht an: wer mitspielt, Startwert, und wann es losgeht (0 = noch nicht)
-func stage(who: Dictionary, which: String, sd: int, at: float) -> void:
+func stage(who: Dictionary, which: String, sd: int, at: float, sides: Array = []) -> void:
 	players = who
+	teams = sides
 	game = which
 	game_seed = sd
 	start_at = at
@@ -209,7 +215,7 @@ func leave(why := "") -> void:
 	hosting = false
 	alone = false
 	open = false
-	players = {}
+	# players bleibt stehen: Reißt die Verbindung mitten im Spiel ab, stimmen die Namen weiter
 	phase = "none"
 	_offset = 0.0
 	rtt = 0.0
@@ -224,6 +230,15 @@ func leave(why := "") -> void:
 func send(data: Array) -> void:
 	if online and phase == "play" and not alone:
 		_state.rpc(now(), data)
+
+## Nur an einen (1 = Gastgeber)
+func send_to(id: int, data: Array) -> void:
+	if online and phase == "play" and not alone:
+		_state.rpc_id(id, now(), data)
+
+## Alle verbundenen Geräte
+func others() -> Array:
+	return multiplayer.get_peers() if online and not alone else PackedInt32Array()
 
 @rpc("any_peer", "unreliable_ordered", "call_remote", 1)
 func _state(t: float, data: Array) -> void:

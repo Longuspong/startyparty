@@ -3,7 +3,7 @@ extends RefCounted
 ## Ablauf einer ganzen Partie auf dem Gerät des Gastgebers: Runden, Felder, Laden, Streiche, Minispiele, Finale.
 ## Kennt weder Bild noch Netz. s ist der Spielstand (lauter einfache Werte, so geht er übers Netz und in den Speicher),
 ## s.phase sagt, was gerade passiert. Eingaben kommen über dispatch(), die Zeit über advance().
-## Vorbild ist src/core/engine.ts, test/regeln.gd spielt dieselben Partien nach.
+## test/regeln.gd spielt festgehaltene Partien nach.
 
 ## Der Spielstand hat sich geändert
 signal changed
@@ -71,7 +71,7 @@ const T := {
 	mg_away = 15000,
 	# Slot-Räder: nur das Spiel-Rad oder erst Modus, dann Spiel; Einsatz-Rad beim Duell
 	wheel = 4400, wheel2 = 7400, duel_wheel = 4000,
-	mg_grace = 9000, mg_done_hold = 1600, mg_result = 15000, final = 10000, live_tick = 200,
+	mg_grace = 9000, mg_done_hold = 1600, mg_result = 15000, final = 50000, live_tick = 200,
 	# Pause nach dem Ende eines Spiels, das der Gastgeber rechnet
 	rt_hold = 1200,
 }
@@ -188,14 +188,27 @@ func bot_like(pid: String) -> bool:
 	return p == null or p.bot or not p.connected
 
 ## Konfetti dazu oder weg (nie unter 0). Gibt zurück, was sich wirklich geändert hat
-func _gain(p: Dictionary, n: int) -> int:
+## from = woher es kommt (Bonus.FROM), für die Auflösung am Ende
+func _gain(p: Dictionary, n: int, from := "field") -> int:
 	n = maxi(n, -p.confetti)
 	p.confetti += n
 	if n > 0:
 		p.stats.confettiEarned += n
+		_note("confetti", from, p.id, n)
 	if n != 0:
 		_fx("confetti", p.id, n, "%+d" % n)
 	return n
+
+## Mitschreiben, wie die Zahlen für den Bonus-Pokal zusammenkommen: {Schlüssel: {Spieler: Menge}}. Daraus macht Bonus.tale() am Ende
+## die Auflösung Schritt für Schritt. Nur für die gezogene Kategorie, der Spielstand geht ja ständig an alle Handys
+func _note(bonus: String, key: String, pid: String, n: int) -> void:
+	if s.get("bonus", "") != bonus:
+		return
+	if not s.has("tale"):
+		s.tale = {}
+	if not s.tale.has(key):
+		s.tale[key] = {}
+	s.tale[key][pid] = s.tale[key].get(pid, 0) + n
 
 func _pay(p: Dictionary, price: int) -> void:
 	p.confetti -= price
@@ -446,6 +459,7 @@ func _someone_missing() -> void:
 			_mg_check_ok()
 		if ph.k == "show":
 			_show_check_ok()
+		_final_check_ok()
 
 # ---------- Lobby ----------
 
@@ -505,7 +519,6 @@ func _start_game() -> void:
 	s.round = 1
 	s.turnIdx = 0
 	s.fx = []
-	s.lastGames = []
 	if board.has("fixedTrophy"):
 		s.trophyAt = board.fixedTrophy
 	else:
@@ -515,6 +528,7 @@ func _start_game() -> void:
 	s.traps = {}
 	# Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
 	s.bonus = "mgWins" if s.settings.mgOnly else rng.pick(Bonus.pool(board))
+	s.tale = {}
 	if s.settings.mgOnly:
 		_start_mg_intro()
 		return
@@ -641,7 +655,8 @@ func _drive() -> void:
 			else:
 				_after(T.mg_result, _after_mg)
 		"final":
-			_after(T.final, _finish_game)
+			# Die Auflösung läuft auf jedem Gerät von selbst, danach tippen alle
+			_after(T.afk_read if _humans_on().size() else T.final, _finish_game)
 
 ## Nach einem Neustart beim Gastgeber: in einen sicheren Zustand zurückspringen (eine Pause endet dabei)
 func _resume() -> void:
@@ -714,7 +729,7 @@ func _use_item(item: String, target: String) -> void:
 					_fx("info", p.id, 0, "%s hat einen Regenschirm. Der Magnet greift ins Leere." % o.name)
 				else:
 					var got := -_gain(o, -5)
-					_gain(p, got)
+					_gain(p, got, "steal")
 					_fx("info", p.id, 0, "Magnet: %d von %s" % [got, o.name])
 	_emit()
 
@@ -778,9 +793,16 @@ func _do_roll(power := 0.4) -> void:
 		var v := 0
 		for i: int in ph.dice:
 			v += rng.whole(1, ph.max)
+		# Zwei Würfel zeigen die Summe so verteilt wie auf dem Brett
+		for f: int in split(v, ph.dice):
+			_note("steps", str(f), ph.pid, f)
 		s.phase.value = v
 		_emit()
 		_after(T.roll_show, func() -> void: _set_phase({k = "move", pid = ph.pid, left = v})))
+
+## So verteilt sich ein Wurf auf ein oder zwei Würfel
+static func split(v: int, dice: int) -> Array[int]:
+	return [ceili(v / 2.0), v - ceili(v / 2.0)] if dice == 2 else [v]
 
 func _step() -> void:
 	var ph: Dictionary = s.phase
@@ -862,7 +884,7 @@ func _enemy(p: Dictionary, by: String) -> Dictionary:
 func _whoopee(p: Dictionary, o: Dictionary) -> void:
 	p.color = "red"
 	var n := -_gain(p, -WHOOPEE_FINE)
-	_gain(o, n)
+	_gain(o, n, "steal")
 	var base := {k = "event", pid = p.id, title = "Pfffffft!", tone = "red", kind = "whoopee", other = o.id}
 	_set_phase(_with(base, {text = "%s sitzt auf einem Pupskissen …" % p.name, stage = "announce"}))
 	var text := "Wie peinlich! %s zahlt %s %d Konfetti Schweigegeld." % [p.name, o.name, n] if n > 0 else "Wie peinlich! Aber %s hat kein Konfetti dabei." % p.name
@@ -914,7 +936,7 @@ func _snap(p: Dictionary, o: Dictionary) -> void:
 		text = "%s gibt %s einen Pokal!" % [p.name, o.name]
 	else:
 		var n := -_gain(p, -CHERRY_FINE)
-		_gain(o, n)
+		_gain(o, n, "steal")
 		text = "%s hat keinen Pokal und gibt %s %d Konfetti." % [p.name, o.name, n] if n > 0 else "%s hat nichts dabei. Die Kirsche welkt beleidigt." % p.name
 	var base := _with({k = "event", pid = p.id, title = "Schnapp-Kirsche!", tone = "red", kind = "cherry", other = o.id}, {loot = "trophy" if trophy else null})
 	_set_phase(_with(base, {text = "%ss Kirsche schnappt zu …" % o.name, stage = "announce"}))
@@ -1016,7 +1038,7 @@ func _resolve_bee(victim: String, what := "trophy") -> void:
 	_set_phase(_with(base, {text = "Die Hummel schwirrt zu %s …" % o.name, stage = "announce"}))
 	if not cup:
 		_gain(o, -got)
-		_gain(p, got)
+		_gain(p, got, "steal")
 	_after(T.bee_steal, func() -> void:
 		if cup:
 			_trophy_moves(o, p)
@@ -1085,6 +1107,7 @@ func _land(pid: String) -> void:
 		"minus":
 			var lost := -_gain(p, -plus)
 			p.stats.reds += 1
+			_note("reds", str(s.round), pid, 1)
 			text = "−%d Konfetti" % lost
 			tone = "red"
 		"item":
@@ -1163,7 +1186,7 @@ func _event(p: Dictionary) -> void:
 			base.title = "Konfetti-Regen!"
 			say = "Über %s ziehen bunte Wolken auf…" % p.name
 			act = func() -> String:
-				_gain(p, 6)
+				_gain(p, 6, "event")
 				return "+6 Konfetti für %s!" % p.name
 		"swap":
 			var o: Dictionary = rng.pick(others)
@@ -1191,7 +1214,7 @@ func _event(p: Dictionary) -> void:
 			say = "%s fühlt sich heute großzügig…" % p.name
 			act = func() -> String:
 				var n := -_gain(p, -4)
-				_gain(o, n)
+				_gain(o, n, "event")
 				return "%s schenkt %s %d Konfetti." % [p.name, o.name, n]
 		_:
 			base.title = "Konfetti-Kanone!"
@@ -1201,6 +1224,7 @@ func _event(p: Dictionary) -> void:
 				p.pos = rng.pick(board.spaces.filter(func(sp: Dictionary) -> bool: return sp.id != p.pos)).id
 				_fx("info", p.id, 0, "WUMMS!")
 				return "WUMMS! %s fliegt quer über die Insel." % p.name
+	_note("events", what, p.id, 1)
 	_set_phase(_with(base, {text = say, stage = "announce"}))
 	_after(wait, func() -> void:
 		var text: String = act.call()
@@ -1299,16 +1323,13 @@ func _start_mg_intro() -> void:
 			cats = ["ffa", "ffa", "2v2", "1v3"]
 		elif n == 3:
 			cats = ["ffa", "ffa", "ffa", "1v3", "1v3"]
-		# Solange noch nicht alle Spiele umgezogen sind: nur Kategorien, für die es schon eines gibt
-		if Spiele.moved.size():
-			cats = cats.filter(func(c: String) -> bool: return Spiele.all().any(func(m: Dictionary) -> bool: return c in m.slots))
 		var cat: String = rng.pick(cats)
 		teams = _split_teams(cat)
 		pool = Spiele.pool(teams)
 		def = Spiele.choose(pool, s.lastGames, rng)
 		modes = cats.map(func(c: String) -> String: return mode_label(c, n, false))
 		mode = mode_label(cat, n, false)
-	s.lastGames = ([def.id] + s.lastGames).slice(0, 3)
+	_played(def.id)
 	_set_phase({k = "mgIntro", game = def.id, teams = teams, ready = _bots_of(teams), pool = _wheel_pool(pool, def), modes = modes, mode = mode})
 
 ## Teams zum gezogenen Modus. Die Feldfarben (blau, rot) entscheiden mit, wenn sie passen:
@@ -1339,7 +1360,12 @@ func _start_duel(pid: String, opp: String) -> void:
 	var teams := [[pid], [opp]]
 	var pool := Spiele.pool(teams)
 	var def := Spiele.choose(pool, s.lastGames, rng)
+	_played(def.id)
 	_set_phase(_with({k = "mgIntro", game = def.id, teams = teams, ready = _bots_of(teams), pool = _wheel_pool(pool, def), modes = ["Duell"], mode = "Duell", duel = ph.stake}, {trophy = ph.get("trophy")}))
+
+## Merkt sich, was schon dran war, auch Duelle und über die Partie hinaus. Jedes Spiel steht nur einmal da
+func _played(id: String) -> void:
+	s.lastGames = [id] + s.lastGames.filter(func(i: String) -> bool: return i != id)
 
 ## Spiele fürs Glücksrad: das gewählte und bis zu fünf weitere, gemischt
 func _wheel_pool(pool: Array, def: Dictionary) -> Array:
@@ -1520,12 +1546,17 @@ func _finish_mg() -> void:
 				_fx("trophy", w.id, 1, "+1 Pokal")
 			else:
 				var n := -_gain(l, -ph.duel)
-				_gain(w, n)
+				_gain(w, n, "duel")
 				rewards[w.id] = n
 				rewards[l.id] = -n
 	else:
 		for pid: String in rewards:
-			_gain(s.players[pid], rewards[pid])
+			_gain(s.players[pid], rewards[pid], "mg")
+	var no: String = "%d|%s" % [s.get("tale", {}).size(), ph.game]
+	for pid: String in Spiele.flat(ph.teams):
+		_note("mgWins", no, pid, 1 if pid in out.winners else 0)
+		if ph.has("duel"):
+			_note("duels", no, pid, 1 if pid in out.winners else 0)
 	for pid: String in out.winners:
 		s.players[pid].stats.mgWins += 1
 		if ph.has("duel"):
@@ -1548,11 +1579,13 @@ func _ok(from: String, host: bool) -> void:
 		"trophy":
 			if not ph.canBuy and _may_ok(ph.pid, from, host):
 				_resolve_trophy(false)
-		"show", "mgResult":
+		"show", "mgResult", "final":
 			if from == "":
 				# Der Fernseher führt die Eröffnung vor und meldet, wenn sie zu Ende ist
 				if host and ph.k == "show":
 					_set_phase({k = "roundIntro"})
+				elif host and ph.k == "final":
+					_finish_game()
 				elif host:
 					_mg_next()
 				return
@@ -1564,6 +1597,8 @@ func _ok(from: String, host: bool) -> void:
 			_emit()
 			if ph.k == "show":
 				_show_check_ok()
+			elif ph.k == "final":
+				_final_check_ok()
 			else:
 				_mg_check_ok()
 
@@ -1574,6 +1609,10 @@ func _all_ok() -> bool:
 func _show_check_ok() -> void:
 	if s.phase.k == "show" and _all_ok():
 		_set_phase({k = "roundIntro"})
+
+func _final_check_ok() -> void:
+	if s.phase.k == "final" and _all_ok():
+		_finish_game()
 
 func _mg_check_ok() -> void:
 	if s.phase.k == "mgResult" and _all_ok():
@@ -1625,6 +1664,7 @@ func _start_final() -> void:
 	if w.pid != "":
 		s.players[w.pid].trophies += 1
 		_fx("trophy", w.pid, 1, "Bonus-Pokal!")
+	# text zeigen nur Apps bis Version 13, neuere führen die Auflösung vor (seiten/finale.gd)
 	var text := "Für %s." % Bonus.ALL[id].text
 	if w.tie:
 		text += " Gleichstand: Der Pokal geht an die Figur, die weiter hinten liegt."

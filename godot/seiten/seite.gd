@@ -35,7 +35,7 @@ func setup(top := 40, col := 1480.0, share := 0.46) -> void:
 	view = main.get_viewport().get_visible_rect().size
 	wide = view.x > view.y
 	_pad = MarginContainer.new()
-	var side: float = maxf(28, (view.x - col) / 2)
+	var side: float = maxf(28 + main.side_, (view.x - col) / 2)
 	for k: Array in [["left", side], ["right", side], ["top", main.top_ + (top if not wide else mini(top, 24))], ["bottom", main.low_ + (26 if not wide else 20)]]:
 		_pad.add_theme_constant_override("margin_" + k[0], int(k[1]))
 	_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,6 +86,23 @@ func talker(into: Container, size_: float, font := 29) -> Array:
 	bub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	into.add_child(Ui.row([mk, bub], 10))
 	return [mk, bub]
+
+## Was beide Teams zusammen haben
+func sums(ps: Array) -> Control:
+	var row := []
+	for t in 2:
+		var tr := 0
+		var cf := 0
+		for p: Dictionary in ps:
+			if p.team == t:
+				tr += p.trophies
+				cf += p.confetti
+		var c := Ui.panel(Kit.CREAM.lerp(Spielbrett.TEAM[t], 0.35), 24, 14)
+		var h := Ui.row([Ui.one_line("Rot" if t else "Blau", 30, true), Ui.count("trophy", tr, 30), Ui.count("confetti", cf, 30)], 14)
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		c.add_child(h)
+		row.append(c)
+	return Ui.row(row, 12, true)
 
 func wipe(c: Node) -> void:
 	for k in c.get_children():

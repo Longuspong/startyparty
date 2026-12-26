@@ -32,7 +32,7 @@ func _ready() -> void:
 	_near = Ui.col(12)
 	big.add_child(_near)
 	var web := OS.has_feature("web")
-	var open_ := Ui.button("Partie eröffnen", Color("3a86ff"), func() -> void: _open(false), 36)
+	var open_ := Ui.button("Partie eröffnen", Ui.PINK, func() -> void: _open(false), 36)
 	var code := Ui.button("Mitspielen", Ui.GREEN, func() -> void: main.go(CodeSeite.new(main)), 36)
 	var tv := Ui.button("Hier läuft das Brett (Fernseher)", Color("9b5de5"), func() -> void: _open(true), 32)
 	for b: Button in [open_, code, tv]:
@@ -48,15 +48,17 @@ func _ready() -> void:
 		big.add_child(Ui.button("Letzte Partie fortsetzen (Runde %d)" % maxi(1, old.s.round), Color("ff8fab"), func() -> void:
 			main.wait("Partie wird wieder geöffnet …")
 			Party.resume(), 30))
-	var small := [Ui.button("Stresstest", Kit.CREAM, main.stress, 26), Ui.button("Bericht", Kit.CREAM, main.report, 26)]
+	var small := [Ui.button("Einstellungen", Kit.CREAM, main.open_settings, 26)]
 	if not wide:
-		small.push_front(Ui.button("Als Brett", Kit.CREAM, func() -> void: _open(true), 26))
+		small.push_front(Ui.button("Als Brett (Fernseher)", Kit.CREAM, func() -> void: _open(true), 26))
 	for b: Button in small:
 		b.custom_minimum_size.y = 76
 	if wide:
 		body.add_child(Ui.space())
 	foot.add_child(Ui.row(small, 12, true))
 	Net.found_changed.connect(update)
+	main.aktuell.changed.connect(update)
+	main.aktuell.ask()
 	if not web:
 		Net.search()
 	update()
@@ -76,6 +78,8 @@ func _who() -> Control:
 ## Partien im selben WLAN
 func update() -> void:
 	wipe(_near)
+	if main.aktuell.state == Aktuell.THERE:
+		_near.add_child(Ui.button("Neue Version ist da: aktualisieren", Kit.SUN, main.open_update, 32))
 	for ip: String in Net.found:
 		var f: Dictionary = Net.found[ip]
 		var b := Ui.button("Partie in deiner Nähe: mitspielen" if f.open else "In deiner Nähe wird gespielt: zuschauen", Color("12a594"), func() -> void:
@@ -85,7 +89,7 @@ func update() -> void:
 			else:
 				Party.join(ip, false), 32)
 		_near.add_child(b)
-	_near.visible = Net.found.size() > 0
+	_near.visible = _near.get_child_count() > 0
 
 func _quip() -> void:
 	if mk.finish():
@@ -123,20 +127,7 @@ func _open_edit() -> void:
 	var v := Ui.col(18)
 	p.add_child(v)
 	v.add_child(Ui.label("Wer bist du?", 44, true))
-	var e := LineEdit.new()
-	e.text = Party.my_name
-	e.placeholder_text = "Dein Name"
-	e.max_length = 14
-	e.add_theme_font_override("font", Ui.head)
-	e.add_theme_font_size_override("font_size", 38)
-	e.add_theme_color_override("font_color", Kit.INK)
-	e.add_theme_color_override("caret_color", Kit.INK)
-	e.add_theme_color_override("font_placeholder_color", Color(Ui.SOFT, 0.6))
-	for k: String in ["normal", "focus"]:
-		var b := Ui.box(Color.WHITE, 22, 4, 0, 18)
-		b.shadow_size = 0
-		e.add_theme_stylebox_override(k, b)
-	e.custom_minimum_size.y = 96
+	var e := Ui.entry(Party.my_name, "Dein Name", 14)
 	v.add_child(e)
 	var kinds := Ui.col(10)
 	v.add_child(kinds)

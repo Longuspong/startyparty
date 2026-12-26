@@ -6,7 +6,7 @@ uniform float edge = 0.18;
 uniform float shine = 0.4;
 uniform bool by_corner = false;
 void fragment() {
-	ALBEDO = tint * (by_corner ? COLOR.rgb : vec3(1.0));
+	ALBEDO = tint * (by_corner ? ecke(COLOR.rgb) : vec3(1.0));
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = shine;

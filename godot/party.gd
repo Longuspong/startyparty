@@ -11,9 +11,7 @@ signal closed(why: String)
 signal link
 
 ## Nur Geräte mit derselben Zahl verstehen sich
-const V := 10
-## Spiele, die es in Godot schon gibt
-const READY := ["hockey", "ice", "disc"]
+const V := 13
 const SAVE := "partie.dat"
 const TRIES := 25
 
@@ -60,7 +58,7 @@ func _ready() -> void:
 	Net.closed.connect(_closed)
 	Net.joined.connect(func(id: int) -> void:
 		if role == "client" and id == 1:
-			_hello.rpc_id(1, V, me, my_name, my_char))
+			_hello.rpc_id(1, V, me, called(), my_char))
 	Net.left.connect(_left)
 	Net.done.connect(func(sc: Dictionary) -> void:
 		if p and not Net.alone:
@@ -158,15 +156,16 @@ func _opened() -> void:
 		_start()
 
 func _start() -> void:
-	Spiele.moved = READY.duplicate()
 	# In Godot rechnet der Gastgeber jedes Spiel zu Ende, auch die Bots
-	for g: String in READY:
-		Spiele.by_id(g).rt = true
+	for m: Dictionary in Spiele.all():
+		m.rt = true
 	p = Partie.new(Net.code if role == "host" else "", "tv" if tv else "player", -1, _old)
 	p.s.code = Net.code
 	p.changed.connect(func() -> void: _dirty = true)
 	if me != "":
 		p.add_local(me, called(), my_char)
+	if _old.is_empty():
+		_last_rules()
 	_old = {}
 	_dirty = true
 
@@ -319,8 +318,32 @@ func cast() -> Dictionary:
 	var out := {}
 	for pid: String in mg.get("ids", {}):
 		var q: Dictionary = s.players[pid]
-		out[mg.ids[pid]] = {char = Net.char_index(q.char), slot = out.size(), name = q.name}
+		out[mg.ids[pid]] = {char = Net.char_index(q.char), slot = out.size(), name = q.name, bot = q.bot, diff = Bots.diff_of(s, pid)}
 	return out
+
+## Die Seiten des anstehenden Minispiels als Nummern
+func sides() -> Array:
+	return s.phase.get("teams", []).map(func(t: Array) -> Array: return t.map(func(pid: String) -> int: return mg.ids[pid]))
+
+# ---------- Regeln vom letzten Mal ----------
+
+const RULES := ["board", "mode", "total", "botDiff", "mgOnly", "rounds", "mgCat", "mgPick"]
+func _rules_file() -> String:
+	return Buch.dir + ("regeln-allein.dat" if role == "solo" else "regeln-party.dat")
+
+func keep_rules() -> void:
+	var f := FileAccess.open(_rules_file(), FileAccess.WRITE)
+	if f and p:
+		var out := {}
+		for k: String in RULES:
+			out[k] = p.s.settings[k]
+		f.store_var(out)
+
+func _last_rules() -> void:
+	var f := FileAccess.open(_rules_file(), FileAccess.READ) if FileAccess.file_exists(_rules_file()) else null
+	var d: Variant = f.get_var() if f else null
+	if d is Dictionary:
+		p.dispatch(me, {t = "settings", patch = d}, true)
 
 # ---------- Letzte Partie fortsetzen ----------
 

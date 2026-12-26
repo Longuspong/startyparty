@@ -183,6 +183,23 @@ func build(which: String, env: Environment, sun: DirectionalLight3D, signs_: Sch
 	_look = _center()
 	_dist = minf(_top_dist(), 44)
 
+## Was erst später auftaucht, einmal winzig zeigen, eins nach dem anderen: Sonst lädt das Handy es genau dann, wenn es erscheint,
+## und das Bild steht (Wirbelwind: 0,7 Sekunden)
+func warm() -> void:
+	for n: String in ["kanone", "wirbel", "regen", "geschenk", "pups", "wolke_pups", "kaugummi", "marke", "kirsche"]:
+		if not Welt.has(n):
+			continue
+		var o := Welt.piece(n)
+		o.position.z = -4
+		o.scale = Vector3.ONE * 0.0005
+		cam.add_child(o)
+		for k in 4:
+			await Engine.get_main_loop().process_frame
+		if not is_inside_tree():
+			return
+		o.queue_free()
+	fx.burst(cam.global_position - cam.global_basis.z * 4, [Color.WHITE], 1, 0.0, 0.0, 0.001)
+
 ## Von außen auf die Mitte des Bretts geschaut
 func _az_of(p: Vector3) -> float:
 	var c := _center()

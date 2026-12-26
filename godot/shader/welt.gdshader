@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode diffuse_burley;
+#include "ecke.gdshaderinc"
 #include "noise.gdshaderinc"
 // Alles auf dem Brett: eine Farbe je Ecke, dazu wie stark sie von selbst leuchtet (alpha).
 // Was zwischen Kamera und Figur steht, wird gerastert durchsichtig. Grünes bewegt sich leicht im Wind
@@ -34,7 +35,7 @@ void fragment() {
 			discard;
 		}
 	}
-	vec3 c = lin(COLOR.rgb) * faerben;
+	vec3 c = ecke(COLOR.rgb) * faerben;
 	ALBEDO = c * cloud(w.xz);
 	ROUGHNESS = 0.82;
 	SPECULAR = 0.35;

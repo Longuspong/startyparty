@@ -1,5 +1,5 @@
 extends Node
-## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu das Vibrieren.
+## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu die Musik in den Menüs und das Vibrieren.
 
 const RATE := 32000
 var _s := {}
@@ -14,7 +14,62 @@ var nature := false:
 		nature = v
 		_wind.stream_paused = not v
 
+
+# ---------- Ton-Einstellung und Musik ----------
+
+## Beide Stücke laufen mit 132 Schlägen pro Minute. Gespielt wird von vorn, wiederholt ab intro (in Takten, wie im Song).
+## Die Dateien laufen über das Ende hinaus: Zwei Takte später klingt alles wie eine Runde vorher, den Sprung hört man nicht
+const BAR := 240.0 / 132
+const SONGS := {start = [10, 94, 0.5], lobby = [0, 32, 0.4]}
+## 2 = alles, 1 = ohne Musik, 0 = aus
+var level := 2:
+	set(v):
+		level = v
+		AudioServer.set_bus_mute(0, v == 0)
+		var f := FileAccess.open(Buch.dir + "ton.txt", FileAccess.WRITE)
+		if f:
+			f.store_string(str(v))
+		_music()
+var _want := ""
+var _on := ""
+var _song: AudioStreamPlayer
+
+## Welches Stück läuft: start, lobby oder leer für Ruhe
+func song(key: String) -> void:
+	if key != _want:
+		_want = key
+		_music()
+
+func _music() -> void:
+	var key := _want if level == 2 else ""
+	if key == _on:
+		return
+	_on = key
+	var web := OS.has_feature("web")
+	if _song:
+		var old := _song
+		_song = null
+		var tw := create_tween()
+		tw.tween_property(old, "volume_db", -50.0, 0.5)
+		tw.tween_callback(old.queue_free)
+	if web:
+		# Im Browser spielt die Seite selbst (werkzeug/seite.html): Die Musik lädt dort erst nach dem Spiel und ruckelt nie
+		JavaScriptBridge.eval("window.musik && musik('%s', %s, %s, %s)" % [key, (SONGS[key][0] + 2) * BAR, (SONGS[key][1] + 2) * BAR, SONGS[key][2]] if key != "" else "window.musik && musik('')")
+	elif key != "" and ResourceLoader.exists("res://ton/%s.mp3" % key):
+		var m: AudioStreamMP3 = load("res://ton/%s.mp3" % key)
+		m.loop = true
+		m.bpm = 132
+		m.loop_offset = (SONGS[key][0] + 2) * BAR
+		m.beat_count = (SONGS[key][1] + 2) * 4
+		_song = AudioStreamPlayer.new()
+		_song.stream = m
+		_song.volume_db = linear_to_db(SONGS[key][2])
+		add_child(_song)
+		_song.play()
+
 func _ready() -> void:
+	if not OS.has_feature("web"):
+		_shaker.start(_shaking)
 	seed(5)
 	_s.hit = _make(0.16, func(t: float) -> float: return sin(TAU * (950.0 - 1800.0 * t) * t) * exp(-t * 55) * 0.7 + randf_range(-1, 1) * exp(-t * 260) * 0.8 + sin(TAU * 310 * t) * exp(-t * 34) * 0.45)
 	_s.wall = _make(0.18, func(t: float) -> float: return sin(TAU * 520 * t) * exp(-t * 38) * 0.6 + sin(TAU * 1180 * t) * exp(-t * 70) * 0.35 + randf_range(-1, 1) * exp(-t * 300) * 0.4)
@@ -71,6 +126,10 @@ func _ready() -> void:
 	_s.bad = _make(0.24, func(t: float) -> float: return sin(TAU * (190 - 160 * t) * t) * exp(-t * 11) * 0.7)
 	_s.thud = _make(0.24, func(t: float) -> float: return (sin(TAU * (150 - 120 * t) * t) + 0.6 * sin(TAU * 88 * t)) * exp(-t * 17) * 0.6)
 	_s.boom = _make(0.8, func(t: float) -> float: return randf_range(-1, 1) * exp(-t * 7) * 0.7 + sin(TAU * (90 - 45 * t) * t) * exp(-t * 6) * 0.9, 0.3)
+	# Trommelwirbel, wird alle halbe Sekunde neu angestoßen
+	_s.wirbel = _make(0.6, func(t: float) -> float:
+		var u := fmod(t, 0.05)
+		return (randf_range(-1, 1) * exp(-u * 75) * (1.0 if int(t / 0.05) % 2 else 0.8) + sin(TAU * 185 * u) * exp(-u * 60) * 0.5) * minf(1.0, minf(t, 0.6 - t) * 10) * 0.8, 0.6)
 	# Mister Konfetti brabbelt: ein kurzer Laut je Silbe
 	for v in 3:
 		var f := [300.0, 390.0, 500.0][v] as float
@@ -88,6 +147,11 @@ func _ready() -> void:
 	_wind = _loop(4.0, 0.012)
 	# Nur die Klänge sollen immer gleich sein, die Partien nicht
 	randomize()
+	# Erst wenn auch das Buch seinen Ordner kennt
+	(func() -> void:
+		var kept := FileAccess.get_file_as_string(Buch.dir + "ton.txt") if FileAccess.file_exists(Buch.dir + "ton.txt") else ""
+		if kept in ["0", "1"]:
+			level = int(kept)).call_deferred()
 	_wind.volume_db = -20
 	_wind.play()
 
@@ -148,7 +212,15 @@ func _loop(dur: float, soft: float) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
+## Die Fanfare zum Schluss: nur, wenn sie nicht gerade eben schon kam. Der große Moment im Spiel und das Ergebnis danach melden sie beide
+var _won := -INF
+func fanfare(vol := 1.0) -> void:
+	if Time.get_ticks_msec() / 1000.0 - _won > 7.0:
+		play("win", vol)
+
 func play(key: String, vol := 1.0, pitch := 1.0) -> void:
+	if key == "win":
+		_won = Time.get_ticks_msec() / 1000.0
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = _s[key]
@@ -159,10 +231,48 @@ func play(key: String, vol := 1.0, pitch := 1.0) -> void:
 	Meter.took("Klang", t)
 	Meter.heard(key)
 
+## Manche Handys brauchen für jedes Vibrieren bis zu 100 ms. Deshalb läuft es nebenher, sonst stünde so lange das Spiel.
+## Kommt inzwischen mehr dazu, zählt nur das Kräftigste davon
 func buzz(ms: int, strength := 0.5) -> void:
-	var t := Time.get_ticks_usec()
-	Input.vibrate_handheld(ms, clampf(strength, 0.05, 1.0))
-	Meter.took("Vibrieren", t)
+	if not _shaker.is_started():
+		# Im Browser gibt es kein Nebenher, dort geht es schnell
+		vibrate.call(ms, clampf(strength, 0.05, 1.0))
+		return
+	_shake_lock.lock()
+	if ms * strength > _shake.x * _shake.y:
+		_shake = Vector2(ms, strength)
+	_shake_lock.unlock()
+	_shake_go.post()
+
+var _shake := Vector2.ZERO
+var _shake_lock := Mutex.new()
+var _shake_go := Semaphore.new()
+var _shaker := Thread.new()
+var _bye := false
+
+func _shaking() -> void:
+	while true:
+		_shake_go.wait()
+		_shake_lock.lock()
+		var q := _shake
+		_shake = Vector2.ZERO
+		var stop := _bye
+		_shake_lock.unlock()
+		if stop:
+			return
+		if q.x > 0:
+			vibrate.call(int(q.x), clampf(q.y, 0.05, 1.0))
+
+## Die Prüfung stellt hier ein langsames Handy nach
+var vibrate := func(ms: int, strength: float) -> void: Input.vibrate_handheld(ms, strength)
+
+func _exit_tree() -> void:
+	_shake_lock.lock()
+	_bye = true
+	_shake_lock.unlock()
+	_shake_go.post()
+	if _shaker.is_started():
+		_shaker.wait_to_finish()
 
 ## Rollgeräusch: lauter und heller mit dem Tempo
 func roll(speed: float, on: bool) -> void:

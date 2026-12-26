@@ -1,3 +1,9 @@
 node_modules
-dist
 *.log
+
+# Die App liegt unter GitHub Releases, der Schlüssel zum Unterschreiben nirgends im Netz
+*.apk
+*.apk.idsig
+*.keystore
+*kennwort*.txt
+SCHLUESSEL*

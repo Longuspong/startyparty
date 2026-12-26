@@ -62,6 +62,7 @@ func _init(main_: Node3D, board: String) -> void:
 			Sfx.play("tap", 0.6)
 			Party.act({t = "branch", to = to}))
 	brett.looked.connect(_tools)
+	brett.warm()
 
 func _ready() -> void:
 	top_ = main.top_
@@ -203,27 +204,42 @@ func _peek() -> void:
 func _cards() -> void:
 	var ph: Dictionary = s.phase
 	var act: String = ph.pid if ph.has("pid") else ""
-	var key := str(s.order.map(func(id: String) -> Array:
-		var p: Dictionary = s.players[id]
-		return [id, p.name, p.char, p.trophies, p.confetti, p.items, p.team, p.connected, p.get("itch", false), id == act]))
-	if key == _keys.cards:
-		return
-	_keys.cards = key
-	for c in cards.get_children():
+	# Nur neu bauen, was sich geändert hat: Alle vier kosten auf langsamen Handys eine zehntel Sekunde
+	for i in s.order.size():
+		var p: Dictionary = s.players[s.order[i]]
+		var on: bool = p.id == act
+		var key := str([p.id, p.name, p.char, p.trophies, p.confetti, p.items, p.team, p.connected, p.get("itch", false), p.id == me])
+		var old: Control = cards.get_child(i) if i < cards.get_child_count() else null
+		if not old or old.get_meta("key") != key:
+			var c := _card(p)
+			c.set_meta("key", key)
+			cards.add_child(c)
+			cards.move_child(c, i)
+			if old:
+				cards.remove_child(old)
+				old.queue_free()
+			_frame(c, p, on)
+		elif old.get_meta("on") != on:
+			_frame(old, p, on)
+	while cards.get_child_count() > s.order.size():
+		var c := cards.get_child(-1)
+		cards.remove_child(c)
 		c.queue_free()
-	for id: String in s.order:
-		cards.add_child(_card(s.players[id], id == act))
 
-func _card(p: Dictionary, act: bool) -> Control:
+## Rahmen einer Karte: Wer dran ist, leuchtet
+func _frame(c: Control, p: Dictionary, act: bool) -> void:
+	c.set_meta("on", act)
 	var bg := Kit.CREAM
 	if s.settings.mode == "teams":
 		bg = Kit.CREAM.lerp(Spielbrett.TEAM[p.team], 0.3)
-	var c := PanelContainer.new()
 	var bx := Ui.box(bg if not act else bg.lerp(CUP, 0.55), 20, 5 if act else 4, 5, 10)
 	bx.border_color = Kit.INK
 	bx.content_margin_top = 6
 	bx.content_margin_bottom = 8
 	c.add_theme_stylebox_override("panel", bx)
+
+func _card(p: Dictionary) -> Control:
+	var c := PanelContainer.new()
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var name_ := Ui.one_line(("Du" if p.id == me else p.name) + ("" if p.bot or p.connected else " (weg)"), 23, true, Kit.INK if p.bot or p.connected else Ui.SOFT)

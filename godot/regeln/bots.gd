@@ -1,7 +1,7 @@
 class_name Bots
 ## Entscheidungen der Bots auf dem Brett. s ist der Spielstand, b das Brett
 
-## Wie Array.sort in der Web-Version: Gleiche behalten ihre Reihenfolge (Godots eigenes Sortieren tut das nicht).
+## Sortieren, bei dem Gleiche ihre Reihenfolge behalten (Godots eigenes Sortieren tut das nicht).
 ## cmp gibt eine Zahl zurück, kleiner als 0 heißt: a zuerst
 static func sorted(list: Array, cmp: Callable) -> Array:
 	var out := []

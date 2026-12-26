@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 #include "noise.gdshaderinc"
-// Boden der Bretter: Farbkarte aus der Web-Version, darüber feine Halme, Sandkörner und ein nasser Rand am Wasser
+// Boden der Bretter: Farbkarte, darüber feine Halme, Sandkörner und ein nasser Rand am Wasser
 uniform sampler2D farbe : filter_linear_mipmap, repeat_disable;
 uniform float wide = 48.0;
 varying vec3 w;

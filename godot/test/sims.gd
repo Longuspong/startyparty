@@ -1,5 +1,6 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- hockey | ice | disc | buch | regeln
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ecken | ice | schlange | disc | buch | regeln | spiele | bots | lauf | bretter
+## Mit „neu“ schreibt Godot die Vergleichszahlen selbst neu (test/*.json). Nur, wenn sich Regeln mit Absicht geändert haben
 
 class Wire:
 	var delay := 0.0
@@ -29,19 +30,68 @@ func _ready() -> void:
 	seed(4)
 	var a := OS.get_cmdline_user_args()
 	var what := a[0] if a.size() else "alle"
+	if what in ["laden", "alle"]:
+		_load("res://")
 	if what in ["hockey", "alle"]:
 		_hockey()
+	if what in ["ecken", "alle"]:
+		await _corners()
 	if what in ["ice", "alle"]:
 		_ice()
+	if what in ["schlange", "alle"]:
+		SpieleTest.schlange(ok)
+		SpieleTest.strand(ok)
 	if what in ["disc", "alle"]:
-		_disc(a[1] if a.size() > 1 else "")
+		_disc("")
+	if what in ["bretter", "alle"]:
+		BretterTest.paths(ok)
+		BretterTest.lines(ok)
+		BretterTest.dice(ok)
+	if what == "neu" and a.size() > 1 and a[1] == "regeln":
+		RegelTest.replay(ok, 0, 1, "", true)
+	elif what == "neu" and a.size() > 1 and a[1] == "disc":
+		_disc("neu")
+	elif what == "neu":
+		RegelTest.replay(ok, 0, 1, "", true)
+		SpieleTest.run(ok, "", "res://test/spiele.json", true)
+		BotsTest.run(ok, "", true)
+		_disc("neu")
 	if what in ["buch", "alle"]:
 		_buch()
 	if what in ["regeln", "alle"]:
 		RegelTest.ready(ok)
+		RegelTest.variety(ok)
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
+	if what in ["spiele", "alle"]:
+		SpieleTest.run(ok, a[1] if a.size() > 1 else "", a[2] if a.size() > 2 else "res://test/spiele.json")
+	if what in ["bots", "alle"]:
+		BotsTest.run(ok, a[1] if a.size() > 1 else "")
+	if what in ["lauf", "alle"]:
+		SpieleTest.lauf(ok, func(net: Array) -> Wire:
+			var w := Wire.new()
+			w.delay = net[1]
+			w.jitter = net[2]
+			w.loss = net[3]
+			return w, [NETS[1], NETS[2], NETS[3]], a[1] if a.size() > 1 else "")
 	print("%s: %s" % [what, "alles gut" if fails == 0 else "%d Fehler" % fails])
 	get_tree().quit(1 if fails else 0)
+
+## Eine Liste schreiben, je Eintrag eine Zeile
+static func save(file: String, list: Array) -> void:
+	var whole := RegEx.create_from_string("(?<=\\d)\\.0(?=[,\\]}])")
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string("[\n" + ",\n".join(list.map(func(g: Variant) -> String: return whole.sub(JSON.stringify(g, "", false, true), "", true))) + "\n]\n")
+	print("geschrieben: ", file)
+
+## Lässt sich jedes Skript laden?
+func _load(dir: String) -> void:
+	for d in DirAccess.get_directories_at(dir):
+		if not d.begins_with("."):
+			_load(dir + d + "/")
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			var g := load(dir + f) as GDScript
+			ok(g != null and g.can_instantiate(), "%s%s lädt nicht" % [dir, f])
 
 func _hockey() -> void:
 	for net: Array in NETS:
@@ -63,7 +113,7 @@ func _hockey() -> void:
 			var t := 0.0
 			Meter._on = true
 			Meter._wrong = []
-			while t < 90 and not (s[0].over() and s[1].over()):
+			while t < 240 and not (s[0].over() and s[1].over()):
 				t += 1.0 / 60
 				for i in 2:
 					var me := s[i]
@@ -93,6 +143,117 @@ func _hockey() -> void:
 		ok(stuck < 6.5, "Puck liegt nie lange fest (%.1f s)" % stuck)
 		ok(same == 8, "%s: gleicher Endstand auf beiden Handys (%d von 8)" % [net[0], same])
 		print("Hockey, %s: gleicher Endstand %d/8, Tore %s, neu eingeworfen %d, im Schnitt %.0f s, Korrektur Mitte %.1f cm, 95 %% unter %.1f, 99 %% unter %.1f cm" % [net[0], same, sum, again, len_ / 8, Meter.pick(wrong, 0.5), Meter.pick(wrong, 0.95), Meter.pick(wrong, 0.99)])
+
+## Wo der Puck die Grundlinie erreicht, mit Banden
+func _fly_x(p: Vector2, v: Vector2, side: float) -> float:
+	for i in 2000:
+		if p.y * side > HockeySim.L - HockeySim.PUCK:
+			break
+		p += v * HockeySim.STEP
+		var q := HockeySim._within(p)
+		if q != p:
+			v = v.bounce((q - p).normalized())
+			p = q
+	return p.x
+
+## Kein Tor neben dem Tor: Bots spielen viele Partien, danach drückt ein Schläger den Puck aus allen Richtungen in die Ecken
+func _corners() -> void:
+	const POST := HockeySim.GOAL / 2
+	var tie := 0
+	var late := 0
+	var most := 0.0
+	var beside := 0
+	var own := 0
+	var again := 0
+	var sum := [0, 0]
+	for g in 60:
+		var s := HockeySim.new([1, 2] if g < 30 else [1, 2, -1, -2], 1, true, 500 + g)
+		for m in s.mallets:
+			m.bot = true
+			m.mine = true
+		var x := 0.0
+		var by := 0
+		# Wäre der Puck auch ohne die letzte Berührung ins Tor gegangen? Dann war es nur schlecht gehalten
+		var aimed := false
+		while not s.over() and s.time() < 600:
+			var p := s.p
+			var v := s.v
+			s.step()
+			if s.owner != by or s.n == 0:
+				by = s.owner
+				var side := HockeySim._side(s.mallet(by).team)
+				aimed = v.y * side > 0.5 and absf(_fly_x(p, v, side)) < POST
+			for e: Array in s.news:
+				if e[0] == "goal":
+					sum[e[1]] += 1
+					beside += 1 if absf(x) > POST else 0
+					own += 1 if s.mallet(by).team != e[1] and not aimed else 0
+				again += 1 if e[0] == "again" else 0
+			s.news.clear()
+			x = s.p.x
+			by = s.owner
+		tie += int(s.goals[0] == s.goals[1])
+		late += int(s.time() > HockeySim.TIME + 0.1)
+		most = maxf(most, s.time() - HockeySim.TIME)
+	print("Hockey, 60 Partien nur mit Bots: Tore %s, %d davon neben dem Tor, %d echte Eigentore, %d-mal neu eingeworfen, %d-mal Verlängerung (längste %.0f s)" % [sum, beside, own, again, late, most])
+	ok(most < 90, "Die Verlängerung zieht sich nicht (%.0f s)" % most)
+	ok(tie == 0, "Kein Hockey endet unentschieden (%d von 60)" % tie)
+	ok(beside == 0, "Kein Puck geht neben dem Tor durch die Bande (%d)" % beside)
+	ok(own * 5 < sum[0] + sum[1], "Bots schießen selten ins eigene Tor (%d)" % own)
+	ok(again < 10, "Bots klemmen den Puck selten fest (%d-mal neu eingeworfen)" % again)
+	var out := 0
+	var deep := 0.0
+	var pinned := 0
+	var loud := 0
+	var r := Rng.new(77)
+	for g in 400:
+		var s := HockeySim.new([1, 2], 1, false, g)
+		var m := s.mallet(1)
+		s.p = Vector2(-1.0 if g % 2 else 1.0, 1) * Vector2(1.1 + r.next() * 0.7, 2.2 + r.next() * 0.7)
+		s.v = Vector2.ZERO
+		m.p = s.p + Vector2.from_angle(r.next() * TAU) * 0.7
+		var stay := 0.0
+		var told := 0
+		for k in 720:
+			# Schiebt immer weiter auf den Puck zu, bis in die Ecke
+			m.to = s.p + (s.p - m.p) * 0.6
+			s.step()
+			# Jede Meldung macht Ton, Funken und lässt das Handy zittern
+			told = told * int(k % 240 > 0) + s.news.size()
+			loud = maxi(loud, told)
+			s.news.clear()
+			if s.time() < s.live:
+				break
+			if absf(s.p.y) > HockeySim.L and absf(s.p.x) > POST:
+				out += 1
+				break
+			deep = maxf(deep, HockeySim.PUCK + HockeySim.MALLET - s.p.distance_to(m.p))
+			stay = stay + HockeySim.STEP if s.v.length() < 0.3 else 0.0
+			if stay > 2:
+				pinned += 1
+				break
+	print("Hockey, 400-mal in die Ecke gedrückt: %d-mal durch die Bande, %d-mal eingeklemmt, Schläger steckt höchstens %.1f cm im Puck" % [out, pinned, deep * 100])
+	ok(out == 0, "Kein Puck lässt sich durch die Ecke drücken (%d von 400)" % out)
+	ok(deep < 0.05, "Schläger und Puck stecken nicht ineinander (%.1f cm)" % (deep * 100))
+	ok(loud <= 30, "Ein eingeklemmter Puck stößt nicht in jedem Schritt an (höchstens %d-mal in einer Sekunde)" % loud)
+	await _shaking()
+
+## Ein Handy, das für jedes Vibrieren 60 ms braucht, darf das Spiel nicht aufhalten
+func _shaking() -> void:
+	var did := [0]
+	var real := Sfx.vibrate
+	Sfx.vibrate = func(_ms: int, _strength: float) -> void:
+		OS.delay_msec(60)
+		did[0] += 1
+	var t := Time.get_ticks_msec()
+	for i in 100:
+		Sfx.buzz(10 + i)
+	t = Time.get_ticks_msec() - t
+	await get_tree().create_timer(0.5).timeout
+	Sfx.vibrate = real
+	print("Vibrieren, 100 Wünsche auf einmal: %d ms Wartezeit, %d-mal vibriert" % [t, did[0]])
+	ok(t < 50, "Vibrieren hält das Spiel nicht an (%d ms)" % t)
+	ok(did[0] > 0 and did[0] < 8, "Vibrieren staut sich nicht auf (%d-mal)" % did[0])
 
 func _ice() -> void:
 	for net: Array in NETS:
@@ -145,13 +306,20 @@ func _order(sc: Dictionary) -> Array:
 	k.sort_custom(func(a: int, b: int) -> bool: return sc[a] > sc[b])
 	return k
 
-## Vergleicht mit Zahlen aus der Web-Version (test/disc.json, gebaut von test/disc.test.ts)
-func _disc(_x: String) -> void:
+## Vergleicht mit festgehaltenen Zahlen (test/disc.json, test/strokes.json)
+func _disc(x: String) -> void:
 	var data: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/disc.json"))
 	var far := 0.0
 	var flights := 0
 	for g: Dictionary in data:
 		var c := DiscSim.course(int(g.seed))
+		if x == "neu":
+			for i in 5:
+				for k: String in ["kind", "basket", "trees", "best"]:
+					g.lanes[i][k] = c[i][k]
+				for f: Dictionary in g.lanes[i].flights:
+					var r := DiscSim.fly(c[i], f.w)
+					f.merge({hit = r.hit, tree = r.tree, n = r.path.size(), ms = r.sec * 1000}, true)
 		for i in 5:
 			var a: Dictionary = c[i]
 			var b: Dictionary = g.lanes[i]
@@ -165,13 +333,28 @@ func _disc(_x: String) -> void:
 				flights += 1
 				ok(r.hit == f.hit and r.tree == f.tree and r.path.size() == int(f.n) and absf(r.sec * 1000 - f.ms) < 1.5, "Flug gleich: %s" % [f])
 	ok(far < 1e-6, "Bahnen gleich, größter Abstand %f" % far)
-	for q: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://test/strokes.json")):
-		var k := DiscSim.stroke_of(q.pts, q.loaded, q.circled)
+	var strokes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/strokes.json"))
+	for q: Dictionary in strokes:
+		var k := DiscSim.stroke_of(q.pts)
+		if x == "neu":
+			q.k = null if k.is_empty() else {tight = k.tight, bow = k.bow, du = k.du, dv = k.dv}
 		if q.k == null:
 			ok(k.is_empty(), "kein Wurf")
 		else:
 			ok(not k.is_empty() and k.tight == q.k.tight and absf(k.bow - q.k.bow) < 1e-6 and absf(k.du - q.k.du) < 1e-6 and absf(k.dv - q.k.dv) < 1e-6, "Zug gleich: %s / %s" % [k, q.k])
-	print("Kreiselwurf: %d Spiele, %d Flüge gleich wie in der Web-Version, größte Abweichung der Bahnen %.10f" % [data.size(), flights, far])
+	# Weiter Bogen, weite Kurve; mit zittriger Hand gerade gezogen bleibt gerade
+	for b: float in [-1.8, -1.2, -0.6, 0.0, 0.6, 1.2, 1.8]:
+		var pts := []
+		for i in 21:
+			var a := -b / 2 + b * i / 20.0
+			var p := Vector2(0, i / 20.0) if b == 0 else Vector2(cos(b / 2) - cos(a), sin(a) + sin(b / 2)) / (2 * sin(b / 2))
+			pts.append([p.x * 0.4 + sin(i * 2.1) * 0.004, p.y * 0.4])
+		var k := DiscSim.stroke_of(pts)
+		ok(absf(k.bow - b) < 0.12 and k.tight == (b == 0), "Bogen %.1f gezogen, %.2f geworfen" % [b, k.bow])
+	if x == "neu":
+		save("res://test/disc.json", data)
+		save("res://test/strokes.json", strokes)
+	print("Kreiselwurf: %d Spiele, %d Flüge wie festgehalten, größte Abweichung der Bahnen %.10f" % [data.size(), flights, far])
 	var ends := []
 	for g in 40:
 		var b := DiscSim.bot(DiscSim.course(g), g)

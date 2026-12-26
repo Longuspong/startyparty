@@ -19,6 +19,8 @@ var _t := 0.0
 var _tiles: Array = []
 var _n := 0
 var _tick := INF
+var _gasp := INF
+var _after := Callable()
 
 func _ready() -> void:
 	add_child(Ui.fill(Buehne.new()))
@@ -31,7 +33,7 @@ func _ready() -> void:
 	else:
 		var first: String = s.order[0]
 		var last := {text = "Also los! %s an. Ich drücke allen die Daumen. Ich habe ja nur die zwei." % ("Du fängst" if first == Party.me else s.players[first].name + " fängt"), mood = "happy", pose = "cheer", label = "Auf geht’s!"}
-		var draw_ := [{mood = "wow", pose = "show", label = "Mal sehen …", kind = "wheel"}, {mood = "laugh", pose = "show", label = "Alles klar", kind = "result"}]
+		var draw_ := [{mood = "sly", pose = "show", label = "Mal sehen …", kind = "wheel"}, {mood = "wow", pose = "cheer", label = "Alles klar", kind = "result"}]
 		if FileAccess.file_exists(Buch.dir + SEEN):
 			steps = [{text = Mister.one("again", hash(s.code + str(s.order))) + " Mal sehen, wofür es heute den Bonus-Pokal gibt.", mood = "happy", pose = "hello", label = "Hut auf!"}] + draw_ + [last]
 		else:
@@ -78,6 +80,7 @@ func go(k: int) -> void:
 	i = k
 	_go = INF
 	_tick = INF
+	_gasp = INF
 	var st: Dictionary = steps[k]
 	for q in _dots.get_child_count():
 		var b := Ui.box(Kit.SUN if q == k else Color.WHITE if q < k else Color(1, 1, 1, 0.3), 8, 0, 0, 0)
@@ -165,10 +168,20 @@ func _result() -> void:
 	l.add_child(say_)
 	Sfx.play("trophy", 0.7)
 	Ui.confetti(self, Vector2(view.x / 2, view.y * 0.35), 50, 760)
-	mk.say(say_, q.quip, func() -> void: _auto(2.6))
+	# Erst staunt er über das, was herauskam, dann hat er etwas dazu zu sagen
+	say_.text = q.quip
+	say_.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	say_.visible_characters = 0
+	_gasp = _t + 1.2
+	_after = func() -> void:
+		mk.set_mood("laugh", "show")
+		mk.say(say_, q.quip, func() -> void: _auto(2.6))
 
 func _process(dt: float) -> void:
 	_t += dt
+	if _t > _gasp:
+		_gasp = INF
+		_after.call()
 	if _t > _go:
 		_go = INF
 		go(i + 1)
@@ -189,6 +202,7 @@ func _finish() -> void:
 		return
 	over = true
 	_go = INF
+	_gasp = INF
 	_tick = INF
 	mk.hush()
 	if not steps[-1].has("last"):

@@ -1,5 +1,5 @@
 class_name Rng
-## Derselbe Zufall wie in der Web-Version (src/core/rng.ts): gleicher Startwert, gleiche Zahlen.
+## Zufall mit Startwert: gleicher Startwert, gleiche Zahlen auf jedem Gerät. Nichts daran ändern, alle Bahnen und Bots hängen davon ab.
 var a := 0
 
 func _init(sd: int) -> void:

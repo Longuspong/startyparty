@@ -1,0 +1,88 @@
+# Baut die Android-App und legt sie unter „Releases“ ab. Von dort holen sie die Seite /download und der Knopf „Aktualisieren“ in der App
+# (vercel.json leitet um). Im Repo selbst liegt keine App.
+#   Zusammengeführt:  bauen, unterschreiben, Release v<Version> anlegen. Gibt es die Version schon, passiert nichts
+#   Pull Request:     bauen und prüfen, ob der Schlüssel stimmt. Rot heißt: noch nicht zusammenführen
+# Einmal einzurichten unter Settings, Secrets and variables, Actions: SCHLUESSEL (startyparty.keystore als Base64-Text) und KENNWORT
+name: App
+on:
+  push:
+    branches: [main, claude/blissful-hawking-y8utw7]
+  pull_request:
+    paths: [godot/**, .github/workflows/app.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  app:
+    name: App bauen
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Releases gibt es nur vom Hauptzweig
+      ABLEGEN: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Version nachsehen
+        id: stand
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -n 's/^config\/version="\([0-9]*\)"$/\1/p' godot/project.godot)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$ABLEGEN" = true ] && gh release view "v$v" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::Version $v liegt schon unter Releases, nichts zu tun"
+          else
+            echo "bauen=ja" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/cache@v5
+        if: steps.stand.outputs.bauen
+        with:
+          path: ~/godot
+          key: godot-${{ hashFiles('godot/werkzeug/godot_holen.sh') }}
+
+      - name: Godot und Android-SDK
+        if: steps.stand.outputs.bauen
+        run: godot/werkzeug/godot_holen.sh ~/godot && yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;36.1.0" "platforms;android-36" > /dev/null
+
+      - name: Bauen und unterschreiben
+        id: bau
+        if: steps.stand.outputs.bauen
+        env:
+          GEHEIM: ${{ secrets.SCHLUESSEL }}
+          GEHEIM_WORT: ${{ secrets.KENNWORT }}
+        run: |
+          export SCHLUESSEL="$RUNNER_TEMP/schluessel.keystore" KENNWORT=nurzurprobe
+          trap 'rm -f "$SCHLUESSEL"' EXIT
+          if [ -n "$GEHEIM" ] && [ -n "$GEHEIM_WORT" ]; then
+            base64 -di <<< "$GEHEIM" > "$SCHLUESSEL" || { echo "::error::SCHLUESSEL ist kein vollständiger Base64-Text"; exit 1; }
+            KENNWORT=$(tr -d '[:space:]' <<< "$GEHEIM_WORT"); echo "::add-mask::$KENNWORT"
+            keytool -list -keystore "$SCHLUESSEL" -alias startyparty -storepass:env KENNWORT > /dev/null || { echo "::error::SCHLUESSEL und KENNWORT passen nicht zusammen"; exit 1; }
+            echo "echt=ja" >> "$GITHUB_OUTPUT"
+          elif [ "$ABLEGEN" = true ]; then
+            echo "::error::Es fehlt noch SCHLUESSEL oder KENNWORT (Settings, Secrets and variables, Actions)"; exit 1
+          else
+            export PROBE=1
+            keytool -genkeypair -keystore "$SCHLUESSEL" -alias startyparty -storepass:env KENNWORT -keyalg RSA -keysize 2048 -validity 1 -dname CN=Probe
+          fi
+          GODOT=~/godot/godot SDK="$ANDROID_HOME" godot/werkzeug/app.sh "$RUNNER_TEMP/app/StartyParty.apk" || { echo "::error::Die App ließ sich nicht bauen, oder es ist nicht der Schlüssel von StartyParty"; exit 1; }
+
+      - name: Ist der Schlüssel eingetragen?
+        if: steps.stand.outputs.bauen && !steps.bau.outputs.echt
+        run: |
+          echo "::error::Die App lässt sich bauen. Es fehlt nur noch SCHLUESSEL oder KENNWORT (Settings, Secrets and variables, Actions)"; exit 1
+
+      - name: Unter Releases ablegen
+        if: env.ABLEGEN == 'true' && steps.bau.outputs.echt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.stand.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/app"
+          gh release create "v$V" StartyParty.apk stand.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "StartyParty $V" --notes-file neues.md --latest

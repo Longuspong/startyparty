@@ -7,6 +7,10 @@ static var body: Font
 static func fonts() -> void:
 	head = load("res://art/kopf.woff2")
 	body = load("res://art/text.woff2")
+	# Sterne, Haken, Noten und fremde Buchstaben in Namen (Auszug aus DejaVu Sans Bold). Im Browser gibt es keine Schrift vom Gerät
+	var more: FontFile = load("res://art/zeichen.woff2")
+	for f: FontFile in [head, body]:
+		f.fallbacks = [more]
 
 static func box(bg: Color, r := 26, border := 5, drop := 8, pad := 22) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -124,9 +128,34 @@ static func space() -> Control:
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return g
 
+## Eingabefeld
+static func entry(text: String, hint: String, most: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.max_length = most
+	e.add_theme_font_override("font", head)
+	e.add_theme_font_size_override("font_size", 38 if most < 20 else 30)
+	e.add_theme_color_override("font_color", Kit.INK)
+	e.add_theme_color_override("caret_color", Kit.INK)
+	e.add_theme_color_override("font_placeholder_color", Color(SOFT, 0.6))
+	for k: String in ["normal", "focus"]:
+		var b := box(Color.WHITE, 22, 4, 0, 18)
+		b.shadow_size = 0
+		e.add_theme_stylebox_override(k, b)
+	e.custom_minimum_size.y = 96 if most < 20 else 84
+	return e
+
 static func one_line(text: String, size := 30, title := false, c := Kit.INK) -> Label:
 	var l := label(text, size, title, c)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
+
+## Name in einer Zeile: nimmt den Platz, der da ist. Zu lange enden mit „…“, statt die Seite breiter zu machen
+static func name_line(text: String, size := 30, c := Kit.INK) -> Label:
+	var l := one_line(text, size, true, c)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 
 static func centered(l: Label) -> Label:
