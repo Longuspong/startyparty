@@ -7,3 +7,4 @@ Vor jedem Minispiel wieder die Seite mit großem Titelbild, alle 37 Bilder sind 
 Ruhiger Hintergrund beim Ergebnis
 Nimmersatt: Kein Zusammenstoß mehr mit Luft, und der Tisch wächst mit den Schlangen
 Strandball: Der Ball wird viel schneller, und mit „Sprung!“ schmetterst du
+Musik im Spiel: Jedes Brett und jede Minispiel-Welt hat jetzt einen eigenen Song

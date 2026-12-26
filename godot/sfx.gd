@@ -1,5 +1,5 @@
 extends Node
-## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu die Musik in den Menüs und das Vibrieren.
+## Alle Geräusche entstehen beim Start aus Rechnung, ohne Dateien. Dazu die Musik und das Vibrieren.
 
 const RATE := 32000
 var _s := {}
@@ -17,10 +17,27 @@ var nature := false:
 
 # ---------- Ton-Einstellung und Musik ----------
 
-## Beide Stücke laufen mit 132 Schlägen pro Minute. Gespielt wird von vorn, wiederholt ab intro (in Takten, wie im Song).
-## Die Dateien laufen über das Ende hinaus: Zwei Takte später klingt alles wie eine Runde vorher, den Sprung hört man nicht
-const BAR := 240.0 / 132
-const SONGS := {start = [10, 94, 0.5], lobby = [0, 32, 0.4]}
+## Songs aus ton/: Länge eines Takts in Sekunden, Vorlauf und Ende in Takten (wie im Song), Lautstärke. Gespielt wird von vorn,
+## wiederholt ab dem Vorlauf. Jede Datei läuft zwei Takte und HOP Sekunden über das Ende hinaus: Dort klingt alles wie eine Runde
+## vorher, den Sprung zurück hört man nicht
+const HOP := 0.23
+const SONGS := {
+	start = [240.0 / 132, 10, 94, 0.5],
+	lobby = [240.0 / 132, 0, 32, 0.4],
+	# Bretter
+	insel = [2.143, 2, 50, 0.25],
+	konfetti = [2.069, 2, 50, 0.25],
+	torte = [2.118, 2, 50, 0.25],
+	# Kulissen der Minispiele
+	wiese = [1.9355, 2, 42, 0.25],
+	zelt = [1.7143, 2, 42, 0.25],
+	hafen = [2.06925, 2, 34, 0.25],
+	winter = [1.8182, 2, 42, 0.25],
+	back = [1.3635, 2, 50, 0.25],
+	neon = [2.1818, 2, 42, 0.25],
+}
+## Diese Kulissen haben keinen eigenen Song: Luft-Hockey schwebt im All, die Eisscholle in der Winterbucht, und im Keller ist es dunkel
+const LIKE := {halle = "neon", keller = "neon", eis = "winter"}
 ## 2 = alles, 1 = ohne Musik, 0 = aus
 var level := 2:
 	set(v):
@@ -33,39 +50,74 @@ var level := 2:
 var _want := ""
 var _on := ""
 var _song: AudioStreamPlayer
+var _rise: Tween
+## Wo der Song des Bretts aufgehört hat: Nach dem Minispiel geht er dort weiter
+var _left := {}
 
-## Welches Stück läuft: start, lobby oder leer für Ruhe
+## Welches Stück läuft: ein Name aus SONGS, eine Kulisse oder leer für Ruhe
 func song(key: String) -> void:
+	key = LIKE.get(key, key)
+	if not SONGS.has(key):
+		key = ""
 	if key != _want:
 		_want = key
 		_music()
+
+## Beginn und Ende der Schleife in Sekunden
+func _loop_of(key: String) -> Array:
+	var q: Array = SONGS[key]
+	return [(q[1] + 2) * q[0] + HOP, (q[2] + 2) * q[0] + HOP]
+
+func stream(key: String) -> AudioStreamMP3:
+	var m: AudioStreamMP3 = load("res://ton/%s.mp3" % key)
+	m.loop = true
+	m.loop_offset = _loop_of(key)[0]
+	# Godot springt nach einer Zahl von Schlägen zurück: Hier ist alles bis dahin ein einziger
+	m.beat_count = 1
+	m.bpm = 60.0 / _loop_of(key)[1]
+	return m
 
 func _music() -> void:
 	var key := _want if level == 2 else ""
 	if key == _on:
 		return
-	_on = key
 	var web := OS.has_feature("web")
-	if _song:
+	var was := _on
+	_on = key
+	if key in ["start", "lobby"]:
+		_left.clear()
+	var at: float = _left.get(key, 0.0)
+	var stop := 0.0
+	if web:
+		# Im Browser spielt die Seite selbst (werkzeug/seite.html): Die Musik lädt dort erst nach dem Spiel und ruckelt nie.
+		# Sie springt etwas früher: Je nach Browser liegt alles ein paar Hundertstel später in der Datei
+		var args := [key]
+		if key != "":
+			args += [_loop_of(key)[0] - 0.05, _loop_of(key)[1] - 0.05, SONGS[key][3], at]
+		var got: Variant = JavaScriptBridge.eval("window.musik ? musik(...%s) : 0" % JSON.stringify(args))
+		stop = got if got is float else 0.0
+	elif _song:
+		if _rise:
+			_rise.kill()
 		var old := _song
 		_song = null
+		stop = old.get_playback_position()
 		var tw := create_tween()
 		tw.tween_property(old, "volume_db", -50.0, 0.5)
 		tw.tween_callback(old.queue_free)
-	if web:
-		# Im Browser spielt die Seite selbst (werkzeug/seite.html): Die Musik lädt dort erst nach dem Spiel und ruckelt nie
-		JavaScriptBridge.eval("window.musik && musik('%s', %s, %s, %s)" % [key, (SONGS[key][0] + 2) * BAR, (SONGS[key][1] + 2) * BAR, SONGS[key][2]] if key != "" else "window.musik && musik('')")
-	elif key != "" and ResourceLoader.exists("res://ton/%s.mp3" % key):
-		var m: AudioStreamMP3 = load("res://ton/%s.mp3" % key)
-		m.loop = true
-		m.bpm = 132
-		m.loop_offset = (SONGS[key][0] + 2) * BAR
-		m.beat_count = (SONGS[key][1] + 2) * 4
+	if Brett.all().has(was):
+		_left[was] = stop
+	if not web and key != "":
+		var loud := linear_to_db(SONGS[key][3])
 		_song = AudioStreamPlayer.new()
-		_song.stream = m
-		_song.volume_db = linear_to_db(SONGS[key][2])
+		_song.stream = stream(key)
+		_song.volume_db = loud
 		add_child(_song)
-		_song.play()
+		_song.play(at)
+		if at > 0:
+			_song.volume_db = -40
+			_rise = create_tween()
+			_rise.tween_property(_song, "volume_db", loud, 0.4)
 
 func _ready() -> void:
 	if not OS.has_feature("web"):

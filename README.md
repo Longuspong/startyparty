@@ -107,7 +107,24 @@ Sprüche und Regelschritte stehen in `godot/regeln/texte.json`, `godot/test/bret
 
 ## Musik
 
-Auf dem Startbildschirm und in den Menüs läuft der Themensong „Eine Runde noch!“ mit Live-Band und Reggae-Mittelteil, in der Lobby der ruhige Mittelteil der BeepBox-Fassung als Schleife. Im Spiel und beim Beitreten ist Ruhe. In der Lobby spielt nur das Gerät, das die Party eröffnet hat (Handy oder Fernseher), sonst liefe die Musik im selben Raum mehrfach und versetzt.
+Auf dem Startbildschirm und in den Menüs läuft der Themensong „Eine Runde noch!“ mit Live-Band und Reggae-Mittelteil, in der Lobby der ruhige Mittelteil der BeepBox-Fassung als Schleife. Im Spiel hat jedes Brett und jede Minispiel-Welt einen eigenen Song, etwas leiser, damit man die Geräusche gut hört:
+
+| Wo | Song |
+|---|---|
+| Small Lake Island | Spaziergang mit Ukulele und Pfeifen, in der Mitte Reggae |
+| Konfetti-Inseln | Calypso mit Steeldrum und Bläsern |
+| Riesentorte | Walzer mit Spieluhr und Orchester |
+| Festwiese | Folk zum Mitklatschen mit Akkordeon, Geige und Banjo |
+| Showzelt | Zirkusgalopp mit Blaskapelle und Dampforgel |
+| Hafen | Seemannstanz, dazwischen ein ruhiger Abend am Strand |
+| Winterbucht | Schlittenfahrt mit Glöckchen und Hufgetrappel |
+| Backstube | Swing mit Klarinette, Geige und Kochlöffeln |
+| Neon-Nacht | Synthwave im Weltall, auch bei „Licht an!“ im dunklen Keller |
+
+- Der Song eines Minispiels richtet sich von allein nach der aufgebauten Kulisse (`scenery` in `godot/buehne3d.gd`). Neue Minispiele brauchen dafür nichts.
+- Während Mister Konfetti das Minispiel zieht, läuft der Song des Bretts weiter, sonst wäre das Spiel schon verraten. Mit den Regeln setzt der Song der Welt ein, nach dem Ergebnis geht es auf dem Brett an derselben Stelle weiter.
+- Bei „Punktlandung“ ist während des Spiels Ruhe, sonst könnte man die Sekunden am Takt abzählen (`silent` im Spiel).
+- In der Lobby und im Spiel spielt nur das Gerät, das die Party eröffnet hat (Handy oder Fernseher), sonst liefe die Musik im selben Raum mehrfach und versetzt. Beim Beitreten ist Ruhe.
 
 Browser geben erst nach dem ersten Antippen Ton aus, so lange wackelt die Note oben rechts. Ein Tipp darauf schaltet die Musik aus und wieder an, in den Einstellungen gibt es „An“, „Ohne Musik“ und „Aus“. Auf dem iPhone ist bei eingeschaltetem Stummmodus nichts zu hören.
 

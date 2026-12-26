@@ -36,38 +36,53 @@
 			// Rand für Kamera und Rundungen in Bildpunkten der Seite: oben, rechts, unten, links
 			window.rand = () => { const s = getComputedStyle(document.getElementById('rand')); return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(parseFloat).join(','); };
 
-			// Musik in den Menüs. Sie lädt erst, wenn das Spiel steht, und läuft hier statt in Godot, damit sie nie ruckelt.
-			// key: Datei in ton/ oder leer für Ruhe. from und to: Schleife in Sekunden
+			// Musik. Sie lädt erst, wenn das Spiel steht, und läuft hier statt in Godot, damit sie nie ruckelt.
+			// key: Datei in ton/ oder leer für Ruhe. from und to: Schleife in Sekunden, at: Hier geht es los.
+			// Zurück kommt, bei welcher Sekunde das bisherige Stück gerade ist
 			(() => {
-				let ctx, want = '', now, file = {}, args;
+				let ctx, want = '', now, files = {}, args;
+				const spot = () => {
+					if (now?.key !== want) return args?.[3] ?? 0;
+					const { from, to, at, since } = now, p = at + Math.max(0, ctx.currentTime - since);
+					return p < to ? p : from + ((p - from) % (to - from));
+				};
 				const stop = () => {
 					if (!now) return 0;
 					const t = ctx.currentTime;
+					now.gain.gain.cancelScheduledValues(t);
 					now.gain.gain.setTargetAtTime(0, t, 0.15);
 					now.src.stop(t + 1);
 					now = null;
 					return 0.35;
 				};
+				// Das Stück davor bleibt noch im Speicher: Nach dem Minispiel geht der Song vom Brett gleich weiter
 				const load = (key) => {
-					if (file.key !== key) file = { key, data: fetch(`ton/${key}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && ctx.decodeAudioData(b)).catch(() => null) };
-					return file.data;
+					for (const k in files) if (k !== key && k !== now?.key) delete files[k];
+					return (files[key] ??= fetch(`ton/${key}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && ctx.decodeAudioData(b)).catch(() => null));
 				};
 				const play = async () => {
 					if (!want || !ctx || now?.key === want) return;
-					const key = want, [from, to, vol] = args, data = await load(key);
+					const key = want, data = await load(key);
+					if (!data) delete files[key];
 					if (key !== want || now?.key === key || !data || ctx.state !== 'running' || document.hidden) return;
-					const pause = stop(), src = new AudioBufferSourceNode(ctx, { buffer: data, loop: true, loopStart: from, loopEnd: to }), gain = new GainNode(ctx, { gain: vol });
+					const [from, to, vol, at] = args, since = ctx.currentTime + stop();
+					const src = new AudioBufferSourceNode(ctx, { buffer: data, loop: true, loopStart: from, loopEnd: to }), gain = new GainNode(ctx, { gain: at ? 0 : vol });
+					if (at) gain.gain.setTargetAtTime(vol, since, 0.12);
 					src.connect(gain).connect(ctx.destination);
-					src.start(ctx.currentTime + pause);
-					now = { key, src, gain };
+					src.start(since, at);
+					now = { key, src, gain, from, to, at, since };
 				};
 				window.musik = (key, ...a) => {
-					if (key === want) return;
+					if (key === want) return 0;
+					const left = spot();
 					want = key;
 					args = a;
-					if (key) return void play();
-					stop();
-					file = {};
+					if (key) play();
+					else {
+						stop();
+						files = {};
+					}
+					return left;
 				};
 				// Der Browser gibt erst nach dem ersten Antippen Ton aus, auf dem iPhone erst beim Loslassen
 				const wake = () => {
@@ -90,7 +105,7 @@
 
 			// Laden
 			(() => {
-				const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":10626108,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, box = document.getElementById('laden'), bar = box.querySelector('#balken div'), text = document.getElementById('satz');
+				const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":10628140,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}, box = document.getElementById('laden'), bar = box.querySelector('#balken div'), text = document.getElementById('satz');
 				const fail = (e) => {
 					console.error(e);
 					document.getElementById('balken').remove();

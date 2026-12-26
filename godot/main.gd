@@ -620,14 +620,23 @@ func invite() -> void:
 		DisplayServer.clipboard_set(link())
 		say("Link kopiert.", 2.0)
 
-## Musik in den Menüs. In der Lobby spielt nur das Gerät des Gastgebers, beim Beitreten und im Spiel ist Ruhe
+## Welche Musik läuft: In einer Partie spielt nur das Gerät des Gastgebers, sonst liefe sie im selben Raum mehrfach und versetzt.
+## Auf dem Brett läuft sein Song, im Minispiel der seiner Kulisse, von den Regeln bis zum Ergebnis
 func _tune() -> void:
-	if where == "lobby":
-		Sfx.song("lobby" if Party.is_host() else "")
+	var key := ""
+	if where in ["menu", "report"]:
+		key = "" if page is CodeSeite else "start"
 	elif where == "wait":
-		Sfx.song("start" if Party.role == "host" else "")
-	else:
-		Sfx.song("start" if where == "report" or (where == "menu" and not page is CodeSeite) else "")
+		key = "start" if Party.role == "host" else ""
+	elif not Party.is_host() or Party.s.is_empty():
+		pass
+	elif where == "lobby":
+		key = "lobby"
+	elif where in ["board", "end"] or (page is Ansage and page.secret()):
+		key = Party.s.settings.board
+	elif where in ["intro", "practice", "play", "result"] and not (game and game.silent and where in ["practice", "play"]):
+		key = scenery
+	Sfx.song(key)
 
 ## Erst der zweite Tipp zählt
 func _twice(text: String, sure: String, do: Callable) -> Button:

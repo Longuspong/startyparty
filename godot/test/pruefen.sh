@@ -3,8 +3,8 @@
 # Die Teile mit Code brauchen „npm install“ im Hauptordner. Mit LOGS=<Ordner> bleiben alle Ausgaben liegen
 G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=${LOGS:-$(mktemp -d)}; mkdir -p "$T"; T=$(realpath "$T")
 $G --headless --path . --import > "$T/import.txt" 2>&1
-# Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots gegen festgehaltene Zahlen, freie Wege auf den Brettern, Sprüche
-for t in laden hockey ecken ice schlange disc buch bots bretter; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+# Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots gegen festgehaltene Zahlen, freie Wege auf den Brettern, Sprüche, Schleifen der Songs
+for t in laden hockey ecken ice schlange disc buch bots bretter musik; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
 # Die übrigen Echtzeit-Spiele: Schritt für Schritt wie festgehalten, und zwei Handys mit gedachtem Netz
 for k in 0 1 2 3; do for t in spiele lauf; do timeout 110 $G --headless --path . res://test/sims.tscn -- $t $k/4 > "$T/$t-$k.txt" 2>&1 & done; done
 # Spielregeln: festgehaltene Partien nachspielen. Dazu die Vermittlung für mobile Daten (api/turn.js)
@@ -20,7 +20,7 @@ B=../node_modules/peer; W="lo peer=127.0.0.1:1"; C="peer=127.0.0.1:9000"
 # App erneuern gegen eine kleine Webseite
 timeout 160 node test/stand.mjs > /dev/null 2>&1 & SERVER=$!
 los aktuell aktualisieren:x stand=http://127.0.0.1:9100/neu/
-# Alle Minispiele und Bretter aufbauen: Keine Form darf verkehrt herum sein, sonst sieht man in sie hinein
+# Alle Minispiele und Bretter aufbauen: Keine Form darf verkehrt herum sein, sonst sieht man in sie hinein. Jede Kulisse hat Musik
 los herum herum:x port=60
 # Ergebnisse, Bonus-Pokal und Siegerehrung mit den längsten Texten und Namen: Nichts darf aus dem Bild ragen
 los breit breit:x port=70
