@@ -1,6 +1,6 @@
 class_name LampSim
 extends Rt
-## Licht an!, Regeln wie src/minigames/rt/lampSim.ts: Einer hält die Lampe, der andere läuft. Sterne sieht man nur im Licht.
+## Licht an!: Einer hält die Lampe, der andere läuft. Sterne sieht man nur im Licht.
 
 ## Halbe Breite und Tiefe des Kellers
 const W := 3.1

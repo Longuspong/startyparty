@@ -29,13 +29,13 @@ func scene() -> void:
 		var w := i < 2
 		lawn.m(Bau.box(e * 2 if w else 0.07, 0.09, 0.07 if w else e * 2), "fff3dc", [0, 0, -e, e][i], 0.36, [-e, e, 0, 0][i])
 	lawn.node(self)
+	var pit := Bau.new().m(Bau.torus(0.62, 0.17, 8, 26), "8a5a33", 0, 0.02, 0, {rx = PI / 2}).m(Bau.plate(0.6), "2b1d12", 0, 0.012, 0, {rx = -PI / 2}).mesh()
 	for i in 9:
 		var at := MoleSim.hole(i)
 		var h := Node3D.new()
 		h.position = Vector3(at.x, 0, at.y)
 		add_child(h)
-		var b := Bau.new().m(Bau.torus(0.62, 0.17, 8, 26), "8a5a33", 0, 0.02, 0, {rx = PI / 2})
-		b.m(Bau.plate(0.6), "2b1d12", 0, 0.012, 0, {rx = -PI / 2}).node(h)
+		gather(Kit.add(h, pit, Bau.mat()))
 		holes.append(h)
 	boss = Net.teams[0][0]
 	add_child(hammer)
@@ -45,18 +45,20 @@ func scene() -> void:
 	k.m(Bau.cyl(0.1, 0.1, 2.2, 9), "7a5234", 0, 1.1, 0.4, {rx = -0.35}).node(hammer)
 	shade = blot(0.75, 0.35)
 	hat = tag(boss)
+	var hats := Bau.new().m(Bau.dome(0.42), Bau.SUN).m(Bau.cyl(0.47, 0.47, 0.05, 20), Bau.SUN)
+	var cap := hats.m(Bau.cyl(0.08, 0.08, 0.08, 10), "fff6d0", 0, 0.17, 0.4, {rx = PI / 2, lit = 1.0}).mesh()
+	var star := Bau.one(Bau.star(0.16), Bau.SUN, {lit = 0.6}).mesh()
 	for id: int in ids:
 		if id == boss:
 			continue
 		var g := fig(id, 0.85)
-		var b := Bau.new().m(Bau.dome(0.42), Bau.SUN).m(Bau.cyl(0.47, 0.47, 0.05, 20), Bau.SUN)
-		b.m(Bau.cyl(0.08, 0.08, 0.08, 10), "fff6d0", 0, 0.17, 0.4, {rx = PI / 2, lit = 1.0}).node(g, 0, 1.15)
+		gather(Kit.add(g, cap, Bau.mat(), Vector3(0, 1.15, 0)))
 		var stars := Node3D.new()
 		stars.position.y = 1.5
 		g.add_child(stars)
 		for q in 3:
 			var a := q / 3.0 * TAU
-			Bau.one(Bau.star(0.16), Bau.SUN, {lit = 0.6}).node(stars, sin(a) * 0.5, 0, cos(a) * 0.5)
+			gather(Kit.add(stars, star, Bau.mat(), Vector3(sin(a) * 0.5, 0, cos(a) * 0.5)))
 		var mound := Bau.one(Bau.dome(0.35, 12), "8a5a33").node(self)
 		mound.visible = false
 		g.position.y = -1.4

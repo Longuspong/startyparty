@@ -1,6 +1,6 @@
 class_name StatueSim
 extends Rt
-## Ochs am Berg, Regeln wie src/minigames/rt/statueSim.ts: Schleichen, solange der Ochs wegschaut. Wer sich dann noch bewegt, muss zurück.
+## Ochs am Berg: Schleichen, solange der Ochs wegschaut. Wer sich dann noch bewegt, muss zurück.
 
 const DIST := 19.2
 const MORE := 0.9

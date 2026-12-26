@@ -1,5 +1,5 @@
 class_name Rt
-## Rechenteil eines Echtzeit-Spiels, ohne Bild. Gleiche Regeln wie src/minigames/rt/ in der Web-Version.
+## Rechenteil eines Echtzeit-Spiels, ohne Bild.
 ## Alle Geräte rechnen dasselbe Spiel mit (games/lauf.gd). Darum gilt hier:
 ## - Alles, was sich ändert, steht in Variablen aus Zahlen, Listen und Tabellen, nie als Verweis auf ein anderes Teil
 ## - Zufall nur aus rng
@@ -89,7 +89,7 @@ static func clip(x: float, y: float, most := 1.0) -> Array:
 static func bend(a: float) -> float:
 	return atan2(sin(a), cos(a))
 
-## Rundet wie Math.round in der Web-Version
+## Rundet halbe immer nach oben
 static func r(v: float, k := 1.0) -> float:
 	return floorf(v * k + 0.5) / k
 

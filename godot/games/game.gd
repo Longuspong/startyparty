@@ -13,6 +13,8 @@ var watch := 0
 var figs := {}
 var closing := -1.0
 var time := 0.0
+## Gleiche Teile, die zusammen gezeichnet werden (gather)
+var flock: Schwarm
 
 ## Aufbauen, sobald die Regeln zu sehen sind. Gespielt wird erst, wenn alle „Bereit“ getippt haben
 func build() -> void:
@@ -37,6 +39,10 @@ func points() -> Dictionary:
 	return {}
 func seconds_left(_t: float) -> float:
 	return -1.0
+## Nach jedem Bild, wenn alles an seinem Platz ist
+func gathered() -> void:
+	if flock:
+		flock.frame()
 ## Zahlen für den Bericht
 func extra() -> String:
 	return ""
@@ -57,6 +63,8 @@ func warm(at: Vector3) -> void:
 	add_child(band)
 	for k in 4:
 		band.push(at + Vector3(k * 0.01, 0, 0))
+	if flock:
+		flock.warm = true
 	var ball := Kit.ball(0.002, 8)
 	var bits: Array[Node3D] = [band]
 	for top: bool in [false, true]:
@@ -67,6 +75,15 @@ func warm(at: Vector3) -> void:
 	for b in bits:
 		if is_instance_valid(b):
 			b.queue_free()
+	if flock:
+		flock.warm = false
+
+## Ein Teil von vielen gleichen: wird mit den anderen in einem Rutsch gezeichnet statt einzeln, sonst ändert sich nichts
+func gather(p: MeshInstance3D) -> MeshInstance3D:
+	if not flock:
+		flock = Schwarm.new()
+		add_child(flock)
+	return flock.take(p)
 
 func tint(id: int) -> Color:
 	return Kit.COLORS[Net.players[id].char] if Net.players.has(id) else Color.GRAY
@@ -174,7 +191,7 @@ func burst(at: Vector3, colors: Array, n: int, force: float, size := 0.09, fall 
 	p.emitting = true
 	get_tree().create_timer(sec + 0.6).timeout.connect(p.queue_free)
 
-## Schnipsel nach allen Seiten, Maße wie in der Web-Version (Particles.burst)
+## Schnipsel nach allen Seiten
 func puff(at: Vector3, colors: Array, n := 24, speed := 4.0, fall := 9.0, size := 1.0) -> void:
 	burst(at, colors.map(func(c: Variant) -> Color: return Color(c) if c is String else c), n, speed * 1.15, 0.13 * size, fall, 62.0, 1.7)
 

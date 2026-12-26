@@ -64,7 +64,7 @@ func _arrow(to: Node3D, at: Vector3, dir: Vector3) -> void:
 
 ## Form als Zeichen: leicht gekippt, damit man sie gut erkennt
 func _icon(to: Node3D, i: int, size: float, at: Vector3) -> void:
-	var m := Kit.add(to, shapes[i], Bau.mat(), at)
+	var m := gather(Kit.add(to, shapes[i], Bau.mat(), at))
 	m.scale = Vector3.ONE * size
 	m.rotation = Vector3(0.4 if i == 3 else 0.35, 0.6, 1.0 if i == 3 else 0.0)
 
@@ -208,7 +208,9 @@ func draw(dt: float, t: float) -> void:
 func _show(b: Dictionary, list: Array, dt: float, t: float) -> void:
 	var mine: bool = b.i == mi
 	var seen := {}
-	for c: Dictionary in list:
+	var under := PassSim.covers(list) if mine else PackedByteArray()
+	for n in list.size():
+		var c: Dictionary = list[n]
 		seen[c.id] = true
 		var it: Dictionary = b.items.get(c.id, {})
 		if it.size() and it.shape != c.shape:
@@ -216,7 +218,7 @@ func _show(b: Dictionary, list: Array, dt: float, t: float) -> void:
 			it = {}
 		var at := Vector3(c.x, c.y, c.z)
 		if it.is_empty():
-			var g := Kit.add(b.g, shapes[c.shape % 4], Bau.mat())
+			var g := gather(Kit.add(b.g, shapes[c.shape % 4], Bau.mat()))
 			g.rotation = Vector3(randf() * 6, randf() * 6, randf() * 6)
 			it = {g = g, id = c.id, shape = c.shape, o = Vector3.ZERO, sent = -1, drag = false, covered = false, out = false, fly = 0.0}
 			if c.from:
@@ -234,7 +236,7 @@ func _show(b: Dictionary, list: Array, dt: float, t: float) -> void:
 				Sfx.buzz(15)
 		it.out = c.out
 		it.fly = maxf(0, it.fly - dt)
-		it.covered = mine and PassSim.covered(c, list)
+		it.covered = mine and under[n] == 1
 		if it.sent >= 0:
 			var to := Vector3(-c.x, 0.3, CHUTE_Z - OWN_Z - c.z) if it.sent == 2 else Vector3(5 if it.sent else -5, 1.2, -1.5)
 			it.o += (to - it.o) * minf(1, dt * 9)

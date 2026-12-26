@@ -1,6 +1,6 @@
 class_name PinballSim
 extends Rt
-## Flipper-Trio, Regeln wie src/minigames/rt/pinballSim.ts: Drei teilen sich die Arme und zünden Sterne an, der Einzelne kippt den Tisch.
+## Flipper-Trio: Drei teilen sich die Arme und zünden Sterne an, der Einzelne kippt den Tisch.
 
 const W := 3.05
 const TOP := -6.0

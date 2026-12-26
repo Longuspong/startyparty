@@ -6,6 +6,8 @@ var sim: IceSim
 var stick := -1
 var tap := -1
 var rings: Array = []
+## Solange ein Ring noch hält, ist er ein einziges Teil. Die Stücke erscheinen erst, wenn er knackt
+var whole: Array[MeshInstance3D] = []
 var gone := 0
 var mats: Array[ShaderMaterial] = []
 var marks := {}
@@ -39,14 +41,18 @@ func build() -> void:
 		var n := int(TAU * r / 2.0)
 		var a := rng.randf() * TAU
 		var cuts := []
+		var one := SurfaceTool.new()
 		for i in n:
 			cuts.append(a + (i + rng.randf_range(-0.28, 0.28)) / n * TAU)
 		for i in n:
 			var to: float = cuts[(i + 1) % n] + (TAU if i == n - 1 else 0.0)
 			var g := Kit.add(self, _chunk(inner, r, cuts[i], to, rng), m)
 			g.set_meta("dir", (cuts[i] + to) / 2)
+			g.visible = false
 			parts.append(g)
+			one.append_from(g.mesh, 0, Transform3D.IDENTITY)
 		rings.append(parts)
+		whole.append(Kit.add(self, one.commit(), m))
 		r = inner
 	# Eisberge und Schollen drumherum
 	var white := Kit.shader("ice")
@@ -218,7 +224,8 @@ func frame(dt: float, t: float) -> void:
 	var warn := IceSim.warn(at)
 	for i in mats.size():
 		mats[i].set_shader_parameter("warn", warn if i == step + 1 else 0.0)
-	if step < rings.size():
+	if step < rings.size() and warn > 0:
+		_crack(step)
 		for g: Node3D in rings[step]:
 			g.position.y = 0.025 * sin(time * 38 + float(g.get_meta("dir")) * 7) * warn
 	while gone < step:
@@ -288,7 +295,14 @@ func _place(b: IceSim.Body, dt: float, t: float) -> void:
 	marks[b.id].position = Vector3(p.x, 0.025, p.y)
 	tags[b.id].position = g.position + Vector3(0, 1.7, 0)
 
+func _crack(i: int) -> void:
+	if whole[i].visible:
+		whole[i].visible = false
+		for g: Node3D in rings[i]:
+			g.visible = true
+
 func _break(i: int) -> void:
+	_crack(i)
 	Sfx.play("crack", 0.9)
 	Sfx.buzz(110, 0.7)
 	main.shake = maxf(main.shake, 0.22)

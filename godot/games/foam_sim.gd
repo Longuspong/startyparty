@@ -1,6 +1,6 @@
 class_name FoamSim
 extends Rt
-## Schaumstoff-Duell, Regeln wie src/minigames/rt/foamSim.ts: Stich schlägt offene Deckung, Abwehr schlägt Stich, Finte schlägt Abwehr.
+## Schaumstoff-Duell: Stich schlägt offene Deckung, Abwehr schlägt Stich, Finte schlägt Abwehr.
 
 const STEPS := 4
 const NEED := 2

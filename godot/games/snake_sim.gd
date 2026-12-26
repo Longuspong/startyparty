@@ -1,6 +1,6 @@
 class_name SnakeSim
 extends Rt
-## Nimmersatt, Regeln wie src/minigames/rt/snakeSim.ts: Streusel fressen macht länger. Wer mit dem Kopf gegen eine andere Schlange stößt, platzt.
+## Nimmersatt: Streusel fressen macht länger. Wer mit dem Kopf gegen eine andere Schlange stößt, platzt.
 
 const W := 6.6
 const D := 10.6

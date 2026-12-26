@@ -30,9 +30,11 @@ func build() -> void:
 	Kit.add(self, floor_, Kit.shader("floor"), Vector3(0, -2.4, 0))
 	# Tisch
 	Kit.add(self, Kit.rbox(Vector3(W * 2 + 1.0, 0.7, L * 2 + 1.0), 0.3), Kit.mat(Color("5b3df0"), 0.35), Vector3(0, -0.42, 0))
+	var leg := Kit.cyl(0.24, 0.16, 1.7, 16)
+	var dark := Kit.mat(Color("2a2140"), 0.4)
 	for x: float in [-1, 1]:
 		for z: float in [-1, 1]:
-			Kit.add(self, Kit.cyl(0.24, 0.16, 1.7, 16), Kit.mat(Color("2a2140"), 0.4), Vector3(x * 1.8, -1.6, z * 3.0))
+			gather(Kit.add(self, leg, dark, Vector3(x * 1.8, -1.6, z * 3.0)))
 	var top := PlaneMesh.new()
 	top.size = Vector2(W * 2, L * 2)
 	table = Kit.shader("table")

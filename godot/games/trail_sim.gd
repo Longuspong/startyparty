@@ -1,6 +1,6 @@
 class_name TrailSim
 extends Rt
-## Lichtspur, Regeln wie src/minigames/rt/trailSim.ts: Alle fahren ständig, wer eine Spur oder den Rand berührt, ist raus.
+## Lichtspur: Alle fahren ständig, wer eine Spur oder den Rand berührt, ist raus.
 
 const W := 8.0
 const D := 11.0

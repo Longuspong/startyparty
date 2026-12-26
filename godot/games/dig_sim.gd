@@ -1,6 +1,6 @@
 class_name DigSim
 extends Rt
-## Buddel-Duell, Regeln wie src/minigames/rt/digSim.ts: Jedes Loch zeigt, wie viele Schritte es bis zum Schatz sind. Wer zuerst zwei hat, gewinnt.
+## Buddel-Duell: Jedes Loch zeigt, wie viele Schritte es bis zum Schatz sind. Wer zuerst zwei hat, gewinnt.
 
 const COLS := 5
 const ROWS := 7

@@ -1,6 +1,6 @@
 class_name PaintSim
 extends Rt
-## Schleuderklecks, Regeln wie src/minigames/rt/paintSim.ts: Farbballons auf die Nägel einer Drehscheibe werfen, am Ende zählt die Fläche.
+## Schleuderklecks: Farbballons auf die Nägel einer Drehscheibe werfen, am Ende zählt die Fläche.
 ## Gezielt wird auf eine Stelle der Scheibe, nicht der Wiese. Das Blatt ist ein rundes Raster aus RINGS mal SPOKES Feldern.
 
 const RINGS := 26

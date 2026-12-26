@@ -70,7 +70,7 @@ static func sim_rng(sd: int, salt: String) -> Rng:
 		h = Rng._imul(h ^ salt.unicode_at(i), 16777619)
 	return Rng.new((sd ^ h) & 0xFFFFFFFF)
 
-## Zufall der Bots in Kescher und Parcours: Dort zählt die Web-Version die Zeichen anders zusammen
+## Zufall der Bots in Kescher und Parcours, dort zählen die Zeichen anders zusammen
 static func old_rng(sd: int, salt: String) -> Rng:
 	var h := 7
 	for i in salt.length():

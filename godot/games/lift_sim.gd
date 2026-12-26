@@ -1,6 +1,6 @@
 class_name LiftSim
 extends Rt
-## Kullerlift, Regeln wie src/minigames/rt/liftSim.ts: Jeder hebt ein Ende der Stange, obendrauf rollt die Kugel an den Löchern vorbei zum Stern.
+## Kullerlift: Jeder hebt ein Ende der Stange, obendrauf rollt die Kugel an den Löchern vorbei zum Stern.
 
 const W := 2.3
 const BALL := 0.26

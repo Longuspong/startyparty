@@ -1,6 +1,6 @@
 class_name MemorySim
 extends Rt
-## Memory, Regeln wie src/minigames/rt/memorySim.ts: Neun Paare. Wer eins findet, darf gleich noch einmal.
+## Memory: Neun Paare. Wer eins findet, darf gleich noch einmal.
 
 const COLS := 3
 const ROWS := 6

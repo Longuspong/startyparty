@@ -38,15 +38,15 @@ func scene() -> void:
 	for i in N:
 		var g := Node3D.new()
 		add_child(g)
-		var d := Kit.add(g, body, Bau.mat())
-		var r := Kit.add(g, wave, Bau.mat(), Vector3(0, 0.02, 0))
+		var d := gather(Kit.add(g, body, Bau.mat()))
+		var r := gather(Kit.add(g, wave, Bau.mat(), Vector3(0, 0.02, 0)))
 		ducks.append({g = g, body = d, r = r, up = 1.0, dive = 0, x = 0.0, z = 0.0})
 	var c := Bau.new()
 	for k in 3:
 		c.m(Bau.box(0.17, 0.12, 0.14), "f0b95c", (k - 1) * 0.17, 0, (k % 2) * 0.13, {ry = k, lit = 0.5})
 	var cm := c.mesh()
 	for i in DecoySim.CRUMBS:
-		crumbs.append({g = Kit.add(self, cm, Bau.mat()), x = 99.0, z = 0.0})
+		crumbs.append({g = gather(Kit.add(self, cm, Bau.mat())), x = 99.0, z = 0.0})
 	# Ich als Ente: nur auf dem eigenen Handy zu sehen
 	mine = Kit.ring(0.8, 0.08, Kit.glow(Color.WHITE))
 	add_child(mine)

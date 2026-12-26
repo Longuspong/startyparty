@@ -39,7 +39,10 @@ func scene() -> void:
 		f.position.y = 0.25
 		var line := MultiMesh.new()
 		line.transform_format = MultiMesh.TRANSFORM_3D
-		line.mesh = Kit.rbox(Vector3(1, 0.42, 0.16), 0.02)
+		# Leuchtet ohne Schatten: Runde Kanten sähe man nicht, sie kosten nur
+		var bar := BoxMesh.new()
+		bar.size = Vector3(1, 0.42, 0.16)
+		line.mesh = bar
 		line.instance_count = MOST
 		line.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()

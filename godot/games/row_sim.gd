@@ -1,6 +1,6 @@
 class_name RowSim
 extends Rt
-## Ruder-Rennen, Regeln wie src/minigames/rt/rowSim.ts: Links rudern dreht nach rechts und umgekehrt, zu hastige Schläge ziehen kaum.
+## Ruder-Rennen: Links rudern dreht nach rechts und umgekehrt, zu hastige Schläge ziehen kaum.
 ## Eingabe: x = Zahl der Schläge links, y = rechts (je geteilt durch 100, bei 64 wieder von vorn). Zu zweit im Boot zählt nur x
 
 const LEN := 140.0

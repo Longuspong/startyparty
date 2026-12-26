@@ -1,6 +1,6 @@
 class_name PassSim
 extends Rt
-## Rüber damit!, Regeln wie src/minigames/rt/passSim.ts: Eigene Form nach vorn herausziehen, den Rest in die Kisten der Nachbarn werfen.
+## Rüber damit!: Eigene Form nach vorn herausziehen, den Rest in die Kisten der Nachbarn werfen.
 ## Jedes Teil ist eine Kugel, die Form ist nur Optik.
 
 const W := 1.7
@@ -37,92 +37,162 @@ static func covered(i: Dictionary, all: Array) -> bool:
 			return true
 	return false
 
+## Dasselbe für alle Teile einer Kiste auf einmal
+static func covers(all: Array) -> PackedByteArray:
+	var n := all.size()
+	var xs := PackedFloat64Array()
+	var ys := PackedFloat64Array()
+	var zs := PackedFloat64Array()
+	xs.resize(n)
+	ys.resize(n)
+	zs.resize(n)
+	for i in n:
+		var o: Dictionary = all[i]
+		xs[i] = o.x
+		# Was draußen liegt, verdeckt nichts
+		ys[i] = o.y if not o.out else -INF
+		zs[i] = o.z
+	var out := PackedByteArray()
+	out.resize(n)
+	for i in n:
+		var x := xs[i]
+		var y: float = all[i].y
+		var z := zs[i]
+		for j in n:
+			var dy := ys[j] - y
+			if dy > R * 0.7 and dy < R * 3 and hyp(xs[j] - x, zs[j] - z) < R * 1.3:
+				out[i] = 1
+				break
+	return out
+
 func neighbor(i: int, dir: int) -> int:
 	return (i + (1 if dir else ids.size() - 1)) % ids.size()
 
+## Teile fallen und stapeln sich. Läuft je Kiste 30-mal in der Sekunde, deshalb liegen die Zahlen hier in flachen Listen
 static func slide(items: Array, dt: float) -> void:
 	const SUB := 2
+	const TOUCH := 4 * R * R
+	const NEAR := 2 * R + 0.3
 	var h := dt / SUB
 	var n := items.size()
+	# Lage, Schwung und neue Lage
+	var px := PackedFloat64Array()
+	px.resize(n)
+	var py := px.duplicate()
+	var pz := px.duplicate()
+	var vx := px.duplicate()
+	var vy := px.duplicate()
+	var vz := px.duplicate()
+	var xs := px.duplicate()
+	var ys := px.duplicate()
+	var zs := px.duplicate()
+	var gone := PackedByteArray()
+	gone.resize(n)
+	for i in n:
+		var b: Dictionary = items[i]
+		px[i] = b.x
+		py[i] = b.y
+		pz[i] = b.z
+		vx[i] = b.vx
+		vy[i] = b.vy
+		vz[i] = b.vz
+		gone[i] = 1 if b.out else 0
 	for s in SUB:
-		var xs := PackedFloat64Array()
-		var ys := PackedFloat64Array()
-		var zs := PackedFloat64Array()
 		var on := PackedByteArray()
 		on.resize(n)
 		var inside := PackedInt32Array()
 		for i in n:
-			var b: Dictionary = items[i]
-			b.vy -= G * h
-			xs.append(b.x + b.vx * h)
-			ys.append(b.y + b.vy * h)
-			zs.append(b.z + b.vz * h)
-			if not b.out:
+			vy[i] -= G * h
+			xs[i] = px[i] + vx[i] * h
+			ys[i] = py[i] + vy[i] * h
+			zs[i] = pz[i] + vz[i] * h
+			if not gone[i]:
 				inside.append(i)
 		# Nur Paare, die sich gleich berühren könnten
-		var pairs := PackedInt32Array()
+		var left := PackedInt32Array()
+		var right := PackedInt32Array()
 		for p in inside.size():
 			var i := inside[p]
+			var x := xs[i]
+			var y := ys[i]
+			var z := zs[i]
 			for q in range(p + 1, inside.size()):
 				var j := inside[q]
-				if absf(ys[j] - ys[i]) < 1.5 and absf(xs[j] - xs[i]) < 1.5:
-					pairs.append(i)
-					pairs.append(j)
+				if absf(ys[j] - y) < NEAR and absf(xs[j] - x) < NEAR and absf(zs[j] - z) < NEAR:
+					left.append(i)
+					right.append(j)
+		var pairs := left.size()
 		for it in 6:
-			for p in range(0, pairs.size(), 2):
-				var i := pairs[p]
-				var j := pairs[p + 1]
+			for p in pairs:
+				var i := left[p]
+				var j := right[p]
 				var dx := xs[j] - xs[i]
 				var dy := ys[j] - ys[i]
 				var dz := zs[j] - zs[i]
 				var d2 := dx * dx + dy * dy + dz * dz
-				if d2 >= 4 * R * R:
+				if d2 >= TOUCH:
 					continue
 				var d := sqrt(d2)
 				d = d if d else 0.001
 				var k := (2 * R - d) / d / 2
-				xs[i] -= dx * k
-				ys[i] -= dy * k
-				zs[i] -= dz * k
-				xs[j] += dx * k
-				ys[j] += dy * k
-				zs[j] += dz * k
+				dx *= k
+				dy *= k
+				dz *= k
+				xs[i] -= dx
+				ys[i] -= dy
+				zs[i] -= dz
+				xs[j] += dx
+				ys[j] += dy
+				zs[j] += dz
 				on[i] = 1
 				on[j] = 1
 			for i in inside:
 				# Unterhalb des Rands halten die Wände, darüber kann ein Teil hinausrollen
-				if ys[i] < H:
-					if absf(xs[i]) > W - R:
-						xs[i] += (signf(xs[i]) * (W - R) - xs[i]) * 0.5
-					if absf(zs[i]) > D - R:
-						zs[i] += (signf(zs[i]) * (D - R) - zs[i]) * 0.5
-				if ys[i] < R:
+				var y := ys[i]
+				if y < H:
+					var x := xs[i]
+					if absf(x) > W - R:
+						xs[i] = x + (signf(x) * (W - R) - x) * 0.5
+					var z := zs[i]
+					if absf(z) > D - R:
+						zs[i] = z + (signf(z) * (D - R) - z) * 0.5
+				if y < R:
 					ys[i] = R
 					on[i] = 1
 		for i in n:
-			var b: Dictionary = items[i]
-			var dx: float = xs[i] - b.x
-			var dy: float = ys[i] - b.y
-			var dz: float = zs[i] - b.z
+			var dx := xs[i] - px[i]
+			var dy := ys[i] - py[i]
+			var dz := zs[i] - pz[i]
 			if on[i] and sqrt(dx * dx + dy * dy + dz * dz) < REST:
 				# Fast in Ruhe: liegen lassen, sonst zittert der Stapel
-				b.vx = 0.0
-				b.vy = 0.0
-				b.vz = 0.0
+				vx[i] = 0.0
+				vy[i] = 0.0
+				vz[i] = 0.0
 				continue
-			b.x = xs[i]
-			b.y = ys[i]
-			b.z = zs[i]
+			var x := xs[i]
+			var z := zs[i]
+			px[i] = x
+			py[i] = ys[i]
+			pz[i] = z
 			var f := GRIP if on[i] else 1.0
 			# Beim Auseinanderdrücken darf kein Schwung nach oben entstehen
-			b.vx = clampf(dx / h, -4, 4) * f
-			b.vy = minf(0.4 if on[i] else 3.0, dy / h)
-			b.vz = clampf(dz / h, -4, 4) * f
-			if not b.out and b.y > H * 0.8 and (absf(b.x) > W or absf(b.z) > D):
+			vx[i] = clampf(dx / h, -4, 4) * f
+			vy[i] = minf(0.4 if on[i] else 3.0, dy / h)
+			vz[i] = clampf(dz / h, -4, 4) * f
+			if not gone[i] and ys[i] > H * 0.8 and (absf(x) > W or absf(z) > D):
 				# Über den Rand: verloren
-				b.out = true
-				b.vx += signf(b.x) * 1.6 if absf(b.x) > W else 0.0
-				b.vz += signf(b.z) * 1.6 if absf(b.z) > D else 0.0
+				gone[i] = 1
+				vx[i] += signf(x) * 1.6 if absf(x) > W else 0.0
+				vz[i] += signf(z) * 1.6 if absf(z) > D else 0.0
+	for i in n:
+		var b: Dictionary = items[i]
+		b.x = px[i]
+		b.y = py[i]
+		b.z = pz[i]
+		b.vx = vx[i]
+		b.vy = vy[i]
+		b.vz = vz[i]
+		b.out = gone[i] == 1
 
 func _add(i: int, shape: int, from: int) -> void:
 	var p: Dictionary = ps[i]
@@ -189,8 +259,10 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 			_add(i, _draw(i), 0)
 		slide(p.items, dt)
 		p.items = p.items.filter(func(b: Dictionary) -> bool: return b.y > -3)
-		for b: Dictionary in p.items:
-			b.cov = b.cov + dt if covered(b, p.items) else 0.0
+		var under := covers(p.items)
+		for k in under.size():
+			var b: Dictionary = p.items[k]
+			b.cov = b.cov + dt if under[k] else 0.0
 	# Reihenfolge wechselt, damit bei gleichzeitigen Aktionen niemand immer zuerst drankommt
 	var n := ids.size()
 	var first := int(ms / 33) % n

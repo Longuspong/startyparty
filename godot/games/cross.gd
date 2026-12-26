@@ -344,12 +344,14 @@ func scene() -> void:
 	var water := Kit.shader("wasser")
 	water.set_shader_parameter("tief", Color("2288b4"))
 	water.set_shader_parameter("flach", Color("3fb4d6"))
+	var stream := PlaneMesh.new()
+	stream.size = Vector2(W, 1)
 	for i in rows.size():
 		var row: Dictionary = rows[i]
 		if row.kind == "river":
-			var p := PlaneMesh.new()
-			p.size = Vector2(W, 1)
-			Kit.add(self, p, water, Vector3(0, -0.2, -i)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var p := Kit.add(self, stream, water, Vector3(0, -0.2, -i))
+			p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			gather(p)
 		elif row.kind == "road":
 			b.m(Bau.box(W, 0.4, 1), "565268", 0, -0.21, -i)
 			if rows[i + 1].kind == "road":
@@ -394,7 +396,7 @@ func scene() -> void:
 			var key := "%s %d %d %s" % [col, m.len, way, m.off >= 0] if rows[i].kind == "road" else "%d %s" % [m.len, m.off >= 0]
 			if not kept.has(key):
 				kept[key] = (_car(m.len, way, col) if rows[i].kind == "road" else _boat(m.len, m.off >= 0)).mesh()
-			boats.append([rows[i], m, Kit.add(self, kept[key], Bau.mat(), Vector3(0, 0 if rows[i].kind == "road" else -0.12, -i))])
+			boats.append([rows[i], m, gather(Kit.add(self, kept[key], Bau.mat(), Vector3(0, 0 if rows[i].kind == "road" else -0.12, -i)))])
 	var id := _shown()
 	body = Node3D.new()
 	add_child(body)

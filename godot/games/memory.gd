@@ -47,17 +47,18 @@ func scene() -> void:
 	var back := Bau.new().m(Bau.rbox(W, 0.09, D, 0.04), Bau.VIOLET, 0, 0.03, 0, {lit = 0.15}).m(Bau.rbox(W - 0.22, 0.02, D - 0.22, 0.01), "b583ee", 0, 0.075, 0, {lit = 0.15}).m(Bau.star(0.36, 0.5, 0.03), Bau.SUN, 0, 0.085, 0, {rx = -PI / 2, lit = 0.35}).m(Bau.rbox(W, 0.05, D, 0.02), "ffffff", 0, -0.025).mesh()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(W - 0.14, D - 0.14)
+	var plate := SIDE.map(func(c: Variant) -> Mesh: return Bau.one(Bau.rbox(W * 0.98, 0.05, D * 0.98, 0.02), c, {lit = 0.25}).mesh())
 	for i in MemorySim.PAIRS * 2:
 		var g := Node3D.new()
 		add_child(g)
 		var flip := Node3D.new()
 		g.add_child(flip)
-		Kit.add(flip, back, Bau.mat())
+		gather(Kit.add(flip, back, Bau.mat()))
 		# Die Bildseite zeigt nach unten, bis die Karte umgedreht ist
 		var pic := Kit.add(flip, plane, pics[0], Vector3(0, -0.055, 0), Vector3(0, 0, PI))
 		var plates := []
 		for k in 2:
-			var p := Bau.one(Bau.rbox(W * 0.98, 0.05, D * 0.98, 0.02), SIDE[k], {lit = 0.25}).node(g, 0, 0.03)
+			var p := gather(Kit.add(g, plate[k], Bau.mat(), Vector3(0, 0.03, 0)))
 			p.visible = false
 			plates.append(p)
 		cards.append({g = g, flip = flip, pic = pic, plates = plates, open = 0.0, face = -1, owner = -1, small = 0.0, hot = 0.0, at = Vector3.ZERO})
@@ -98,6 +99,7 @@ func draw(dt: float, t: float) -> void:
 		if face >= 0 and k.open < 0.02 and t > 0:
 			Sfx.play("step")
 		k.open = clampf(k.open + (dt if face >= 0 else -dt) * 4.5, 0, 1)
+		k.pic.visible = k.open > 0
 		var e := smoothstep(0, 1, k.open)
 		if owner >= 0 and k.owner < 0:
 			puff(k.at + Vector3(0, 0.4, 0), [Kit.SUN, Color.WHITE, SIDE[owner]], 14, 3, 7)

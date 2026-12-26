@@ -1,6 +1,6 @@
 class_name FrostSim
 extends Rt
-## Frostjagd, Regeln wie src/minigames/rt/frostSim.ts: Einer friert ein, die anderen tauen sich gegenseitig wieder auf.
+## Frostjagd: Einer friert ein, die anderen tauen sich gegenseitig wieder auf.
 
 const ARENA := 7.5
 const R := 0.42

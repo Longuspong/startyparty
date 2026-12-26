@@ -1,6 +1,6 @@
 class_name ChestsSim
 extends Rt
-## Schatztruhen, Regeln wie src/minigames/rt/chestSim.ts: Jeder wählt heimlich eine Truhe. Wer allein dort steht, bekommt die Münzen.
+## Schatztruhen: Jeder wählt heimlich eine Truhe. Wer allein dort steht, bekommt die Münzen.
 
 const MOST := 5
 const SAME := 0.25

@@ -9,6 +9,7 @@ const LIFTED := 0.36
 const WORDS := [["Perfekt!", "ffd166"], ["Gut!", "8fe388"], ["Etwas früh", "ffffff"], ["Etwas spät", "ffffff"], ["Zu früh!", "ff5a7d"], ["Zu spät!", "ff5a7d"], ["Verpasst!", "ff5a7d"]]
 var mine := -1
 var side := -1
+var star: Mesh
 var wips: Array = []
 var heights: Array[float] = []
 var view := 7.0
@@ -46,11 +47,12 @@ func _wip(k: int) -> Dictionary:
 	Bau.one(Bau.cone(0.5, 0.75, 4), "8a5a34", {ry = PI / 4}).node(g, 0, 0.37)
 	var board := Bau.new().m(Bau.rbox(2.8, 0.16, 0.8, 0.06), c, 0, 0, 0, {lit = 0.25}).m(Bau.rbox(0.6, 0.1, 0.82, 0.03), "ffffff", -ARM, 0.05).m(Bau.rbox(0.6, 0.1, 0.82, 0.03), "ffffff", ARM, 0.05).node(g, 0, MID - 0.08)
 	var cols := []
-	var star := Bau.one(Bau.star(0.4, 0.5, 0.12), "ffc928", {lit = 0.5}).mesh()
+	if not star:
+		star = Bau.one(Bau.star(0.4, 0.5, 0.12), "ffc928", {lit = 0.5}).mesh()
 	for i in 2:
 		var l := []
 		for h in heights:
-			l.append(Kit.add(g, star, Bau.mat(), Vector3(ARM if i else -ARM, h + MID + LIFTED + 0.7, 0)))
+			l.append(gather(Kit.add(g, star, Bau.mat(), Vector3(ARM if i else -ARM, h + MID + LIFTED + 0.7, 0))))
 		cols.append(l)
 	# Der Ring schließt sich genau zur Landung
 	var am := Kit.glow(Color(1, 1, 1, 0.95), false, true)

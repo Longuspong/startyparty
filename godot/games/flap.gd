@@ -151,16 +151,16 @@ func scene() -> void:
 		b.m(Bau.cyl(HALF - 0.02, HALF - 0.02, 0.72, 22), Color.WHITE if i % 2 == 0 else Bau.PINK, 0, -0.78 - i * 0.72, 0, {lit = 0.2})
 	var pole := b.mesh()
 	for g: Dictionary in course:
-		var lo := Kit.add(track, pole, Bau.mat(), Vector3(g.x, 0, 0))
-		var hi := Kit.add(track, pole, Bau.mat(), Vector3(g.x, 0, 0), Vector3(PI, 0, 0))
+		var lo := gather(Kit.add(track, pole, Bau.mat(), Vector3(g.x, 0, 0)))
+		var hi := gather(Kit.add(track, pole, Bau.mat(), Vector3(g.x, 0, 0), Vector3(PI, 0, 0)))
 		gates.append({g = g, lo = lo, hi = hi, past = false})
 	# Blumen vorn, Bäume weiter hinten: So sieht man das Tempo
 	var bits := [Bau.new().m(Bau.cone(0.12, 0.5, 6), Bau.GREEN, 0, 0.2).m(Bau.ico(0.16, 2), "ffffff", 0, 0.5, 0, {lit = 0.3}).mesh(), Bau.new().m(Bau.cone(0.12, 0.5, 6), Bau.GREEN, 0, 0.2).m(Bau.ico(0.16, 2), Bau.SUN, 0, 0.5, 0, {lit = 0.3}).mesh(), Bau.new().m(Bau.cone(0.14, 0.45, 5), "5cb85c", -0.12, 0.2, 0, {rz = 0.25}).m(Bau.cone(0.14, 0.6, 5), "6cc864", 0.1, 0.28, 0, {rz = -0.15}).mesh()]
 	for i in 22:
-		near.append([Kit.add(self, bits[2 if i % 4 else 1 if i % 8 == 0 else 0], Bau.mat(), Vector3(0, 0, 1.1 + ((i * 7) % 5) * 0.42)), i / 22.0 * 28, 1.0])
+		near.append([gather(Kit.add(self, bits[2 if i % 4 else 1 if i % 8 == 0 else 0], Bau.mat(), Vector3(0, 0, 1.1 + ((i * 7) % 5) * 0.42))), i / 22.0 * 28, 1.0])
 	var woods := [Bau.tree(Color("5bb75b")).mesh(), Bau.tree(Color("3f9d56")).mesh()]
 	for i in 7:
-		var o := Kit.add(self, woods[i % 2], Bau.mat(), Vector3(0, 0, -2.6 - (i % 3) * 0.5))
+		var o := gather(Kit.add(self, woods[i % 2], Bau.mat(), Vector3(0, 0, -2.6 - (i % 3) * 0.5)))
 		o.scale = Vector3.ONE * (1.1 + (i % 3) * 0.2)
 		near.append([o, i / 7.0 * 28 + i % 3, 0.55])
 	var wing := Bau.new()

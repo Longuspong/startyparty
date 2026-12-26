@@ -1,6 +1,6 @@
 class_name SeesawSim
 extends Rt
-## Wippenflug, Regeln wie src/minigames/rt/seesawSim.ts: Bei jeder Landung tippen beide im selben Moment. Je genauer, desto höher der nächste Flug.
+## Wippenflug: Bei jeder Landung tippen beide im selben Moment. Je genauer, desto höher der nächste Flug.
 
 const G := 11.0
 const FIRST := 2.6

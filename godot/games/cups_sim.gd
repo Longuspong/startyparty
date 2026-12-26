@@ -1,6 +1,6 @@
 class_name CupsSim
 extends Rt
-## Hütchenspieler, Regeln wie src/minigames/rt/cupsSim.ts: Einer vertauscht die Hüte, der andere verfolgt den Stern. Danach wird getauscht.
+## Hütchenspieler: Einer vertauscht die Hüte, der andere verfolgt den Stern. Danach wird getauscht.
 
 const ROUNDS := 3
 const EXTRA := 2

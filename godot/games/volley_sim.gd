@@ -1,6 +1,6 @@
 class_name VolleySim
 extends Rt
-## Strandball, Regeln wie src/minigames/rt/volleySim.ts: Man läuft nur hin und her, geköpft wird von allein. Spieler 0 steht links.
+## Strandball: Man läuft nur hin und her, geköpft wird von allein. Spieler 0 steht links.
 
 const W := 3.3
 const NET := 2.35

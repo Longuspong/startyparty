@@ -1,6 +1,6 @@
 class_name MoleSim
 extends Rt
-## Maulwurf-Jagd, Regeln wie src/minigames/rt/moleSim.ts: Oben sammeln die Maulwürfe Konfetti, der Hammer haut mit kurzer Vorwarnung zu.
+## Maulwurf-Jagd: Oben sammeln die Maulwürfe Konfetti, der Hammer haut mit kurzer Vorwarnung zu.
 
 const GAP := 2.3
 const WINDUP := 0.46

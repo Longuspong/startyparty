@@ -1,5 +1,5 @@
 extends Game
-## Kreiselwurf: fünf Bahnen hintereinander. Gerechnet wird in disc_sim.gd, gleich wie in der Web-Version.
+## Kreiselwurf: fünf Bahnen hintereinander. Gerechnet wird in disc_sim.gd.
 
 const LOOK: Array[Color] = [Color("3a9bff"), Color("ef476f")]
 const LEASH := 0.7
@@ -115,6 +115,10 @@ func _dot(r: float) -> MeshInstance3D:
 	d.visible = false
 	return d
 
+## Die Stücke der Ketten an den Körben werden zusammen gezeichnet
+var link: Mesh
+var steel: Material
+
 func _lane(k: int, leaf: ShaderMaterial, rng: RandomNumberGenerator) -> Dictionary:
 	var L: Dictionary = lanes[k]
 	var root := Node3D.new()
@@ -124,7 +128,9 @@ func _lane(k: int, leaf: ShaderMaterial, rng: RandomNumberGenerator) -> Dictiona
 	g.position = Vector3(L.basket[0], 0, L.basket[1])
 	root.add_child(g)
 	var gold := Kit.mat(GOLD, 0.35)
-	var steel := Kit.mat(Color("c9cede"), 0.3, 0.7)
+	if not link:
+		link = Kit.cyl(0.018, 0.018, 0.86, 6)
+		steel = Kit.mat(Color("c9cede"), 0.3, 0.7)
 	Kit.add(g, Kit.cyl(0.08, 0.08, 1.75, 14), Kit.mat(Color("5d566b"), 0.5), Vector3(0, 0.87, 0))
 	Kit.add(g, Kit.cyl(0.92, 0.7, 0.38, 32), gold, Vector3(0, 0.62, 0))
 	Kit.add(g, Kit.cyl(0.8, 0.8, 0.03, 32), Kit.mat(Color("fff6e4"), 0.7), Vector3(0, 0.815, 0))
@@ -141,7 +147,7 @@ func _lane(k: int, leaf: ShaderMaterial, rng: RandomNumberGenerator) -> Dictiona
 		c.position = Vector3(sin(a) * 0.48, 1.6, cos(a) * 0.48)
 		c.rotation.y = a
 		g.add_child(c)
-		Kit.add(c, Kit.cyl(0.018, 0.018, 0.86, 6), steel, Vector3(0, -0.4, -0.16), Vector3(0.4, 0, 0))
+		gather(Kit.add(c, link, steel, Vector3(0, -0.4, -0.16), Vector3(0.4, 0, 0)))
 		chains.append(c)
 	var spot := Kit.ring(DiscSim.BASKET + 0.14, 0.05, Kit.glow(Color(1, 1, 1, 0.85)))
 	spot.position.y = 0.04

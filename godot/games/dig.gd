@@ -33,8 +33,8 @@ func scene() -> void:
 	for c in DigSim.N:
 		var g := Node3D.new()
 		add_child(g)
-		var top := Kit.add(g, tops[(c % DigSim.COLS + c / DigSim.COLS + 1) % 2], Bau.mat(), Vector3(0, 0.2, 0))
-		var h := Kit.add(g, hole, Bau.mat())
+		var top := gather(Kit.add(g, tops[(c % DigSim.COLS + c / DigSim.COLS + 1) % 2], Bau.mat(), Vector3(0, 0.2, 0)))
+		var h := gather(Kit.add(g, hole, Bau.mat()))
 		h.visible = false
 		var rims := []
 		for k in 2:
@@ -43,7 +43,7 @@ func scene() -> void:
 			r.visible = false
 			g.add_child(r)
 			rims.append(r)
-		var hint := Kit.add(g, plane, hint_mat, Vector3(0, 0.325, 0))
+		var hint := gather(Kit.add(g, plane, hint_mat, Vector3(0, 0.325, 0)))
 		hint.visible = false
 		var num := name_tag("", 0.0165)
 		num.visible = false

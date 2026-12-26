@@ -1,6 +1,6 @@
 class_name DecoySim
 extends Rt
-## Falsche Ente, Regeln wie src/minigames/rt/decoySim.ts: Eine Ente ist unecht und futtert heimlich Krümel, die anderen werfen Kescher.
+## Falsche Ente: Eine Ente ist unecht und futtert heimlich Krümel, die anderen werfen Kescher.
 
 const RX := 3.4
 const RZ := 6.0

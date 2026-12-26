@@ -1,5 +1,5 @@
 class_name DiscSim
-## Kreiselwurf ohne Bild, eins zu eins aus der Web-Version (src/minigames/sims/disc.ts): gleicher Startwert, gleiche Bahnen, gleicher Flug.
+## Kreiselwurf ohne Bild: gleicher Startwert, gleiche Bahnen, gleicher Flug.
 ## Alles in einfachen Kommazahlen statt Vector2, damit wirklich dasselbe herauskommt.
 
 const TIME := 80.0

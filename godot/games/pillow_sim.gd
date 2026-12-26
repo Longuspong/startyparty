@@ -1,6 +1,6 @@
 class_name PillowSim
 extends Rt
-## Kissen-Kanone, Regeln wie src/minigames/rt/pillowSim.ts: tiefes Kissen = springen, hohes = ducken, zwei Herzen je Kopf.
+## Kissen-Kanone: tiefes Kissen = springen, hohes = ducken, zwei Herzen je Kopf.
 
 const CANNON_X := 3.9
 const SPAWN_X := 3.2

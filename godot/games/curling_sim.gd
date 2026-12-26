@@ -1,6 +1,6 @@
 class_name CurlingSim
 extends Rt
-## Eisstock, Regeln wie src/minigames/rt/curlingSim.ts: Alle schießen reihum, gezählt wird, wenn alle Steine liegen. Wer hinten liegt, schießt zuletzt.
+## Eisstock: Alle schießen reihum, gezählt wird, wenn alle Steine liegen. Wer hinten liegt, schießt zuletzt.
 
 const W := 2.4
 const L := 7.0

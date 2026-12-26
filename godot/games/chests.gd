@@ -26,23 +26,25 @@ func scene() -> void:
 	pos = LAYOUT[clampi(ids.size(), 2, 4)]
 	var lit := {lit = 0.25}
 	var coin := Bau.new().m(Bau.cyl(0.19, 0.19, 0.07, 18), "ffc93c", 0, 0, 0, lit).m(Bau.cyl(0.12, 0.12, 0.075, 14), "ffe79a", 0, 0, 0, lit).mesh()
+	var b := Bau.new().m(Bau.rbox(1.5, 0.7, 1, 0.06), "a8643a", 0, 0.35).m(Bau.box(1.34, 0.06, 0.86), "4a2a18", 0, 0.69)
+	var l := Bau.new().m(Bau.rbox(1.54, 0.34, 1.04, 0.1), "8a4d29", 0, 0.17, 0.5).m(Bau.rbox(0.26, 0.3, 0.1, 0.03), Bau.SUN, 0, 0.02, 1.05)
+	for x: float in [-0.5, 0.5]:
+		b.m(Bau.box(0.14, 0.72, 1.04), Bau.SUN, x, 0.35)
+		l.m(Bau.rbox(0.14, 0.36, 1.08, 0.05), Bau.SUN, x, 0.17, 0.5)
+	var low := b.mesh()
+	var top := l.mesh()
 	for p: Array in pos:
 		var g := Node3D.new()
 		g.position = Vector3(p[0], 0, p[1])
 		add_child(g)
-		var b := Bau.new().m(Bau.rbox(1.5, 0.7, 1, 0.06), "a8643a", 0, 0.35).m(Bau.box(1.34, 0.06, 0.86), "4a2a18", 0, 0.69)
-		var l := Bau.new().m(Bau.rbox(1.54, 0.34, 1.04, 0.1), "8a4d29", 0, 0.17, 0.5).m(Bau.rbox(0.26, 0.3, 0.1, 0.03), Bau.SUN, 0, 0.02, 1.05)
-		for x: float in [-0.5, 0.5]:
-			b.m(Bau.box(0.14, 0.72, 1.04), Bau.SUN, x, 0.35)
-			l.m(Bau.rbox(0.14, 0.36, 1.08, 0.05), Bau.SUN, x, 0.17, 0.5)
-		b.node(g)
-		var lid := l.node(g, 0, 0.7, -0.5)
+		gather(Kit.add(g, low, Bau.mat()))
+		var lid := gather(Kit.add(g, top, Bau.mat(), Vector3(0, 0.7, -0.5)))
 		var ring := Kit.ring(1.24, 0.16, Kit.glow(Bau.GREEN))
 		ring.position = Vector3(p[0], 0.02, p[1])
 		add_child(ring)
 		var coins: Array[Node3D] = []
 		for k in ChestsSim.MOST:
-			coins.append(Kit.add(self, coin, Bau.mat()))
+			coins.append(gather(Kit.add(self, coin, Bau.mat())))
 		boxes.append({g = g, lid = lid, ring = ring, coins = coins, open = 0.0})
 	for i in ids.size():
 		var id: int = ids[i]
