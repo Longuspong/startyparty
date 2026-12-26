@@ -1,5 +1,5 @@
 class_name SpieleTest
-## Rechnet die Runden aus test/spiele.json nach: Jedes Echtzeit-Spiel muss sich genau wie in der Web-Version entwickeln.
+## Rechnet die Runden aus test/spiele.json nach: Jedes Echtzeit-Spiel muss sich genau wie festgehalten entwickeln (ursprünglich aus der Web-Version).
 
 ## Runden zum Nachrechnen. only: ein Spiel, oder „1/4“ = das zweite Viertel der Spiele
 static func _list(file: String, only: String) -> Array:
@@ -14,9 +14,10 @@ static func _list(file: String, only: String) -> Array:
 			names.append(g.game)
 	return all.filter(func(g: Dictionary) -> bool: return names.find(g.game) % int(only.get_slice("/", 1)) == int(only.get_slice("/", 0)))
 
-static func run(ok: Callable, only := "", file := "res://test/spiele.json") -> void:
+static func run(ok: Callable, only := "", file := "res://test/spiele.json", fresh := false) -> void:
 	var seen := {}
-	for g: Dictionary in _list(file, only):
+	var all := _list(file, only)
+	for g: Dictionary in all:
 		if not (load("res://games/%s_sim.gd" % g.game) as GDScript).can_instantiate():
 			ok.call(false, "%s lädt nicht" % g.game)
 			continue
@@ -36,10 +37,10 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json") -> v
 		for id: int in ids:
 			inp[id] = [0.0, 0.0, false]
 		var name_ := "%s (Startwert %d, %d Spieler)" % [g.game, g.seed, ids.size()]
-		var worst := 0.0
+		if fresh:
+			_record(g, load("res://games/%s_sim.gd" % g.game).new(teams, int(g.seed), diffs, float(g.dur)), inp.duplicate(true), bots)
 		var bad := _far(_web(sim), g.snaps[0])
 		var at := 0
-		var dense: bool = g.snaps.size() > 400
 		if bad.size():
 			ok.call(false, "%s: Anfang %s" % [name_, bad])
 			continue
@@ -57,7 +58,7 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json") -> v
 				if not seen.has(g.game):
 					seen[g.game] = [raw.size(), 0, 0.0]
 				seen[g.game][0] = maxi(seen[g.game][0], raw.size())
-			if (dense and k < 1800) or (not dense and k % 45 == 0):
+			if k % 45 == 0:
 				bad = _far(_web(sim), g.snaps[n])
 				n += 1
 				if bad.size():
@@ -78,9 +79,33 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json") -> v
 			seen[g.game][1] += 1
 			seen[g.game][2] += (Time.get_ticks_usec() - t0) / 1000.0 / g.steps
 	for k: String in seen:
-		print("%s: %d Runden wie in der Web-Version, Stand %d Byte, %.2f ms je Schritt" % [k, seen[k][1], seen[k][0], seen[k][2] / maxf(1, seen[k][1])])
+		print("%s: %d Runden wie festgehalten, Stand %d Byte, %.2f ms je Schritt" % [k, seen[k][1], seen[k][0], seen[k][2] / maxf(1, seen[k][1])])
+	if fresh:
+		preload("res://test/sims.gd").save(file, all)
 
-## Manche Spiele packt die Web-Version für das Netz zusammen. Hier dasselbe, damit man vergleichen kann
+## Dieselben Eingaben noch einmal spielen und festhalten, was herauskommt
+static func _record(g: Dictionary, sim: Rt, inp: Dictionary, bots: Dictionary) -> void:
+	var keep := func() -> Array:
+		var a := _web(sim)
+		var cut := func(v: Variant) -> Variant: return snappedf(v, 0.00001) if v is float else int(v)
+		return [a.p.keys().map(func(id: int) -> Array: return [id] + a.p[id].map(cut)), a.w.map(cut)]
+	g.snaps = [keep.call()]
+	var j := 0
+	var k := 0
+	while not sim.done() and k < 6000:
+		k += 1
+		while j < g.log.size() and g.log[j][0] == k:
+			inp[int(g.log[j][1])] = [float(g.log[j][2]), float(g.log[j][3]), g.log[j][4] == 1.0]
+			j += 1
+		sim.step(1.0 / 30, inp, bots)
+		if k % 45 == 0:
+			g.snaps.append(keep.call())
+	g.snaps.append(keep.call())
+	g.steps = k
+	var sc := sim.scores()
+	g.scores = sim.ids.map(func(id: int) -> float: return sc.get(id, 0))
+
+## Manche Spiele hat die Web-Version für das Netz zusammengepackt. So stehen sie auch in der Datei
 static func _web(sim: Rt) -> Dictionary:
 	var a := sim.snap()
 	if sim is PassSim:

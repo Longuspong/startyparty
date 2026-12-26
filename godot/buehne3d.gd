@@ -94,7 +94,7 @@ const MOODS := {
 	wiese = [Color("4aa9ec"), Color("cdeefb"), 0.5, 1.12, Color("fff1d6"), Color("cfeefa")],
 }
 
-## Welten der übrigen Minispiele: Farben kommen so auf den Schirm, wie sie angegeben sind (wie in der Web-Version).
+## Welten der übrigen Minispiele: Farben kommen so auf den Schirm, wie sie angegeben sind.
 ## Himmel oben, Himmel unten, Umgebungslicht, Sonnenfarbe, Dunst, Helligkeit
 const WORLDS := {
 	wiese = [Color("4aa9ec"), Color("cdeefb"), Color("eaf4ff"), Color("fff3dc"), Color("cfeefa"), 1.0],

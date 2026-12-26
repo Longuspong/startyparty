@@ -3,7 +3,7 @@ extends RefCounted
 ## Ablauf einer ganzen Partie auf dem Gerät des Gastgebers: Runden, Felder, Laden, Streiche, Minispiele, Finale.
 ## Kennt weder Bild noch Netz. s ist der Spielstand (lauter einfache Werte, so geht er übers Netz und in den Speicher),
 ## s.phase sagt, was gerade passiert. Eingaben kommen über dispatch(), die Zeit über advance().
-## Vorbild ist src/core/engine.ts, test/regeln.gd spielt dieselben Partien nach.
+## test/regeln.gd spielt festgehaltene Partien nach.
 
 ## Der Spielstand hat sich geändert
 signal changed

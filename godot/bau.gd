@@ -1,5 +1,5 @@
 class_name Bau
-## Baukasten wie src/three/kit.ts in der Web-Version: ein Aufruf pro Teil, am Ende wird alles zusammen ein Netz.
+## Baukasten: ein Aufruf pro Teil, am Ende wird alles zusammen ein Netz.
 ## Jede Ecke trägt ihre Farbe und (alpha), wie stark sie von selbst leuchtet. Gezeichnet mit shader/bunt.gdshader.
 
 const INK := Color("1d1b26")
@@ -18,7 +18,7 @@ var ix := PackedInt32Array()
 
 static var _geo := {}
 
-## Teil dazu. o: rx, ry, rz (Drehung wie in three.js), sx, sy, sz, lit (eigenes Leuchten 0..1). geo kommt aus box(), cyl() …
+## Teil dazu. o: rx, ry, rz (gedreht wird erst um x, dann y, dann z), sx, sy, sz, lit (eigenes Leuchten 0..1). geo kommt aus box(), cyl() …
 func m(geo: Array, c: Variant, x := 0.0, y := 0.0, z := 0.0, o := {}) -> Bau:
 	var b := Basis.from_euler(Vector3(o.get("rx", 0.0), o.get("ry", 0.0), o.get("rz", 0.0)), EULER_ORDER_XYZ).scaled_local(Vector3(o.get("sx", 1.0), o.get("sy", 1.0), o.get("sz", 1.0)))
 	var col := Color(c) if c is String else c as Color
@@ -92,7 +92,7 @@ static func own(c := Color.WHITE) -> ShaderMaterial:
 static func one(geo: Array, c: Variant, o := {}) -> Bau:
 	return Bau.new().m(geo, c, 0, 0, 0, o)
 
-## Drehung wie in three.js (erst x, dann y, dann z)
+## Drehung erst um x, dann y, dann z
 static func turn(n: Node3D, rx: float, ry := 0.0, rz := 0.0) -> void:
 	var s := n.scale
 	n.basis = Basis.from_euler(Vector3(rx, ry, rz), EULER_ORDER_XYZ).scaled_local(s)

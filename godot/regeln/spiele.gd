@@ -40,7 +40,7 @@ static func by_id(id: String) -> Dictionary:
 static func script_of(id: String) -> GDScript:
 	return load("res://games/%s.gd" % id)
 
-## Ergebnis als Text, wie fmtScore und fmt in src/minigames/defs.ts
+## Ergebnis als Text
 static func text_of(m: Dictionary, x: Variant) -> String:
 	if x == null:
 		return "–"

@@ -262,7 +262,7 @@ func _talk() -> void:
 	if _said >= _text.length():
 		finish()
 
-# ---------- Drehbuch (regeln/texte.json, kommt aus der Web-Version) ----------
+# ---------- Drehbuch (regeln/texte.json) ----------
 
 static func texts() -> Dictionary:
 	if not _texts.size():

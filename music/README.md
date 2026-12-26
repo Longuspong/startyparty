@@ -4,17 +4,17 @@
 
 | Wo | Song | Datei |
 |---|---|---|
-| Startbildschirm und Menüs | „Eine Runde noch!“ mit Live-Band, ohne Gesang | `src/audio/start.mp3` |
-| Lobby | Mittelteil der BeepBox-Fassung als Schleife | `src/audio/lobby.mp3` |
+| Startbildschirm und Menüs | „Eine Runde noch!“ mit Live-Band, ohne Gesang | `godot/ton/start.mp3` |
+| Lobby | Mittelteil der BeepBox-Fassung als Schleife | `godot/ton/lobby.mp3` |
 
 Das Spiel spielt fertige MP3s ab, damit nicht jedes Handy den Song selbst berechnen muss. Die Lobby-Schleife kommt direkt aus BeepBox. Nach einer Änderung am Song neu erzeugen (braucht ffmpeg):
 
 ```bash
 npm i --no-save beepbox@4.2.0
-node music/export.mjs music/startyparty-theme-eine-runde-noch-mittelteil.json src/audio/lobby.mp3
+node music/export.mjs music/startyparty-theme-eine-runde-noch-mittelteil.json godot/ton/lobby.mp3
 ```
 
-Das Skript lässt die Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR`, `intro` und `bars` in `src/ui/music.ts` stimmen.
+Das Skript lässt die Datei gut zwei Takte über das Ende hinauslaufen. Dort klingt alles wie am Anfang der Schleife, deshalb ist der Sprung zurück nicht zu hören. Ändern sich Tempo oder Länge, müssen auch `BAR` und `SONGS` in `godot/sfx.gd` stimmen.
 
 ### Live-Fassung für den Startbildschirm
 

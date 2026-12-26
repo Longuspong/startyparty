@@ -1,7 +1,7 @@
 class_name Welt
 extends Node3D
 ## Ein Spielbrett als Landschaft: Boden, Meer, Deko, Felder, dazu Wolken, Boote und im Finale der Abend.
-## Die Netze kommen aus der Web-Version (werkzeug/modelle.mjs), Bewegung und Licht entstehen hier.
+## Die Netze liegen fertig in art/welt/, Bewegung und Licht entstehen hier.
 
 const PLATEAU := 0.4
 const DIR := "res://art/welt/"
@@ -60,7 +60,7 @@ func spot(i: int) -> Vector3:
 func ground(x: float, z: float) -> float:
 	return PLATEAU + 0.3 + Brett.level_at(b, x, z)
 
-## Abstand zum Ufer wie in der Web-Version: unter 1 Land, darüber Wasser
+## Abstand zum Ufer: unter 1 Land, darüber Wasser
 func shore(x: float, z: float) -> float:
 	var u := Vector2(x, z) / float(info.wide) + Vector2(0.5, 0.5)
 	if u.x < 0 or u.y < 0 or u.x >= 1 or u.y >= 1:

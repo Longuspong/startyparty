@@ -1,5 +1,6 @@
 extends Node
-## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | bots | lauf
+## Prüfung ohne Bild und ohne echtes Netz: zwei Handys mit gedachter Verzögerung. -- laden | hockey | ice | disc | buch | regeln | spiele | bots | lauf | bretter
+## Mit „neu“ schreibt Godot die Vergleichszahlen selbst neu (test/*.json). Nur, wenn sich Regeln mit Absicht geändert haben
 
 class Wire:
 	var delay := 0.0
@@ -36,7 +37,15 @@ func _ready() -> void:
 	if what in ["ice", "alle"]:
 		_ice()
 	if what in ["disc", "alle"]:
-		_disc(a[1] if a.size() > 1 else "")
+		_disc("")
+	if what in ["bretter", "alle"]:
+		BretterTest.paths(ok)
+		BretterTest.lines(ok)
+	if what == "neu":
+		RegelTest.replay(ok, 0, 1, "", true)
+		SpieleTest.run(ok, "", "res://test/spiele.json", true)
+		BotsTest.run(ok, "", true)
+		_disc("neu")
 	if what in ["buch", "alle"]:
 		_buch()
 	if what in ["regeln", "alle"]:
@@ -55,6 +64,13 @@ func _ready() -> void:
 			return w, [NETS[1], NETS[2], NETS[3]], a[1] if a.size() > 1 else "")
 	print("%s: %s" % [what, "alles gut" if fails == 0 else "%d Fehler" % fails])
 	get_tree().quit(1 if fails else 0)
+
+## Eine Liste schreiben, je Eintrag eine Zeile
+static func save(file: String, list: Array) -> void:
+	var whole := RegEx.create_from_string("(?<=\\d)\\.0(?=[,\\]}])")
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string("[\n" + ",\n".join(list.map(func(g: Variant) -> String: return whole.sub(JSON.stringify(g, "", false, true), "", true))) + "\n]\n")
+	print("geschrieben: ", file)
 
 ## Lässt sich jedes Skript laden?
 func _load(dir: String) -> void:
@@ -168,13 +184,20 @@ func _order(sc: Dictionary) -> Array:
 	k.sort_custom(func(a: int, b: int) -> bool: return sc[a] > sc[b])
 	return k
 
-## Vergleicht mit Zahlen aus der Web-Version (test/disc.json, gebaut von test/disc.test.ts)
-func _disc(_x: String) -> void:
+## Vergleicht mit festgehaltenen Zahlen (test/disc.json, test/strokes.json)
+func _disc(x: String) -> void:
 	var data: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/disc.json"))
 	var far := 0.0
 	var flights := 0
 	for g: Dictionary in data:
 		var c := DiscSim.course(int(g.seed))
+		if x == "neu":
+			for i in 5:
+				for k: String in ["kind", "basket", "trees", "best"]:
+					g.lanes[i][k] = c[i][k]
+				for f: Dictionary in g.lanes[i].flights:
+					var r := DiscSim.fly(c[i], f.w)
+					f.merge({hit = r.hit, tree = r.tree, n = r.path.size(), ms = r.sec * 1000}, true)
 		for i in 5:
 			var a: Dictionary = c[i]
 			var b: Dictionary = g.lanes[i]
@@ -188,13 +211,19 @@ func _disc(_x: String) -> void:
 				flights += 1
 				ok(r.hit == f.hit and r.tree == f.tree and r.path.size() == int(f.n) and absf(r.sec * 1000 - f.ms) < 1.5, "Flug gleich: %s" % [f])
 	ok(far < 1e-6, "Bahnen gleich, größter Abstand %f" % far)
-	for q: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://test/strokes.json")):
+	var strokes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/strokes.json"))
+	for q: Dictionary in strokes:
 		var k := DiscSim.stroke_of(q.pts, q.loaded, q.circled)
+		if x == "neu":
+			q.k = null if k.is_empty() else {tight = k.tight, bow = k.bow, du = k.du, dv = k.dv}
 		if q.k == null:
 			ok(k.is_empty(), "kein Wurf")
 		else:
 			ok(not k.is_empty() and k.tight == q.k.tight and absf(k.bow - q.k.bow) < 1e-6 and absf(k.du - q.k.du) < 1e-6 and absf(k.dv - q.k.dv) < 1e-6, "Zug gleich: %s / %s" % [k, q.k])
-	print("Kreiselwurf: %d Spiele, %d Flüge gleich wie in der Web-Version, größte Abweichung der Bahnen %.10f" % [data.size(), flights, far])
+	if x == "neu":
+		save("res://test/disc.json", data)
+		save("res://test/strokes.json", strokes)
+	print("Kreiselwurf: %d Spiele, %d Flüge wie festgehalten, größte Abweichung der Bahnen %.10f" % [data.size(), flights, far])
 	var ends := []
 	for g in 40:
 		var b := DiscSim.bot(DiscSim.course(g), g)

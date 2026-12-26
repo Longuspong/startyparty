@@ -1,5 +1,5 @@
 class_name Kulisse
-## Drumherum der Minispiele, geholt aus der Web-Version (werkzeug/modelle.mjs --kulissen).
+## Drumherum der Minispiele (art/welt/um_*.scn, vor_*.scn).
 ## side: Hintergrund für Spiele mit Blick von vorn. around: Boden und Deko rund um ein Feld, auf das man von oben schaut.
 
 const FLOOR := {

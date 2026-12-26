@@ -1,28 +1,12 @@
 {
   "name": "startyparty",
   "private": true,
-  "version": "0.1.0",
+  "version": "11.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host",
-    "test": "vitest run",
-    "peer": "peerjs --port 9000 --path /"
-  },
-  "dependencies": {
-    "@fontsource/lilita-one": "^5.3.1",
-    "@fontsource/nunito": "^5.3.1",
-    "jsqr": "^1.4.0",
-    "peerjs": "^1.5.5",
-    "qrcode-generator": "^2.0.4",
-    "three": "^0.187.0"
+    "test": "node --test godot/test/turn.test.mjs"
   },
   "devDependencies": {
-    "@types/three": "^0.187.0",
-    "peer": "^1.0.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "peer": "^1.0.2"
   }
 }

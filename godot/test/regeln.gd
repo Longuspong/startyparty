@@ -1,8 +1,8 @@
 class_name RegelTest
-## Spielt die Partien aus der Web-Version nach (test/partien.json, erzeugt von test/partien.mjs). Jeder Spielstand muss gleich sein.
+## Spielt festgehaltene Partien nach (test/partien.json, ursprünglich aus der Web-Version). Jeder Spielstand muss gleich sein.
 ## Dazu die Regeln, die nie wieder kaputtgehen dürfen („Bereit“).
 
-## Ergebnisse zum Schein, dieselben wie in partien.ts
+## Ergebnisse zum Schein
 class Pretend:
 	func bot_run(diff: String, sd: int, id: String, _teams: Array, _players: Dictionary) -> Dictionary:
 		var sum := 0
@@ -33,19 +33,24 @@ static func canon(s: Dictionary) -> String:
 	out.phase = ph
 	return JSON.stringify(out, "", true)
 
-## Partien part, part + of, part + 2 of … (mehrere Programme teilen sich die Arbeit). full = Ordner mit allen Spielständen
-static func replay(ok: Callable, part := 0, of := 1, full := "") -> void:
+## Partien part, part + of, part + 2 of … (mehrere Programme teilen sich die Arbeit). full = Ordner, in den jeder Spielstand geschrieben wird (<Nummer>.txt).
+## Weicht etwas ab: einmal vor und einmal nach der Änderung schreiben lassen und vergleichen. fresh = neu festhalten
+static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false) -> void:
 	for m: Dictionary in Spiele.all():
 		var p := Pretend.new()
 		p.dur = m.duration
 		Spiele.parts[m.id] = p
-	var games: Array = JSON.parse_string(FileAccess.get_file_as_string(full.path_join("partien.json") if full != "" else "res://test/partien.json"))
+	var games: Array = JSON.parse_string(FileAccess.get_file_as_string("res://test/partien.json"))
+	if full != "":
+		DirAccess.make_dir_recursive_absolute(full)
 	var states := 0
 	var kinds := {}
 	for i in range(part, games.size(), of):
 		var g: Dictionary = games[i]
-		var want: PackedStringArray = FileAccess.get_file_as_string("%s/%d.txt" % [full, i]).split("\n") if full != "" else PackedStringArray()
+		var out := FileAccess.open("%s/%d.txt" % [full, i], FileAccess.WRITE) if full != "" else null
 		var log := {n = 0, hash = "", bad = ""}
+		if fresh:
+			g.checks = []
 		var box := [Partie.new("TEST", g.display, int(g.seed))]
 		var seen := func() -> void:
 			var s: Dictionary = box[0].s
@@ -55,9 +60,10 @@ static func replay(ok: Callable, part := 0, of := 1, full := "") -> void:
 			if log.n % 7 == 0:
 				text += canon(Partie.visible_to(s, "h1")) + canon(Partie.visible_to(s, ""))
 			log.hash = (log.hash + text).md5_text()
-			if log.bad == "" and want.size() and (log.n > want.size() or want[log.n - 1] != text):
-				log.bad = _first(want[log.n - 1] if log.n <= want.size() else "", text)
-				log.at = log.n
+			if out:
+				out.store_line(text)
+			if fresh and log.n % 25 == 0:
+				g.checks.append(log.hash.left(6))
 			if log.bad == "" and log.n % 25 == 0 and g.checks.size() >= log.n / 25 and log.hash.left(6) != g.checks[log.n / 25 - 1]:
 				log.bad = "anderer Spielstand"
 				log.at = log.n
@@ -83,22 +89,20 @@ static func replay(ok: Callable, part := 0, of := 1, full := "") -> void:
 					p.changed.connect(seen)
 				_:
 					p.dispatch(from, act, a[3] == 1)
-			if log.bad != "":
+			if log.bad != "" and not out:
 				break
-		if log.bad == "":
+		if log.bad == "" or out:
 			box[0].advance(600000)
 		box[0].changed.disconnect(seen)
 		box[0].close()
 		states += log.n
+		if fresh:
+			g.merge({hash = log.hash, emits = log.n}, true)
 		ok.call(log.bad == "" and log.hash == g.hash and log.n == int(g.emits), "Partie %d (%d) weicht ab bei Spielstand %s von %d: %s" % [i, g.seed, log.get("at", log.n), g.emits, log.bad])
-	print("Regeln: %d Spielstände wie in der Web-Version, gesehen: %s" % [states, " ".join(kinds.keys())])
+	print("Regeln: %d Spielstände wie festgehalten, gesehen: %s" % [states, " ".join(kinds.keys())])
 	Spiele.parts.clear()
-
-static func _first(a: String, b: String) -> String:
-	var i := 0
-	while i < mini(a.length(), b.length()) and a[i] == b[i]:
-		i += 1
-	return "\n  Web:   …%s\n  Godot: …%s" % [a.substr(maxi(0, i - 90), 200), b.substr(maxi(0, i - 90), 200)]
+	if fresh:
+		preload("res://test/sims.gd").save("res://test/partien.json", games)
 
 # ---------- „Bereit“: Ein Minispiel startet nie von allein ----------
 

@@ -1,6 +1,6 @@
 // Macht aus einem BeepBox-Song die MP3 fürs Spiel, siehe „Im Spiel“ in README.md.
 //   npm i --no-save beepbox@4.2.0        (einmalig, dazu ffmpeg)
-//   node music/export.mjs music/<song>.json src/audio/<name>.mp3
+//   node music/export.mjs music/<song>.json godot/ton/<name>.mp3
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { Song, Synth } from 'beepbox';
