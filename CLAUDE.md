@@ -3,6 +3,7 @@
 - Neue Minispiele eher einfach und klar halten: wenige Regeln, ein oder zwei Eingaben, gut lesbare Szene.
   Die frühen, schlichten Spiele mit 2D-Wirkung (z. B. Seitenansicht oder Draufsicht) gefallen besser als aufwendige 3D-Spiele.
 - Welches Spiel in welcher Kategorie vorkommt, steht bei `slots` in `godot/regeln/spiele.json`; die README-Tabelle mitpflegen.
+- Sieht ein Minispiel anders aus als vorher, sein Titelbild neu aufnehmen (`godot/werkzeug/titel.sh <Spiel>`): Es steht groß auf der Regelseite.
 - Mister Konfetti (`godot/regeln/texte.json`) lacht mit den Leuten, höchstens zwei kurze Sätze, keine Zaubersprüche wie „Hokuspokus“.
   Er hat keine Füße (er schwebt) und je Hand höchstens einen Finger oben (Zeigefinger oder Daumen hoch, sonst Faust). Jedes Minispiel bekommt drei Sprüche; `godot/test/bretter.gd` prüft das.
 - Ein Minispiel startet nie von allein, auch nicht nach langer Zeit oder nach dem Üben: nur wenn alle „Bereit“ getippt haben

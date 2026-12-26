@@ -363,7 +363,49 @@ func breit() -> void:
 					n += 1
 				if n % 20 == 0:
 					await get_tree().process_frame
+	var q := await _rule_pages()
+	bad += q[0]
+	n += q[1]
 	print("breit: %s, %d Seiten" % ["alles gut" if not bad else "%d Fehler" % bad, n])
+
+## Regelseiten aller Minispiele: Titelbild da, nichts muss gerollt werden, und die Ziehung läuft nur einmal
+func _rule_pages() -> Array:
+	var bad := 0
+	var n := 0
+	var ids: Array = Party.s.players.keys()
+	for at: Vector2i in [Vector2i(720, 1560), Vector2i(720, 1280), Vector2i(1600, 900)]:
+		get_window().content_scale_size = at
+		await wait(0.2)
+		get_window().content_scale_factor = 1
+		for m: Dictionary in Spiele.all():
+			for duel: bool in [false, true]:
+				if duel and not "duel" in m.slots:
+					continue
+				var ph := {k = "mgIntro", game = m.id, ready = [ids[1]], practicing = [ids[0]], pool = [m.id], teams = [[ids[0]], [ids[1]]] if duel else [[ids[0], ids[2]], [ids[1], ids[3]]], mode = "Jeder gegen jeden", modes = ["Jeder gegen jeden"]}
+				if duel:
+					ph.merge({duel = 20, trophy = true})
+				Party.s.phase = ph
+				main.go(Ansage.new(main), "intro")
+				for k in 5:
+					await get_tree().process_frame
+				var page: Ansage = main.page
+				bad += int(not narrow("Regelseite " + m.name))
+				var high: float = page.body.get_combined_minimum_size().y
+				if high > page.scroll.size.y + 0.5 or page._pic.size.y < (430 if at.y == 1560 else 150) or not page._pic.texture:
+					bad += 1
+					print("FEHLER: Regelseite %s bei %s: Text %d hoch, Platz %d, Bild %d hoch" % [m.name, at, high, page.scroll.size.y, page._pic.size.y])
+				n += 1
+	# Die Ziehung aus dem Hut gibt es einmal. Wer geübt oder das Handy gedreht hat, sieht gleich die Regeln
+	Party.s.phase.merge({pool = ["ice", "tug", "volley"], modes = ["2 gegen 2", "1 gegen 3"]}, true)
+	Ansage._seen = ""
+	main.go(Ansage.new(main), "intro")
+	var first: bool = main.page._draw_ != null
+	main.page._rules()
+	main.go(Ansage.new(main), "intro")
+	if not first or main.page._draw_ or not main.page._btns:
+		bad += 1
+		print("FEHLER: Die Ziehung kommt nicht genau einmal (beim ersten Mal: %s)" % first)
+	return [bad, n]
 
 ## App erneuern: gibt es etwas Neues, laden, einspielen. Braucht test/stand.mjs und -- stand=http://127.0.0.1:9100/neu/
 func aktualisieren() -> void:
@@ -535,6 +577,102 @@ func szene() -> void:
 		print("%s %s: %d Eingaben, Punkte %s, Ergebnis %s" % [which, form, g.lauf.logs[1].size(), g.points(), score[0]])
 	else:
 		print("%s %s: Punkte %s, Ergebnis %s" % [which, form, g.points(), score[0]])
+
+## Titelbild eines Minispiels: titel:<Ordner>:<Spiel>[:<Sekunden,…>]. Ohne Sekunden fertig zugeschnitten als game_<Spiel>.webp.
+## Die Szene von heute, ohne Anzeigen und Namen. Hat sich ein Spiel sichtbar geändert, neu aufnehmen: werkzeug/titel.sh <Spiel>
+## at: Sekunde, cut: Ausschnitt (links, oben, Größe) als Anteil am Bild, form: Aufstellung, sd: Startwert, signs: Zahlen in der Szene bleiben
+const TITEL := {
+	"catcher": {at = 2.0, cut = [0.22, 0.3, 0.65]}, "chests": {at = 5.0, cut = [0.18, 0.06, 0.66]}, "climb": {at = 1.6, cut = [0.28, 0.0, 0.64]},
+	"cookie": {at = 2.0, cut = [0.12, 0.09, 0.84]}, "cross": {at = 2.0, cut = [0.22, 0.3, 0.58]}, "cups": {at = 2.0, cut = [0.12, 0.17, 0.78]},
+	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
+	"disc": {at = 9.0, cut = [0.17, 0.28, 0.68]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
+	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 5.0, cut = [0.14, 0.17, 0.75]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
+	"ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]}, "lift": {at = 9.0, cut = [0.11, 0.17, 0.78]},
+	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
+	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.07, 0.03, 0.87]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
+	"reaction": {at = 1.5, cut = [0.12, 0.08, 0.76]}, "row": {at = 5.0, cut = [0.17, 0.16, 0.6]}, "rps": {at = -0.4, cut = [0.21, 0.395, 0.56]},
+	"scratch": {at = 2.0, cut = [0.14, 0.11, 0.73]}, "seesaw": {at = 9.0, cut = [0.1, 0.16, 0.82]}, "simon": {at = 1.5, cut = [0.08, 0.1, 0.84]},
+	"snake": {at = 16.0, cut = [0.05, 0.04, 0.9]}, "statue": {at = 4.0, form = "3v1", cut = [0.235, 0.325, 0.56]}, "stopwatch": {at = 1.5, cut = [0.05, 0.07, 0.66], signs = true},
+	"tower": {at = 4.0, cut = [0.15, 0.25, 0.7]}, "trail": {at = 5.0, cut = [0.08, 0.04, 0.86]}, "tug": {at = 1.5, cut = [0.0, 0.0, 1.0]}, "volley": {at = 5.0, cut = [0.05, 0.03, 0.9]},
+}
+const TITEL_SIZE := Vector2i(1080, 654)
+
+func titel() -> void:
+	_draw(false)
+	var which := a[2]
+	var how: Dictionary = {form = FORMS.get(which, "4"), sd = 4711}.merged(TITEL[which], true)
+	_stage(which, how.form, how.sd)
+	var g: Game = main.game
+	if g is RtGame:
+		g.lauf.bots[1] = true
+	var times: Array = Array(a[3].split(",")).map(func(x: String) -> float: return x.to_float()) if a.size() > 3 else [how.at]
+	for k in times.size():
+		if which == "rps" and times[k] < 0:
+			# So lange nach dem Aufdecken
+			times[k] = g.times(0)[2] - times[k]
+		while Net.now() - Net.start_at < times[k]:
+			await get_tree().process_frame
+			Net.fake += get_process_delta_time()
+			_pose(which, g, Net.now() - Net.start_at)
+		var off: Array = [main.hud, main.big, main.msg, main.pad, main.tasten, main.zu]
+		for x: String in ["zug", "thumbs", "pull", "bar"]:
+			if x in g:
+				off.append(g.get(x))
+		for c: Variant in off:
+			if c is Control:
+				c.scale = Vector2.ZERO
+		for l: Label3D in g.find_children("*", "Label3D", true, false):
+			if not how.get("signs", false) or l in g.signs.values():
+				l.layers = 0
+		_draw(true)
+		for n in 2:
+			await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		_draw(false)
+		var full := Vector2(img.get_size())
+		var cut: Array = how.cut
+		img = img.get_region(Rect2i(full * Vector2(cut[0], cut[1]), full * cut[2]))
+		img.resize(TITEL_SIZE.x, TITEL_SIZE.y, Image.INTERPOLATE_LANCZOS)
+		if a.size() > 3:
+			img.save_png("%s/%s-%d.png" % [dir_, which, k])
+		else:
+			img.save_webp("%s/game_%s.webp" % [dir_, which], true, 0.86)
+	print("titel: alles gut")
+
+## Wo nur die eigene Figur etwas tut, macht sie hier das Nötigste fürs Bild
+func _pose(which: String, g: Game, t: float) -> void:
+	if t <= 0:
+		return
+	match which:
+		"tower":
+			if g.level < 5 and absf(g.cur.x - g.below.x) < 11:
+				g.drop()
+		"climb":
+			g.h = 3.0
+		"cross":
+			if fmod(t, 0.55) < 0.034 and g.run.row < 6:
+				g.go("f")
+		"catcher":
+			for d: Dictionary in g.drops:
+				if not d.done and not d.bad and d.at < t * 1000 and d.y < 530 and d.y > 250:
+					g.target = d.x
+					break
+		"flap":
+			if g.bird.v < -2.0 and g.bird.y < 5.0:
+				g.touch(0, Vector2.ZERO, true, t)
+		"cookie":
+			if g.strokes.is_empty():
+				g.strokes.append(Array(g.pts).slice(0, int(g.pts.size() * 0.6)))
+				g._line()
+		"scratch":
+			if g.cleared == 0:
+				for i in 60:
+					g._rub_at(Vector2(40 + 150 * i / 60.0 , 80 + sin(i * 0.9) * 46))
+		"rps":
+			g.choose(1)
+			for m: Dictionary in g.men:
+				if m.id != Net.me():
+					g.picks[m.id] = [2]
 
 ## Mister Konfetti zieht ein Minispiel aus dem Hut: hut:<Ordner>:<Sekunden,…>. Mit „bonus“ dahinter der Bonus-Pokal am Anfang
 func hut() -> void:

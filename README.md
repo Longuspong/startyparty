@@ -16,7 +16,7 @@ Gebaut in Godot 4.8. Aufbau, Prüfen und Bauen stehen in `godot/LIESMICH.md`, di
 
 **Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Topf (`slots` in `godot/regeln/spiele.json`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind. Zu zweit fehlen auch hier die Spiele, die mindestens drei brauchen (Schatztruhen, Rüber damit! und alle aus 1 gegen 3, z. B. Maulwurf-Jagd); die Spiele nur für 2 gegen 2 (Kullerlift, Licht an!, Wippenflug) gibt es erst zu viert.
 
-**Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen. Nach dem Üben ist man wieder auf dem Erklärbildschirm und muss selbst auf „Bereit“ tippen.
+**Üben:** Vor jedem Minispiel kommt eine Seite mit Titelbild, drei kurzen Schritten und dem Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen ein „Ü“ an der Figur, bei „Bereit“ ein Häkchen. Nach dem Üben ist man wieder auf dieser Seite und muss selbst auf „Bereit“ tippen.
 
 **Bereit:** Ein Minispiel startet nie von allein, sondern erst, wenn alle auf „Bereit“ getippt haben (Bots sind es immer). Hat jemand das Handy weggelegt, kann der Gastgeber nach einer Weile drängeln: Dann läuft bei allen sichtbar ein Countdown von 10 Sekunden. Reißt eine Verbindung ab, wartet das Spiel noch 15 Sekunden, bevor ein Bot einspringt.
 

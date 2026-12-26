@@ -153,6 +153,7 @@ static func lines(ok: Callable) -> void:
 		ok.call(not had.has(t), "Doppelt: „%s“" % t)
 		had[t] = true
 	for m: Dictionary in Spiele.all():
+		ok.call(ResourceLoader.exists("res://art/bild/game_%s.webp" % m.id), "%s hat kein Titelbild (werkzeug/titel.sh %s)" % [m.name, m.id])
 		ok.call(d.quips.get(m.id, []).size() == 3, "%s braucht drei Sprüche" % m.name)
 		ok.call(d.steps.has(m.id), "%s hat keine Regeln zum Anzeigen" % m.name)
 		ok.call(m.slots.size() > 0, "%s kommt nirgends vor" % m.name)
