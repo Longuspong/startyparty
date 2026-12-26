@@ -50,6 +50,7 @@ var _row: HBoxContainer
 var _info: PanelContainer
 ## Zuschauen in mehreren Fenstern: der Fernseher, Gäste, und wer schon fertig ist
 var zu: Zuschauen
+var aktuell := Aktuell.new()
 
 func _ready() -> void:
 	Input.use_accumulated_input = false
@@ -83,6 +84,7 @@ func _ready() -> void:
 			for w in zu.wins:
 				w.game.heard(id, what, d))
 	get_viewport().size_changed.connect(_resized)
+	add_child(aktuell)
 	menu()
 	# Im Browser geht es mit ?code=ABCD gleich hinein. Einladungen der alten Web-Version hießen ?join=ABCD
 	if OS.has_feature("web"):
@@ -169,6 +171,7 @@ func _process(dt: float) -> void:
 		game.frame(dt, t)
 		if game:
 			game.look(false)
+			game.gathered()
 			_bar(t)
 			if zu:
 				zu.frame(dt, t)
@@ -500,9 +503,60 @@ func open_settings() -> void:
 		_shut()
 		stress(), 30)], 12, true))
 	if OS.has_feature("web"):
-		v.add_child(Ui.button("Neueste Version laden", Kit.CREAM, func() -> void: JavaScriptBridge.eval("location.reload()"), 30))
+		v.add_child(Ui.row([Ui.button("Neu laden", Kit.CREAM, func() -> void: JavaScriptBridge.eval("location.reload()"), 30), Ui.button("App für Android", Kit.CREAM, func() -> void: JavaScriptBridge.eval("location.href = '/download'"), 30)], 12, true))
+	elif Aktuell.able:
+		v.add_child(Ui.button("Aktualisieren", Kit.SUN if aktuell.state == Aktuell.THERE else Kit.CREAM, func() -> void:
+			aktuell.ask(true)
+			open_update(), 30))
 	v.add_child(Ui.centered(Ui.label("Version %s" % ProjectSettings.get_setting("application/config/version"), 24, false, Ui.SOFT)))
 	v.add_child(Ui.button("Fertig", Ui.GREEN, _shut, 38))
+
+## Neue Fassung der App: nachsehen, laden, einspielen. Die Karte zeigt immer, was gerade geschieht
+func open_update() -> void:
+	var v := _card("Aktualisieren")
+	var body := Ui.col(18)
+	v.add_child(body)
+	var bar := Ui.bar(Ui.PINK)
+	bar.max_value = 1.0
+	bar.step = 0.0
+	bar.value = 0.0
+	bar.custom_minimum_size.y = 34
+	var draw := func() -> void:
+		for c in body.get_children():
+			body.remove_child(c)
+			if c != bar:
+				c.queue_free()
+		var st := aktuell.state
+		var text: String = {
+			Aktuell.OFFLINE: "Die Seite ist gerade nicht zu erreichen. Bist du online?",
+			Aktuell.CURRENT: "Du hast schon die neueste Version (%d)." % Aktuell.mine(),
+			Aktuell.THERE: "Version %d ist da, du hast %d." % [aktuell.info.get("version", 0), Aktuell.mine()],
+			Aktuell.LOADING: "Version %d wird geladen …" % aktuell.info.get("version", 0),
+			Aktuell.READY: "Fertig geladen! Android fragt jetzt, ob es aktualisieren soll. Beim ersten Mal musst du StartyParty erlauben, Apps zu installieren.",
+			Aktuell.BROKEN: "Das Laden hat nicht geklappt."}.get(st, "Ich schaue nach …")
+		body.add_child(Ui.centered(Ui.label(text, 32)))
+		if st == Aktuell.THERE:
+			for n: Variant in aktuell.info.get("neu", []):
+				body.add_child(Ui.label("• " + str(n), 28, false, Ui.SOFT))
+			body.add_child(Ui.button("Jetzt laden (%d MB)" % roundi(aktuell.info.groesse / 1e6), Ui.PINK, aktuell.fetch, 38))
+		elif st == Aktuell.LOADING:
+			body.add_child(bar)
+		elif st == Aktuell.READY:
+			body.add_child(Ui.button("Installieren", Ui.PINK, aktuell.install, 38))
+		elif st in [Aktuell.OFFLINE, Aktuell.BROKEN]:
+			body.add_child(Ui.button("Noch einmal", Ui.PINK, aktuell.fetch if st == Aktuell.BROKEN else aktuell.ask.bind(true), 36))
+		if st in [Aktuell.READY, Aktuell.BROKEN]:
+			body.add_child(Ui.button("Lieber im Browser laden", Kit.CREAM, aktuell.page, 28))
+	draw.call()
+	aktuell.changed.connect(draw)
+	aktuell.moved.connect(bar.set_value_no_signal)
+	v.tree_exiting.connect(func() -> void:
+		aktuell.changed.disconnect(draw)
+		if bar.get_parent() == null:
+			bar.queue_free())
+	v.add_child(Ui.button("Schließen", Kit.CREAM, func() -> void:
+		aktuell.stop()
+		_shut(), 32))
 
 const NOTES := ["Lustig", "Nochmal!", "Unklar", "Steuerung hakt", "Unfair", "Zu lang", "Langweilig", "Fehler"]
 ## Was ist gerade aufgefallen? Landet mit Runde und Spiel im Bericht

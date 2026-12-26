@@ -57,6 +57,8 @@ func _ready() -> void:
 		body.add_child(Ui.space())
 	foot.add_child(Ui.row(small, 12, true))
 	Net.found_changed.connect(update)
+	main.aktuell.changed.connect(update)
+	main.aktuell.ask()
 	if not web:
 		Net.search()
 	update()
@@ -76,6 +78,8 @@ func _who() -> Control:
 ## Partien im selben WLAN
 func update() -> void:
 	wipe(_near)
+	if main.aktuell.state == Aktuell.THERE:
+		_near.add_child(Ui.button("Neue Version ist da: aktualisieren", Kit.SUN, main.open_update, 32))
 	for ip: String in Net.found:
 		var f: Dictionary = Net.found[ip]
 		var b := Ui.button("Partie in deiner Nähe: mitspielen" if f.open else "In deiner Nähe wird gespielt: zuschauen", Color("12a594"), func() -> void:
@@ -85,7 +89,7 @@ func update() -> void:
 			else:
 				Party.join(ip, false), 32)
 		_near.add_child(b)
-	_near.visible = Net.found.size() > 0
+	_near.visible = _near.get_child_count() > 0
 
 func _quip() -> void:
 	if mk.finish():

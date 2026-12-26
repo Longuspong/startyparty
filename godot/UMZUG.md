@@ -1,12 +1,12 @@
 # Umzug von StartyParty nach Godot
 
-Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf zwei Handys über WLAN „direkt“ waren. Alle fünf Schritte sind fertig. Die alte Web-Version (`src/`) bleibt unter `/alt/` spielbar, bis Ronny sie nicht mehr braucht.
+Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf zwei Handys über WLAN „direkt“ waren. Alle fünf Schritte sind fertig. Die alte Web-Version ist seit dem 26.12.2026 gelöscht. Ihr letzter Stand liegt in der Git-Geschichte: `git show 76cc8ab:src/…` oder `git checkout 76cc8ab`. Dort sind auch die Tandem-Tour (`src/minigames/`, vorerst aus dem Spiel genommen) und der Code, aus dem die 3D-Inseln entstanden.
 
 ## Welches Gerät wie mitspielt
 
 | Gerät | Wie | Rolle |
 |---|---|---|
-| Android-Handy | App (APK), der Hauptweg | eröffnet oder kommt dazu |
+| Android-Handy | App (APK) von `/download`, der Hauptweg | eröffnet oder kommt dazu |
 | iPhone | Browser, Godot-Webexport auf Vercel | kommt dazu |
 | Fernseher, Fire TV | Browser, Godot-Webexport auf Vercel | nur Gastgeber und Spielbrett, die Handys kommen dazu |
 
@@ -18,10 +18,10 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 ## Reihenfolge
 
 1. Partie per Code zwischen App und Browser (fertig; in Probe 9 noch vom öffentlichen Vermittler abgewiesen, ab Probe 10 richtig)
-2. Regeln: `src/core` (Ablauf, Bretter, Bots, Bonuspokal) nach GDScript (fertig, `regeln/`). Gleicher Startwert, gleiche Partie wie in der Web-Version, „Bereit“ hat eigene Tests.
+2. Regeln (Ablauf, Bretter, Bots, Bonuspokal) nach GDScript (fertig, `regeln/`). Gleicher Startwert, gleiche Partie wie in der Web-Version, „Bereit“ hat eigene Tests.
 3. Partie übers Netz (jeder bekommt nur `Partie.visible_to()`), Brett, Figuren, Würfeln, Laden, Schummelhummel, Mister Konfetti, Warteraum (fertig, Probe 10)
-4. Alle 39 Minispiele (fertig, Version 11). Alle Spiele haben dieselben Bots und dieselbe Wertung wie die Web-Version, Abweichungen meldet `test/pruefen.sh`.
-5. Webexport löst die Web-Version auf der bisherigen Adresse ab (fertig). Die alte liegt unter `/alt/`, `/probe/` leitet auf die Hauptadresse um.
+4. Alle 37 Minispiele (fertig, Version 11), mit denselben Bots und derselben Wertung wie in der Web-Version.
+5. Webexport löst die Web-Version auf der bisherigen Adresse ab (fertig). `/probe/` leitet auf die Hauptadresse um.
 
 ## Nicht übernommen
 

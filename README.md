@@ -1,8 +1,10 @@
 # StartyParty
 
-Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti sammeln, Pokale kaufen und nach jeder Runde ein Minispiel.
+Ein Party-Brettspiel für Android und den Browser, gemacht fürs Handy: würfeln, Konfetti sammeln, Pokale kaufen und nach jeder Runde ein Minispiel.
 
-**Zwei Versionen:** Auf der Hauptadresse und als Android-App läuft das Spiel in Godot 4.8 (`godot/`, siehe `godot/LIESMICH.md`). Die frühere Web-Version (`src/`) gibt es noch unter `/alt/`. Regeln, Bretter und Minispiele sind in beiden gleich; wo unten Dateien aus `src/` oder Knöpfe wie „App aktualisieren“ und „Spiel-Logs“ vorkommen, ist die Web-Version gemeint.
+**App laden:** https://startyparty-eight.vercel.app/download (dort liegt immer die neueste). iPhone, Laptop und Fernseher spielen im Browser: https://startyparty-eight.vercel.app
+
+Gebaut in Godot 4.8. Aufbau, Prüfen und Bauen stehen in `godot/LIESMICH.md`, die Entscheidungen beim Umzug in `godot/UMZUG.md`.
 
 ## Spielen
 
@@ -10,9 +12,9 @@ Ein Party-Brettspiel für den Browser, gemacht fürs Handy: würfeln, Konfetti s
 - **Party erstellen:**
   - *Laptop/TV ist das Spielbrett:* Der Laptop zeigt das Brett, die Handys sind Controller.
   - *Jeder am eigenen Handy:* Alle sehen das Brett auf ihrem Handy.
-- **Party beitreten:** 4-Buchstaben-Code eingeben oder den QR-Code scannen.
+- **Party beitreten:** 4-Buchstaben-Code eingeben oder den QR-Code mit der Kamera-App scannen.
 
-**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Pool (laut `SLOTS`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind. Zu zweit fehlen auch hier die Spiele, die mindestens drei brauchen (Schatztruhen, Rüber damit! und alle aus 1 gegen 3, z. B. Maulwurf-Jagd); die Spiele nur für 2 gegen 2 (Kullerlift, Licht an!, Wippenflug) gibt es erst zu viert.
+**Nur Minispiele (Testmodus):** In den Einstellungen (Solo und Lobby) unter „Spielart“. Ohne Brett, ein Minispiel nach dem anderen. Zuerst eine Kategorie wählen (Alle, Jeder gegen jeden, Duell, 2 gegen 2, 1 gegen 3), darunter stehen die Spiele aus deren Topf (`slots` in `godot/regeln/spiele.json`); entweder alle der Reihe nach oder immer dasselbe. Mit Kategorie wird auch in deren Aufstellung gespielt, sofern genug Spieler da sind. Zu zweit fehlen auch hier die Spiele, die mindestens drei brauchen (Schatztruhen, Rüber damit! und alle aus 1 gegen 3, z. B. Maulwurf-Jagd); die Spiele nur für 2 gegen 2 (Kullerlift, Licht an!, Wippenflug) gibt es erst zu viert.
 
 **Üben:** Vor jedem Minispiel gibt es auf dem Erklärbildschirm den Knopf „Üben“. Die Übungsrunde läuft nur auf dem eigenen Handy gegen Bots und zählt nicht. Die anderen sehen „übt“ beim Namen. Nach dem Üben ist man wieder auf dem Erklärbildschirm und muss selbst auf „Bereit“ tippen.
 
@@ -22,7 +24,7 @@ Höchstens vier Leute spielen mit. Wer in einen vollen Raum oder in ein laufende
 
 Fehlende Plätze füllen Bots auf. Verliert jemand die Verbindung, übernimmt kurz ein Bot. Wer die Seite neu lädt, kommt automatisch zurück.
 
-**App aktualisieren:** Im Hauptmenü und im Pause-Bildschirm gibt es den Knopf „App aktualisieren“. Er lädt die neueste Version, ohne dass man die Browserdaten löschen muss (auch in der installierten App). Darunter steht die laufende Version. Liegt auf dem Server schon eine neuere, wird der Knopf blau. Mitten im Spiel fragt er vorher nach: Mitspieler kommen danach von selbst zurück in die Party, der Host macht mit „Letzte Party fortsetzen“ weiter.
+**App aktualisieren:** Gibt es eine neue Version, steht es auf der Startseite der Android-App. Ein Tipp lädt sie und übergibt sie Android zum Installieren; Name, Tier und Einstellungen bleiben. Selbst nachsehen kann man unter „Einstellungen → Aktualisieren“. Beim ersten Mal fragt Android, ob StartyParty Apps installieren darf. Klappt es so nicht, führt „Lieber im Browser laden“ auf die Seite `/download`. Im Browser braucht es das nicht, dort lädt „Einstellungen → Neu laden“ die neueste Version.
 
 ## Spielbretter
 
@@ -34,7 +36,7 @@ In Solo und Lobby unter „Spielbrett“ wählbar. Darunter stellt man die Runde
 | Konfetti-Inseln | 15 |
 | Riesentorte | 20 |
 
-Die Empfehlung (`rounds` je Brett in `src/core/board.ts`) kommt aus durchgespielten Bot-Partien zu viert: die kleinste Rundenzahl, bei der im Schnitt jeder einen Pokal hat und etwa drei von vier mindestens einen.
+Die Empfehlung (`rounds` je Brett in `godot/regeln/bretter.json`) kommt aus durchgespielten Bot-Partien zu viert: die kleinste Rundenzahl, bei der im Schnitt jeder einen Pokal hat und etwa drei von vier mindestens einen.
 
 **Konfetti-Inseln** (Standard): vier Inseln in den Ecken, jede mit sieben Feldern, bunten Wegplatten und eigener Form, eigenem Wegverlauf und eigenen Wahrzeichen.
 
@@ -51,7 +53,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 
 **Schnapp-Kirschen** (rosa Feld mit Sahnetupfer, nur auf der Riesentorte): Wer an einem freien Sahnetupfer vorbeikommt oder dort landet, darf für 10 Konfetti eine Schnapp-Kirsche in seiner Farbe pflanzen (höchstens eine pro Zug, höchstens zwei gleichzeitig). Landet jemand anderes genau darauf, schnappt sie zu: Er gibt dem Besitzer einen Pokal, ohne Pokal 10 Konfetti. Danach welkt die Kirsche, das Feld ist wieder frei. Vorbeilaufen ist sicher, eigene Kirschen und im Teammodus die des Partners schnappen nicht zu. Ein freier Sahnetupfer zählt sonst wie ein blaues Feld. Bots pflanzen mit Bedacht und meiden an der Abzweigung Wege, auf denen sie genau auf einer fremden Kirsche landen würden. Die Pokal-Wanderung entfällt auf diesem Brett. Ist der Pokal gerade weg, gehen Bots lieber außen herum.
 
-**Souvenirladen** (Marktstand am Weg, kein eigenes Feld): Auf jedem Brett steht er zwischen zwei blauen Feldern. Wer daran vorbeikommt, Platz in der Tasche (sechs Items) und genug Konfetti hat, bleibt kurz davor stehen und dreht sich zum Stand. Papagei Pepe winkt und fragt: „Möchtest du was kaufen?“ Man packt so viel in die Tüte, wie man will, jedes Teil höchstens einmal, oder nichts. Der Halt kostet keinen Schritt. Preise stehen in `SHOP` in `src/core/types.ts`:
+**Souvenirladen** (Marktstand am Weg, kein eigenes Feld): Auf jedem Brett steht er zwischen zwei blauen Feldern. Wer daran vorbeikommt, Platz in der Tasche (sechs Items) und genug Konfetti hat, bleibt kurz davor stehen und dreht sich zum Stand. Papagei Pepe winkt und fragt: „Möchtest du was kaufen?“ Man packt so viel in die Tüte, wie man will, jedes Teil höchstens einmal, oder nichts. Der Halt kostet keinen Schritt. Preise stehen in `SHOP` in `godot/regeln/partie.gd`:
 
 | Item | Preis | Wirkung |
 | --- | --- | --- |
@@ -62,7 +64,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 | Juckpulver | 8 | Der nächste Wurf eines Mitspielers zählt nur 1 bis 3 |
 | Regenschirm | 8 | geht von allein auf und schützt einmal vor Falle, Juckpulver, Magnet oder Schnapp-Kirsche |
 
-Der Konfetti-Magnet (klaut dem Reichsten 5 Konfetti) kommt nur von lila Feldern, dort gibt es auch alle anderen Items. Ein Item pro Zug, vor dem Würfeln. **Souvenirs sind geheim:** Die anderen sehen nur, dass man ein Päckchen in der Tasche hat, und eine ausgelegte Falle sieht nur, wer sie gelegt hat. Der Host schickt jedem Gerät seinen eigenen Stand (`visibleTo` in `src/core/secret.ts`), der Fernseher zeigt keine Fallen.
+Der Konfetti-Magnet (klaut dem Reichsten 5 Konfetti) kommt nur von lila Feldern, dort gibt es auch alle anderen Items. Ein Item pro Zug, vor dem Würfeln. **Souvenirs sind geheim:** Die anderen sehen nur, dass man ein Päckchen in der Tasche hat, und eine ausgelegte Falle sieht nur, wer sie gelegt hat. Der Host schickt jedem Gerät seinen eigenen Stand (`visible_to` in `godot/regeln/partie.gd`), der Fernseher zeigt keine Fallen.
 
 **Kein Zeitlimit für Entscheidungen:** Würfeln (auch beim Startwürfeln), Wegwahl, Pokal kaufen, Souvenirladen, Fähre, Schnapp-Kirsche, Schummelhummel und Duell-Gegner: Menschen dürfen in Ruhe überlegen. Erst nach 15 Sekunden bekommt der Host den Knopf „Drängeln“. Dann läuft beim Spieler ein Countdown von 10 Sekunden, danach entscheidet das Spiel (würfeln, erster Weg, Pokal kaufen, nichts kaufen, keine Fähre, keine Kirsche, nichts klauen, zufälliger Gegner). Bots überlegen nur kurz, und wer die Verbindung verliert, wird sofort vom Bot vertreten.
 
@@ -79,8 +81,8 @@ Der Konfetti-Magnet (klaut dem Reichsten 5 Konfetti) kommt nur von lila Feldern,
 - Nach jedem Minispiel: erst das Ergebnis (Konfetti-Knall bei jedem Gewinn), dann der Zwischenstand. Dort zählt das Konfetti hoch und die Plätze rutschen sichtbar um. Zu zweit oder zu dritt stehen dort große jubelnde Figuren, damit der Bildschirm nicht leer wirkt.
 - Weiter per Antippen: Textboxen auf dem Brett und die Auswertung bleiben stehen, bis man „Weiter“ tippt. Bei der Auswertung geht es weiter, wenn alle getippt haben (Notbremse nach 90 s). Bei Bot-Zügen darf jeder Mensch weitertippen.
 - Würfeln: „Würfeln“ gedrückt halten schüttelt den Würfel über dem Kopf der Figur (je länger, desto wilder), loslassen wirft ihn. Kurz antippen geht auch. Er springt der Figur auf den Kopf und kippelt manchmal auf der Kante, vor allem, wenn es um den Pokal geht. Das Schütteln ändert nichts am Ergebnis, das würfelt der Host. Über den Feldern in Reichweite stehen die Zahlen, die dorthin führen; so sehen auch alle anderen, worum es geht. Bots schütteln mit.
-- Kamera: Jede Phase hat ihre Einstellung (`plan` in `src/three/boardView3d.ts`). Zum Rundenanfang zeigt sie den Pokal, vor dem Wurf die Figur mit den Feldern in Reichweite, beim Wurf geht sie nah heran, beim Laufen schaut sie voraus, am Laden und bei der Hummel steht sie seitlich. Bei Ereignissen (Hummel, Geschenk, fliegender Pokal) fliegt sie mit. Auf allen Brettern kreist sie um die Brettmitte und schaut immer von außen aufs Geschehen, damit nichts Hohes (etwa die Torte) die Sicht verdeckt; die Zeichen auf den Feldern drehen sich mit. Das gilt auf Handy, Laptop und Fernseher. „Karte“ zeigt das ganze Brett von oben. Die Wolken ziehen im Kreis um die Insel statt quer übers Brett.
-- Finale: In den letzten drei Runden wird es auf dem Brett Abend, und blaue und rote Felder leuchten, weil sie doppelt zählen (`src/three/finale.ts`). Konfetti-Inseln: Laternenfest mit Feuerwerk über dem Meer. Small Lake Island: Sternennacht mit Glühwürmchen und Kerzen auf dem See. Riesentorte: Alle Kerzen brennen, Luftballons steigen auf. Auch hier bleibt jedes Feld und jeder Weg frei.
+- Kamera: Jede Phase hat ihre Einstellung (`godot/brett/spielbrett.gd`). Zum Rundenanfang zeigt sie den Pokal, vor dem Wurf die Figur mit den Feldern in Reichweite, beim Wurf geht sie nah heran, beim Laufen schaut sie voraus, am Laden und bei der Hummel steht sie seitlich. Bei Ereignissen (Hummel, Geschenk, fliegender Pokal) fliegt sie mit. Auf allen Brettern kreist sie um die Brettmitte und schaut immer von außen aufs Geschehen, damit nichts Hohes (etwa die Torte) die Sicht verdeckt; die Zeichen auf den Feldern drehen sich mit. Das gilt auf Handy, Laptop und Fernseher. „Karte“ zeigt das ganze Brett von oben. Die Wolken ziehen im Kreis um die Insel statt quer übers Brett.
+- Finale: In den letzten drei Runden wird es auf dem Brett Abend, und blaue und rote Felder leuchten, weil sie doppelt zählen (`godot/brett/welt.gd`). Konfetti-Inseln: Laternenfest mit Feuerwerk über dem Meer. Small Lake Island: Sternennacht mit Glühwürmchen und Kerzen auf dem See. Riesentorte: Alle Kerzen brennen, Luftballons steigen auf. Auch hier bleibt jedes Feld und jeder Weg frei.
 - Selbst umschauen: Auf dem Brett mit einem Finger ziehen verschiebt die Karte, mit zwei Fingern zoomen und drehen (Maus: ziehen, Mausrad, rechte Taste dreht und neigt). „Kamera folgt“ holt die automatische Kamera zurück; das passiert auch von selbst nach 4 Sekunden ohne Berührung und beim eigenen Zug. Die „Karte“ bleibt dagegen, bis man sie wieder ausschaltet. Im TV-Modus blendet „Karte ansehen“ das Brett auch auf dem Controller-Handy ein.
 - Beim Countdown vor jedem Minispiel ist die Szene schon grau zu sehen, so weiß man gleich, wo man steht. Uhr und Eingaben starten erst bei „Los“.
 - Während eines Minispiels zeigt oben eine Leiste die Zwischenstände aller, der eigene ist hervorgehoben. Jeder hat dort einen festen, gleich breiten Platz in einer Zeile; die schwarze Kopfleiste hat eine feste Höhe.
@@ -89,19 +91,19 @@ Der Konfetti-Magnet (klaut dem Reichsten 5 Konfetti) kommt nur von lila Feldern,
 - Belohnung: Jeder gegen jeden 10 / 5 / 2 / 0. 2 gegen 2: Sieger je 10. 1 gegen 3: Gewinnt der Einzelne, bekommt er 15. Gewinnt das Dreierteam, bekommen die Besten darin 10 und die anderen 4. Wer verliert, bekommt nichts.
 - Zuschauen: Wer bei einem Minispiel nicht dran ist (z. B. beim Duell) oder schon fertig ist, sieht die anderen live auf dem Handy. Im TV-Modus zeigt der Fernseher alle spielenden Handys nebeneinander. Dafür schickt jedes Handy ein paar Mal pro Sekunde einen kleinen Spielstand.
 - In den letzten 3 Runden zählen blaue und rote Felder doppelt.
-- Am Ende gibt es genau einen Bonus-Pokal. Wofür, zieht Mister Konfetti in der Eröffnung aus sechs Kategorien (`src/core/bonus.ts`) und erklärt es: gesammeltes Konfetti, gewonnene Minispiele, gelaufene Felder, rote Felder, Ereignisfelder oder gewonnene Duelle. Die Kategorie steht die ganze Partie oben neben der Runde. Bei Gleichstand bekommt ihn, wer weiter hinten liegt.
+- Am Ende gibt es genau einen Bonus-Pokal. Wofür, zieht Mister Konfetti in der Eröffnung aus sechs Kategorien (`godot/regeln/bonus.gd`) und erklärt es: gesammeltes Konfetti, gewonnene Minispiele, gelaufene Felder, rote Felder, Ereignisfelder oder gewonnene Duelle. Die Kategorie steht die ganze Partie oben neben der Runde. Bei Gleichstand bekommt ihn, wer weiter hinten liegt.
 - Es gewinnt, wer die meisten Pokale hat (bei Gleichstand: mehr Konfetti).
 
 ## Mister Konfetti
 
-Der Spielleiter: ein runder Wuschel aus Konfetti mit Zylinder, als animierte 3D-Figur (`src/three/konfetti.ts`). Er hat keine Füße, sondern schwebt, und zeigt je Hand höchstens einen Finger (Zeigefinger oder Daumen hoch, sonst Faust). Er blinzelt, bewegt den Mund, winkt, jubelt und verliert Konfetti.
+Der Spielleiter: ein runder Wuschel aus Konfetti mit Zylinder, als animierte 3D-Figur (`godot/mister.gd`). Er hat keine Füße, sondern schwebt, und zeigt je Hand höchstens einen Finger (Zeigefinger oder Daumen hoch, sonst Faust). Er blinzelt, bewegt den Mund, winkt, jubelt und verliert Konfetti.
 
 - **Eröffnung:** Er begrüßt alle, zeigt das Brett und zieht die Kategorie für den Bonus-Pokal.
 - **Ziehung:** Er holt das nächste Minispiel aus dem Hut und erklärt es in drei kurzen Schritten.
 - **Zwischendurch:** Sprüche zu Würfen, Pokalen, Duellen, Ergebnissen und zum Finale. Er ist nie im Weg und hält das Spiel nicht auf.
 - **Stimme:** Fantasie-Gebrabbel zur Sprechblase. Im Menü (oben rechts) stellt man ihn auf „Redet viel“, „Wenig“ oder „Stumm“.
 
-Texte stehen in `src/ui/lines.ts`, die Regelschritte in `src/ui/rules.ts`.
+Sprüche und Regelschritte stehen in `godot/regeln/texte.json`, `godot/test/bretter.gd` prüft sie.
 
 ## Musik
 
@@ -109,28 +111,25 @@ Auf dem Startbildschirm und in den Menüs läuft der Themensong „Eine Runde no
 
 Browser geben erst nach dem ersten Antippen Ton aus, so lange wackelt die Note oben rechts. Ein Tipp darauf schaltet die Musik aus und wieder an, in den Einstellungen gibt es „An“, „Ohne Musik“ und „Aus“. Auf dem iPhone ist bei eingeschaltetem Stummmodus nichts zu hören.
 
-Code: `src/ui/music.ts`, Dateien: `src/audio/`. Die Songs selbst und wie daraus die Dateien entstehen: `music/README.md`.
+Code: `godot/sfx.gd` (App) und `godot/werkzeug/seite.html` (Browser), Dateien: `godot/ton/`. Die Songs selbst und wie daraus die Dateien entstehen: `music/README.md`.
 
 ## Sechs Minispiel-Welten
 
-Jedes Minispiel spielt in einer von sechs Welten (Zuordnung in `src/minigames/worlds.ts`, Kulissen in `src/minigames/backdrop.ts`): **Festwiese**, **Showzelt**, **Hafen**, **Winterbucht**, **Backstube** und **Neon-Nacht**. `side` baut den Hintergrund für Spiele mit Blick von vorn, `around` legt Boden und Deko rund um ein Feld, auf das man von oben schaut. Deko steht nie auf dem Spielfeld. Wo man Dinge in der Szene antippt, schaut die Kamera steil von oben, damit sich keine Tippflächen verdecken. Die Vorschaubilder `src/art/img/game_<id>.webp` sind Aufnahmen aus den Spielen.
+Jedes Minispiel spielt in einer von sechs Welten (Kulissen in `godot/kulisse.gd`): **Festwiese**, **Showzelt**, **Hafen**, **Winterbucht**, **Backstube** und **Neon-Nacht**. `side` baut den Hintergrund für Spiele mit Blick von vorn, `around` legt Boden und Deko rund um ein Feld, auf das man von oben schaut. Deko steht nie auf dem Spielfeld. Wo man Dinge in der Szene antippt, schaut die Kamera steil von oben, damit sich keine Tippflächen verdecken. Die Vorschaubilder `godot/art/bild/game_<id>.webp` sind Aufnahmen aus den Spielen.
 
 ## Technik
 
-Dieser Abschnitt beschreibt die Web-Version unter `/alt/`. Die Godot-Version steht in `godot/LIESMICH.md`.
-
-- TypeScript + Vite. Brett und Minispiele in 3D mit Three.js (Low Poly, flache Schattierung). Menüs und Lobby in HTML.
-- Multiplayer per WebRTC (PeerJS), ohne eigenen Server. Das Host-Gerät ist Schiedsrichter.
-- Spielbewegungen laufen über einen zweiten, schnellen Kanal: Verlorene Pakete werden übersprungen statt nachgeliefert, und der Bildpuffer passt sich der Verbindung an. So stottert es auch bei wackligem Netz kaum.
-- Beitreten per Link, vierstelligem Code oder QR-Code: „Party beitreten“ hat einen eigenen Scanner (`src/ui/scan.ts`), damit man in der installierten App bleibt. Er braucht HTTPS und die Kamera-Erlaubnis.
+- Godot 4.8, eine Fassung für Android (APK) und Browser (Webexport).
+- Partie per Code: direkte Verbindung zwischen den Geräten (WebRTC), der öffentliche PeerJS-Dienst reicht nur die Adressen weiter. Im selben WLAN finden sich die Apps auch ohne Internet. Das Gerät des Gastgebers ist Schiedsrichter.
+- Beitreten per Link, vierstelligem Code oder QR-Code (Kamera-App des Handys).
 - Über mobile Daten erreichen sich zwei Handys oft nicht direkt. Dann braucht es eine Vermittlung (TURN), siehe unten.
-- Reaktions- und Geschicklichkeitsspiele laufen lokal auf jedem Gerät mit gleichem Zufalls-Seed. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
-- Bots spielen die Minispiele wirklich: In den lokalen Spielen rechnet jedes Gerät mit demselben Seed durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren im Spiel kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
-- Echtzeit-Spiele mit Bewegung und Zusammenstößen (Eisscholle, Frostjagd, Luft-Hockey, Ruder-Rennen, Lichtspur, Maulwurf-Jagd, Kissen-Kanone, Eisstock, Schatztruhen, Rüber damit!, Falsche Ente, Ochs am Berg, Flipper-Trio, Kullerlift, Licht an!, Wippenflug, Memory, Hütchenspieler, Buddel-Duell, Schaumstoff-Duell, Strandball, Schleuderklecks, Nimmersatt): Der Host rechnet die Physik 30-mal pro Sekunde und schickt kleine Schnappschüsse, die Handys schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
+- Reaktions- und Geschicklichkeitsspiele laufen auf jedem Gerät für sich, mit gleichem Zufalls-Startwert. Gemessen wird auf dem eigenen Gerät, deshalb ist es fair, auch bei schlechtem WLAN.
+- Bots spielen die Minispiele wirklich: In diesen Spielen rechnet jedes Gerät mit demselben Startwert durch, wie der Bot die Runde spielt (Reaktionszeit, Zittern beim Zeichnen, geplante Golfschläge, Wackeln beim Stapeln …). Ergebnis, Live-Anzeige und Figuren kommen aus genau diesem Durchlauf, die Stufe bestimmt Tempo und Genauigkeit. Nur Tauziehen tippt in einem festen Takt je Stufe.
+- Spiele mit Bewegung und Zusammenstößen (Eisscholle, Luft-Hockey, Ruder-Rennen, Nimmersatt, Rüber damit! und viele mehr) rechnet der Gastgeber und schickt kleine Schnappschüsse, die anderen schicken nur ihre Eingaben. Alle sehen dasselbe, auch der Fernseher als Zuschauer.
 
-Minispiele:
+## Minispiele
 
-Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spielbrett), **2 gegen 2** (echtes Zusammenspiel) und **1 gegen 3** (ungleiche Rollen). Welches Spiel wo vorkommt, steht in der Tabelle `SLOTS` in `src/minigames/defs.ts`. "Jeder gegen jeden" heißt unten auch Duell, außer es steht "ab 3" dabei.
+Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spielbrett), **2 gegen 2** (echtes Zusammenspiel) und **1 gegen 3** (ungleiche Rollen). Welches Spiel wo vorkommt, steht bei `slots` in `godot/regeln/spiele.json`. "Jeder gegen jeden" heißt unten auch Duell, außer es steht "ab 3" dabei.
 
 | Spiel | Art | Kurz |
 |---|---|---|
@@ -172,45 +171,30 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Schaumstoff-Duell | Duell (1 gegen 1) | Seitenansicht auf einem Steg: Stechen schiebt den anderen einen Schritt zurück. Abwehren schiebt nicht, bringt den Angreifer aber ins Taumeln (Zeit für den Gegenstich). Wer abwehrt, ohne dass ein Stich kommt, steht offen da, und ein Treffer zählt doppelt. Aus dem Ausholen heraus abwehren = antäuschen. Zweimal ins Wasser schubsen gewinnt |
 | Strandball | Duell (1 gegen 1) | Seitenansicht: Finger ziehen = laufen, geköpft wird von allein, die Stelle am Kopf und der Anlauf bestimmen den Flug. Der Ring zeigt, wo der Ball landet; jeder Ballwechsel wird schneller. Bis fünf Punkte oder 60 Sekunden |
 
-Vorerst aus dem Spiel genommen (Code bleibt für später): Tandem-Tour (Trial-Rennen mit Gas und Bremse).
+Vorerst aus dem Spiel genommen: Tandem-Tour (Trial-Rennen mit Gas und Bremse). Der Code liegt nur noch in der Git-Geschichte, siehe `godot/UMZUG.md`.
 
-Bei Fehlern zeigt das Spiel unten einen roten Kasten mit der Meldung (zum Abfotografieren), bei abgestürzter 3D-Grafik einen Neu-laden-Knopf.
+## Menü und Bericht
 
-### Spiel-Logs
+- **Pause:** Der Gastgeber (allein: du selbst; mit Fernseher: am Fernseher) findet im Menü oben rechts „Pause für alle“. Dann steht das Spiel für alle, Timer und Bots warten, bis es weitergeht. Läuft gerade ein Minispiel, greift die Pause erst danach.
+- **Notiz:** Im Menü oben rechts kann jeder eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus ein paar eigene Worte. Runde und Minispiel stehen automatisch dabei.
+- **Bericht:** Jedes Gerät schreibt mit, über viele Partien hinweg: Runden, Ergebnisse, Notizen, Bildrate, Hänger, Fehler und die Verbindung. „Bericht teilen“ verschickt alles als Text.
 
-Das Gerät, das die Party erstellt (oder allein spielt), schreibt jede Partie mit: Phasen mit Zeitstempeln (daraus ergeben sich Wartezeiten und Partiedauer), Würfe, Pokalkäufe, Ereignisse, Minispiele mit Dauer, Ergebnissen und wer nichts eingegeben hat, Verbindungsabbrüche, das Finale (inkl. ob der Bonus-Pokal den Sieger geändert hat), Fehler und die Bildrate pro Minispiel auf jedem Gerät. Bei Mitspielern auch die Verbindung: direkt oder über die Vermittlung, längste Antwortzeit und größte Lücke zwischen zwei Bildern (ms).
-
-- **Pause:** Der Host (allein: du selbst; mit Fernseher: am Fernseher) findet im Menü oben rechts „Pause für alle“. Dann steht das Spiel für alle, mit Pause-Bildschirm; Timer und Bots warten, bis der Host weitermacht. Läuft gerade ein Minispiel, greift die Pause erst danach.
-- Über **Notiz** im Menü oben rechts kann jeder (auch am Controller-Handy) eine Notiz abgeben: Stichworte wie „Lustig“, „Steuerung hakt“, „Unklar“ plus optional Freitext. Runde, Phase und das gerade laufende bzw. letzte Minispiel werden automatisch dazugeschrieben.
-- Die Logs sammeln sich im Browser über beliebig viele Partien und Tage (bis ca. 3 MB, danach fallen die ältesten weg). Nach einem Reload wird dieselbe Partie weitergeschrieben.
-- **Hauptmenü → Spiel-Logs → Exportieren** teilt bzw. speichert alles als eine JSON-Datei. „Alle löschen“ leert den Speicher danach.
-- Code: `src/log/` (`gameLog.ts` = was mitgeschrieben wird, `logStore.ts` = Speichern/Export, `perf.ts` = Bildrate).
-
-Zum Ausprobieren von Ereignissen gibt es versteckte Adress-Zusätze im Solo-Modus, z. B. `?feld=event&ereignis=cannon` (jedes Feld wird zum Ereignisfeld) oder `?feld=duel`. Im Entwicklungsserver (`npm run dev`) ist die Engine der Partie (Solo oder Host) als `window.__engine` erreichbar, damit Browser-Tests Szenen gezielt nachstellen können.
+## Prüfen und bauen
 
 ```bash
-npm install
-npm run dev      # Entwicklungsserver (im WLAN erreichbar)
-npm test         # Tests der Spiellogik (komplette Partien mit Bots) und der Bretter (nichts steht auf Feldern oder Wegen)
-npm run build    # fertige Dateien in dist/
+npm install                                    # nur für die Prüfungen: eigener Vermittler, api/turn.js
+GODOT=/pfad/zu/godot godot/test/pruefen.sh     # alles, auch ganze Partien übers Netz und freie Wege auf den Brettern
+npm test                                       # nur api/turn.js
 ```
 
-Ordner:
-
-- `src/core`: Spielregeln, Brett, Bots (ohne Grafik)
-- `src/minigames`: Minispiele (`defs.ts` = Regeln/Wertung, `rt/` = Physik der Echtzeit-Spiele, restliche Dateien = 3D-Darstellung)
-- `src/net`: Verbindung zwischen den Geräten
-- `src/log`: Spiel-Logs (Mitschrift, Notizen, Export)
-- `src/ui`: Menüs, Lobby, Spielansicht
-- `src/three`: 3D-Brett, Figuren, Würfel, Kamera
-- `src/art`: Bilder der Figuren, Bretter und Spiele, Icons
-- `src/css`: Gestaltung (`ui.css` = Menüs und Knöpfe, `board.css` = Brett, `show.css` = Bühne, Regeln, Ergebnis, `mg.css` = Rahmen der Minispiele)
-
-Zum lokalen Testen ohne Internet kann ein eigener PeerJS-Server laufen. Dann `?peer=127.0.0.1:9000` an die Adresse hängen.
+Ordner: `godot/` das Spiel, `public/` die fertige Webseite (wird gebaut, nichts von Hand ändern), `api/` die Vermittlung, `music/` die Songs.
 
 ## Hosting
 
-Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht. Auf `/` liegt der Webexport der Godot-Version (`public/`, neu bauen mit `godot/werkzeug/webexport.sh`), auf `/alt/` die Web-Version. `/probe/` leitet auf `/` um.
+Gehostet auf Vercel (`vercel.json`). Jeder Push auf den Haupt-Branch wird automatisch veröffentlicht, gebaut wird dort nichts:
+
+- `/`: das Spiel im Browser. Neu bauen mit `godot/werkzeug/webexport.sh`.
+- `/download`: Seite mit der neuesten Android-App. `godot/werkzeug/app.sh` baut die App und legt sie samt Seite und `stand.json` dorthin; daran merken die Apps auf den Handys, dass es etwas Neues gibt. `/downloade`, `/downloads`, `/app` und `/laden` leiten dorthin um.
 
 ## Mobile Daten: Vermittlung (TURN) einrichten
 

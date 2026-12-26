@@ -1,15 +1,15 @@
 #!/bin/bash
 # Prüft alles ohne Bild, etwa anderthalb Minuten (so lange dauert die Hockey-Partie in echter Zeit). Aufruf: GODOT=/pfad/zu/godot test/pruefen.sh
 # Die Teile mit Code brauchen „npm install“ im Hauptordner. Mit LOGS=<Ordner> bleiben alle Ausgaben liegen
-G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=${LOGS:-$(mktemp -d)}; mkdir -p "$T"
+G=${GODOT:-godot}; cd "$(dirname "$0")/.."; T=${LOGS:-$(mktemp -d)}; mkdir -p "$T"; T=$(realpath "$T")
 $G --headless --path . --import > "$T/import.txt" 2>&1
-# Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots der Solo-Spiele gegen Zahlen aus der Web-Version
-for t in laden hockey ice disc buch bots; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
-# Die übrigen Echtzeit-Spiele: Schritt für Schritt wie in der Web-Version, und zwei Handys mit gedachtem Netz
+# Laden alle Skripte? Rechenteile mit gedachtem Netz, Kreiselwurf und die Bots gegen festgehaltene Zahlen, freie Wege auf den Brettern, Sprüche
+for t in laden hockey ice disc buch bots bretter; do timeout 90 $G --headless --path . res://test/sims.tscn -- $t > "$T/sim-$t.txt" 2>&1 & done
+# Die übrigen Echtzeit-Spiele: Schritt für Schritt wie festgehalten, und zwei Handys mit gedachtem Netz
 for k in 0 1 2 3; do for t in spiele lauf; do timeout 110 $G --headless --path . res://test/sims.tscn -- $t $k/4 > "$T/$t-$k.txt" 2>&1 & done; done
-# Spielregeln: dieselben Partien wie in der Web-Version, und passen die Daten noch zu ihr?
+# Spielregeln: festgehaltene Partien nachspielen. Dazu die Vermittlung für mobile Daten (api/turn.js)
 for k in 0 1 2; do timeout 60 $G --headless --path . res://test/sims.tscn -- regeln $k 3 > "$T/regeln-$k.txt" 2>&1 & done
-[ -d ../node_modules ] && (cd .. && for d in partien spiele bots; do node godot/test/$d.mjs --pruefen; done > "$T/regeldaten.txt" 2>&1) &
+(cd .. && npm test > "$T/turn.txt" 2>&1 && echo "Vermittlung: alles gut" || { echo "FEHLER: api/turn.js"; cat "$T/turn.txt"; }) > "$T/vermittlung.txt" &
 # Auf jedem Brett eine ganze Partie allein, im Zeitraffer mit Tipps auf die echten Knöpfe
 for k in insel:3 torte:4 konfetti:4 torte:3:1:teams; do
 	timeout 60 $G --headless --fixed-fps 30 --path . -- demo=partie:x:$k handy=p-${k//:/-} port=90 > "$T/partie-${k//:/-}.txt" 2>&1 &
@@ -17,6 +17,9 @@ done
 # Mehrere Programme zugleich über das Netz. los <Name> <demo> <weitere Angaben>
 los() { local n=$1 d=$2; shift 2; timeout 115 $G --headless --path . -- demo=$d handy=$n "$@" > "$T/$n.txt" 2>&1 & }
 B=../node_modules/peer; W="lo peer=127.0.0.1:1"; C="peer=127.0.0.1:9000"
+# App erneuern gegen eine kleine Webseite
+timeout 60 node test/stand.mjs > /dev/null 2>&1 &
+los aktuell aktualisieren:x stand=http://127.0.0.1:9100/neu/
 [ -d $B ] && { timeout 116 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & sleep 1; }
 # Im WLAN: zwei Handys in einem Minispiel (Spiel und künstliche Netzqualität), und ein Fernseher mit zwei Handys durch eine ganze Partie
 for r in host join; do los lan-hockey-$r lan:$r:hockey:0 $W port=10; los lan-ice-$r lan:$r:ice:2 $W port=20; done
@@ -35,5 +38,5 @@ for k in wlan code; do
 	[ "$n" = 1 ] && echo "Ganze Partie ($k): alle Geräte zeigen denselben Endstand" || echo "FEHLER: ganze Partie ($k), $n verschiedene Endstände"
 done
 # Jedes Programm muss bis zum Schluss gekommen sein
-for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
+for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 [ -n "$LOGS" ] || rm -r "$T"

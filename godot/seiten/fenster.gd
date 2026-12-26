@@ -43,3 +43,4 @@ func frame(dt: float, t: float) -> void:
 	stage.time += dt
 	game.frame(dt, t)
 	game.look(false)
+	game.gathered()

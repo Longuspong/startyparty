@@ -238,6 +238,61 @@ func play_through(tag: String, until := "over") -> void:
 					if l.size():
 						tip(l.pick_random())
 
+## App erneuern: gibt es etwas Neues, laden, einspielen. Braucht test/stand.mjs und -- stand=http://127.0.0.1:9100/neu/
+func aktualisieren() -> void:
+	var up: Aktuell = main.aktuell
+	var opened := []
+	Aktuell.opener = func(at: String) -> void: opened.append(at)
+	var bad := []
+	var want := func(ok: bool, what: String) -> void:
+		if not ok:
+			bad.append("%s (Stand %d)" % [what, up.state])
+	await wait(1.0)
+	want.call(up.state == Aktuell.THERE, "Neue Fassung nicht bemerkt")
+	await shot("neu-start")
+	press("Neue Version")
+	await wait(0.2)
+	await shot("neu-da")
+	press("Jetzt laden")
+	await wait(0.5)
+	want.call(up.state == Aktuell.LOADING, "Laden beginnt nicht")
+	await shot("neu-laden")
+	for k in 40:
+		await wait(0.1)
+	want.call(up.state == Aktuell.READY and opened.size() == 1 and opened[0] == ProjectSettings.globalize_path(Aktuell.FILE), "Installieren öffnet nicht")
+	await shot("neu-fertig")
+	press("Lieber im Browser")
+	want.call(opened.size() == 2 and opened[1] == Aktuell.site, "Browser öffnet nicht")
+	press("Schließen")
+	await wait(0.2)
+	# Falsche Prüfsumme: nichts einspielen. Alte Fassung und Seite weg: nichts anbieten
+	for q: Array in [["kaputt", Aktuell.THERE], ["alt", Aktuell.CURRENT], ["weg", Aktuell.OFFLINE]]:
+		Aktuell.site = "http://127.0.0.1:9100/%s/" % q[0]
+		up.state = Aktuell.IDLE
+		press("Einstellungen")
+		await wait(0.1)
+		press("Aktualisieren")
+		await wait(0.6)
+		want.call(up.state == q[1], q[0])
+		if q[0] == "kaputt":
+			press("Jetzt laden")
+			for k in 40:
+				await wait(0.1)
+			want.call(up.state == Aktuell.BROKEN and opened.size() == 2, "Falsche Datei eingespielt")
+		await shot("neu-" + q[0])
+		press("Schließen")
+		await wait(0.2)
+	for b: String in bad:
+		print("FEHLER: ", b)
+	print("aktualisieren: ", "alles gut" if bad.is_empty() else "%d Fehler" % bad.size())
+
+## Bild für die Seite /download: die Startseite ohne Knöpfe (werkzeug/web/held.webp)
+func plakat() -> void:
+	await wait(1.0)
+	main.ui.visible = false
+	await wait(0.4)
+	await shot("held")
+
 ## Eine Partie nur mit diesem Spiel, bis zu den Regeln
 func only(which: String, total := 2) -> void:
 	if Party.role == "":
@@ -254,11 +309,8 @@ func rules() -> void:
 			press("Zeig her!", true)
 	await wait(0.75)
 
-## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand[:<Startwert>]]
-## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
-func szene() -> void:
-	var which := a[2]
-	var form := a[3] if a.size() > 3 else "4"
+## Baut eine Szene ohne Partie auf
+func _stage(which: String, form: String, sd: int) -> void:
 	var n: int = {"2": 2, "3": 3}.get(form, 4)
 	var kinds := [5, 1, 0, 3] if which.length() % 2 else [0, 1, 2, 3]
 	var cast := {}
@@ -275,9 +327,16 @@ func szene() -> void:
 	Net.solo()
 	Net.alone = true
 	Net.fake = 1.0
-	Net.stage(cast, which, int(a[6]) if a.size() > 6 else 4711, Net.now() + 1.2, sides)
+	Net.stage(cast, which, sd, Net.now() + 1.2, sides)
 	main._open(which)
 	main._play("play")
+
+## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand[:<Startwert>]]
+## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
+func szene() -> void:
+	var which := a[2]
+	var form := a[3] if a.size() > 3 else "4"
+	_stage(which, form, int(a[6]) if a.size() > 6 else 4711)
 	var g: Game = main.game
 	var hand := a.size() > 5 and a[5] == "hand"
 	if g is RtGame and not hand:
@@ -311,6 +370,58 @@ func szene() -> void:
 		print("%s %s: %d Eingaben, Punkte %s, Ergebnis %s" % [which, form, g.lauf.logs[1].size(), g.points(), score[0]])
 	else:
 		print("%s %s: Punkte %s, Ergebnis %s" % [which, form, g.points(), score[0]])
+
+## Was kostet ein Spiel? messen:x:<Spiel>[:<Form>[:<Sekunden>]], mit --fixed-fps 60 und Bildschirm (xvfb-run). Alle vier spielt der Rechner.
+## Gezählt wird das schlimmste Bild: Zeichenaufrufe der Szene und der Schatten, Dreiecke, und wie lange der eigene Code je Bild rechnet
+func messen() -> void:
+	a.resize(maxi(a.size(), 5))
+	var form := a[3] if a[3] else {tug = "2v2", lift = "2v2", lamp = "2v2", seesaw = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}.get(a[2], "4") as String
+	var till := a[4].to_float() if a[4] else 40.0
+	_stage(a[2], form, 4711)
+	var g: Game = main.game
+	if g is RtGame:
+		g.lauf.bots[1] = true
+	var over := [false]
+	Net.done.connect(func(_sc: Dictionary) -> void: over[0] = true)
+	main.set_process(false)
+	var ms: PackedFloat64Array = []
+	var top := {}
+	var twins := ["", 0]
+	var next := -0.5
+	var t := -1.0
+	while t < till and not over[0]:
+		await get_tree().process_frame
+		Net.fake += 1 / 60.0
+		t = Net.now() - Net.start_at
+		var t0 := Time.get_ticks_usec()
+		main._process(1 / 60.0)
+		ms.append((Time.get_ticks_usec() - t0) / 1000.0)
+		if t < next:
+			continue
+		next += 3.0
+		_draw(true)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var v := get_viewport().get_viewport_rid()
+		for q: Array in [["bild", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE], ["schatten", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW], ["anzeige", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS]]:
+			top[q[0]] = maxi(top.get(q[0], 0), RenderingServer.viewport_get_render_info(v, q[1], RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME))
+			if q[0] != "anzeige":
+				top.dreiecke = maxi(top.get("dreiecke", 0), RenderingServer.viewport_get_render_info(v, q[1], RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
+		_draw(false)
+		# Gleiche Teile, die einzeln gezeichnet werden: Kandidaten für Schwarm (schwarm.gd)
+		var same := {}
+		for i: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false):
+			if i.is_visible_in_tree() and i.layers and i.mesh:
+				var key := [i.mesh, i.material_override]
+				same[key] = same.get(key, 0) + 1
+		var many := same.values().filter(func(n: int) -> bool: return n > 2)
+		many.sort()
+		many.reverse()
+		var sum: int = many.reduce(func(x: int, n: int) -> int: return x + n - 1, 0)
+		if sum > twins[1]:
+			twins = [str(many.slice(0, 8)), sum]
+	ms.sort()
+	print("MESSEN %-10s %-4s Aufrufe %4d + Schatten %4d + Anzeige %3d, Dreiecke %4d Tsd., Code je Bild %.2f ms, 99 %% unter %.2f, %d s, gleiche Teile %s" % [a[2], form, top.bild, top.schatten, top.anzeige, top.dreiecke / 1000, ms[ms.size() / 2], ms[int(ms.size() * 0.99)], t, twins[0]])
 
 ## Alle Formen aus dem Baukasten nebeneinander: Sieht man außen statt innen, stimmen die Farben?
 func formen() -> void:
