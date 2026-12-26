@@ -132,7 +132,7 @@ func draw(dt: float, _t: float) -> void:
 		f.g.position.y = 0.03 + y + trot(f.g, dt * v * 7, 1.0) * minf(1, v)
 		var w: float = f.g.get_meta("trot", 0.0)
 		f.g.rotation = Vector3(-0.25 if down else v * 0.13, PI if f.g.get_meta("joy") <= 0 or me == boss else 0.0, sin(w) * 0.09 * minf(1, v) + (sin(time * 30) * 0.12 if down else 0.0))
-		f.tag.position = f.g.position + Vector3(0, 1.95, 0)
+		f.tag.position = f.g.position + Vector3(0, 1.95 - y, 0)
 		f.oops.position = f.g.position + Vector3(0, 2.6, 0)
 		f.dust -= dt * v
 		if f.dust < 0 and v > 0.8:

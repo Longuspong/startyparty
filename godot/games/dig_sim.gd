@@ -6,7 +6,11 @@ const COLS := 5
 const ROWS := 7
 const N := COLS * ROWS
 const NEED := 2
-const THINK := 8.0
+## Für einen Zug ist Zeit zum Überlegen. Erst wer so lange gar nichts macht, setzt einmal aus (gegraben wird nie von allein)
+## Wer mehrmals hintereinander aussetzt, ist wohl nicht da und bekommt immer weniger
+const PATIENCE := [60.0, 30.0, 10.0]
+## So lange vor Schluss läuft die Uhr sichtbar mit
+const HURRY := 10.0
 const LOOK := 0.8
 const FOUND := 2.6
 enum {PICK, LOOKS, FOUNDS, OVER}
@@ -24,6 +28,10 @@ var phase := PICK
 var last := -1
 var who := -1
 var bot_at := 1.5
+## Zeit ohne das Überlegen, in ms: Nur sie zählt für die Spieldauer
+var spent := 0.0
+## So oft hintereinander ausgesetzt
+var idle := [0, 0]
 
 func rate() -> int:
 	return 30
@@ -42,29 +50,18 @@ func _go(p: int) -> void:
 func _free() -> Array:
 	return range(N).filter(func(i: int) -> bool: return not dug.has(i))
 
+## Wie Menschen übersehen Bots beim Zug auch mal eine Zahl, leichte öfter als starke
 func _bot() -> int:
 	var id: int = ids[turn]
 	var all := _free()
-	# Felder, die zu allen bisherigen Zahlen passen
-	var fit := all.filter(func(c: int) -> bool: return dug.keys().all(func(d: int) -> bool: return steps_to(c, d) == dug[d]))
-	# Schwache Bots graben manchmal einfach irgendwo
-	if rng.chance(by(id, 0.45, 0.14, 0.0)):
-		return rng.pick(fit if fit.size() and rng.chance(0.4) else all)
-	if diffs.get(id, "medium") != "hard" or fit.size() > 20:
-		return rng.pick(fit if fit.size() else all)
-	# Starke Bots wägen ab: selbst treffen, aber dem anderen möglichst wenig verraten
-	var best := -1
-	var most := -INF
-	for c: int in all:
-		var groups := {}
-		for f: int in fit:
-			if f != c:
-				groups[steps_to(f, c)] = true
-		var v := (1.0 if c in fit else 0.0) - 0.9 * groups.size() + rng.next() * 0.01
-		if v > most:
-			most = v
-			best = c
-	return best
+	if rng.chance(by(id, 0.12, 0.05, 0.0)):
+		return rng.pick(all)
+	var clues := dug.keys().filter(func(_d: int) -> bool: return rng.chance(by(id, 0.4, 0.6, 0.85)))
+	var fit := all.filter(func(c: int) -> bool: return clues.all(func(d: int) -> bool: return steps_to(c, d) == dug[d]))
+	return rng.pick(fit if fit.size() else all)
+
+func limit() -> float:
+	return PATIENCE[mini(idle[turn], 2)]
 
 func _dig(c: int) -> void:
 	seq += 1
@@ -81,6 +78,8 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 		return
 	ms += dt * 1000
 	pt += dt
+	if phase != PICK or bots.has(ids[turn]) or idle[turn]:
+		spent += dt * 1000
 	if phase == PICK:
 		var id: int = ids[turn]
 		if bots.has(id):
@@ -89,9 +88,14 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 			return
 		var c := int(r(inp[id][0] * 50)) - 1
 		if inp[id][2] and int(r(inp[id][1] * 100)) == seq % 50 and c >= 0 and c < N and not dug.has(c):
+			idle[turn] = 0
 			_dig(c)
-		elif pt >= THINK:
-			_dig(rng.pick(_free()))
+		elif pt >= limit():
+			idle[turn] += 1
+			seq += 1
+			turn = 1 - turn
+			bot_at = 0.8 + rng.next() * 1.1
+			_go(PICK)
 	elif phase == LOOKS and pt >= LOOK:
 		turn = 1 - turn
 		bot_at = 0.8 + rng.next() * 1.1
@@ -117,13 +121,13 @@ func snap() -> Dictionary:
 	var p := {}
 	for i in 2:
 		p[ids[i]] = [wins[i], 0, 0, 1 if i == turn else 0, 0]
-	var w := [phase, turn, seq, maxf(0, r(THINK - pt, 10)) if phase == PICK else 0.0, last, who, last if phase >= FOUNDS else -1, beach]
+	var w := [phase, turn, seq, maxf(0, r(limit() - pt, 10)) if phase == PICK else 0.0, last, who, last if phase >= FOUNDS else -1, beach]
 	for c in N:
 		w.append(dug[c] + dug_by[c] * 20 if dug.has(c) else -1)
 	return {p = p, w = w}
 
 func done() -> bool:
-	return ms >= duration or phase == OVER
+	return spent >= duration or phase == OVER
 
 func scores() -> Dictionary:
 	return {ids[0]: wins[0], ids[1]: wins[1]}

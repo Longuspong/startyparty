@@ -163,12 +163,12 @@ func draw(dt: float, t: float) -> void:
 		var to: Vector3 = cells[w[4]].at + Vector3(side * 0.95, 0, 0.25) if there else homes[i]
 		var d := to - Vector3(f.position.x, 0, f.position.z)
 		var go := d.length() > 0.05
+		if cc >= 0 and w[5] == i and not go:
+			cheer(f)
 		var y := breathe(f, dt)
 		if go:
 			f.position += d * minf(1, dt * 15 / d.length())
 			y = absf(sin(time * 16)) * 0.2
-		elif cc >= 0 and w[5] == i:
-			y = absf(sin(time * 9)) * 0.4
 		f.position.y = (0.3 if there else 0.02) + y
 		f.rotation.y = lerp_angle(f.rotation.y, atan2(d.x, d.z) if go else -side * 0.9 if there else 0.0, minf(1, dt * 18))
 		tags[i].position = Vector3(f.position.x, 2.4, f.position.z - 0.35)
@@ -182,4 +182,5 @@ func draw(dt: float, t: float) -> void:
 		main.info("Du bist dran" if turn == mi else "%s ist dran" % nam(turn))
 
 func seconds_left(_t: float) -> float:
-	return raw.w[3] if raw.w[0] == DigSim.PICK else -1.0
+	# Kein Zeitdruck: Die Uhr erscheint erst, wenn jemand sehr lange nichts macht
+	return raw.w[3] if raw.w[0] == DigSim.PICK and raw.w[3] <= DigSim.HURRY else INF

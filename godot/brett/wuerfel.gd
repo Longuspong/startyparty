@@ -1,13 +1,14 @@
 class_name Wuerfel
 extends RefCounted
-## Der Wurf: Wer dran ist, schüttelt den Würfel über dem Kopf und wirft ihn hoch. Er springt der Figur auf den Kopf, kippelt
-## manchmal auf der Kante und bleibt dann liegen. Über den Feldern davor stehen die Zahlen, die dorthin führen.
+## Der Wurf: Wer dran ist, schüttelt den Würfel über dem Kopf und wirft ihn hoch. Er springt der Figur auf den Kopf,
+## dreht sich im letzten Hüpfer auf seine Zahl und liegt dann still: Nie bleibt er erst auf einer falschen liegen. Über den Feldern davor stehen die Zahlen, die dorthin führen.
 
 const HEAD := 2.02
 const HOLD := 2.45
 ## Flugbahn in Sekunden: hoch, erster Aufprall auf dem Kopf, zwei kleinere Hüpfer
 const FLY := [0.82, 1.16, 1.38]
-const TEASE := 0.62
+## Letzter Hüpfer, in dem er sich auf die gewürfelte Zahl dreht
+const LAND := 0.32
 const CHIP := {minus = Color("ff9db0"), plus = Color("a9cdff"), event = Color("a6ecc6"), item = Color("d9bcff"), duel = Color("ffc07a")}
 const PIPS := {1: [[0, 0]], 2: [[-1, 1], [1, -1]], 3: [[-1, 1], [0, 0], [1, -1]], 4: [[-1, 1], [1, 1], [-1, -1], [1, -1]], 5: [[-1, 1], [1, 1], [0, 0], [-1, -1], [1, -1]], 6: [[-1, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [1, -1]]}
 const FACES := [[3, Vector3.RIGHT], [4, Vector3.LEFT], [1, Vector3.UP], [6, Vector3.DOWN], [2, Vector3.BACK], [5, Vector3.FORWARD]]
@@ -24,8 +25,7 @@ var _key := ""
 var _since := 0.0
 var _power := 0.4
 var _want: Array[Quaternion] = []
-var _tease: Variant = null
-var _tease_val := 0
+var _from: Array[Quaternion] = []
 var _vals: Array[int] = []
 var _bounces := 0
 var _tick := 0.0
@@ -107,7 +107,6 @@ func update(s: Dictionary, color: Color, now: float, b: Dictionary) -> void:
 			if ph.value != null and not _vals.size():
 				var v := int(ph.value)
 				_vals.assign([ceili(v / 2.0), v - ceili(v / 2.0)] if ph.dice == 2 else [v])
-				_teaser(s, ph, v, b)
 	elif mode != "off":
 		clear()
 	_reach(s, b)
@@ -115,19 +114,6 @@ func update(s: Dictionary, color: Color, now: float, b: Dictionary) -> void:
 func _go(m: String, now: float) -> void:
 	mode = m
 	_since = now
-
-## Spannung nur, wenn es um etwas geht (oder ab und zu): Der Würfel kippelt erst auf der Nachbarzahl
-func _teaser(s: Dictionary, ph: Dictionary, v: int, b: Dictionary) -> void:
-	_tease_val = 0
-	if ph.dice != 1:
-		return
-	var cup: int = 0 if s.get("trophyBack") else Brett.reach(b, s.players[ph.pid].pos, int(ph.max)).get(int(s.trophyAt), 0)
-	if cup:
-		_tease_val = cup - 1 if v >= cup else cup
-	elif hash("%s%d%s%d" % [s.code, s.round, ph.pid, v]) % 3 == 0:
-		_tease_val = v - 1 if v == int(ph.max) else v + 1
-	if _tease_val == v:
-		_tease_val = 0
 
 ## Zahlen über den Feldern vor der Figur; nach dem Wurf bleibt nur das Ziel
 func _reach(s: Dictionary, b: Dictionary) -> void:
@@ -207,24 +193,21 @@ func frame(dt: float, now: float, at: Variant, cam: Camera3D, spot: Callable) ->
 				_dice[i].rotation += Vector3((9 + i) * slow * 1.6 * dt, (7 - i * 2) * slow * 1.6 * dt, 0)
 			if hop == 3 and _vals.size():
 				_want.clear()
+				_from.clear()
 				for i in _dice.size():
 					_want.append(_face(_dice[i], _vals[i], cam))
-				_tease = _face(_dice[0], _tease_val, cam) if _tease_val else null
+					_from.append(_dice[i].basis.get_rotation_quaternion())
 				_go("rest", now)
 		"rest":
-			var wait := TEASE if _tease != null else 0.0
-			var tip := e >= wait
+			var u := clampf(e / LAND, 0, 1)
+			var h := 1.5 * u * (1 - u)
 			for i in _dice.size():
 				var d := _dice[i]
-				var q: Quaternion = _want[i] if tip or _tease == null else _tease
-				var r := d.basis.get_rotation_quaternion().slerp(q, 1 - exp(-dt * (16 if tip else 11)))
-				if not tip:
-					r = r * Quaternion(Vector3.BACK, sin(e * 21) * 0.13 * (0.5 + e))
-				var h := 0.8 * clampf((e - wait) / 0.24, 0, 1) * (1 - clampf((e - wait) / 0.24, 0, 1)) if tip else 0.0
+				var r := _from[i].slerp(_want[i], minf(1, u * 1.15))
 				var pop := 1 + 0.3 * maxf(0, 1 - (now - _tick) / 0.26) if _num != "" else 1.0
 				d.basis = Basis(r).scaled_local(Vector3.ONE * pop)
-				d.position = p + Vector3(_off(i) + (0.0 if tip else sin(e * 21) * 0.05), HEAD + h + (sin(now * 3.8) * 0.03 if settled else 0.0), 0)
-			if _num == "" and e > wait + 0.26:
+				d.position = p + Vector3(_off(i), HEAD + h + (sin(now * 3.8) * 0.03 if settled else 0.0), 0)
+			if _num == "" and e >= LAND:
 				var sum := 0
 				for v in _vals:
 					sum += v
@@ -234,8 +217,8 @@ func frame(dt: float, now: float, at: Variant, cam: Camera3D, spot: Callable) ->
 				Sfx.play("settle", 0.8, 0.8 + sum * 0.1)
 				Sfx.buzz(35, 0.7)
 			if _num != "":
-				var u := clampf((now - _tick) / 0.22, 0, 1)
-				signs.put("wurf", _num, p + Vector3(0, HEAD + 1.5, 0), 1.15, Kit.SUN, 0.4 + u * 0.85 if u < 1 else 1.25 - minf(0.25, (now - _tick - 0.22) / 0.7))
+				var k := clampf((now - _tick) / 0.22, 0, 1)
+				signs.put("wurf", _num, p + Vector3(0, HEAD + 1.5, 0), 1.15, Kit.SUN, 0.4 + k * 0.85 if k < 1 else 1.25 - minf(0.25, (now - _tick - 0.22) / 0.7))
 
 func _face(d: Node3D, v: int, cam: Camera3D) -> Quaternion:
 	var dir := (cam.global_position - d.global_position).normalized()
@@ -253,5 +236,4 @@ func clear() -> void:
 		signs.drop("wurf")
 	_num = ""
 	_vals.clear()
-	_tease = null
 	mode = "off"

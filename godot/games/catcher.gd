@@ -4,6 +4,10 @@ extends SoloGame
 const LONG := 20000.0
 const STUN := 1500.0
 const REACH := 50.0
+## Der Kescher sitzt an einem Rucksack: so hoch und so weit hinter der Figur. Dort fällt auch das Konfetti hinein
+const HOOP := 2.05
+const BACK := 0.72
+const FRONT := 0.3
 const COLORS: Array[Color] = [Color("ff5d8f"), Color("ffd166"), Color("3a86ff"), Color("2bd46f"), Color("9b5de5"), Color("ff8a1f")]
 var drops: Array = []
 var man: Node3D
@@ -98,8 +102,14 @@ func scene() -> void:
 	Kulisse.side(self, "wiese", {back = 1})
 	man = Node3D.new()
 	add_child(man)
-	hang(man, fig(who, 1))
-	Bau.new().m(Bau.cyl(0.04, 0.04, 0.9, 8), "7a4a2a", 0, 1.2).m(Bau.torus(0.62, 0.06, 8, 24), Bau.SUN, 0, 1.65, 0, {rx = PI / 2, lit = 0.2}).node(man)
+	# Alles hängt an der Figur selbst, so hüpft und atmet es mit
+	var f := hang(man, fig(who, 1))
+	var gear := Bau.new().m(Bau.torus(0.62, 0.06, 8, 24), Bau.SUN, 0, HOOP, -BACK, {rx = PI / 2, lit = 0.2})
+	gear.m(Bau.rbox(0.62, 0.56, 0.3, 0.1), "3a86ff", 0, 0.68, -0.5).m(Bau.rbox(0.66, 0.2, 0.34, 0.08), "2563c9", 0, 0.9, -0.5).m(Bau.rbox(0.36, 0.22, 0.1, 0.04), "2563c9", 0, 0.58, -0.68)
+	for q: int in [-1, 1]:
+		gear.m(Bau.tube([Vector3(q * 0.33, 0.5, -0.5), Vector3(q * 0.42, 1.1, -0.56), Vector3(q * 0.62, HOOP, -BACK)], 0.035), "7a4a2a")
+		gear.m(Bau.torus(0.3, 0.045, 8, 20), "2563c9", q * 0.27, 0.72, -0.14, {ry = PI / 2})
+	gear.node(f)
 	var bag := CylinderMesh.new()
 	bag.top_radius = 0.6
 	bag.bottom_radius = 0.02
@@ -108,7 +118,7 @@ func scene() -> void:
 	bag.cap_bottom = false
 	var m := Kit.glow(Color(1, 1, 1, 0.6))
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	Kit.add(man, bag, m, Vector3(0, 1.35, 0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	Kit.add(f, bag, m, Vector3(0, HOOP - 0.3, -BACK)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cloud := Bau.new()
 	for q: Array in [[-0.3, 0.0, 0.35], [0.3, 0.0, 0.33], [0.0, 0.18, 0.38]]:
 		cloud.m(Bau.ico(q[2], 2), "6b7080", q[0], q[1])
@@ -127,11 +137,11 @@ func look(snap: bool) -> void:
 static func _x(v: float) -> float:
 	return (v - 200) / 36
 static func _y(v: float) -> float:
-	return 1.6 + (560 - v) * (8 / 560.0)
+	return HOOP + (560 - v) * (8 / 560.0)
 
 func _reach(at: Vector2) -> void:
 	if plays:
-		target = clampf(main.wall(at, 0.3).x * 36 + 200, 40, 360)
+		target = clampf(main.wall(at, FRONT).x * 36 + 200, 40, 360)
 func touch(_i: int, at: Vector2, down: bool, _t: float) -> void:
 	if down:
 		_reach(at)
@@ -162,17 +172,17 @@ func draw(dt: float, t_: float) -> void:
 			done(score)
 	var hurt := t < stunned and t_ > 0
 	step_ += absf(x - was) * 0.05
-	man.position = Vector3(_x(x) + (sin(time * 70) * 0.05 if hurt else 0.0), 0, 0.3)
+	man.position = Vector3(_x(x) + (sin(time * 70) * 0.05 if hurt else 0.0), 0, FRONT)
 	man.rotation.z = sin(time * 45) * 0.12 if hurt else lerpf(man.rotation.z, clampf((was - x) * 0.03, -0.25, 0.25), minf(1, dt * 14))
 	var f: Node3D = figs[who]
 	f.position.y = breathe(f, dt) + absf(sin(step_)) * 0.12
 	if hurt and randf() < dt * 8:
-		puff(man.position + Vector3(0, 2.4, 0), ["ffe14d", "ffffff"], 1, 1.2, 2)
+		puff(man.position + Vector3(0, 2.7, 0), ["ffe14d", "ffffff"], 1, 1.2, 2)
 	for d: Dictionary in drops:
 		var on: bool = not d.done and t >= d.at and t_ > 0
 		d.node.visible = on
 		if on:
-			d.node.position = Vector3(_x(d.x), _y(d.y), 0.3)
+			d.node.position = Vector3(_x(d.x), _y(d.y), FRONT - BACK)
 			if not d.bad:
 				d.node.rotation = Vector3(d.spin + d.y * 0.03, d.y * 0.02, d.spin)
 
@@ -205,7 +215,7 @@ func _step(dt: float) -> void:
 
 func _caught(d: Dictionary) -> void:
 	d.done = true
-	var at := Vector3(_x(d.x), _y(d.y), 0.3)
+	var at := Vector3(_x(d.x), _y(d.y), FRONT - BACK)
 	if d.bad:
 		puff(at, ["6b7080", "ffe14d"], 14, 3, 6)
 	else:

@@ -130,7 +130,9 @@ func draw(dt: float, t: float) -> void:
 	for i in 2:
 		var f: Node3D = figs[men[i]]
 		var happy: bool = phase == CupsSim.REVEALS and (hit != (i == mix))
-		f.position.y = 0.55 + breathe(f, dt) + (absf(sin(time * 9)) * 0.45 if happy else 0.0)
+		if happy:
+			cheer(f)
+		f.position.y = 0.55 + breathe(f, dt)
 		# Wer sucht, folgt den Hüten mit dem Blick
 		f.rotation = Vector3(0.12 + sin(time * 7) * 0.05 if phase == CupsSim.MIXES and i == mix else 0.0, sin(time * 5) * 0.25 if phase == CupsSim.MIXES and i != mix else 0.0, sin(time * 6) * 0.08 if phase == CupsSim.REVEALS and not happy else 0.0)
 	if mixing and not told and w[3] < CupsSim.MIX - 2.2:

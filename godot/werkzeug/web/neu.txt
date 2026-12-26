@@ -1,4 +1,6 @@
-Würfel zeigen wieder klar ihre Zahl: Eine 1 sah vorher aus wie eine 6
-Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst
-„Rüber damit!“ und viele andere Minispiele laufen flüssiger
+Würfel zeigen klar ihre Zahl und springen nicht mehr um
+Buddel-Duell: in Ruhe überlegen, und die Bots übersehen auch mal etwas
 Strandball ist jetzt Best of 3
+Beim Jubeln hüpfen Namen und Kescher mit, nichts steckt mehr ineinander
+„Rüber damit!“ und viele andere Minispiele laufen flüssiger
+Knopf „Aktualisieren“: Die App holt sich neue Fassungen ab jetzt selbst

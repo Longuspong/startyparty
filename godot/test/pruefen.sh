@@ -15,14 +15,14 @@ for k in insel:3 torte:4 konfetti:4 torte:3:1:teams; do
 	timeout 60 $G --headless --fixed-fps 30 --path . -- demo=partie:x:$k handy=p-${k//:/-} port=90 > "$T/partie-${k//:/-}.txt" 2>&1 &
 done
 # Mehrere Programme zugleich über das Netz. los <Name> <demo> <weitere Angaben>
-los() { local n=$1 d=$2; shift 2; timeout 115 $G --headless --path . -- demo=$d handy=$n "$@" > "$T/$n.txt" 2>&1 & }
+los() { local n=$1 d=$2; shift 2; timeout 150 $G --headless --path . -- demo=$d handy=$n "$@" > "$T/$n.txt" 2>&1 & }
 B=../node_modules/peer; W="lo peer=127.0.0.1:1"; C="peer=127.0.0.1:9000"
 # App erneuern gegen eine kleine Webseite
-timeout 60 node test/stand.mjs > /dev/null 2>&1 &
+timeout 160 node test/stand.mjs > /dev/null 2>&1 & SERVER=$!
 los aktuell aktualisieren:x stand=http://127.0.0.1:9100/neu/
 # Alle Minispiele und Bretter aufbauen: Keine Form darf verkehrt herum sein, sonst sieht man in sie hinein
 los herum herum:x port=60
-[ -d $B ] && { timeout 116 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & sleep 1; }
+[ -d $B ] && { timeout 160 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & SERVER="$SERVER $!"; sleep 1; }
 # Im WLAN: zwei Handys in einem Minispiel (Spiel und künstliche Netzqualität), und ein Fernseher mit zwei Handys durch eine ganze Partie
 for r in host join; do los lan-hockey-$r lan:$r:hockey:0 $W port=10; los lan-ice-$r lan:$r:ice:2 $W port=20; done
 for r in tv eins zwei; do los runde-wlan-$r runde:$r:insel:2 $W port=30; done
@@ -32,7 +32,7 @@ if [ -d $B ]; then
 	for r in host eins; do los runde-code-$r runde:$r:konfetti:2 $C code=ABCD port=50; done
 	los absage absage:x $C port=80
 fi
-wait
+wait $(jobs -p | grep -vxF "$(tr ' ' '\n' <<< "$SERVER")"); kill $SERVER 2>/dev/null
 for f in "$T"/sim-*.txt "$T"/spiele-*.txt "$T"/lauf-*.txt "$T"/regeln-*.txt; do grep -q "alles gut\|FEHLER" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 grep -h "FEHLER\|^Regeln:\|SCRIPT ERROR\|Hockey,\|Eisscholle,\|Kreiselwurf:\|alles gut\|Ergebnis\|^\[.*Bilder/s\|Sammelbericht\|^\[absage\|Verbindung w" "$T"/*.txt | cut -c1-300
 for k in wlan code; do

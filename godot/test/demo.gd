@@ -335,8 +335,12 @@ func _stage(which: String, form: String, sd: int) -> void:
 	main._play("play")
 
 ## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand[:<Startwert>]]
+## Mit „jubel“ hinter allem jubeln alle Figuren die ganze Zeit: Geht alles mit, was sie tragen?
 ## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
 func szene() -> void:
+	var jubel := a[-1] == "jubel"
+	if jubel:
+		a.resize(a.size() - 1)
 	var which := a[2]
 	var form := a[3] if a.size() > 3 else "4"
 	_stage(which, form, int(a[6]) if a.size() > 6 else 4711)
@@ -354,6 +358,9 @@ func szene() -> void:
 		await get_tree().process_frame
 		Net.fake += get_process_delta_time()
 		t = Net.now() - Net.start_at
+		if jubel:
+			for id: int in g.figs:
+				g.figs[id].set_meta("joy", 9.0)
 		if k < times.size() and (times[k] != "e" and t >= times[k].to_float() or times[k] == "e" and g.closing > 0 and g.closing < 0.9):
 			await shot("%s-%s-%d" % [which, form, k])
 			k += 1

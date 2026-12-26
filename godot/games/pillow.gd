@@ -118,10 +118,11 @@ func draw(dt: float, _t: float) -> void:
 				Sfx.buzz(120 if id == me else 30)
 		for k in f.hearts.size():
 			f.hearts[k].visible = k < hp
-			f.hearts[k].position.y = 2.15 + e[1]
 		f.tag.position.y = 1.85 + e[1]
 		f.squash = lerpf(f.squash, 0.5 if raw.p[id][4] == 1 and st != 2 else 1.0, minf(1, dt * 25))
 		var y := breathe(f.g, dt)
+		for h: Node3D in f.hearts:
+			h.position.y = 2.15 + e[1] + y
 		f.g.scale.y *= f.squash
 		f.g.position.y = e[1] + y
 		f.g.rotation.z = 1.35 if st == 2 else 0.0

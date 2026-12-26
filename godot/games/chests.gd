@@ -150,18 +150,22 @@ func draw(dt: float, t: float) -> void:
 		var e: Array = raw.p[id]
 		var c: int = e[2]
 		oks[id].visible = phase == 0 and e[1] == 1
+		var up := 1.55
 		var to := Vector3(_home(i), 0, HOME_Z)
 		if reveal >= 0 and c >= 0 and since < ChestsSim.REVEAL - 0.6:
 			var who := _at(c)
 			to = Vector3(pos[c][0] + (who.find(id) - (who.size() - 1) / 2.0) * 0.62, 0, pos[c][1] + 1.05)
+			# Dicht an dicht: Namen abwechselnd hoch und tief
+			up += 0.5 * (who.find(id) % 2)
+		signs[id].position.y = lerpf(signs[id].position.y, up, minf(1, dt * 10))
 		var d := to - Vector3(f.position.x, 0, f.position.z)
 		var far := d.length()
+		if show_ and e[3] > 0 and far <= 0.05:
+			cheer(f)
 		var y := breathe(f, dt)
 		if far > 0.05:
 			f.position += d * minf(1, dt * 6.5 / far)
 			y = absf(sin(time * 14)) * 0.18
-		elif show_ and e[3] > 0:
-			y = absf(sin(time * 9)) * 0.35
 		f.position.y = y
 		f.rotation.y = lerp_angle(f.rotation.y, atan2(d.x, d.z) if far > 0.05 else 0.0, minf(1, dt * 18))
 		var sad: bool = show_ and c >= 0 and e[3] == 0 and since < ChestsSim.REVEAL - 0.7

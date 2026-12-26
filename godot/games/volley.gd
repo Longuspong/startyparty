@@ -153,9 +153,9 @@ func draw(dt: float, t: float) -> void:
 		f.step += dt * go * 17
 		f.hop = maxf(0, f.hop - dt * 3.4)
 		var hop := sin(f.hop * PI) * 0.22
-		var y := breathe(f.f, dt)
 		if phase == VolleySim.POINT and w[8] == i:
-			y += absf(sin(time * 9)) * 0.5
+			cheer(f.f)
+		var y := breathe(f.f, dt)
 		f.f.position = Vector3(x, absf(sin(f.step)) * 0.16 * go + hop + y, 0)
 		f.f.scale *= Vector3(1 + hop * 0.3, 1 - hop * 0.35, 1 + hop * 0.3)
 		var face := 0.55 if x < 0 else -0.55

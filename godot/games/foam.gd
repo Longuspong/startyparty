@@ -149,9 +149,12 @@ func _pal(i: int, dt: float) -> void:
 	f.g.position = Vector3(x, DECK + f.y, 0)
 	var idle := sin(time * 6 + i * 2) * 0.03 if st == FoamSim.IDLE else 0.0
 	f.lean.rotation.z = f.d * (f.p[3] + idle) + (sin(time * 18) * 0.1 if st == FoamSim.STUN else sin(time * 22) * 0.06 if st == FoamSim.OPEN else 0.0)
-	f.lean.position.y = absf(sin(time * 9)) * 0.5 if st == FoamSim.WINS else 0.0
-	f.f.position.y = breathe(f.f, dt)
-	f.noodle.position = Vector3(f.d * f.p[0], f.p[1] + f.lean.position.y, 0.55)
+	if st == FoamSim.WINS:
+		cheer(f.f)
+	var hop := breathe(f.f, dt)
+	f.f.position.y = hop
+	f.word.position.y = 3.15 + hop
+	f.noodle.position = Vector3(f.d * f.p[0], f.p[1] + hop, 0.55)
 	f.noodle.rotation.z = -f.d * f.p[2]
 	f.shield.visible = st == FoamSim.GUARDS
 	f.wait -= dt

@@ -121,7 +121,7 @@ func scene() -> void:
 		hero = Node3D.new()
 		add_child(hero)
 		hang(hero, fig(me, 0.46))
-		Bau.new().m(Bau.cyl(0.012, 0.012, 0.5, 6), "9aa0b5", 0, 0.25).m(Bau.rbox(0.12, 0.04, 0.05, 0.015), "5b5f73").node(hero, 0.12, 0, 0.18).rotation.x = 0.4
+		Bau.new().m(Bau.cyl(0.012, 0.012, 0.5, 6), "9aa0b5", 0, 0.25).m(Bau.rbox(0.12, 0.04, 0.05, 0.015), "5b5f73").node(hero.get_child(0), 0.12, 0, 0.18).rotation.x = 0.4
 		pull = Pull.new()
 		pull.g = self
 		overlay(pull)

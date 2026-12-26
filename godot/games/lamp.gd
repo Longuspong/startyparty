@@ -132,6 +132,11 @@ func draw(dt: float, t: float) -> void:
 		k.f.rotation.y = e[2]
 		k.f.rotation.z = sin(k.f.get_meta("trot", 0.0)) * 0.08 if st == 1 else 0.0
 		k.tag.position = at + (Vector3(0, 2.0, 0) if tall else Vector3(0, 2.0, 0))
+		# Kommen sich die beiden Schilder in die Quere, tritt „… leuchtet“ zurück
+		var gap: Vector2 = (main.cam.unproject_position(k.who.position) - main.cam.unproject_position(k.tag.position)).abs() / minf(main.size().x, main.size().y)
+		var clear := 0.0 if gap.x < 0.3 and gap.y < 0.08 else 1.0
+		k.who.modulate.a = lerpf(k.who.modulate.a, clear, minf(1, dt * 10))
+		k.who.outline_modulate.a = k.who.modulate.a
 		lights[2 + i] = Vector4(e[0], e[1] - 0.2, 0.95, 0.8 if k.run == me else 0.45)
 		if rose([i, "stars"], raw.w[i * 3 + 2]):
 			puff(at + Vector3(0, 0.8, 0), ["ffd166", "ffffff"], 16, 3.2, 7)

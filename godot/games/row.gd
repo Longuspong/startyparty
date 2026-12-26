@@ -272,7 +272,7 @@ func draw(dt: float, t: float) -> void:
 				figs[q].set_meta("joy", 9.0)
 		b.fin = raw.w[k * 4 + 3]
 		for q: int in Net.teams[k]:
-			figs[q].position.y = 0.25 + breathe(figs[q], dt) * 0.5
+			figs[q].position.y = 0.25 + breathe(figs[q], dt, 0.5)
 	if zug:
 		for side: int in zug.sides:
 			zug.ready_[side] = minf(1.0, boats[team].since[side] / RowSim.RECOVER)

@@ -969,7 +969,9 @@ func _bar(t: float) -> void:
 	if not hud.visible:
 		return
 	var left := game.seconds_left(t)
-	t_time.text = str(ceili(left)) if left >= 0 else "…"
+	# INF: Dieses Spiel hat gerade keine Uhr
+	t_time.get_parent_control().visible = left < INF
+	t_time.text = "…" if left < 0 or left == INF else str(ceili(left))
 	var p := game.points()
 	for c in chips.get_children():
 		var id: int = c.get_meta("id")

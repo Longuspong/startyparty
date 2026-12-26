@@ -91,9 +91,9 @@ func scene() -> void:
 		f.rotation.y = -side * (PI / 2 - 0.45)
 		tag(id, 0.0075).position = Vector3(side * 1.05, 0.05, 0.75)
 		var hands := range(-1, 3).map(func(s: int) -> Mesh: return hand(s, tint(id)))
-		var h := Kit.add(self, hands[0], Bau.mat(), Vector3(side * 0.85, 2.0, 0.3), Vector3(0, 0, -side * 0.25))
+		var h := Kit.add(self, hands[0], Bau.mat(), Vector3(side * 0.85, 2.3, 0.3), Vector3(0, 0, -side * 0.25))
 		var l := name_tag("", 0.0085)
-		l.position = Vector3(side * 0.85, 3.15, 0.3)
+		l.position = Vector3(side * 0.85, 3.45, 0.3)
 		men.append({id = id, f = f, hand = h, hands = hands, word = l})
 		if not picks.has(id):
 			picks[id] = []
@@ -102,7 +102,7 @@ func scene() -> void:
 		main.tasten.pressed.connect(choose)
 
 func look(snap: bool) -> void:
-	main.aim(Vector3(0, 1.6, 0), 9, 0, [Vector3(-2.2, 0, 0), Vector3(2.2, 0, 0), Vector3(0, 3.5, 0), Vector3(0, -0.2, 0.8)], 0.16, main.foot() if main.upright() else 0.05, snap)
+	main.aim(Vector3(0, 1.6, 0), 9, 0, [Vector3(-2.2, 0, 0), Vector3(2.2, 0, 0), Vector3(0, 3.8, 0), Vector3(0, -0.2, 0.8)], 0.16, main.foot() if main.upright() else 0.05, snap)
 
 func choose(s: int) -> void:
 	# Die Tasten gehen kurz vor dem Rundenstart an. Bis der Balken leer ist, darf man wechseln
@@ -194,8 +194,10 @@ func draw(dt: float, t: float) -> void:
 	if cur >= 0 and t >= times(cur)[1] and t < times(cur)[2]:
 		pump = absf(sin((times(cur)[2] - t) / (CHANT / 3) * PI)) * 0.3
 	for m: Dictionary in men:
-		m.hand.position.y = 2.0 + pump
-		m.f.position.y = breathe(m.f, dt)
+		var hop := breathe(m.f, dt)
+		m.f.position.y = hop
+		m.hand.position.y = 2.3 + pump + hop
+		m.word.position.y = 3.45 + hop
 
 func _round(t: float) -> void:
 	var q := times(cur)

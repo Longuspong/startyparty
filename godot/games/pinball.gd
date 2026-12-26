@@ -92,7 +92,7 @@ func begin() -> void:
 		main.say("Kipp den Tisch!" if me == solo else "Du hast den leuchtenden Arm.", 2.5)
 
 func look(snap: bool) -> void:
-	main.aim(Vector3.ZERO, 64, 0, [Vector3(-3.45, 0, -6.4), Vector3(3.45, 0, -6.4), Vector3(-3.45, 0, 6.5), Vector3(3.45, 0, 6.5), Vector3(0, 2.6, -6.6)], 0.12 if main.upright() else 0.15, main.foot() if main.upright() else 0.02, snap)
+	main.aim(Vector3.ZERO, 64, 0, [Vector3(-3.45, 0, -6.4), Vector3(3.45, 0, -6.4), Vector3(-3.45, 0, 6.5), Vector3(3.45, 0, 6.5), Vector3(0, 2.6, -6.6)], 0.15, main.foot() if main.upright() else 0.02, snap)
 
 func frame(dt: float, t: float) -> void:
 	if plays and main.tasten.list.size():

@@ -201,6 +201,7 @@ func draw(dt: float, t_: float) -> void:
 		var f: Dictionary = men[id]
 		var y := breathe(f.f, dt)
 		var p: Vector3 = f.home + Vector3(0, y, 0)
+		f.word.position.y = 2.15 + y
 		var tilt := 0.0
 		if f.slap >= 0:
 			# Klatschen = kurz zum Kristall springen

@@ -117,7 +117,8 @@ func draw(dt: float, _t: float) -> void:
 	shade.position = Vector3(hammer.position.x, 0.04, hammer.position.z)
 	shade.scale = Vector3(0.5 + k * 0.6, 1, 0.5 + k * 0.6)
 	(shade.material_override as StandardMaterial3D).albedo_color.a = 0.2 + k * 0.4
-	hat.position = hammer.position + Vector3(0, 2.6, 0.6)
+	# Bleibt beim Schlag oben, sonst liegt es auf dem Namen des Maulwurfs
+	hat.position = Vector3(hammer.position.x, maxf(2.4, hammer.position.y) + 2.6, hammer.position.z + 0.6)
 	if hit and slam <= 0:
 		puff(Vector3(h[0], 0.2, h[1]), ["8a5a33", "7cc464", "ffffff"], 14, 3, 7)
 		Sfx.play("bonk")
@@ -141,7 +142,8 @@ func draw(dt: float, _t: float) -> void:
 		if st != 3:
 			var at := MoleSim.hole(int(e[2]))
 			m.g.position = Vector3(at.x, 0, at.y)
-		m.g.position.y = m.y + breathe(m.g, dt)
+		var hop := breathe(m.g, dt)
+		m.g.position.y = m.y + hop
 		m.g.visible = m.y > -1.3
 		m.g.rotation.y = sin(time * 3 + e[0]) * 0.4 if st == 1 else 0.0
 		m.stars.visible = st == 2
@@ -149,7 +151,7 @@ func draw(dt: float, _t: float) -> void:
 		m.mound.visible = st == 3
 		m.mound.position = Vector3(s.p[id][0], 0, s.p[id][1])
 		m.tag.visible = m.g.visible
-		m.tag.position = m.g.position + Vector3(0, 2.0, 0)
+		m.tag.position = m.g.position + Vector3(0, 2.0 - hop, 0)
 	var goal: float = maxf(1, raw.w[1])
 	main.info("Konfetti %d / %d" % [int(raw.w[0]), int(goal)], raw.w[0] / goal)
 

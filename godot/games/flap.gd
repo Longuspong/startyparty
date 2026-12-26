@@ -322,7 +322,7 @@ func draw(dt: float, t_: float) -> void:
 			b.beat = 1.0
 		b.last = y
 		b.beat = maxf(0, b.beat - dt * 4.5)
-		breathe(b.f, dt)
+		breathe(b.f, dt, 0)
 		if s[2] >= 0:
 			# Bruchlandung: trudelt nach unten und bleibt zurück
 			b.gone += dt

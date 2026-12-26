@@ -11,6 +11,8 @@ var plays := true
 ## Fenster beim Zuschauen: nur die Runde dieses Spielers zeigen
 var watch := 0
 var figs := {}
+## Namensschilder aus tag()
+var signs := {}
 var closing := -1.0
 var time := 0.0
 ## Gleiche Teile, die zusammen gezeichnet werden (gather)
@@ -100,11 +102,13 @@ func fig(id: int, size: float) -> Node3D:
 		f.add_child(m)
 	f.set_meta("joy", 0.0)
 	f.set_meta("off", figs.size() * 1.3)
+	f.set_meta("id", id)
 	figs[id] = f
 	return f
 
-## Atmen, und beim Jubeln hüpfen. Gibt die Höhe zurück
-func breathe(f: Node3D, dt: float) -> float:
+## Atmen, und beim Jubeln hüpfen. Gibt die Höhe zurück, much = wie hoch.
+## Was die Figur trägt oder was über ihr schwebt, muss mit: Das Namensschild geht von allein mit
+func breathe(f: Node3D, dt: float, much := 1.0) -> float:
 	var joy: float = maxf(0.0, float(f.get_meta("joy")) - dt)
 	f.set_meta("joy", joy)
 	var t: float = time + f.get_meta("off")
@@ -112,7 +116,21 @@ func breathe(f: Node3D, dt: float) -> float:
 	f.get_node("cheer").visible = joy > 0
 	var sq := 1.0 + (0.10 * sin(t * 14.0) if joy > 0 else 0.022 * sin(t * 2.4))
 	f.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))
-	return absf(sin(t * 7.0)) * 0.42 if joy > 0 else 0.0
+	var hop := absf(sin(t * 7.0)) * 0.42 * much if joy > 0 else 0.0
+	_lift(signs.get(f.get_meta("id", 0)), f, hop)
+	return hop
+
+## Schild über dem Kopf mit hochnehmen, sonst springt die Figur hinein
+func _lift(l: Label3D, f: Node3D, hop: float) -> void:
+	if not l or (hop == 0.0 and l.offset.y == 0.0) or f.is_ancestor_of(l):
+		return
+	# Schilder unter den Füßen bleiben, wo sie sind. Von oben gesehen geht es weniger hoch
+	var over := l.global_position.y > f.global_position.y + 0.6
+	l.offset.y = hop / l.pixel_size * absf(main.cam.global_basis.y.y) if over else 0.0
+
+## Freut sich, solange das jedes Bild gerufen wird
+func cheer(f: Node3D) -> void:
+	f.set_meta("joy", maxf(0.1, f.get_meta("joy")))
 
 func name_tag(text: String, size := 0.0035) -> Label3D:
 	var l := Label3D.new()
@@ -201,6 +219,7 @@ func tag(id: int, size := 0.0055) -> Label3D:
 	var text: String = "Du" if id == me else Net.animal(id)[1]
 	var l := name_tag(text, size * (1.2 if id == me else clampf(8.0 / maxi(1, text.length()), 0.6, 1.0)))
 	l.modulate = Kit.SUN if id == me else Color.WHITE
+	signs[id] = l
 	return l
 
 ## Eigene Anzeige über der Szene. Verschwindet mit dem Spiel

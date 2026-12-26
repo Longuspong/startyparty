@@ -13,6 +13,8 @@ var star: Mesh
 var wips: Array = []
 var heights: Array[float] = []
 var view := 7.0
+## So weit reicht das Bild zur Seite
+var edge := 3.5
 var sent := -1
 var word := 0
 var lamps := -1
@@ -115,6 +117,7 @@ func look(snap: bool) -> void:
 	for k in wips.size():
 		wips[k].g.position.x = gap if k else -gap
 	var x := gap + 1.75
+	edge = x
 	main.aim(Vector3(0, 1, 0), 3, 0, [Vector3(-x, 0, 0.4), Vector3(x, 0, 0.4), Vector3(0, view, 0)], 0.09, main.foot() if main.upright() else 0.08, snap)
 
 func draw(dt: float, t: float) -> void:
@@ -152,7 +155,9 @@ func draw(dt: float, t: float) -> void:
 			m.tag.position = Vector3(ARM if i else -ARM, plate + 1.8, 0)
 			m.wait -= dt
 			m.word.visible = m.wait > 0
-			m.word.position = Vector3(m.tag.position.x, plate + (2.3 if i else 2.75), 0.3)
+			# Außen rückt das Wort nach innen, sonst ragt es über den Bildrand
+			var room := maxf(0, edge - m.word.get_aabb().size.x / 2)
+			m.word.position = Vector3(clampf(w.g.position.x + m.tag.position.x, -room, room) - w.g.position.x, plate + (2.3 if i else 2.75) + hop, 0.3)
 			# Tipp der anderen zeigen, sobald er bekannt ist
 			var their: float = raw.w[o + 8 + i]
 			if their < SeesawSim.NONE and m.seen != n and m.id != me:
