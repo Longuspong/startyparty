@@ -68,7 +68,7 @@ Bis zum 26.12.2026 lief StartyParty als Web-Version. Sie ist gelöscht, ihr letz
 ## Festgehaltene Partien und Runden
 
 - `test/partien.json` enthält 29 Partien mit allen Eingaben, `test/spiele.json`, `bots.json` und `disc.json` Runden der Minispiele. Die Prüfung spielt sie nach, jeder Stand muss gleich sein. So fällt auf, wenn eine Änderung Regeln, Bots oder Physik ungewollt verstellt.
-- War die Änderung gewollt: `godot --headless --path . res://test/sims.tscn -- neu` schreibt die Zahlen neu. Vorher ansehen, was abweicht.
+- War die Änderung gewollt: `godot --headless --path . res://test/sims.tscn -- neu` schreibt die Zahlen neu, einzeln mit `neu regeln`, `neu spiele <Spiel>`, `neu bots` oder `neu disc`. Vorher ansehen, was abweicht. Bei `neu regeln` tippen gedachte Leute passend zum neuen Ablauf (`_tap` in `test/regeln.gd`), damit weiter jede Phase vorkommt.
 - Wo genau weicht eine Partie ab? `… -- regeln 0 1 ORDNER` schreibt jeden Stand in den Ordner, einmal vorher und einmal nachher, dann vergleichen.
 
 ## Prüfen und bauen

@@ -1,6 +1,6 @@
 // Baut die Seite /download nach public/download. Aufruf (macht webexport.sh): node godot/werkzeug/download.mjs
 // Die App selbst liegt unter GitHub Releases, vercel.json leitet /download/StartyParty.apk und /download/stand.json dorthin um
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -20,5 +20,7 @@ const fill = {
 writeFileSync(to + 'index.html', read('werkzeug/web/index.html').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k]));
 copyFileSync(here + 'werkzeug/web/held.webp', to + 'held.webp');
 for (const f of ['kopf', 'text']) copyFileSync(here + `art/${f}.woff2`, to + f + '.woff2');
+// Titelbilder von Spielen, die hier nicht mehr gezeigt werden, wegräumen
+for (const f of readdirSync(to)) if (/^game_\w+\.webp$/.test(f) && !show.some((g) => f === `game_${g.id}.webp`)) rmSync(to + f);
 for (const g of show) copyFileSync(here + `art/bild/game_${g.id}.webp`, to + `game_${g.id}.webp`);
 console.log(`/download: Version ${fill.VERSION}`);

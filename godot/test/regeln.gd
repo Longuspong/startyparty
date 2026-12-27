@@ -1,5 +1,5 @@
 class_name RegelTest
-## Spielt festgehaltene Partien nach (test/partien.json, ursprünglich aus der Web-Version). Jeder Spielstand muss gleich sein.
+## Spielt festgehaltene Partien nach (test/partien.json). Jeder Spielstand muss gleich sein.
 ## Dazu die Regeln, die nie wieder kaputtgehen dürfen („Bereit“).
 
 ## Ergebnisse zum Schein
@@ -51,8 +51,105 @@ static func tale(ok: Callable, s: Dictionary, had: Dictionary) -> void:
 	ok.call(not steps.any(func(q: Dictionary) -> bool: return q.title in ["Alles zusammen", "Und noch dazu"]), "Bonus-Pokal %s: nicht alles mitgeschrieben" % id)
 	had[id] = had.get(id, 0) + 1
 
+## Eine Eingabe ausführen: [Zeit, wer (null = Fernseher), was, vom Gastgeber?]
+static func _act(box: Array, a: Array, display: String, seen: Callable) -> void:
+	var p: Partie = box[0]
+	var from: String = a[1] if a[1] != null else ""
+	var act: Dictionary = a[2]
+	match act.t:
+		"rt":
+			p.rt_done(act.scores)
+		"local":
+			p.add_local(from, act.name, act.char)
+		"reload":
+			# Wie im Speicher des Handys: einmal zu Bytes und zurück
+			p.changed.disconnect(seen)
+			p.close()
+			box[0] = Partie.new("TEST", display, int(act.seed), bytes_to_var(var_to_bytes(p.s)))
+			box[0].changed.connect(seen)
+		_:
+			p.dispatch(from, act, a[3] == 1)
+
+## Was tippt gerade jemand? Meistens das, was passt, manchmal Unfug, dazu Kommen und Gehen, Pause und Neustart.
+## gone = wer schon in der Lobby gegangen ist, bleibt weg. Leer = niemand tippt
+static func _tap(p: Partie, r: Rng, gone: Array) -> Array:
+	var s := p.s
+	var ph: Dictionary = s.phase
+	var boss: Variant = s.hostPid if s.get("hostPid") else null
+	var all: Array = p.humans().map(func(h: Dictionary) -> String: return h.id).filter(func(id: String) -> bool: return id not in gone)
+	var on := all.filter(func(id: String) -> bool: return s.players[id].connected)
+	if s.get("paused", false):
+		return [boss, {t = "pause", on = false}, 1] if r.next() < 0.5 else []
+	for id: String in all:
+		if id not in on and r.next() < 0.25:
+			return [id, {t = "join", name = id, char = "fox"}, 0]
+	var who: Variant = r.pick(on) if on.size() else null
+	var luck := r.next()
+	if who != null:
+		if luck < 0.02 and who != boss:
+			return [who, {t = "leave"}, 0]
+		if luck < 0.03:
+			return [null, {t = "reload", seed = r.whole(1, 999999)}, 0]
+		if luck < 0.05:
+			return [boss, {t = "pause", on = true}, 1]
+		if luck < 0.09:
+			# Unfug: falsche Phase, nicht an der Reihe, nicht der Gastgeber
+			return [who, r.pick([{t = "start"}, {t = "setChar", char = "bear"}, {t = "roll"}, {t = "score", value = 7}, {t = "live", value = 3}, {t = "duel", pid = who},
+				{t = "pause", on = true}, {t = "skip"}, {t = "hurry"}, {t = "buy", yes = true}, {t = "shop", items = ["big"]}, {t = "branch", to = 3}, {t = "ready"}]), 0]
+	if ph.get("hurry", "") == "can" and r.next() < 0.4:
+		return [boss, {t = "hurry"}, 1]
+	if ph.k in ["show", "mgResult", "final"] and r.next() < 0.06:
+		return [boss, {t = "skip"}, 1]
+	var yes := r.next() < 0.75
+	var me: String = ph.get("pid", "")
+	if me in on:
+		match ph.k:
+			"turn":
+				var bag: Array = s.players[me].items
+				if bag.size() and not ph.usedItem and r.next() < 0.6:
+					return [me, {t = "item", item = r.pick(bag), pid = r.pick(s.order)}, 0]
+				return [me, {t = "shake", on = true}, 0] if not ph.get("shake", false) and yes else [me, {t = "roll", power = 0.5}, 0]
+			"branch":
+				return [me, {t = "branch", to = float(r.pick(ph.options))}, 0]
+			"trophy":
+				return [me, {t = "buy", yes = yes} if ph.canBuy else {t = "ok"}, 0]
+			"shop":
+				return [me, {t = "shop", items = Partie.SHOP.map(func(o: Dictionary) -> String: return o.item).filter(func(_o: String) -> bool: return r.next() < 0.5)}, 0]
+			"ferry", "plant":
+				return [me, {t = ph.k, yes = yes}, 0]
+			"bee":
+				var cup: bool = ph.options.size() and (yes or ph.loot.is_empty())
+				return [me, {t = "bee", pid = r.pick(ph.options if cup else ph.loot), what = "trophy" if cup else "confetti"}, 0]
+			"duel":
+				return [me, {t = "duel", pid = r.pick(ph.options)}, 0]
+	match ph.k:
+		"order":
+			return [who, {t = "roll"}, 0] if who != null else []
+		"event", "show", "mgResult", "final":
+			return [who, {t = "ok"}, 0] if who != null else ([null, {t = "ok"}, 1] if boss == null and yes else [])
+		"mgIntro":
+			if who == null or who in ph.ready:
+				return []
+			if who in ph.get("practicing", []):
+				return [who, {t = "practice", on = false}, 0]
+			return [who, {t = "ready"} if yes else {t = "practice", on = true}, 0]
+		"mgPlay":
+			var def := Spiele.by_id(ph.game)
+			var ids := Spiele.flat(ph.teams)
+			if def.rt:
+				var got := {}
+				for id: String in ids:
+					got[id] = float(r.whole(0, 12))
+				return [null, {t = "rt", scores = got}, 0] if r.next() < 0.3 else []
+			if who == null or who not in ids:
+				return []
+			if def.get("live", false) and yes:
+				return [who, {t = "live", value = float(r.whole(0, 40))}, 0]
+			return [who, {t = "score", value = float(r.whole(0, 40))}, 0] if r.next() < 0.5 else []
+	return []
+
 ## Partien part, part + of, part + 2 of … (mehrere Programme teilen sich die Arbeit). full = Ordner, in den jeder Spielstand geschrieben wird (<Nummer>.txt).
-## Weicht etwas ab: einmal vor und einmal nach der Änderung schreiben lassen und vergleichen. fresh = neu festhalten
+## Weicht etwas ab: einmal vor und einmal nach der Änderung schreiben lassen und vergleichen. fresh = neu aufnehmen (die Leute tippen dann passend zum neuen Ablauf)
 static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false) -> void:
 	for m: Dictionary in Spiele.all():
 		var p := Pretend.new()
@@ -70,6 +167,8 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 		var log := {n = 0, hash = "", bad = ""}
 		if fresh:
 			g.checks = []
+			# Nur der Aufbau bleibt (alles zur Zeit null). Danach tippen gedachte Leute, was gerade passt
+			g.acts = g.acts.filter(func(a: Array) -> bool: return a[0] == 0)
 		var box := [Partie.new("TEST", g.display, int(g.seed))]
 		var seen := func() -> void:
 			var s: Dictionary = box[0].s
@@ -91,27 +190,23 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 		box[0].changed.connect(seen)
 		var wall := 0.0
 		for a: Array in g.acts:
-			var p: Partie = box[0]
-			p.advance(a[0] - wall)
+			box[0].advance(a[0] - wall)
 			wall = a[0]
-			var from: String = a[1] if a[1] != null else ""
-			var act: Dictionary = a[2]
-			match act.t:
-				"rt":
-					p.rt_done(act.scores)
-				"local":
-					p.add_local(from, act.name, act.char)
-				"reload":
-					# Wie im Speicher des Handys: einmal zu Bytes und zurück
-					p.changed.disconnect(seen)
-					p.close()
-					p = Partie.new("TEST", g.display, int(act.seed), bytes_to_var(var_to_bytes(p.s)))
-					box[0] = p
-					p.changed.connect(seen)
-				_:
-					p.dispatch(from, act, a[3] == 1)
+			_act(box, a, g.display, seen)
 			if log.bad != "" and not out:
 				break
+		if fresh:
+			var r := Rng.new(int(g.seed) * 31 + 7)
+			var gone: Array = g.acts.filter(func(a: Array) -> bool: return a[2].t == "leave").map(func(a: Array) -> String: return a[1])
+			while box[0].s.phase.k != "over" and g.acts.size() < 900:
+				var idle := r.next()
+				var ms := float(r.whole(200, 5000) if idle < 0.88 else (r.whole(15000, 40000) if idle < 0.995 else 200000))
+				box[0].advance(ms)
+				wall += ms
+				var a := _tap(box[0], r, gone)
+				if a.size():
+					g.acts.append([wall] + a)
+					_act(box, g.acts[-1], g.display, seen)
 		if log.bad == "" or out:
 			box[0].advance(600000)
 		box[0].changed.disconnect(seen)
@@ -119,6 +214,8 @@ static func replay(ok: Callable, part := 0, of := 1, full := "", fresh := false)
 		states += log.n
 		if fresh:
 			g.merge({hash = log.hash, emits = log.n}, true)
+			for old: String in ["minutes", "ranking"]:
+				g.erase(old)
 		ok.call(log.bad == "" and log.hash == g.hash and log.n == int(g.emits), "Partie %d (%d) weicht ab bei Spielstand %s von %d: %s" % [i, g.seed, log.get("at", log.n), g.emits, log.bad])
 	print("Regeln: %d Spielstände wie festgehalten, gesehen: %s" % [states, " ".join(kinds.keys())])
 	print("Bonus-Pokale aufgelöst: ", tales)
