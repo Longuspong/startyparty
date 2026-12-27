@@ -440,6 +440,16 @@ func breit() -> void:
 					n += 1
 				if n % 20 == 0:
 					await get_tree().process_frame
+	# Ein langer Hinweis im Spiel, direkt nach einem kurzen: Das Schild bleibt zwei Zeilen hoch
+	get_window().content_scale_size = Vector2i(720, 1560)
+	await wait(0.2)
+	main.say("Los!", 1.0)
+	await wait(0.1)
+	main.say("Ihr seid Pink! Rahmt gemeinsam möglichst viel Boden ein.", 1.0)
+	await wait(0.2)
+	if main.msg.size.y > 180:
+		bad += 1
+		print("FEHLER: Das Schild mit einem langen Hinweis ist %d hoch" % main.msg.size.y)
 	var q := await _rule_pages()
 	bad += q[0]
 	n += q[1]
@@ -604,12 +614,12 @@ func rules() -> void:
 const FORMS := {tug = "2v2", lamp = "2v2", skewer = "2v2", sand = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
 
 ## Baut eine Szene ohne Partie auf
-func _stage(which: String, form: String, sd: int) -> void:
+func _stage(which: String, form: String, sd: int, zu := false) -> void:
 	var n: int = {"2": 2, "3": 3}.get(form, 4)
 	var kinds := [5, 1, 0, 3] if which.length() % 2 else [0, 1, 2, 3]
 	var cast := {}
 	for i in n:
-		var id := 1 if i == 0 else -1 - i
+		var id := 1 if i == 0 and not zu else -1 - i
 		cast[id] = {char = kinds[i], slot = i, name = "Ronny" if i == 0 else Net.ANIMALS[kinds[i]][1], bot = i > 0, diff = ["medium", "hard", "medium", "easy"][i]}
 	var l := cast.keys()
 	var sides: Array = l.map(func(id: int) -> Array: return [id])
@@ -625,16 +635,16 @@ func _stage(which: String, form: String, sd: int) -> void:
 	main._open(which)
 	main._play("play")
 
-## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand[:<Startwert>]]
+## Eine Szene ohne Partie, zum Ansehen: szene:<Ordner>:<Spiel>:<2|3|4|2v2|1v3|3v1>:<Sekunden,…>[:hand|zu[:<Startwert>]]
 ## Mit „jubel“ hinter allem jubeln alle Figuren die ganze Zeit: Geht alles mit, was sie tragen?
-## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
+## Die eigene Figur spielt der Rechner, mit hand tippt ein Zufallsfinger, mit zu schaut man nur zu. Mit --fixed-fps 30 aufrufen, dann läuft es im Zeitraffer
 func szene() -> void:
 	var jubel := a[-1] == "jubel"
 	if jubel:
 		a.resize(a.size() - 1)
 	var which := a[2]
 	var form := a[3] if a.size() > 3 else "4"
-	_stage(which, form, int(a[6]) if a.size() > 6 else 4711)
+	_stage(which, form, int(a[6]) if a.size() > 6 else 4711, a.size() > 5 and a[5] == "zu")
 	var g: Game = main.game
 	var hand := a.size() > 5 and a[5] == "hand"
 	if g is RtGame and not hand:
@@ -667,10 +677,79 @@ func szene() -> void:
 				pull(at, i)
 			else:
 				finger(at, false, i)
-	if g is RtGame:
+	if g is RtGame and g.plays:
 		print("%s %s: %d Eingaben, Punkte %s, Ergebnis %s" % [which, form, g.lauf.logs[1].size(), g.points(), score[0]])
 	else:
 		print("%s %s: Punkte %s, Ergebnis %s" % [which, form, g.points(), score[0]])
+
+## Schaschlik mit echten Wischern (demo=wisch:x, mit --fixed-fps 60): Kommt der Wurf dort an, wohin gewischt wurde, und trifft der Stich?
+## Mit einem Ordner statt x gibt es dazu Bilder
+func wisch() -> void:
+	var bad := 0
+	for sd: int in [3, 1]:
+		_stage("skewer", "2v2", sd)
+		var g: RtGame = main.game
+		var o: Dictionary = g.sim.ts[g.mine]
+		var throws: bool = o.thrower == 1
+		var way := [] as Array
+		var worst := 0.0
+		var seen := 0
+		var pause := 0.0
+		var t := -1.0
+		while not g.sim.done() and t < 60:
+			await get_tree().process_frame
+			Net.fake += get_process_delta_time()
+			t = Net.now() - Net.start_at
+			var v: Vector2 = main.size()
+			if t < 0.2:
+				continue
+			if dir_ != "x" and way.size() == 4 and o.spit.size() in [1, 3]:
+				await shot("wisch-%d-%d" % [sd, o.spit.size()])
+			if throws:
+				for q: Array in o.items:
+					if q[6] > seen:
+						seen = q[6]
+						# Gezielt war auf die Mitte, den Wind mitgerechnet
+						worst = maxf(worst, absf(SkewerSim.lands(q[0], q[2], q[3])))
+				pause -= get_process_delta_time()
+				if way.is_empty() and pause <= 0 and o.items.is_empty() and o.spit.size() < 5:
+					var kind: int = g.sim.wanted(g.mine)
+					var from: Vector2 = main.cam.unproject_position(g.sides[g.mine].g.to_global(Vector3(SkewerSim.bowl(kind), 1.1, 0)))
+					var to: Vector2 = main.cam.unproject_position(g.sides[g.mine].g.to_global(Vector3(-g.sim.wind(g.mine) * SkewerSim.BLOW * SkewerSim.LIGHT[kind], SkewerSim.HIGH, SkewerSim.FAR)))
+					# Ein kurzer Wisch, der auf halber Strecke endet
+					way = range(9).map(func(i: int) -> Vector2: return from.lerp(to, i * 0.05))
+					finger(way.pop_front(), true)
+				elif way.size() == 1:
+					finger(way.pop_front(), false)
+					pause = 1.2
+				elif way.size():
+					pull(way.pop_front())
+			else:
+				if way.is_empty() and o.items.size() and o.rest <= 0:
+					way = [v * Vector2(0.5, 0.75)]
+					finger(way[0], true)
+				elif way.size() == 1 and o.items.size():
+					# Erst zur Seite ziehen, bis der Spieß darunter steht, dann nach oben
+					var q: Array = o.items[0]
+					var left: float = SkewerSim.FLY[q[0]] - q[4]
+					if left < 0.07:
+						way = range(1, 7).map(func(i: int) -> Vector2: return way[0] - Vector2(0, v.y * 0.02 * i))
+					else:
+						way[0].x += clampf((SkewerSim.lands(q[0], q[2], q[3]) - g.goal) / g._unit() * 0.4, -20, 20)
+						pull(way[0])
+				elif way.size() > 1 or way.size() and o.items.is_empty():
+					var at: Vector2 = way.pop_front()
+					if way.is_empty():
+						finger(at, false)
+					else:
+						pull(at)
+		var p: int = g.sim.points_of(g.mine)
+		print("Schaschlik, %s: %d Punkte in %.0f s, %d Würfe, %d Fehlstiche%s" % ["Werfer" if throws else "Fänger", p, t, o.count, g.sim.misses, ", höchstens %.2f daneben" % worst if throws else ""])
+		if o.spit.size() < 5 or (worst > 0.3 or seen < 5 if throws else p < 85):
+			bad += 1
+			print("FEHLER: Schaschlik, Wischen als %s klappt nicht" % ("Werfer" if throws else "Fänger"))
+	if not bad:
+		print("wisch: alles gut")
 
 ## Titelbild eines Minispiels: titel:<Ordner>:<Spiel>[:<Sekunden,…>]. Ohne Sekunden fertig zugeschnitten als game_<Spiel>.webp.
 ## Die Szene von heute, ohne Anzeigen und Namen. Hat sich ein Spiel sichtbar geändert, neu aufnehmen: werkzeug/titel.sh <Spiel>
@@ -681,7 +760,7 @@ const TITEL := {
 	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
 	"disc": {at = 2.0, cut = [0.15, 0.16, 0.7]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
 	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 2.72, sd = 4712, cut = [0.2, 0.09, 0.6]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
-	"sand": {at = 6.0, cut = [0.02, 0.21, 0.54]}, "skewer": {at = 10.0, cut = [0.0, 0.33, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
+	"sand": {at = 6.0, cut = [0.02, 0.21, 0.54]}, "skewer": {at = 13.44, cut = [0.25, 0.34, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
 	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
 	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.02, 0.01, 0.96]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
 	"reaction": {at = 1.5, cut = [0.12, 0.08, 0.76]}, "row": {at = 5.0, cut = [0.17, 0.16, 0.6]}, "rps": {at = -0.4, cut = [0.21, 0.395, 0.56]},

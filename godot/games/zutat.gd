@@ -1,5 +1,5 @@
 class_name Zutat
-## Zutaten und Spieß für Schaschlik, auch für die Bilder auf den Tasten
+## Zutaten und Spieß für Schaschlik
 
 ## Eine Zutat, um die Mitte gebaut
 static func food(kind: int) -> Bau:

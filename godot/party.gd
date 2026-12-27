@@ -11,7 +11,7 @@ signal closed(why: String)
 signal link
 
 ## Nur Geräte mit derselben Zahl verstehen sich
-const V := 14
+const V := 15
 const SAVE := "partie.dat"
 const TRIES := 25
 

@@ -166,6 +166,9 @@ func _process(dt: float) -> void:
 		msg_t -= dt
 		msg.modulate.a = clampf(msg_t * 5.0, 0.0, 1.0)
 		msg.visible = msg_t > 0
+		# Die Höhe umbrochener Sätze steht erst fest, wenn das Schild seine Breite hat
+		if msg.size.y > msg.get_combined_minimum_size().y + 1:
+			msg.reset_size()
 	if game:
 		var t := -9.0
 		if where in ["play", "practice"]:
