@@ -679,7 +679,7 @@ const TITEL := {
 	"catcher": {at = 2.0, cut = [0.22, 0.3, 0.65]}, "chests": {at = 5.0, cut = [0.18, 0.06, 0.66]}, "climb": {at = 1.6, cut = [0.28, 0.0, 0.64]},
 	"cookie": {at = 2.0, cut = [0.12, 0.09, 0.84]}, "cross": {at = 2.0, cut = [0.22, 0.3, 0.58]}, "cups": {at = 2.0, cut = [0.12, 0.17, 0.78]},
 	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
-	"disc": {at = 9.0, cut = [0.17, 0.28, 0.68]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
+	"disc": {at = 2.0, cut = [0.15, 0.16, 0.7]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
 	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 5.0, cut = [0.14, 0.17, 0.75]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
 	"sand": {at = 6.0, cut = [0.02, 0.21, 0.54]}, "skewer": {at = 10.0, cut = [0.0, 0.33, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
 	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
@@ -762,6 +762,13 @@ func _pose(which: String, g: Game, t: float) -> void:
 			if g.cleared == 0:
 				for i in 60:
 					g._rub_at(Vector2(40 + 150 * i / 60.0 , 80 + sin(i * 0.9) * 46))
+		"disc":
+			# Die Bahn mit den Schafen
+			g.landed = 1
+			g.view = 1.0
+			for p: Dictionary in g.people.values():
+				p.lane = 1
+				p.at = 1.0
 		"rps":
 			g.choose(1)
 			for m: Dictionary in g.men:

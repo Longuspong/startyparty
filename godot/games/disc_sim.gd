@@ -24,7 +24,10 @@ const SHOTS := [0.0, 0.8, -0.8, 1.3, -1.3, 1.8, -1.8]
 const ROOM := {
 	frei = [8.0, 9.5, 2.6, 0.14], baum = [10.0, 11.5, 2.0, 0.1], schneise = [13.6, 14.6, 1.6, 0.08],
 	aussen = [11.0, 12.2, 1.0, 0.1], versteckt = [12.8, 14.0, 1.2, 0.08], nadel = [13.8, 14.8, 1.2, 0.08],
+	schafe = [10.5, 12.0, 1.8, 0.1], ballen = [12.0, 13.4, 1.4, 0.08], karussell = [12.4, 13.6, 1.4, 0.1], wald = [13.0, 14.4, 1.6, 0.07],
 }
+## Aus jeder Reihe kommt eine Bahn dran. Mal hilft nur gerade, mal nur der Bogen, mal der richtige Moment
+const KINDS := [["frei", "baum"], ["schafe", "ballen"], ["schneise", "nadel"], ["aussen", "versteckt", "schafe"], ["karussell", "wald"]]
 
 ## JavaScript rundet Hälften immer nach oben
 static func js_round(x: float) -> float:
@@ -84,8 +87,16 @@ static func throw_of(k: Dictionary, a: float, r: float) -> Dictionary:
 		return { a = r3(a), r = FAR, b = 0.0, s = 1.0 }
 	return { a = r3(a), r = r3(minf(FAR, r)), b = r3(k.bow), s = 0.0 }
 
-## Flug: { path: [[x, z]…], hit, tree, sec }
-static func fly(L: Dictionary, w: Dictionary) -> Dictionary:
+## Was sich bewegt: [Mitte x, z, Weg x, z, Querweg x, z, Umdrehungen je Sekunde, Anfang]. Ohne Querweg geht es hin und her, sonst im Kreis
+static func spot(m: Array, t: float) -> Array:
+	var a: float = TAU * (m[6] * t + m[7])
+	return [m[0] + m[2] * sin(a) + m[4] * cos(a), m[1] + m[3] * sin(a) + m[5] * cos(a)]
+
+## Flug ab der Sekunde t: { path: [[x, z]…], hit, tree, by (welches bewegte Ding, -1 = keins), sec }
+static func fly(L: Dictionary, w: Dictionary, t := 0.0) -> Dictionary:
+	var fast: float = SPEED[0] + (SPEED[1] - SPEED[0]) * w.s
+	var movers: Array = L.get("movers", [])
+	var by := -1
 	var half: float = w.b / 2
 	var long: float = w.r if absf(half) < 0.01 else (w.r * half) / sin(half)
 	var steps := maxi(1, int(js_round(long / STEP)))
@@ -105,9 +116,14 @@ static func fly(L: Dictionary, w: Dictionary) -> Dictionary:
 				if (b[0] - x) ** 2 + (b[1] - z) ** 2 < TREE ** 2:
 					tree = true
 					break
+			for k in movers.size():
+				var b := spot(movers[k], t + i * STEP / fast)
+				if (b[0] - x) ** 2 + (b[1] - z) ** 2 < TREE ** 2:
+					tree = true
+					by = k
 		if hit or tree or absf(x) > W:
 			break
-	return { path = path, hit = hit, tree = tree, sec = js_round((path.size() - 1) * STEP / (SPEED[0] + (SPEED[1] - SPEED[0]) * w.s) * 1000) / 1000.0 }
+	return { path = path, hit = hit, tree = tree, by = by, sec = js_round((path.size() - 1) * STEP / fast * 1000) / 1000.0 }
 
 static func plans(L: Dictionary) -> Array:
 	var out := []
@@ -165,11 +181,17 @@ static func _woods(kind: String, s: float, j: Callable) -> Array:
 		"nadel":
 			for q: Array in [[0.36, -1.25], [0.36, 1.25], [0.6, -1.25], [0.6, 1.25], [0.6, -2.7], [0.6, 2.7]]:
 				one.call(q[0], q[1])
+		"ballen":
+			for o: float in [-1.1, 0.0, 1.1]:
+				one.call(0.6, o)
 	return out
 
 static func course(sd: int) -> Array:
 	var rng := Rng.new(sd ^ 0x3d15c)
-	var kinds := ["frei", "baum", "schneise", "aussen", "versteckt" if rng.chance(0.5) else "nadel"]
+	var kinds := []
+	for row: Array in KINDS:
+		# Keine Bahn zweimal
+		kinds.append(rng.pick(row.filter(func(k: String) -> bool: return not k in kinds)))
 	var before := 0.0
 	var out := []
 	for kind: String in kinds:
@@ -190,8 +212,24 @@ static func course(sd: int) -> Array:
 			var nx := (Z0 - bz) / d
 			var nz := x / d
 			var trees := _woods(kind, side, func() -> float: return (rng.next() - 0.5) * 0.04).map(func(q: Array) -> Array: return [x * q[0] + nx * q[1], Z0 + (bz - Z0) * q[0] + nz * q[1]])
-			var L := { kind = kind, basket = [x, bz], trees = trees }
+			if kind == "wald":
+				# Bäume kreuz und quer, aber nie zwei zu dicht
+				for i in 24:
+					var u := 0.28 + rng.next() * 0.5
+					var o := (rng.next() * 2 - 1) * 3.2
+					var p := [x * u + nx * o, Z0 + (bz - Z0) * u + nz * o]
+					if trees.size() < 8 and trees.all(func(q: Array) -> bool: return (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 > 2.6):
+						trees.append(p)
+			# Geplant wird ohne das, was sich bewegt: Dafür zählt der richtige Moment
+			var L := { kind = kind, basket = [x, bz], trees = trees, movers = [] }
 			L.best = plans(L)
+			if kind == "schafe":
+				for q: Array in [[0.4, 2.3, 0.22, 0.0], [0.7, 2.0, 0.28, 0.5]]:
+					L.movers.append([x * q[0], Z0 + (bz - Z0) * q[0], nx * q[1], nz * q[1], 0.0, 0.0, q[2], q[3] + rng.next() * 0.2])
+			elif kind == "karussell":
+				var from := rng.next()
+				for i in 3:
+					L.movers.append([x, bz, 2.0, 0.0, 0.0, 2.0, 0.17 * side, from + i / 3.0])
 			var w: float = L.best[0].wide if L.best.size() else 0.0
 			if keep.is_empty() or w > (keep.best[0].wide if keep.best.size() else 0.0):
 				keep = L
@@ -219,7 +257,11 @@ static func bot(lanes: Array, sd: int) -> Array:
 		if t >= TIME:
 			break
 		var w := { a = r3(pick.a + rng.gauss(0, sd_ * 0.7)), r = r3(minf(FAR, pick.r * (1.04 + rng.gauss(0, sd_ * 0.6)))), b = r3(pick.b + rng.gauss(0, sd_ * 1.6)) if pick.b else 0.0, s = pick.s }
-		var f := fly(L, w)
+		# Läuft etwas durchs Bild, wartet er einen guten Moment ab, manchmal zu ungeduldig
+		var till := t + rng.next() * 2.0
+		while L.movers.size() and t < till and not fly(L, pick, t).hit:
+			t += 0.1
+		var f := fly(L, w, t)
 		out.append([t, lane, w, f])
 		t += f.sec
 		if f.hit:

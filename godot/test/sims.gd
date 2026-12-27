@@ -329,7 +329,7 @@ func _disc(x: String) -> void:
 		var c := DiscSim.course(int(g.seed))
 		if x == "neu":
 			for i in 5:
-				for k: String in ["kind", "basket", "trees", "best"]:
+				for k: String in ["kind", "basket", "trees", "movers", "best"]:
 					g.lanes[i][k] = c[i][k]
 				for f: Dictionary in g.lanes[i].flights:
 					var r := DiscSim.fly(c[i], f.w)
@@ -339,7 +339,7 @@ func _disc(x: String) -> void:
 			var b: Dictionary = g.lanes[i]
 			ok(a.kind == b.kind, "Bahn %s statt %s" % [a.kind, b.kind])
 			far = maxf(far, maxf(absf(a.basket[0] - b.basket[0]), absf(a.basket[1] - b.basket[1])))
-			ok(a.trees.size() == b.trees.size() and a.best.size() == b.best.size(), "Bäume und Würfe gleich viele")
+			ok(a.trees.size() == b.trees.size() and a.best.size() == b.best.size() and a.movers.size() == b.movers.size(), "Bäume, Schafe und Würfe gleich viele")
 			for q in a.trees.size():
 				far = maxf(far, absf(a.trees[q][0] - b.trees[q][0]) + absf(a.trees[q][1] - b.trees[q][1]))
 			for f: Dictionary in b.flights:
