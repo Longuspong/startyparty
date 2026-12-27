@@ -192,11 +192,8 @@ func warm(at: Vector3) -> void:
 	for b: Node3D in bits:
 		b.queue_free()
 
-func begin() -> void:
-	if view == THROW:
-		main.say("Zutat nach vorn wischen!", 3.0)
-	elif view == CATCH:
-		main.say("Spieß drunter, hochwischen!", 3.0)
+func role() -> String:
+	return ["Du wirfst!", "Du hast den Spieß!", ""][view]
 
 func look(snap: bool) -> void:
 	var pts := []

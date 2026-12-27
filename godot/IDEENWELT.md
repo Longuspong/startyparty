@@ -2,14 +2,14 @@
 
 Was als Nächstes kommt, was dazu schon entschieden ist und welche Ideen warten. Erledigtes wird gestrichen, Neues eingetragen. Wie das Spiel gebaut ist, steht in `LIESMICH.md`.
 
-Stand 27.12.2026: Auf den Handys läuft Version 22. Version 23 (Schaschlik mit zwei Bildschirmen) liegt im Pull Request und kommt mit dem Zusammenführen.
+Stand 27.12.2026: Auf den Handys läuft Version 22. Version 23 (Schaschlik mit zwei Bildschirmen, Rollschuh-Disco ohne Haken) liegt im Pull Request und kommt mit dem Zusammenführen.
 
 ## Auf dem Handy ausprobieren
 
 Neu in Version 22 und 23, bisher nur mit Bots und am Rechner geprüft:
 
 - **Sandburg-Schlacht** (2 gegen 2): Trägt das Prinzip? Fühlen sich Zielen und Schirm mit dem Finger gut an, und ist es lang genug spannend? Danach entscheiden, ob sie bleibt. Bleibt sie nicht: `slots` in `regeln/spiele.json` leeren
-- **Rollschuh-Disco**: Ist das Lenken direkt genug, sind Linien und Flächen in der Hektik gut zu unterscheiden?
+- **Rollschuh-Disco** (Haken im fremden Boden sind seit Version 23 weg): Ist das Lenken direkt genug, sind Linien und Flächen in der Hektik gut zu unterscheiden?
 - **Schaschlik** (Version 23): Trifft der Wisch dorthin, wohin man will, und ist der Wind mit drei Pfeilen zu stark? Reicht dem Fänger die Zeit, bis der Ring grün ist (`SOON` in `games/skewer_sim.gd`)?
 - **Licht an!** (Sterne liegen für beide Teams gleich weit weg) und **Kissen-Kanone** (schwerer, das Rohr zielt sichtbar, ducken ist ein Tipp)
 - **Minigolf**: Schanze, Terrassen, Vulkan und „Große Reise“. Zu leicht, zu schwer? Stockt die Windmühle noch?
@@ -30,6 +30,7 @@ Aus Version 21 noch nicht bestätigt:
 
 ## Entschieden
 
+- Wer die Regeln gesehen hat, braucht im Spiel keine Erklärung mehr (27.12.2026): Während 3, 2, 1 steht nur kurz da, wer man ist (`role()` in `games/game.gd`), beim „Los!“ ist das Bild frei.
 - Das Würfeln bleibt, wie es ist (27.12.2026). Der geplante Würfeltisch entfällt.
 - 2 gegen 2: keine gemeinsame Feinsteuerung an einem Ding, nichts, was wieder bei null anfängt, und ein Fehler des Partners darf nie alles verderben. Daran sind Kullerlift und Wippenflug gescheitert. Kein Rollentausch mitten im Spiel.
 

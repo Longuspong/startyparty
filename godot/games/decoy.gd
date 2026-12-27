@@ -86,9 +86,8 @@ func scene() -> void:
 				Sfx.play("whoosh")
 				_tell())
 
-func begin() -> void:
-	if plays:
-		main.say("Du bist die falsche Ente!" if me == boss else "Eine Ente ist falsch. Beobachte sie!", 3.0)
+func role() -> String:
+	return "" if not plays else "Du bist die falsche Ente!" if me == boss else "Eine Ente ist falsch!"
 
 func look(snap: bool) -> void:
 	var x := DecoySim.RX + 0.5

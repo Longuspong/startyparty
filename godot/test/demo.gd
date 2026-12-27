@@ -986,7 +986,7 @@ func herum() -> void:
 	print("herum: %s, %d Formen" % ["alles gut" if not bad else "%d Fehler" % bad, seen.size()])
 
 ## Jedes Minispiel im Schnelldurchlauf bis zum Ende, danach bleibt es hinter dem Ergebnis stehen (demo=fanfare:x, mit --fixed-fps 30):
-## Die Fanfare kommt höchstens einmal und fängt dort nicht von vorn an
+## Die Fanfare kommt höchstens einmal und fängt dort nicht von vorn an. Und wer man ist, steht nur vor dem „Los!“ da, nie über dem laufenden Spiel
 func fanfare() -> void:
 	var bad := 0
 	for m: Dictionary in Spiele.all():
@@ -1000,11 +1000,16 @@ func fanfare() -> void:
 		var n := 0
 		var after := 0
 		var rest := 0
+		var told := false
+		var late := false
 		for k in 4000:
 			# Ohne die Sperre in Sfx.fanfare(), sonst verdeckte sie den Fehler
 			Sfx._won = -INF
 			Meter._heard = ["", 0]
 			await get_tree().process_frame
+			if g.role() != "" and main.msg.visible and (main.msg.get_node("T") as Label).text == g.role():
+				told = true
+				late = late or Net.now() - Net.start_at > 0.9
 			if Meter._heard[0] == "win":
 				n += 1
 				after += int(fin[0])
@@ -1020,6 +1025,9 @@ func fanfare() -> void:
 			if rest > 150:
 				break
 		Net.done.disconnect(stop)
+		if told != (g.role() != "") or late:
+			bad += 1
+			print("FEHLER: %s: Der Hinweis „%s“ %s" % [m.name, g.role(), "steht noch im laufenden Spiel" if late else "fehlt vor dem Start"])
 		if not fin[0] or after or n > 2:
 			bad += 1
 			print("FEHLER: %s: %s, Fanfare %d-mal, davon %d hinter dem Ergebnis" % [m.name, "zu Ende" if fin[0] else "wird nicht fertig", n, after])

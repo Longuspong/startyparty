@@ -239,7 +239,35 @@ static func disco(ok: Callable) -> void:
 		if z.fill[4] >= 0:
 			break
 	ok.call(z.fill[4] >= 0 and z.area[0] > had + 1500, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 1500])
+	# Kein Boden, der als dünner Haken im Nichts endet. Der Partner ist schon weiter gefahren, wenn der andere seine Linie trifft
+	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
+	var mid: int = DiscoSim.NZ / 2 * DiscoSim.NX
+	z._own(mid, mid + DiscoSim.NX * 6, 0)
+	had = z.area[0]
+	var up := range(1, 40).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 60)
+	_lay(z, 1, up)
+	_lay(z, 0, range(1, 16).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 45) + range(46, 60).map(func(x: int) -> int: return mid - 15 * DiscoSim.NX + x))
+	z.f[0].cell = mid - 15 * DiscoSim.NX + 59
+	z._close(0, 1)
+	ok.call(z.land[mid - 8 * DiscoSim.NX + 52] == 1 and z.land[mid - 15 * DiscoSim.NX + 60] == 1, "Rollschuh-Disco: Gemeinsam eingerahmt, aber nicht gefüllt")
+	ok.call(z.land[up[-1]] == 0 and z.land[up[25]] == 0 and z.line[up[25]] == 2 and z.trails[1].size() > 20 and z.trails[1][-1] == up[-1], "Rollschuh-Disco: Hinter dem Treffpunkt muss die Linie des Partners offen bleiben")
+	# Der Boden, auf dem die Linie begann, gehört inzwischen den anderen: Von dort bleibt kein Strich zurück
+	z = DiscoSim.new([[1], [2]], 3, {}, 60000)
+	z._own(mid, mid + DiscoSim.NX * 6, 0)
+	z._own(mid - DiscoSim.NX * 60, mid - DiscoSim.NX * 20, 1)
+	had = z.area[0]
+	var sum_: int = z.area[1]
+	_lay(z, 0, range(50, 0, -1).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 50))
+	z.f[0].cell = mid + 50
+	z._close(0)
+	# Nur wo sie den eigenen Boden berührt, bleibt eine Spur
+	ok.call(z.area[0] <= had + 12 and z.area[1] == sum_, "Rollschuh-Disco: Eine Linie aus dem Nichts hinterlässt einen Haken (%d Punkte)" % (z.area[0] - had))
 	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie. %d-mal nachgesehen: Eingerahmtes ist lückenlos gefüllt" % [cuts, looks])
+
+static func _lay(z: DiscoSim, i: int, cells: Array) -> void:
+	for c: int in cells:
+		z.trails[i].append(c)
+		z._draw_line(i, c)
 
 ## Wie viele Punkte, die nicht Seite k gehören, erreicht man vom Rand aus nicht? Fremde Podeste dürfen das
 static func _holes(z: DiscoSim, k: int) -> int:

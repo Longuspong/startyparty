@@ -104,13 +104,10 @@ func _skater(i: int) -> void:
 	m.custom_aabb = AABB(Vector3(-W, 0, -D), Vector3(W * 2, 1, D * 2))
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
-	skaters[id] = {i = i, c = c, g = g, f = f, ring = ring, band = band, pts = [], st = DiscoSim.GO, tag = tag(id, 0.0105), lean = 0.0, h = 0.0, out = 0.0}
+	skaters[id] = {i = i, c = c, g = g, f = f, ring = ring, band = band, pts = [], st = DiscoSim.GO, tag = tag(id, 0.0105), long = 0, lean = 0.0, h = 0.0, out = 0.0}
 
-func begin() -> void:
-	if plays and teams:
-		main.say("Ihr seid %s! Rahmt gemeinsam Boden ein." % ["Pink", "Blau"][sim.side[sim.ids.find(me)]], 2.8)
-	elif plays:
-		main.say("Linie ziehen, zurück auf deine Farbe!", 2.6)
+func role() -> String:
+	return "Ihr seid %s!" % ["Pink", "Blau"][sim.side[sim.ids.find(me)]] if plays and teams else ""
 
 func look(snap: bool) -> void:
 	# Die dunkle Kante der Farbe zeigt auf dem Bildschirm immer nach unten
@@ -205,9 +202,22 @@ func _move(id: int, q: Dictionary, dt: float) -> void:
 	if raw.p[id][4] == 0 or st == DiscoSim.OUT:
 		if q.pts.size():
 			q.pts.clear()
+			q.long = 0
 			q.band.visible_instance_count = 0
 		return
 	var tip := Vector3(at.x, 0.035, at.z)
+	# Der Partner hat den Anfang der Linie geschlossen: Nur der Rest bleibt liegen
+	if raw.p[id][4] < q.long and q.pts.size() and sim.trails[q.i].size():
+		var c: int = sim.trails[q.i][0]
+		var a := Vector3(DiscoSim.cx(c), 0.035, DiscoSim.cz(c))
+		var best := 0
+		for k in q.pts.size():
+			if a.distance_squared_to(q.pts[k]) < a.distance_squared_to(q.pts[best]):
+				best = k
+		q.pts = q.pts.slice(best)
+		for k in q.pts.size() - 1:
+			_piece(q.band, k, q.pts[k], q.pts[k + 1])
+	q.long = raw.p[id][4]
 	if q.pts.is_empty():
 		q.pts.append(tip)
 	var far: float = tip.distance_to(q.pts[-1])
@@ -224,6 +234,7 @@ func _piece(band: MultiMesh, i: int, a: Vector3, b: Vector3) -> void:
 	var d := b - a
 	band.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(d.x, d.z) + PI / 2).scaled_local(Vector3(d.length() + 0.14, 1, 1)), (a + b) / 2))
 
+var filled_at := -9.0
 func _filled() -> void:
 	var i: int = sim.fill[0]
 	var gain: int = sim.fill[3]
@@ -239,6 +250,10 @@ func _filled() -> void:
 		puff(at + Vector3(0, 0.5, 0), [skaters[id].c, Color.WHITE, Kit.SUN], mini(8 + gain / 90, 30), 3.4, 7)
 	if part >= 1:
 		pop(at + Vector3(0, 1.9, 0), "+%d %%" % roundi(part), Kit.SUN if ours else Color.WHITE, 0.012 if ours else 0.009)
+	# Wer der Linie des Partners folgt, schließt sie Stück für Stück: Das klingt nicht jedes Mal
+	if part < 1 and time - filled_at < 0.7:
+		return
+	filled_at = time
 	if id == me or (mate >= 0 and sim.ids[mate] == me):
 		Sfx.play("goal" if part >= 6 else "item")
 		Sfx.buzz(40 if part >= 6 else 18)

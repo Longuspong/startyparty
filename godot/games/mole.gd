@@ -64,9 +64,8 @@ func scene() -> void:
 		g.position.y = -1.4
 		pals[id] = {g = g, y = -1.4, st = 0, mound = mound, stars = stars, tag = tag(id)}
 
-func begin() -> void:
-	if plays:
-		main.say("Du bist der Hammer!" if me == boss else "Du bist ein Maulwurf!", 3.0)
+func role() -> String:
+	return "" if not plays else "Du bist der Hammer!" if me == boss else "Du bist ein Maulwurf!"
 
 func look(snap: bool) -> void:
 	var e := G * 1.5 + 0.7

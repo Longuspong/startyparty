@@ -1,3 +1,4 @@
 Schaschlik neu: Zutaten zuwerfen und zustechen
 Werfer und Spießer sehen jetzt je ihr eigenes Bild
-Lange Hinweise verdecken nicht mehr das Bild
+Rollschuh-Disco: keine Haken mehr im Boden
+Hinweise nur vor dem Start, nie über dem Spiel

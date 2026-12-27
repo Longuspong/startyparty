@@ -534,6 +534,5 @@ func _flights(dt: float, t: float) -> void:
 			return false
 		return true)
 
-func begin() -> void:
-	if plays:
-		main.say(HINTS[lanes[0].kind], 2.4)
+func role() -> String:
+	return HINTS[lanes[0].kind] if plays else ""
