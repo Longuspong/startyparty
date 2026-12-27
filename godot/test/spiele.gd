@@ -235,6 +235,32 @@ static func skewer(ok: Callable) -> void:
 		ok.call(z.ts.all(func(q: Dictionary) -> bool: return q.spit.size() <= 5 and q.spit.all(func(e: Array) -> bool: return absf(e[1]) < SkewerSim.REACH + 0.01)), "Schaschlik: Es steckt etwas, das danebenging")
 	print("Schaschlik: Sauber gespielt gibt es fast volle Punkte, eine falsche Zutat kostet 10")
 
+## Sandburg-Schlacht: Steht der Schirm richtig, kommt nichts durch und alles fliegt zurück. Sand wird nie mehr, und steile Krater rutschen nach
+static func sand(ok: Callable) -> void:
+	var z := SandSim.new([[1, 2], [3, 4]], 5, {}, 50000)
+	var last := [100.0, 100.0]
+	while not z.done():
+		var inp := {}
+		for k in 2:
+			var o: Dictionary = z.ts[k]
+			# Team 0 schützt perfekt, Team 1 gar nicht. Geworfen wird reihum auf die ganze Breite
+			var x := 0.0
+			var soon := INF
+			for b: Array in z.bombs:
+				var u: float = (SandSim.side(k) * SandSim.FRONT - b[2]) / (b[4] - b[2])
+				if b[0] != k and u * b[6] > b[5] and u * b[6] - b[5] < soon:
+					soon = u * b[6] - b[5]
+					x = lerpf(b[1], b[3], u)
+			inp[o.thrower] = [sin(z.ms / 900) * 0.8, cos(z.ms / 1700) * 0.6, true]
+			inp[o.holder] = [x / SandSim.W if k == 0 else 1.0, 0.0, true]
+		z.step(1 / 30.0, inp, {})
+		for k in 2:
+			ok.call(z.ts[k].left <= last[k] + 0.05, "Sandburg-Schlacht: Die Burg ist gewachsen")
+			last[k] = z.ts[k].left
+	ok.call(z.saves > 20 and z.ts[0].left == 100.0, "Sandburg-Schlacht: Trotz Schirm kam etwas durch (%d %% stehen, %d abgewehrt)" % [z.ts[0].left, z.saves])
+	ok.call(z.hits > 20 and z.ts[1].left < 60, "Sandburg-Schlacht: Ohne Schirm steht noch zu viel (%d %%)" % z.ts[1].left)
+	print("Sandburg-Schlacht: %d-mal abgewehrt, nichts kam durch. Ohne Schirm stehen am Ende %d %%" % [z.saves, z.ts[1].left])
+
 ## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
 static func strand(ok: Callable) -> void:
 	for side in 2:

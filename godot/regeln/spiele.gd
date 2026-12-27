@@ -80,6 +80,7 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 			return "Alle Sterne leuchten · selbst " + star if v >= 3000 else "Kipper · gewonnen · " + ball if v >= 2000 else "Kipper · verloren · " + ball if v >= 1000 else "Nicht alle Sterne · selbst " + star
 		"flap": return "%s m geflogen" % tenth(v)
 		"snake": return "Länge %s" % num(v)
+		"sand": return "%s %% der Burg stehen noch" % num(v)
 		"disco": return "%s %% des Bodens" % num(v)
 		"paint": return "%s %% bemalt" % num(v)
 		"cups": return many(v, "Stern", "Sterne") + " gefunden"
