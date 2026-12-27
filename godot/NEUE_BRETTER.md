@@ -21,7 +21,7 @@ Mit **(Vorschlag)** markiert ist alles, was Ronny noch nicht bestätigt hat. Was
 
 ## Für Claude Code: So wird gearbeitet
 
-- Lies zuerst `CLAUDE.md`, `godot/LIESMICH.md` und `godot/UMZUG.md`. Kommentare und Texte auf Deutsch, im Stil der vorhandenen Dateien.
+- Lies zuerst `CLAUDE.md`, `godot/LIESMICH.md` und `godot/IDEENWELT.md`. Kommentare und Texte auf Deutsch, im Stil der vorhandenen Dateien.
 - Alles entsteht in `godot/`. Regeln in `godot/regeln/`, Anzeige in `godot/brett/` und `godot/seiten/`. `public/` wird nur gebaut.
 - Alle Zahlen als benannte Konstanten oben in `partie.gd` neben `TROPHY_PRICE`. Ronny will sie nach Testpartien verstellen.
 - Koordinaten hier sind **Weltkoordinaten** (x nach rechts, z nach unten). In `bretter.json` stehen sie als `x * 50 + 500`. „Im Uhrzeigersinn“ heißt von oben gesehen.

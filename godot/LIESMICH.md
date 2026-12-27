@@ -1,6 +1,6 @@
 # StartyParty in Godot 4.8
 
-Das ganze Spiel: drei Bretter, 35 Minispiele, Bots, Mister Konfetti, allein, im WLAN oder per Code, als Android-App und im Browser. Wie es hierher kam, steht in `UMZUG.md`.
+Das ganze Spiel: drei Bretter, 35 Minispiele, Bots, Mister Konfetti, allein, im WLAN oder per Code, als Android-App und im Browser. Was als Nächstes kommt, steht in `IDEENWELT.md`.
 
 Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal eine Sache abgeschaltet), dann Stufe für Stufe mehr Bälle, Figuren und Konfetti.
 
@@ -22,8 +22,25 @@ Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal ei
 ## Daten
 
 - `regeln/bretter.json` (Felder, Wege, Wahrzeichen), `regeln/spiele.json` (Liste der Minispiele, `slots` sagt, wo eins vorkommt) und `regeln/texte.json` (Sprüche, Regelschritte) werden direkt geändert. `test/bretter.gd` prüft freie Wege und die Regeln für Mister Konfetti.
-- `art/welt/*.scn` sind Inseln, Figuren, Würfel, Kulissen und Mister Konfetti, `art/bild/` die Bilder der Anzeige. Beides entstand aus Code der alten Web-Version (letzter Stand siehe `UMZUG.md`), nur die Titelbilder nicht. Kleine Änderungen gehen im Godot-Editor.
+- `art/welt/*.scn` sind Inseln, Figuren, Würfel, Kulissen und Mister Konfetti, `art/bild/` die Bilder der Anzeige. Beides entstand aus Code der alten Web-Version (letzter Stand siehe unten bei „Die alte Web-Version“), nur die Titelbilder nicht. Kleine Änderungen gehen im Godot-Editor.
 - `art/bild/game_*.webp` sind die Titelbilder der Minispiele: echte Aufnahmen aus den Szenen, ohne Anzeigen und Namen. Sieht ein Spiel anders aus als vorher, neu aufnehmen: `werkzeug/titel.sh <Spiel>`. Moment und Ausschnitt stehen in `test/demo.gd` bei `TITEL`.
+
+## Welches Gerät wie mitspielt
+
+| Gerät | Wie | Rolle |
+|---|---|---|
+| Android-Handy | App (APK) von `/download`, der Hauptweg | eröffnet oder kommt dazu |
+| iPhone | Browser, Godot-Webexport auf Vercel | kommt dazu |
+| Fernseher, Fire TV | Browser, Godot-Webexport auf Vercel | nur Gastgeber und Spielbrett, die Handys kommen dazu |
+
+- Partie per Code (`raum.gd`): direkte Verbindung (WebRTC) zwischen App und Browsern, der PeerJS-Dienst reicht nur die Adressen weiter.
+- Ohne Internet eröffnet die App die Partie nur im WLAN oder Hotspot (ENet), dann ohne Browser.
+- Der Fernseher zählt nicht als Mitspieler, er zeigt nur das Brett und schaut bei den Minispielen zu.
+- Einen QR-Code scannt die Kamera-App des Handys und öffnet den Link, in der App tippt man den Code ein.
+
+## Die alte Web-Version
+
+Bis zum 26.12.2026 lief StartyParty als Web-Version. Sie ist gelöscht, ihr letzter Stand liegt in der Git-Geschichte: `git show 76cc8ab:src/…` oder `git checkout 76cc8ab`. Dort sind auch die Tandem-Tour (`src/minigames/`, vorerst aus dem Spiel genommen) und der Code, aus dem die 3D-Inseln entstanden. Kullerlift und Wippenflug, die in Godot schon gebaut waren: `git show 28643cb:godot/games/…`.
 
 ## Flüssig auf dem Handy
 

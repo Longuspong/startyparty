@@ -68,6 +68,9 @@ static func item(s: Dictionary, b: Dictionary, pid: String, rng: Rng) -> Diction
 		return use.call("magnet")
 	if afford and "mini" in can and d <= 3 and rng.chance(smart):
 		return use.call("mini")
+	# Vier Felder schafft er sicher, bis sechs immer noch besser als der gewöhnliche Wurf
+	if afford and "big" in can and d >= 4 and d <= (6 if "double" not in can else 4) and rng.chance(smart):
+		return use.call("big")
 	if afford and "double" in can and d >= 4 and d <= 12 and rng.chance(smart):
 		return use.call("double")
 	# Fallen und Streiche, solange man selbst nichts Besseres vorhat

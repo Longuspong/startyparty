@@ -115,12 +115,14 @@ static func turned(root: Node, seen: Dictionary) -> Array[String]:
 
 ## Der Würfel zeigt der Kamera genau die gewürfelte Zahl, und kein Teil ist verkehrt herum
 static func dice(ok: Callable) -> void:
-	for most in [3, 6]:
-		var d := Wuerfel.die(most, Color.ORANGE)
+	for span: Array in [[1, 3], [1, 6], [4, 6]]:
+		var least: int = span[0]
+		var most: int = span[1]
+		var d := Wuerfel.die(most, Color.ORANGE, least)
 		ok.call(inside_out(d.mesh) == 0, "Würfel bis %d ist verkehrt herum gebaut, man sieht die Augen der Rückseite" % most)
 		var arr := d.mesh.surface_get_arrays(0)
-		for v in range(1, most + 1):
-			var n := Wuerfel.normal(v, most)
+		for v in range(least, most + 1):
+			var n := Wuerfel.normal(v, most, least)
 			var pips := {}
 			for i in (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
 				var p: Vector3 = arr[Mesh.ARRAY_VERTEX][i]

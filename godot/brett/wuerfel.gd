@@ -34,26 +34,28 @@ var _marks: Array[Dictionary] = []
 var _mark_key := ""
 var _hit := 0
 var _max := 6
+var _min := 1
 
-static func face_value(v: int, most: int) -> int:
-	return (v - 1) % 3 + 1 if most == 3 else v
+## Mini-Würfel (bis 3) und großer Würfel (ab 4) haben jede ihrer drei Zahlen zweimal
+static func face_value(v: int, most: int, least := 1) -> int:
+	return (v - 1) % 3 + least if most - least == 2 else v
 
-static func normal(v: int, most := 6) -> Vector3:
+static func normal(v: int, most := 6, least := 1) -> Vector3:
 	for f: Array in FACES:
-		if face_value(f[0], most) == v:
+		if face_value(f[0], most, least) == v:
 			return f[1]
 	return Vector3.RIGHT
 
 ## Runder Würfel mit Augen, alles in einem Netz
-static func die(most: int, c: Color) -> MeshInstance3D:
-	var key := [most, c]
+static func die(most: int, c: Color, least := 1) -> MeshInstance3D:
+	var key := [most, c, least]
 	if not _meshes.has(key):
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_part(st, Kit.rbox(Vector3.ONE * 0.72, 0.12), Transform3D(), c)
 		var pip := Kit.INK if 0.3 * c.srgb_to_linear().r + 0.59 * c.srgb_to_linear().g + 0.11 * c.srgb_to_linear().b > 0.42 else Color.WHITE
 		for f: Array in FACES:
-			var v := face_value(f[0], most)
+			var v := face_value(f[0], most, least)
 			var q := Basis(Quaternion(Vector3.BACK, f[1])) if absf((f[1] as Vector3).z) < 0.5 or f[1].z > 0 else Basis(Vector3.UP, PI)
 			var r := 0.105 if v == 1 else 0.072
 			for p: Array in PIPS[v]:
@@ -88,13 +90,14 @@ func busy() -> bool:
 func update(s: Dictionary, color: Color, now: float, b: Dictionary) -> void:
 	var ph: Dictionary = s.phase
 	if ph.k == "roll" or (ph.k == "turn" and ph.get("shake", false)):
-		var key := "%s|%d|%d|%d" % [ph.pid, ph.dice, ph.max, s.round]
+		var key := "%s|%d|%d|%d|%d" % [ph.pid, ph.dice, ph.min, ph.max, s.round]
 		if key != _key or mode == "off":
 			clear()
 			_key = key
 			_max = int(ph.max)
+			_min = int(ph.min)
 			for i in int(ph.dice):
-				var d := die(_max, color)
+				var d := die(_max, color, _min)
 				to_.add_child(d)
 				_dice.append(d)
 			_go("shake", now)
@@ -119,7 +122,7 @@ func _go(m: String, now: float) -> void:
 func _reach(s: Dictionary, b: Dictionary) -> void:
 	var ph: Dictionary = s.phase
 	var on: bool = ph.k in ["turn", "roll"] and s.players.has(ph.pid)
-	var key := "%s|%d|%d|%d|%s|%s" % [ph.pid, s.players[ph.pid].pos, ph.dice, ph.max, s.trophyAt, s.get("trophyBack")] if on else ""
+	var key := "%s|%d|%d|%d|%d|%s|%s" % [ph.pid, s.players[ph.pid].pos, ph.dice, ph.min, ph.max, s.trophyAt, s.get("trophyBack")] if on else ""
 	if key != _mark_key:
 		_mark_key = key
 		for m in _marks:
@@ -128,7 +131,7 @@ func _reach(s: Dictionary, b: Dictionary) -> void:
 		if on:
 			var way := Brett.reach(b, s.players[ph.pid].pos, int(ph.max * ph.dice))
 			for id: int in way:
-				if way[id] < ph.dice:
+				if way[id] < ph.dice * ph.min:
 					continue
 				var cup: bool = id == s.trophyAt and not s.get("trophyBack")
 				var taken: bool = s.players.values().any(func(p: Dictionary) -> bool: return p.pos == id)
@@ -222,7 +225,7 @@ func frame(dt: float, now: float, at: Variant, cam: Camera3D, spot: Callable) ->
 
 func _face(d: Node3D, v: int, cam: Camera3D) -> Quaternion:
 	var dir := (cam.global_position - d.global_position).normalized()
-	var n := normal(v, _max)
+	var n := normal(v, _max, _min)
 	return Quaternion(n, dir) if n.dot(dir) > -0.999 else Quaternion(Vector3.UP, PI)
 
 func _off(i: int) -> float:

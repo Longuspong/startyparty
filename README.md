@@ -4,7 +4,7 @@ Ein Party-Brettspiel für Android und den Browser, gemacht fürs Handy: würfeln
 
 **App laden:** https://startyparty-eight.vercel.app/download (dort liegt immer die neueste). iPhone, Laptop und Fernseher spielen im Browser: https://startyparty-eight.vercel.app
 
-Gebaut in Godot 4.8. Aufbau, Prüfen und Bauen stehen in `godot/LIESMICH.md`, die Entscheidungen beim Umzug in `godot/UMZUG.md`.
+Gebaut in Godot 4.8. Aufbau, Prüfen und Bauen stehen in `godot/LIESMICH.md`, was als Nächstes kommt in `godot/IDEENWELT.md`.
 
 ## Spielen
 
@@ -58,6 +58,7 @@ Im Uhrzeigersinn führt von jeder Insel eine lange Holzbrücke (mit einem Feld i
 | Item | Preis | Wirkung |
 | --- | --- | --- |
 | Mini-Würfel | 10 | Wurf von 1 bis 3 |
+| Großer Würfel | 10 | Wurf von 4 bis 6, gegen Juckpulver hilft er auf 1 bis 6 |
 | Doppelwürfel | 15 | zwei Würfel, 2 bis 12 |
 | Pupskissen | 8 | liegt auf dem eigenen Feld: Wer dort landet, zahlt dem Besitzer 10 Konfetti |
 | Kaugummi | 6 | liegt auf dem eigenen Feld: Wer darüberläuft, klebt fest und bleibt dort stehen |
@@ -186,7 +187,7 @@ Kategorien: **Jeder gegen jeden**, **Duell** (1 gegen 1, auch Duelle auf dem Spi
 | Schaumstoff-Duell | Duell (1 gegen 1) | Seitenansicht auf einem Steg: Stechen schiebt den anderen einen Schritt zurück. Abwehren schiebt nicht, bringt den Angreifer aber ins Taumeln (Zeit für den Gegenstich). Wer abwehrt, ohne dass ein Stich kommt, steht offen da, und ein Treffer zählt doppelt. Aus dem Ausholen heraus abwehren = antäuschen. Zweimal ins Wasser schubsen gewinnt |
 | Strandball | Duell (1 gegen 1) | Seitenansicht: Finger ziehen = laufen, geköpft wird von allein, die Stelle am Kopf und der Anlauf bestimmen den Flug. Knopf „Sprung!“ (oder ein zweiter Finger irgendwo): Wer den Ball in der Luft trifft, schmettert ihn flach übers Netz. Der Ring zeigt, wo der Ball landet; mit jedem Kopfball wird er schneller, ein Schmetterball zählt doppelt. Best of 3 (zwei Punkte gewinnen), höchstens 60 Sekunden |
 
-Vorerst aus dem Spiel genommen: Tandem-Tour (Trial-Rennen mit Gas und Bremse). Der Code liegt nur noch in der Git-Geschichte, siehe `godot/UMZUG.md`.
+Vorerst aus dem Spiel genommen: Tandem-Tour (Trial-Rennen mit Gas und Bremse). Der Code liegt nur noch in der Git-Geschichte, siehe `godot/LIESMICH.md`.
 
 ## Menü und Bericht
 

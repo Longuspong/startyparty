@@ -3,7 +3,7 @@ extends Control
 ## Die Partie auf dem Bildschirm: Brett, Spielerkarten, Bedienfeld und Mister Konfetti. Zeigt nur an, was in Party.s steht,
 ## und schickt zurück, was getippt wird. Hochkant liegt das Bedienfeld unten, quer (Fernseher, Laptop) rechts.
 
-const ITEM_SHORT := {double = "zwei Würfel", mini = "nur 1 bis 3", magnet = "klaut 5 Konfetti", whoopee = "wer landet, zahlt dir 10", gum = "wer vorbeikommt, klebt fest", itch = "einer würfelt nur bis 3", umbrella = "schützt von allein", gift = "geheim"}
+const ITEM_SHORT := {double = "zwei Würfel", mini = "nur 1 bis 3", big = "nur 4 bis 6", magnet = "klaut 5 Konfetti", whoopee = "wer landet, zahlt dir 10", gum = "wer vorbeikommt, klebt fest", itch = "einer würfelt nur bis 3", umbrella = "schützt von allein", gift = "geheim"}
 const RUSH := 10.0
 const CUP := Color("ffd166")
 
@@ -327,9 +327,9 @@ func _dream() -> String:
 	var way := Brett.reach(brett.b, p.pos, most)
 	var hit: int = way.get(int(s.trophyAt), 0)
 	if hit and not s.get("trophyBack") and p.confetti >= Partie.TROPHY_PRICE:
-		return "Nur mit einer %d zum Pokal" % hit if hit == most else "Ab %d geht es zum Pokal!" % hit
+		return "Gleich ist der Pokal da!" if hit <= ph.min * ph.dice else "Nur mit einer %d zum Pokal" % hit if hit == most else "Ab %d geht es zum Pokal!" % hit
 	for at: int in s.get("traps", {}):
-		if s.traps[at].by == me and me != ph.pid and way.has(at):
+		if s.traps[at].by == me and me != ph.pid and way.has(at) and (s.traps[at].kind == "gum" or way[at] >= ph.min * ph.dice):
 			return ("Dein Kaugummi liegt %d vor %s!" if s.traps[at].kind == "gum" else "Mit %d sitzt %s auf deinem Kissen!") % [way[at], p.name]
 	return ""
 
@@ -419,7 +419,7 @@ func _panel() -> void:
 	var ph: Dictionary = s.phase
 	var mine: bool = me != "" and ph.get("pid", "") == me
 	var p: Dictionary = s.players[me] if me != "" else {}
-	var key := str([ph.k, ph.get("pid"), [ph.usedItem, ph.dice, ph.max] if ph.k == "turn" else 0, p.get("items"), p.get("confetti"), p.get("trophies"), ph.get("left"), ph.get("canBuy"), ph.get("text"), ph.get("stage"), s.round, ph.get("options"), ph.get("spun"), ph.get("ride"),
+	var key := str([ph.k, ph.get("pid"), [ph.usedItem, ph.dice, ph.min, ph.max] if ph.k == "turn" else 0, p.get("items"), p.get("confetti"), p.get("trophies"), ph.get("left"), ph.get("canBuy"), ph.get("text"), ph.get("stage"), s.round, ph.get("options"), ph.get("spun"), ph.get("ride"),
 		[ph.need, ph.get("ranking"), ph.rolls.get(me)] if ph.k == "order" else 0, ph.get("hurry"), _bag.keys(), _job, _aim, ph.get("shake") if not mine else 0, _landed, ph.get("tie")])
 	if key == _keys.panel:
 		return
@@ -457,7 +457,7 @@ func _panel() -> void:
 					_refresh(), 32))
 			else:
 				sheet = true
-				var extra := "Mit zwei Würfeln: 2 bis 12" if ph.dice > 1 else "Juckpulver! Dein Wurf zählt nur 1 bis 3." if p.get("itch", false) else "Mit dem Mini-Würfel: 1 bis 3" if ph.max < 6 else _hint() if ph.usedItem or not p.items.size() else "Erst ein Souvenir?"
+				var extra := "Mit zwei Würfeln: 2 bis 12" if ph.dice > 1 else "Juckpulver! Dein Wurf zählt nur 1 bis 3." if p.get("itch", false) else "Mit dem Mini-Würfel: 1 bis 3" if ph.max < 6 else "Mit dem großen Würfel: 4 bis 6" if ph.min > 1 else _hint() if ph.usedItem or not p.items.size() else "Erst ein Souvenir?"
 				_ask(v, "Du bist dran!", extra)
 				if not ph.usedItem and p.items.size():
 					var lay := Bots.trap_ok(s, brett.b, me)
@@ -709,7 +709,7 @@ func _announce() -> void:
 		"roll":
 			if _landed and ph.dice == 1 and ph.value == 1:
 				q = ["one"]
-			elif _landed and ph.dice == 1 and ph.max == 6 and ph.value == 6:
+			elif _landed and ph.dice == 1 and ph.max == 6 and ph.min == 1 and ph.value == 6:
 				q = ["six"]
 		"event":
 			if ph.get("title"):

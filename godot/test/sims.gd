@@ -62,6 +62,7 @@ func _ready() -> void:
 		_buch()
 	if what in ["regeln", "alle"]:
 		RegelTest.ready(ok)
+		RegelTest.dice(ok)
 		RegelTest.variety(ok)
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
 	if what in ["spiele", "alle"]:

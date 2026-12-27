@@ -301,6 +301,34 @@ func _pretend(bonus: String, names: Array, teams := false) -> void:
 					one.stats[Bonus.ALL[bonus].stat] += int(hit)
 	p._start_final()
 
+## Souvenirladen, volle Tasche und ein Wurf mit dem großen Würfel: tasche:<Ordner>[:Brett]
+func tasche() -> void:
+	Party.solo()
+	Party.act({t = "settings", patch = {board = a[2] if a.size() > 2 else "insel", total = 2}})
+	await wait(0.2)
+	press("Spiel starten")
+	await wait(0.3)
+	var p: Partie = Party.p
+	var id: String = p.s.players.keys().filter(func(q: String) -> bool: return not p.s.players[q].bot)[0]
+	p.s.order = [id] + p.s.order.filter(func(q: String) -> bool: return q != id)
+	p.s.order = p.s.players.keys() if p.s.order.size() < 2 else p.s.order
+	p.s.turnIdx = p.s.order.find(id)
+	p.s.players[id].merge({confetti = 60, items = []}, true)
+	p._set_phase({k = "shop", pid = id, left = 2})
+	await wait(3.0)
+	await shot("laden")
+	p.s.players[id].items = ["mini", "big", "double", "umbrella", "itch", "magnet"]
+	p._set_phase(p._turn_phase())
+	await wait(3.0)
+	await shot("tasche")
+	Party.act({t = "item", item = "big"})
+	await wait(1.5)
+	await shot("gross")
+	Party.act({t = "roll", power = 0.4})
+	await until("Der Wurf liegt", func() -> bool: return p.s.phase.k == "roll" and p.s.phase.value != null)
+	await wait(0.9)
+	await shot("wurf")
+
 ## Der Bonus-Pokal zum Ansehen, Bilder nach so vielen Sekunden: schluss:<Ordner>:<Kategorie>:<Sekunden,…>[:teams]
 func schluss() -> void:
 	Party.solo()

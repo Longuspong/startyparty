@@ -169,6 +169,32 @@ static func variety(ok: Callable) -> void:
 		came[i] = id
 	ok.call(last.size() == Spiele.all().size(), "Jedes Minispiel kommt dran (%d von %d)" % [last.size(), Spiele.all().size()])
 
+## Würfel aus der Tasche: Jeder trifft genau seine Zahlen, und Juckpulver hebt sich mit dem großen Würfel auf
+static func dice(ok: Callable) -> void:
+	for q: Array in [["", false, 1, 6], ["mini", false, 1, 3], ["big", false, 4, 6], ["double", false, 2, 12], ["", true, 1, 3], ["big", true, 1, 6], ["mini", true, 1, 3]]:
+		var seen := {}
+		for sd in 60:
+			var p := Partie.new("TEST", "tv", sd + 1)
+			for n: String in ["h1", "h2"]:
+				p.dispatch(n, {t = "join", name = n, char = "fox" if n == "h1" else "frog"})
+			p.dispatch("", {t = "start"}, true)
+			p.s.players.h1.merge({items = [q[0]] if q[0] != "" else [], itch = q[1]}, true)
+			p.s.order = ["h1", "h2"]
+			p.s.turnIdx = 0
+			p._set_phase(p._turn_phase())
+			if q[0] != "":
+				p.dispatch("h1", {t = "item", item = q[0]})
+			p.dispatch("h1", {t = "roll"})
+			for k in 100:
+				if p.s.phase.k != "roll" or p.s.phase.value != null:
+					break
+				p.advance(100)
+			ok.call(p.s.phase.k == "roll" and not p.s.players.h1.itch and not p.s.players.h1.items.size(), "Wurf mit „%s“: Gegenstand und Juckpulver sind danach verbraucht" % q[0])
+			seen[p.s.phase.value] = true
+			p.close()
+		ok.call(seen.keys().min() == q[2] and seen.keys().max() == q[3] and seen.size() == q[3] - q[2] + 1, "Wurf mit „%s“%s: %s statt %d bis %d" % [q[0], " und Juckpulver" if q[1] else "", seen.keys(), q[2], q[3]])
+	print("Würfel aus der Tasche geprüft")
+
 static func ready(ok: Callable) -> void:
 	for m: Dictionary in Spiele.all():
 		Spiele.parts[m.id] = Pretend.new()
