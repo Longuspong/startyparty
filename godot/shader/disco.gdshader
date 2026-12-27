@@ -1,71 +1,74 @@
 shader_type spatial;
 render_mode unshaded, cull_back;
-// Rollschuh-Disco: der ganze Tanzboden in einem Stück. Jede Platte leuchtet in der Farbe dessen, dem sie gehört,
-// und wechselt sie in einer Welle. blatt: r = Farbe jetzt, g = Farbe davor, b = Linie von (jeweils mal 255). seit: wann die Welle ankommt
+// Rollschuh-Disco: die ganze Tanzfläche in einem Stück. Je Seite ein weiches Bild davon, was ihr gehört (neu) und was ihr
+// vorher gehörte (alt). Neues erscheint in einer Welle: x, z = von wo, dritte Zahl = seit wann
 #include "ecke.gdshaderinc"
-uniform sampler2D blatt : filter_nearest, repeat_disable;
-uniform sampler2D seit : filter_nearest, repeat_disable;
-uniform vec3 farbe[5];
-uniform ivec2 zahl = ivec2(22, 39);
+uniform sampler2D neu0 : filter_linear, repeat_disable;
+uniform sampler2D neu1 : filter_linear, repeat_disable;
+uniform sampler2D neu2 : filter_linear, repeat_disable;
+uniform sampler2D neu3 : filter_linear, repeat_disable;
+uniform sampler2D alt0 : filter_linear, repeat_disable;
+uniform sampler2D alt1 : filter_linear, repeat_disable;
+uniform sampler2D alt2 : filter_linear, repeat_disable;
+uniform sampler2D alt3 : filter_linear, repeat_disable;
+uniform vec3 welle[4];
+uniform vec3 farbe[4];
+uniform vec2 halb = vec2(6.6, 11.76);
+// Wohin die dunkle Kante zeigt (auf dem Bildschirm nach unten)
+uniform vec2 kante = vec2(0.0, 0.2);
 uniform float zeit = 0.0;
+varying vec2 ort;
 
-ivec4 lies(ivec2 p) {
-	return ivec4(texelFetch(blatt, clamp(p, ivec2(0), zahl - 1), 0) * 255.0 + 0.5);
+void vertex() {
+	ort = VERTEX.xz;
 }
-int wem(ivec2 p) {
-	ivec4 k = lies(p);
-	return zeit >= texelFetch(seit, clamp(p, ivec2(0), zahl - 1), 0).r ? k.r : k.g;
+vec4 voll(vec2 p) {
+	vec2 u = p / halb * 0.5 + 0.5;
+	return vec4(texture(neu0, u).r, texture(neu1, u).r, texture(neu2, u).r, texture(neu3, u).r);
+}
+vec4 leer(vec2 p) {
+	vec2 u = p / halb * 0.5 + 0.5;
+	return vec4(texture(alt0, u).r, texture(alt1, u).r, texture(alt2, u).r, texture(alt3, u).r);
+}
+// Wie weit ist die Welle jeder Seite hier schon vorbei? In Metern
+vec4 vorbei(vec2 p) {
+	vec4 d = vec4(distance(p, welle[0].xy), distance(p, welle[1].xy), distance(p, welle[2].xy), distance(p, welle[3].xy));
+	return (vec4(zeit) - vec4(welle[0].z, welle[1].z, welle[2].z, welle[3].z)) * 16.0 - d;
+}
+vec3 wem(vec4 m, float top) {
+	vec4 e = step(vec4(top), m);
+	return (farbe[0] * e.x + farbe[1] * e.y + farbe[2] * e.z + farbe[3] * e.w) / max(1.0, e.x + e.y + e.z + e.w);
 }
 void fragment() {
-	vec2 q = UV * vec2(zahl);
-	ivec2 p = ivec2(q);
-	vec2 o = fract(q) - 0.5;
-	ivec4 k = lies(p);
-	float alt = zeit - texelFetch(seit, p, 0).r;
-	int ich = alt >= 0.0 ? k.r : k.g;
-	float zufall = fract(sin(float(p.x * 37 + p.y * 113)) * 4375.5);
-	float karo = float((p.x + p.y) % 2);
-	// Runde Platte mit dunkler Fuge
-	vec2 d = abs(o) - 0.36;
-	float rand = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.08;
-	float platte = smoothstep(0.035, -0.02, rand);
-	float puls = 0.5 + 0.5 * sin(zeit * 2.4 + zufall * 6.28);
-	vec3 c = vec3(0.17, 0.145, 0.36) + karo * 0.035 + puls * puls * 0.05 * vec3(0.8, 0.7, 1.2);
-	vec3 fuge = vec3(0.085, 0.07, 0.2);
-	if (ich > 0) {
-		vec3 f = farbe[ich];
-		// Wellen im Takt laufen über den eigenen Boden
-		float welle = sin(zeit * 3.2 - float(p.x) * 0.55 - float(p.y) * 0.4);
-		c = f * (0.86 + 0.07 * karo + 0.07 * welle);
-		fuge = f * 0.6;
-		// Heller Rand, wo das eigene Gebiet aufhört
-		float kante = 0.0;
-		if (o.x > 0.3 && p.x < zahl.x - 1 && wem(p + ivec2(1, 0)) != ich) kante = 1.0;
-		if (o.x < -0.3 && p.x > 0 && wem(p - ivec2(1, 0)) != ich) kante = 1.0;
-		if (o.y > 0.3 && p.y < zahl.y - 1 && wem(p + ivec2(0, 1)) != ich) kante = 1.0;
-		if (o.y < -0.3 && p.y > 0 && wem(p - ivec2(0, 1)) != ich) kante = 1.0;
-		c = mix(c, mix(f, vec3(1.0), 0.6), kante);
-		fuge = mix(fuge, mix(f, vec3(1.0), 0.6), kante);
-	}
-	if (alt >= 0.0 && alt < 0.45) {
-		float blitz = 1.0 - alt / 0.45;
-		c = mix(c, vec3(1.0), blitz * blitz * 0.9);
-	}
-	if (k.b > 0) {
-		// Die Linie: helle Platten in der Farbe dessen, der sie zieht
-		vec3 f = farbe[k.b];
-		float lauf = 0.5 + 0.5 * sin(zeit * 9.0 + float(p.x + p.y) * 1.3);
-		c = mix(f, vec3(1.0), 0.22 + 0.2 * lauf);
-		fuge = f * 0.8;
-	}
-	c = mix(fuge, c, platte);
-	// Lichtpunkte der Discokugel wandern über den Boden
-	vec2 w = UV * vec2(zahl) * 0.6;
+	vec4 n = voll(ort);
+	vec4 a = leer(ort);
+	vec4 v = vorbei(ort);
+	vec4 m = mix(min(n, a), n, smoothstep(0.0, 0.25, v));
+	float top = max(max(m.x, m.y), max(m.z, m.w));
+	float w = max(fwidth(top), 0.02);
+	// Boden: eine Schallplatte mit feinen Rillen und zwei wandernden Glanzstreifen
+	float r = length(ort);
+	float dreh = atan(ort.y, ort.x);
+	float glanz = pow(abs(cos(dreh - zeit * 0.12)), 24.0);
+	vec3 c = vec3(0.155, 0.125, 0.33) + (0.5 + 0.5 * sin(r * 16.0)) * vec3(0.012, 0.01, 0.022) + glanz * vec3(0.05, 0.045, 0.09);
+	// Die Farbe steht wie eine dicke Matte auf dem Boden: nach unten hin sieht man ihre dunkle Seite
+	vec4 h = voll(ort - kante);
+	h = mix(min(h, leer(ort - kante)), h, smoothstep(0.0, 0.25, v));
+	float unter = max(max(h.x, h.y), max(h.z, h.w));
+	c = mix(c, wem(h, unter) * 0.42, smoothstep(0.5 - w, 0.5 + w, unter));
+	vec3 f = wem(m, top);
+	// Breite Lichtstreifen ziehen langsam über die eigene Fläche
+	vec3 ink = f * (0.9 + 0.1 * sin(zeit * 1.7 - ort.x * 0.9 - ort.y * 0.7));
+	ink = mix(mix(f, vec3(1.0), 0.55), ink, smoothstep(0.72, 0.86, top));
+	// Frisch Erobertes blitzt an der Wellenkante auf
+	vec4 blitz = max(n - a, 0.0) * smoothstep(0.0, 0.2, v) * (1.0 - smoothstep(0.2, 3.2, v));
+	ink = mix(ink, vec3(1.0), 0.85 * max(max(blitz.x, blitz.y), max(blitz.z, blitz.w)));
+	c = mix(c, ink, smoothstep(0.5 - w, 0.5 + w, top));
+	// Lichtpunkte der Discokugel
 	for (int i = 0; i < 5; i++) {
-		float n = float(i);
-		vec2 m = vec2(6.6 + sin(zeit * (0.21 + n * 0.03) + n * 2.1) * 7.0, 11.7 + cos(zeit * (0.17 + n * 0.04) + n * 1.3) * 12.0);
-		vec2 e = w - m;
-		c += vec3(0.16) * smoothstep(1.0, 0.2, dot(e, e) * 1.4);
+		float q = float(i);
+		vec2 e = ort - vec2(sin(zeit * (0.21 + q * 0.03) + q * 2.1) * 6.5, cos(zeit * (0.17 + q * 0.04) + q * 1.3) * 11.5);
+		c += vec3(0.13) * smoothstep(1.0, 0.2, dot(e, e) * 1.2);
 	}
 	ALBEDO = ecke(c);
 }

@@ -128,52 +128,89 @@ static func schlange(ok: Callable) -> void:
 		ok.call(z.big > 1.1, "Nimmersatt: Der Tisch ist nicht gewachsen")
 	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung" % bursts)
 
-## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und wer in Ruhe eine
-## Schleife fährt, bekommt genau das Eingerahmte. Treffen sich zwei aus einem Team, zählen beide Linien zusammen
+## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und eingerahmt ist genau,
+## was man von außen nicht mehr erreicht. Treffen sich zwei aus einem Team, zählen beide Linien zusammen
 static func disco(ok: Callable) -> void:
 	var cuts := 0
+	var looks := 0
 	for q in 6:
 		var teams: Array = [[[1], [2], [3], [4]], [[1, 2], [3, 4]], [[1], [2], [3]]][q % 3]
 		var z := DiscoSim.new(teams, 400 + q, {1: "hard", 2: "medium", 3: "easy", 4: "hard"}, 60000)
 		var all := {1: true, 2: true, 3: true, 4: true}
 		var last := 0
+		var full := 0
 		while not z.done():
 			var was := z.line.duplicate()
 			z.step(1 / 30.0, {}, all)
-			for c in z.stage.size():
-				if z.stage[c] and z.land[c] != z.stage[c]:
-					ok.call(false, "Rollschuh-Disco: Ein Podest wurde weggenommen")
 			if z.cuts > last:
 				cuts += z.cuts - last
 				last = z.cuts
-				ok.call(was[z.cut[2]] == z.cut[0] + 1 and z.side[z.cut[0]] != z.side[z.cut[1]], "Rollschuh-Disco: gerissen, ohne dass dort eine fremde Linie lag")
+				ok.call(was[z.f[z.cut[1]].cell] == z.cut[0] + 1 and z.side[z.cut[0]] != z.side[z.cut[1]], "Rollschuh-Disco: gerissen, ohne dass dort eine fremde Linie lag")
 			for i in z.f.size():
 				ok.call(z.f[i].st != DiscoSim.OUT or z.trails[i].is_empty(), "Rollschuh-Disco: Nach dem Riss bleibt keine Linie liegen")
-		var sum: int = z.area.reduce(func(a: int, b: int) -> int: return a + b, 0)
-		ok.call(sum == Array(z.land).filter(func(v: int) -> bool: return v > 0).size() and sum <= DiscoSim.NX * DiscoSim.NZ, "Rollschuh-Disco: Die Flächen stimmen nicht mit dem Boden überein")
-	# Allein im Kreis fahren: Danach muss auch die Mitte der Schleife der eigenen Seite gehören
+			if z.fills > full + 24:
+				full = z.fills
+				looks += 1
+				var k: int = z.side[z.fill[0]]
+				ok.call(_holes(z, k) == 0, "Rollschuh-Disco: Eingerahmter Boden blieb übrig")
+		var sums: Array = z.area.map(func(_n: int) -> int: return 0)
+		for c in z.land.size():
+			if z.stage[c] and z.land[c] != z.stage[c]:
+				ok.call(false, "Rollschuh-Disco: Ein Podest wurde weggenommen")
+			if z.land[c]:
+				sums[z.land[c] - 1] += 1
+			for k in z.masks.size():
+				if (z.masks[k][c] == 255) != (z.land[c] == k + 1):
+					ok.call(false, "Rollschuh-Disco: Bild und Boden sind verschieden")
+		ok.call(sums == z.area, "Rollschuh-Disco: Die Flächen stimmen nicht mit dem Boden überein")
+	# Allein eine Runde fahren: Danach muss auch die Mitte der Schleife der eigenen Seite gehören
 	var z := DiscoSim.new([[1], [2]], 3, {}, 60000)
-	var me: Dictionary = z.f[0]
-	var way := signf(-me.z)
-	for leg: Array in [[0.0, way, 1.4], [1.0, 0.0, 0.8], [0.0, -way, 1.5], [-1.0, 0.0, 1.0]]:
-		for k in int(leg[2] * 30):
-			z.step(1 / 30.0, {1: [leg[0], -leg[1], false], 2: [0.0, 0.0, false]}, {})
-	ok.call(z.fills > 0 and z.area[0] > 32, "Rollschuh-Disco: Die Schleife hat nichts eingebracht (%d Platten)" % z.area[0])
-	# Zwei aus einem Team treffen sich draußen
-	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
-	for x in range(z.spots[0] % DiscoSim.NX, z.spots[1] % DiscoSim.NX):
-		z._own(z.spots[0] / DiscoSim.NX * DiscoSim.NX + x, 0)
 	var had: int = z.area[0]
+	var way := signf(-z.f[0].z)
+	for leg: Array in [[0.0, way, 1.2], [1.0, 0.0, 0.8], [0.0, -way, 1.3], [-1.0, 0.0, 1.0]]:
+		for k in int(leg[2] * 30):
+			z.step(1 / 30.0, {1: [leg[0], -leg[1], false], 2: [0.0, -way, false]}, {})
+	ok.call(z.fills > 0 and z.area[0] > had * 1.4, "Rollschuh-Disco: Die Schleife hat nichts eingebracht (%d statt mehr als %d)" % [z.area[0], had * 1.4])
+	# Zwei aus einem Team treffen sich draußen, der Boden zwischen ihren Podesten hängt schon zusammen
+	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
+	var row := DiscoSim.cell_of(0, z.spots[0][1]) / DiscoSim.NX * DiscoSim.NX
+	z._own(row + DiscoSim.cell_of(z.spots[0][0], 0) % DiscoSim.NX, row + DiscoSim.cell_of(z.spots[1][0], 0) % DiscoSim.NX, 0)
+	had = z.area[0]
 	for k in 200:
 		var inp := {3: [0.0, 1.0, false], 4: [0.0, 1.0, false]}
 		for i in 2:
-			var out := absf(z.f[i].z - DiscoSim.cz(z.spots[i])) > 4
+			var out := absf(z.f[i].z - z.spots[i][1]) > 4
 			inp[z.ids[i]] = [signf(-z.f[i].x), 0.0, false] if out else [0.0, 1.0, false]
 		z.step(1 / 30.0, inp, {})
-		if z.fill[3] >= 0:
+		if z.fill[4] >= 0:
 			break
-	ok.call(z.fill[3] >= 0 and z.area[0] > had + 60, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 60])
-	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie" % cuts)
+	ok.call(z.fill[4] >= 0 and z.area[0] > had + 1500, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 1500])
+	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie. %d-mal nachgesehen: Eingerahmtes ist lückenlos gefüllt" % [cuts, looks])
+
+## Wie viele Punkte, die nicht Seite k gehören, erreicht man vom Rand aus nicht? Fremde Podeste dürfen das
+static func _holes(z: DiscoSim, k: int) -> int:
+	const X := DiscoSim.NX
+	const Z := DiscoSim.NZ
+	var seen := PackedByteArray()
+	seen.resize(X * Z)
+	var todo := PackedInt32Array()
+	for x in X:
+		todo.append_array([x, (Z - 1) * X + x])
+	for y in Z:
+		todo.append_array([y * X, y * X + X - 1])
+	while todo.size():
+		var c := todo[-1]
+		todo.resize(todo.size() - 1)
+		if seen[c] or z.land[c] == k + 1:
+			continue
+		seen[c] = 1
+		for n: int in [c - 1 if c % X else c, c + 1 if c % X < X - 1 else c, c - X if c >= X else c, c + X if c < X * (Z - 1) else c]:
+			if not seen[n]:
+				todo.append(n)
+	var out := 0
+	for c in seen.size():
+		out += 1 if not seen[c] and z.land[c] != k + 1 and not z.stage[c] else 0
+	return out
 
 ## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
 static func strand(ok: Callable) -> void:

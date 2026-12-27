@@ -8,16 +8,13 @@ const NZ := DiscoSim.NZ
 const TEAM: Array[Color] = [Color("ff4f9a"), Color("27b8ff")]
 ## So hoch ist das Podest
 const HIGH := 0.12
-## So schnell läuft die Welle beim Füllen (Sekunden je Platte)
-const WAVE := 0.028
-const MOST := 420
+const MOST := 480
 var floor_: ShaderMaterial
-var sheet: Image
-var since: Image
-var tex: ImageTexture
-var times: ImageTexture
-var land := PackedByteArray()
-var line := PackedByteArray()
+## Je Seite: was gerade gezeichnet ist, davon ein weiches Bild, und eins vom Stand davor
+var shown: Array = []
+var pics: Array[ImageTexture] = []
+var olds: Array[ImageTexture] = []
+var waves := PackedVector3Array()
 var teams := false
 var skaters := {}
 var crash := Node3D.new()
@@ -49,23 +46,19 @@ func scene() -> void:
 	var p := PlaneMesh.new()
 	p.size = Vector2(W, D) * 2
 	Kit.add(self, p, floor_).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	land = sim.land.duplicate()
-	line = sim.line.duplicate()
-	sheet = Image.create_empty(NX, NZ, false, Image.FORMAT_RGBA8)
-	since = Image.create_empty(NX, NZ, false, Image.FORMAT_RF)
-	since.fill(Color(-9, 0, 0))
-	for c in land.size():
-		sheet.set_pixel(c % NX, c / NX, Color8(land[c], land[c], 0))
-	tex = ImageTexture.create_from_image(sheet)
-	times = ImageTexture.create_from_image(since)
-	floor_.set_shader_parameter("blatt", tex)
-	floor_.set_shader_parameter("seit", times)
-	# Farben der Seiten. Ohne Teams sind Seite und Spieler dasselbe
-	var cs := PackedVector3Array([Vector3.ZERO])
+	var cs := PackedVector3Array()
 	for k in 4:
-		var c: Color = hue(k) if k < Net.teams.size() else Color.WHITE
+		var c: Color = hue(k) if k < Net.teams.size() else Color.BLACK
 		cs.append(Vector3(c.r, c.g, c.b))
+		waves.append(Vector3(0, 0, -99))
+		shown.append(sim.masks[k].duplicate() if k < sim.masks.size() else PackedByteArray())
+		pics.append(ImageTexture.create_from_image(_soft_pic(k)))
+		olds.append(ImageTexture.create_from_image(_soft_pic(k)))
+		floor_.set_shader_parameter("neu%d" % k, pics[k])
+		floor_.set_shader_parameter("alt%d" % k, olds[k])
 	floor_.set_shader_parameter("farbe", cs)
+	floor_.set_shader_parameter("welle", waves)
+	floor_.set_shader_parameter("halb", Vector2(W, D))
 	for i in sim.ids.size():
 		_skater(i)
 	add_child(crash)
@@ -80,9 +73,9 @@ func scene() -> void:
 func _skater(i: int) -> void:
 	var id: int = sim.ids[i]
 	var c := hue(sim.side[i])
-	var at := Vector3(DiscoSim.cx(sim.spots[i]), 0, DiscoSim.cz(sim.spots[i]))
-	const S := DiscoSim.A * 3
-	Bau.new().m(Bau.rbox(S - 0.06, HIGH * 2, S - 0.06, 0.09), c.darkened(0.12), 0, 0, 0, {lit = 0.55}).m(Bau.rbox(S * 0.8, 0.05, S * 0.8, 0.02), c.lightened(0.35), 0, HIGH, 0, {lit = 0.7}).m(Bau.star(0.55, 0.5, 0.03), Color.WHITE, 0, HIGH + 0.02, 0, {rx = -PI / 2, lit = 0.8}).node(self, at.x, 0, at.z)
+	var at := Vector3(sim.spots[i][0], 0, sim.spots[i][1])
+	const R := DiscoSim.STAGE
+	Bau.new().m(Bau.cyl(R - 0.04, R, HIGH, 40), c.darkened(0.12), 0, HIGH / 2, 0, {lit = 0.55}).m(Bau.cyl(R * 0.82, R * 0.82, 0.03, 40), c.lightened(0.35), 0, HIGH, 0, {lit = 0.7}).m(Bau.star(0.55, 0.5, 0.03), Color.WHITE, 0, HIGH + 0.02, 0, {rx = -PI / 2, lit = 0.8}).node(self, at.x, 0, at.z)
 	var g := Node3D.new()
 	add_child(g)
 	var f := fig(id, 0.88)
@@ -97,17 +90,17 @@ func _skater(i: int) -> void:
 	var ring := Kit.ring(0.52, 0.075 if id == me else 0.045, Kit.glow(Color.WHITE if id == me else c.lightened(0.45)))
 	g.add_child(ring)
 	ring.position.y = 0.04
-	# Die Linie als glattes Band über den hellen Platten
+	# Die Linie als glattes Band
 	var band := MultiMesh.new()
 	band.transform_format = MultiMesh.TRANSFORM_3D
 	var bar := BoxMesh.new()
-	bar.size = Vector3(1, 0.05, 0.2)
+	bar.size = Vector3(1, 0.05, 0.3)
 	band.mesh = bar
 	band.instance_count = MOST
 	band.visible_instance_count = 0
 	var m := MultiMeshInstance3D.new()
 	m.multimesh = band
-	m.material_override = Kit.glow(Color.WHITE if id == me else c.lightened(0.6))
+	m.material_override = Kit.glow(c.lightened(0.72 if id == me else 0.5))
 	m.custom_aabb = AABB(Vector3(-W, 0, -D), Vector3(W * 2, 1, D * 2))
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
@@ -120,6 +113,8 @@ func begin() -> void:
 		main.say("Linie ziehen, zurück auf deine Farbe!", 2.6)
 
 func look(snap: bool) -> void:
+	# Die dunkle Kante der Farbe zeigt auf dem Bildschirm immer nach unten
+	floor_.set_shader_parameter("kante", Vector2(0, 0.16) if main.upright() else Vector2(-0.16, 0))
 	var w := W + 0.35
 	var d := D + 0.35
 	main.aim(Vector3.ZERO, 74, 0.0 if main.upright() else -PI / 2, [Vector3(-w, 0, -d), Vector3(w, 0, -d), Vector3(-w, 0, d), Vector3(w, 0, d)], 0.075, 0.13 if main.upright() and plays else 0.02, snap)
@@ -150,39 +145,37 @@ func draw(dt: float, t: float) -> void:
 		main.say("Noch 10 Sekunden!", 1.5)
 		Sfx.play("count")
 
-## Nur nachtragen, was sich geändert hat. Neuer Boden kippt in einer Welle um, die da beginnt, wo die Linie zuging
+## Verkleinern und wieder vergrößern: Dabei verschwimmen die Ränder ein wenig, und beim Zeichnen wird daraus eine glatte Kurve
+func _soft_pic(k: int) -> Image:
+	if shown[k].is_empty():
+		return Image.create_empty(4, 4, false, Image.FORMAT_L8)
+	var p := Image.create_from_data(NX, NZ, false, Image.FORMAT_L8, shown[k])
+	for q in 2:
+		p.resize(NX / 2, NZ / 2, Image.INTERPOLATE_BILINEAR)
+		p.resize(NX, NZ, Image.INTERPOLATE_BILINEAR)
+	return p
+
+## Nur neu malen, was sich geändert hat
 func _floor() -> void:
-	if sim.land == land and sim.line == line:
-		return
-	var from: int = sim.fill[1]
-	var wave := false
-	for c in land.size():
-		if sim.land[c] == land[c] and sim.line[c] == line[c]:
+	for k in sim.masks.size():
+		if sim.masks[k] == shown[k]:
 			continue
-		var x := c % NX
-		var z := c / NX
-		var old := land[c]
-		if sim.land[c] != old:
-			since.set_pixel(x, z, Color(time + DiscoSim._far(c, from) * WAVE, 0, 0))
-			wave = true
-		else:
-			old = sheet.get_pixel(x, z).g8
-		sheet.set_pixel(x, z, Color8(sim.land[c], old, sim.side[sim.line[c] - 1] + 1 if sim.line[c] else 0))
-	land = sim.land.duplicate()
-	line = sim.line.duplicate()
-	tex.update(sheet)
-	if wave:
-		times.update(since)
+		# Kommt etwas dazu, läuft es als Welle los, wo die Linie zuging
+		if sim.fills and sim.side[sim.fill[0]] == k and rose(["wave", k], sim.fills):
+			olds[k].update(_soft_pic(k))
+			waves[k] = Vector3(sim.fill[1], sim.fill[2], time)
+			floor_.set_shader_parameter("welle", waves)
+		shown[k] = sim.masks[k].duplicate()
+		pics[k].update(_soft_pic(k))
 
 func _move(id: int, q: Dictionary, dt: float) -> void:
 	var e: Array = s.p[id]
 	var st: int = raw.p[id][3]
 	var at := Vector3(e[0], 0, e[1])
-	var c := DiscoSim.cell_of(at.x, at.z)
 	if st != q.st:
 		if st == DiscoSim.OUT and now > 0:
 			q.out = 0.0
-			for k in range(0, q.pts.size(), 5):
+			for k in range(0, q.pts.size(), 7):
 				puff(q.pts[k] + Vector3(0, 0.2, 0), [q.c, Color.WHITE, Kit.SUN], 4, 2.6, 7)
 		elif now > 0:
 			pulse(at + Vector3(0, 0.2, 0), q.c.lightened(0.5), 1.6)
@@ -195,7 +188,7 @@ func _move(id: int, q: Dictionary, dt: float) -> void:
 	var up := breathe(q.f, dt)
 	q.f.position.y = 0.16 + up
 	q.g.rotation = Vector3(0, e[2], q.lean if st == DiscoSim.GO else 0.0)
-	var high: float = HIGH if sim.stage[c] else 0.0
+	var high: float = HIGH if sim.stage[DiscoSim.cell_of(at.x, at.z)] else 0.0
 	at.y = lerpf(q.g.position.y, high, minf(1, dt * 14))
 	if st == DiscoSim.OUT:
 		# Dreht sich weg und kommt zu Hause wieder
@@ -224,17 +217,17 @@ func _move(id: int, q: Dictionary, dt: float) -> void:
 	if n <= MOST:
 		_piece(q.band, n - 1, q.pts[-1], tip)
 		q.band.visible_instance_count = n
-	if far > 0.22 and n < MOST:
+	if far > 0.15 and n < MOST:
 		q.pts.append(tip)
 
 func _piece(band: MultiMesh, i: int, a: Vector3, b: Vector3) -> void:
 	var d := b - a
-	band.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(d.x, d.z) + PI / 2).scaled_local(Vector3(d.length() + 0.08, 1, 1)), (a + b) / 2))
+	band.set_instance_transform(i, Transform3D(Basis(Vector3.UP, atan2(d.x, d.z) + PI / 2).scaled_local(Vector3(d.length() + 0.14, 1, 1)), (a + b) / 2))
 
 func _filled() -> void:
 	var i: int = sim.fill[0]
-	var gain: int = sim.fill[2]
-	var mate: int = sim.fill[3]
+	var gain: int = sim.fill[3]
+	var mate: int = sim.fill[4]
 	if i < 0 or gain < 1:
 		return
 	var id: int = sim.ids[i]
@@ -242,8 +235,8 @@ func _filled() -> void:
 	var ours: bool = plays and sim.side[sim.ids.find(me)] == k
 	var part := gain * 100.0 / (NX * NZ)
 	var at: Vector3 = skaters[id].g.position
-	if gain > 5:
-		puff(at + Vector3(0, 0.5, 0), [skaters[id].c, Color.WHITE, Kit.SUN], mini(8 + gain / 4, 30), 3.4, 7)
+	if gain > 90:
+		puff(at + Vector3(0, 0.5, 0), [skaters[id].c, Color.WHITE, Kit.SUN], mini(8 + gain / 90, 30), 3.4, 7)
 	if part >= 1:
 		pop(at + Vector3(0, 1.9, 0), "+%d %%" % roundi(part), Kit.SUN if ours else Color.WHITE, 0.012 if ours else 0.009)
 	if id == me or (mate >= 0 and sim.ids[mate] == me):
@@ -257,7 +250,7 @@ func _filled() -> void:
 func _torn() -> void:
 	var who: int = sim.ids[sim.cut[0]]
 	var by_: int = sim.ids[sim.cut[1]]
-	crash.position = Vector3(DiscoSim.cx(sim.cut[2]), 0.15, DiscoSim.cz(sim.cut[2]))
+	crash.position = Vector3(sim.cut[2], 0.15, sim.cut[3])
 	crash_t = 1.0
 	Sfx.play("bad" if who == me else "thud")
 	if who == me:
