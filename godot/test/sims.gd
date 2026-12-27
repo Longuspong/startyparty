@@ -41,6 +41,7 @@ func _ready() -> void:
 	if what in ["schlange", "alle"]:
 		SpieleTest.schlange(ok)
 		SpieleTest.strand(ok)
+		SpieleTest.disco(ok)
 	if what in ["disc", "alle"]:
 		_disc("")
 	if what in ["bretter", "alle"]:
@@ -53,6 +54,9 @@ func _ready() -> void:
 		RegelTest.replay(ok, 0, 1, "", true)
 	elif what == "neu" and a.size() > 1 and a[1] == "disc":
 		_disc("neu")
+	elif what == "neu" and a.size() > 2 and a[1] == "spiele":
+		# Nur ein Spiel: neu spiele <Spiel>
+		SpieleTest.run(ok, a[2], "res://test/spiele.json", true)
 	elif what == "neu":
 		RegelTest.replay(ok, 0, 1, "", true)
 		SpieleTest.run(ok, "", "res://test/spiele.json", true)
@@ -80,10 +84,15 @@ func _ready() -> void:
 	get_tree().quit(1 if fails else 0)
 
 ## Eine Liste schreiben, je Eintrag eine Zeile
-static func save(file: String, list: Array) -> void:
+## only: nur Runden dieses Spiels neu schreiben, die anderen Zeilen bleiben Zeichen für Zeichen
+static func save(file: String, list: Array, only := "") -> void:
+	var old := FileAccess.get_file_as_string(file).split("\n") if only != "" else PackedStringArray()
 	var whole := RegEx.create_from_string("(?<=\\d)\\.0(?=[,\\]}])")
 	var f := FileAccess.open(file, FileAccess.WRITE)
-	f.store_string("[\n" + ",\n".join(list.map(func(g: Variant) -> String: return whole.sub(JSON.stringify(g, "", false, true), "", true))) + "\n]\n")
+	f.store_string("[\n" + ",\n".join(range(list.size()).map(func(i: int) -> String:
+		if only != "" and list[i].game != only:
+			return old[i + 1].trim_suffix(",")
+		return whole.sub(JSON.stringify(list[i], "", false, true), "", true))) + "\n]\n")
 	print("geschrieben: ", file)
 
 ## Lässt sich jedes Skript laden?

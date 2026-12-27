@@ -3,7 +3,9 @@ class_name SpieleTest
 
 ## Runden zum Nachrechnen. only: ein Spiel, oder „1/4“ = das zweite Viertel der Spiele
 static func _list(file: String, only: String) -> Array:
-	var all: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
+	return _some(JSON.parse_string(FileAccess.get_file_as_string(file)), only)
+
+static func _some(all: Array, only: String) -> Array:
 	if only == "":
 		return all
 	if not only.contains("/"):
@@ -16,7 +18,8 @@ static func _list(file: String, only: String) -> Array:
 
 static func run(ok: Callable, only := "", file := "res://test/spiele.json", fresh := false) -> void:
 	var seen := {}
-	var all := _list(file, only)
+	var whole: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var all := _some(whole, only)
 	for g: Dictionary in all:
 		if not (load("res://games/%s_sim.gd" % g.game) as GDScript).can_instantiate():
 			ok.call(false, "%s lädt nicht" % g.game)
@@ -81,7 +84,7 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json", fres
 	for k: String in seen:
 		print("%s: %d Runden wie festgehalten, Stand %d Byte, %.2f ms je Schritt" % [k, seen[k][1], seen[k][0], seen[k][2] / maxf(1, seen[k][1])])
 	if fresh:
-		preload("res://test/sims.gd").save(file, all)
+		preload("res://test/sims.gd").save(file, whole, only)
 
 ## Nimmersatt: Der gefährliche Körper ist nie länger als der sichtbare, und wer platzt, hat sichtbar jemanden berührt
 static func schlange(ok: Callable) -> void:
@@ -124,6 +127,53 @@ static func schlange(ok: Callable) -> void:
 		ok.call(air == 0, "Nimmersatt: %d-mal geplatzt ohne sichtbare Berührung" % air)
 		ok.call(z.big > 1.1, "Nimmersatt: Der Tisch ist nicht gewachsen")
 	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung" % bursts)
+
+## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und wer in Ruhe eine
+## Schleife fährt, bekommt genau das Eingerahmte. Treffen sich zwei aus einem Team, zählen beide Linien zusammen
+static func disco(ok: Callable) -> void:
+	var cuts := 0
+	for q in 6:
+		var teams: Array = [[[1], [2], [3], [4]], [[1, 2], [3, 4]], [[1], [2], [3]]][q % 3]
+		var z := DiscoSim.new(teams, 400 + q, {1: "hard", 2: "medium", 3: "easy", 4: "hard"}, 60000)
+		var all := {1: true, 2: true, 3: true, 4: true}
+		var last := 0
+		while not z.done():
+			var was := z.line.duplicate()
+			z.step(1 / 30.0, {}, all)
+			for c in z.stage.size():
+				if z.stage[c] and z.land[c] != z.stage[c]:
+					ok.call(false, "Rollschuh-Disco: Ein Podest wurde weggenommen")
+			if z.cuts > last:
+				cuts += z.cuts - last
+				last = z.cuts
+				ok.call(was[z.cut[2]] == z.cut[0] + 1 and z.side[z.cut[0]] != z.side[z.cut[1]], "Rollschuh-Disco: gerissen, ohne dass dort eine fremde Linie lag")
+			for i in z.f.size():
+				ok.call(z.f[i].st != DiscoSim.OUT or z.trails[i].is_empty(), "Rollschuh-Disco: Nach dem Riss bleibt keine Linie liegen")
+		var sum: int = z.area.reduce(func(a: int, b: int) -> int: return a + b, 0)
+		ok.call(sum == Array(z.land).filter(func(v: int) -> bool: return v > 0).size() and sum <= DiscoSim.NX * DiscoSim.NZ, "Rollschuh-Disco: Die Flächen stimmen nicht mit dem Boden überein")
+	# Allein im Kreis fahren: Danach muss auch die Mitte der Schleife der eigenen Seite gehören
+	var z := DiscoSim.new([[1], [2]], 3, {}, 60000)
+	var me: Dictionary = z.f[0]
+	var way := signf(-me.z)
+	for leg: Array in [[0.0, way, 1.4], [1.0, 0.0, 0.8], [0.0, -way, 1.5], [-1.0, 0.0, 1.0]]:
+		for k in int(leg[2] * 30):
+			z.step(1 / 30.0, {1: [leg[0], -leg[1], false], 2: [0.0, 0.0, false]}, {})
+	ok.call(z.fills > 0 and z.area[0] > 32, "Rollschuh-Disco: Die Schleife hat nichts eingebracht (%d Platten)" % z.area[0])
+	# Zwei aus einem Team treffen sich draußen
+	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
+	for x in range(z.spots[0] % DiscoSim.NX, z.spots[1] % DiscoSim.NX):
+		z._own(z.spots[0] / DiscoSim.NX * DiscoSim.NX + x, 0)
+	var had: int = z.area[0]
+	for k in 200:
+		var inp := {3: [0.0, 1.0, false], 4: [0.0, 1.0, false]}
+		for i in 2:
+			var out := absf(z.f[i].z - DiscoSim.cz(z.spots[i])) > 4
+			inp[z.ids[i]] = [signf(-z.f[i].x), 0.0, false] if out else [0.0, 1.0, false]
+		z.step(1 / 30.0, inp, {})
+		if z.fill[3] >= 0:
+			break
+	ok.call(z.fill[3] >= 0 and z.area[0] > had + 60, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 60])
+	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie" % cuts)
 
 ## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
 static func strand(ok: Callable) -> void:
