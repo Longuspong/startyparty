@@ -126,7 +126,26 @@ static func schlange(ok: Callable) -> void:
 		ok.call(long < SnakeSim.GAP * 1.01, "Nimmersatt: Wegpunkte %.2f auseinander, der Körper wäre unsichtbar länger" % long)
 		ok.call(air == 0, "Nimmersatt: %d-mal geplatzt ohne sichtbare Berührung" % air)
 		ok.call(z.big > 1.1, "Nimmersatt: Der Tisch ist nicht gewachsen")
-	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung" % bursts)
+	# Kopf gegen Kopf aus jedem Winkel, dünn und dick: Es platzt nur der Kürzere, beide nur bei gleicher Länge
+	for much: Array in [[9.0, 30.0], [30.0, 9.0], [60.0, 90.0], [90.0, 60.0], [40.0, 41.0], [20.0, 20.0]]:
+		for q in 9:
+			var z := SnakeSim.new([[1], [2]], 5, {}, 60000)
+			var h := PI - 1.2 + q * 0.3
+			for k in 2:
+				var w: Dictionary = z.worms[k]
+				w.len = much[k]
+				w.st = SnakeSim.GO
+				w.h = 0.0 if k == 0 else h
+				w.want = w.h
+				w.x = 0.0 if k == 0 else -sin(h) * 2.2
+				w.z = -2.2 if k == 0 else -cos(h) * 2.2
+				z._lay(w)
+			for i in 40:
+				if z.bursts == 0:
+					z.step(1 / 30.0, {1: [0.0, 0.0, false], 2: [0.0, 0.0, false]}, {})
+			var out: Array = z.worms.map(func(w: Dictionary) -> bool: return w.st == SnakeSim.OUT)
+			ok.call(out == [much[0] <= much[1], much[1] <= much[0]], "Nimmersatt: Kopf an Kopf mit %s aus Winkel %.1f platzten %s" % [much, h, out])
+	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung. Kopf an Kopf platzt nur der Kürzere" % bursts)
 
 ## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und eingerahmt ist genau,
 ## was man von außen nicht mehr erreicht. Treffen sich zwei aus einem Team, zählen beide Linien zusammen

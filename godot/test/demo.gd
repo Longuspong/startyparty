@@ -767,6 +767,7 @@ func _pose(which: String, g: Game, t: float) -> void:
 			for m: Dictionary in g.men:
 				if m.id != Net.me():
 					g.picks[m.id] = [2]
+					g.when[m.id] = [0.0]
 
 ## Mister Konfetti zieht ein Minispiel aus dem Hut: hut:<Ordner>:<Sekunden,…>. Mit „bonus“ dahinter der Bonus-Pokal am Anfang
 func hut() -> void:
@@ -801,6 +802,7 @@ func schnick() -> void:
 	for m: Dictionary in g.men:
 		if m.id != Net.me():
 			g.picks[m.id] = [int(a[2][1])]
+			g.when[m.id] = [0.0]
 	while k < times.size():
 		await get_tree().process_frame
 		Net.fake += get_process_delta_time()

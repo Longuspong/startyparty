@@ -54,6 +54,20 @@ func look(snap: bool) -> void:
 
 func reach() -> float:
 	return 0.24
+## Beim Mischen zählt schon das Auflegen, auch mit mehreren Fingern: Trommeln soll sich lohnen
+func touch(i: int, at: Vector2, down: bool, t: float) -> void:
+	if not mixing:
+		super(i, at, down, t)
+	elif down:
+		var k := _near(at)
+		if k >= 0:
+			if k != sel:
+				Sfx.play("tap", 0.6)
+				Sfx.buzz(8)
+			chosen(k)
+	elif i == _finger:
+		_finger = -1
+		hover = -1
 func may() -> bool:
 	return mixing or (finding and choice < 0)
 func targets() -> Array:
@@ -160,7 +174,7 @@ func _news(w: Array, mix: int, t: float) -> void:
 			main.say("%s mischt" % nam(mix) if mi < 0 else "Du mischst gleich!" if mine else "%s mischt. Merk dir den Stern!" % other, 2.3)
 		CupsSim.MIXES:
 			if mi >= 0:
-				main.say("Tipp schnell Hut um Hut an!" if mine else "Nicht aus den Augen lassen …", 2.4)
+				main.say("Trommel auf die Hüte, so schnell du kannst!" if mine else "Nicht aus den Augen lassen …", 2.4)
 		CupsSim.PICKS:
 			Sfx.play("good")
 			main.say("Wo ist der Stern, %s?" % nam(1 - mix) if mi < 0 else "Mal sehen, wohin %s zeigt …" % other if mine else "Wo ist der Stern?", 5.0)
