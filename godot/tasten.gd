@@ -6,7 +6,7 @@ signal pressed(i: int)
 signal released(i: int)
 
 const LOOKS := {pink = Color("ef476f"), white = Color("fffbf0"), sun = Color("ffd166"), blue = Color("3a86ff"), green = Color("2bb673"), violet = Color("9b5de5")}
-const KEYS := [[KEY_LEFT, KEY_A], [KEY_RIGHT, KEY_D], [KEY_UP, KEY_W]]
+const KEYS := [[KEY_LEFT, KEY_A], [KEY_RIGHT, KEY_D], [KEY_UP, KEY_W], [KEY_DOWN, KEY_S]]
 const ARROWS := {auf = 0.0, rechts = PI / 2, ab = PI, links = -PI / 2}
 ## {label, look, icon (Pfeil oder Bild aus art/bild), off, note, lights (-1 = keine), fill (0..1), rect}
 var list: Array = []
@@ -57,6 +57,10 @@ func rect(i: int) -> Rect2:
 		return Rect2(size.x - w - 34, size.y - h - 34, w, h)
 	if n == 2:
 		return Rect2(34 if i == 0 else size.x - w - 34, size.y - h - 34, w, h)
+	if n > 3:
+		# Vier und mehr: eine Reihe am unteren Rand
+		w = minf(size.x * 0.15, 240.0)
+		return Rect2(size.x / 2 + (i - n / 2.0) * (w + 18) + 9, size.y - 160 - 22, w, 160)
 	# Drei: links eine, rechts zwei übereinander
 	return Rect2(34 if i == 0 else size.x - w - 34, size.y - h - 34 - (h + 20 if i == 2 else 0.0), w, h)
 
@@ -92,7 +96,7 @@ func _free(i: int) -> void:
 func _process(dt: float) -> void:
 	if not visible:
 		return
-	for i in mini(list.size(), 3):
+	for i in mini(list.size(), KEYS.size()):
 		var on: bool = KEYS[i].any(func(k: int) -> bool: return Input.is_physical_key_pressed(k)) or (list.size() == 1 and Input.is_physical_key_pressed(KEY_SPACE))
 		if on:
 			_press(i, -1)

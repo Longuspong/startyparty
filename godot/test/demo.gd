@@ -601,7 +601,7 @@ func rules() -> void:
 	await wait(0.75)
 
 ## In welcher Aufstellung ein Spiel zum Prüfen läuft, sonst zu viert
-const FORMS := {tug = "2v2", lamp = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
+const FORMS := {tug = "2v2", lamp = "2v2", skewer = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
 
 ## Baut eine Szene ohne Partie auf
 func _stage(which: String, form: String, sd: int) -> void:
@@ -679,9 +679,9 @@ const TITEL := {
 	"catcher": {at = 2.0, cut = [0.22, 0.3, 0.65]}, "chests": {at = 5.0, cut = [0.18, 0.06, 0.66]}, "climb": {at = 1.6, cut = [0.28, 0.0, 0.64]},
 	"cookie": {at = 2.0, cut = [0.12, 0.09, 0.84]}, "cross": {at = 2.0, cut = [0.22, 0.3, 0.58]}, "cups": {at = 2.0, cut = [0.12, 0.17, 0.78]},
 	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
-	"disc": {at = 9.0, cut = [0.17, 0.28, 0.68]}, "disco": {at = 9.0, cut = [0.03, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
+	"disc": {at = 9.0, cut = [0.17, 0.28, 0.68]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
 	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 5.0, cut = [0.14, 0.17, 0.75]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
-	"ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
+	"skewer": {at = 10.0, cut = [0.0, 0.33, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
 	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
 	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.02, 0.01, 0.96]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
 	"reaction": {at = 1.5, cut = [0.12, 0.08, 0.76]}, "row": {at = 5.0, cut = [0.17, 0.16, 0.6]}, "rps": {at = -0.4, cut = [0.21, 0.395, 0.56]},

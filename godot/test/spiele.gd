@@ -212,6 +212,29 @@ static func _holes(z: DiscoSim, k: int) -> int:
 		out += 1 if not seen[c] and z.land[c] != k + 1 and not z.stage[c] else 0
 	return out
 
+## Schaschlik: Wer ruhig wirft und fängt, bekommt fast volle Punkte. Falsches kostet nur seine Stelle, daneben kostet nur Zeit
+static func skewer(ok: Callable) -> void:
+	for sd in 12:
+		var z := SkewerSim.new([[1, 2], [3, 4]], sd + 1, {1: "easy", 2: "hard", 3: "medium", 4: "easy"}, 60000)
+		ok.call(z.order.size() == 5 and range(4).all(func(k: int) -> bool: return k in z.order), "Schaschlik: Nicht jede Zutat ist bestellt")
+		var o: Dictionary = z.ts[0]
+		var wrong := sd % 5 if sd >= 6 else -1
+		var hold := 0
+		while not z.done():
+			# Team 1 wird genau gespielt: warten, bis der Spieß ruhig steht, dann auf die Spitze zielen und stehen bleiben
+			var inp := {}
+			var n: int = o.spit.size()
+			var kind: int = z.wanted(0) if n != wrong else (z.wanted(0) + 1) % 4
+			var on: bool = o.items.is_empty() and n < 5 and not (o.hold >= 0 and SkewerSim.aim_at(o.hold) >= 1.0)
+			inp[o.thrower] = [(kind + 1) / 10.0, 0.0, on]
+			inp[o.catcher] = [inverse_lerp(SkewerSim.LEFT, SkewerSim.RIGHT, 1.0) * 2 - 1, 0.0, true]
+			z.step(1 / 60.0, inp, {3: true, 4: true})
+			hold += 1
+		var most := 100 if wrong < 0 else 90
+		ok.call(z.points_of(0) >= most - 5 and z.points_of(0) <= most, "Schaschlik: Sauber gespielt gibt es %d statt %d Punkte" % [z.points_of(0), most])
+		ok.call(z.ts.all(func(q: Dictionary) -> bool: return q.spit.size() <= 5 and q.spit.all(func(e: Array) -> bool: return absf(e[1]) < SkewerSim.REACH + 0.01)), "Schaschlik: Es steckt etwas, das danebenging")
+	print("Schaschlik: Sauber gespielt gibt es fast volle Punkte, eine falsche Zutat kostet 10")
+
 ## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
 static func strand(ok: Callable) -> void:
 	for side in 2:

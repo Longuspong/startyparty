@@ -42,6 +42,7 @@ func _ready() -> void:
 		SpieleTest.schlange(ok)
 		SpieleTest.strand(ok)
 		SpieleTest.disco(ok)
+		SpieleTest.skewer(ok)
 	if what in ["disc", "alle"]:
 		_disc("")
 	if what in ["bretter", "alle"]:
