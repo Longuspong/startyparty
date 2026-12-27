@@ -121,11 +121,8 @@ static func _pic(h: PackedFloat32Array, wet: PackedByteArray) -> Image:
 		d[i * 2 + 1] = wet[i]
 	return Image.create_from_data(GX, GZ, false, Image.FORMAT_RG8, d)
 
-func begin() -> void:
-	if am_throw:
-		main.say("Tipp auf die andere Burg: Du wirfst!", 2.8)
-	elif am_hold:
-		main.say("Schütz eure Burg mit dem Schirm!", 2.8)
+func role() -> String:
+	return "Du wirfst!" if am_throw else "Du hältst den Schirm!" if am_hold else ""
 
 func look(snap: bool) -> void:
 	var tall: bool = main.upright()

@@ -101,7 +101,7 @@
 "decoy": [["eye","Eine Ente ist falsch und futtert heimlich Krümel."],["tap","Ente antippen, Kescher werfen. Jeder hat nur wenige."],["cup","Ist sie satt, bevor ihr sie fangt, gewinnt sie."]],
 "statue": [["hold","Halten: laufen. Loslassen: stehen bleiben."],["eye","Dreht sich der Ochs um, darf keiner wackeln."],["cup","Berührt einer den Pokal, gewinnt das Team."]],
 "pinball": [["tap","Jeder im Team hat einen Arm am Flippertisch."],["side","Der Einzelne kippt den Tisch."],["cup","Alle Sterne an: Das Team gewinnt. Kugeln weg: der Einzelne."]],
-"skewer": [["team","Einer wirft: Zutat halten, zielen, loslassen. Der andere fängt mit dem Spieß."],["eye","Die Tafel zeigt die Reihenfolge, von unten nach oben."],["cup","Richtig und gerade aufgespießt bringt Punkte. Der bessere Spieß gewinnt."]],
+"skewer": [["team","Einer wischt die Zutaten nach vorn. Achte auf den Wind und die Tafel!"],["up","Der andere zieht den Spieß darunter. Ring grün: hochwischen und zustechen!"],["cup","Richtige Reihenfolge und gerade gesteckt bringt Punkte. Der bessere Spieß gewinnt."]],
 "sand": [["team","Einer wirft: Tipp auf die andere Burg. Der andere hält den Schirm."],["side","Zieh den Schirm vor die Wasserbomben: Sie fliegen zurück!"],["cup","Wo am Ende mehr Burg steht, wird gewonnen."]],
 "lamp": [["team","Einer hält die Lampe, der andere läuft."],["eye","Neue Sterne funkeln einmal. Danach sieht man sie nur im Licht."],["cup","Das Team mit den meisten Sternen gewinnt."]],
 "flap": [["tap","Kurz tippen: ein Flügelschlag nach oben."],["warn","Anstoßen kostet ein Herz. Du hast drei."],["cup","Wer am weitesten fliegt, gewinnt."]],

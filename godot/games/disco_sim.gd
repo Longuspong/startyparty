@@ -144,7 +144,22 @@ func _wipe(i: int, keep := -1) -> void:
 func _close(i: int, mate := -1) -> void:
 	var k: int = side[i]
 	var had: int = area[k]
-	var long: int = trails[i].size() + (trails[mate].size() if mate >= 0 else 0)
+	var lines: Array = [trails[i]]
+	var rest := PackedInt32Array()
+	if mate >= 0:
+		# Vom Partner zählt nur das Stück bis zum Treffpunkt. Was dahinter liegt, ist weiter seine offene Linie
+		var all: PackedInt32Array = trails[mate]
+		var n := all.size() - 1
+		while n > 0 and not _by(all[n], f[i].cell, 1):
+			n -= 1
+		rest = all.slice(n + 1)
+		trails[mate] = all.slice(0, n + 1)
+		lines.append(trails[mate])
+	# Hat jemand inzwischen den Boden genommen, auf dem eine Linie begann, hängt ihr Anfang in der Luft
+	var was := PackedByteArray()
+	if lines.any(func(l: PackedInt32Array) -> bool: return _loose(l, k, PackedByteArray()) > 0):
+		was = land.duplicate()
+	var long: int = lines.reduce(func(sum: int, l: PackedInt32Array) -> int: return sum + l.size(), 0)
 	_wipe(i, k)
 	if mate >= 0:
 		_wipe(mate, k)
@@ -152,7 +167,81 @@ func _close(i: int, mate := -1) -> void:
 	if long > 4:
 		_fill(k)
 		fills += 1
+	if was.size():
+		_trim(lines, k, was)
+	if long > 4:
 		fill = [i, r2(f[i].x), r2(f[i].z), area[k] - had, mate]
+	if mate >= 0:
+		# Was davon schon auf eigenem Boden liegt, ist keine Linie mehr
+		var from := 0
+		while from < rest.size() and land[rest[from]] == k + 1:
+			from += 1
+		trails[mate] = rest.slice(from)
+		for c in trails[mate]:
+			_draw_line(mate, c)
+
+## Liegen zwei Punkte höchstens so weit auseinander?
+static func _by(a: int, b: int, far: int) -> bool:
+	return absi(a % NX - b % NX) <= far and absi(a / NX - b / NX) <= far
+
+## Wie viele Punkte vom Anfang einer Linie weder an eigenen Boden noch an etwas Eingerahmtes grenzen. on: Boden, der selbst nur Linie ist
+func _loose(l: PackedInt32Array, k: int, on: PackedByteArray) -> int:
+	for n in l.size():
+		var x := l[n] % NX
+		var z := l[n] / NX
+		for zz in range(maxi(0, z - 2), mini(NZ - 1, z + 2) + 1):
+			for c in range(zz * NX + maxi(0, x - 2), zz * NX + mini(NX - 1, x + 2) + 1):
+				if land[c] == k + 1 and (on.is_empty() or not on[c]):
+					return n
+	return l.size()
+
+## Linien, die im Nichts beginnen, rahmen dort nichts ein: Dieses Stück bekommt der Boden zurück, dem es vorher gehörte
+func _trim(lines: Array, k: int, was: PackedByteArray) -> void:
+	var on := PackedByteArray()
+	on.resize(NX * NZ)
+	for l: PackedInt32Array in lines:
+		_mark(l, on, 1)
+	# Vorher schon eigener Boden ist keine bloße Linie
+	var o := on.find(1)
+	while o >= 0:
+		if was[o] == k + 1:
+			on[o] = 0
+		o = on.find(1, o + 1)
+	# Von jeder Linie bleibt das Stück von a bis b
+	var a: Array = lines.map(func(l: PackedInt32Array) -> int: return _loose(l, k, on))
+	var b: Array = lines.map(func(l: PackedInt32Array) -> int: return l.size())
+	for n in lines.size():
+		# Hängt die Linie des einen ganz in der Luft, endet auch die des anderen am Treffpunkt im Nichts
+		if lines.size() == 2 and a[1 - n] == b[1 - n] and a[n] < b[n]:
+			var back: PackedInt32Array = lines[n].duplicate()
+			back.reverse()
+			b[n] -= _loose(back, k, on)
+	var keep := PackedByteArray()
+	keep.resize(NX * NZ)
+	for n in lines.size():
+		_mark(lines[n].slice(a[n], b[n]), keep, 1)
+	for n in lines.size():
+		on.fill(0)
+		_mark(lines[n].slice(0, a[n]), on, 1)
+		_mark(lines[n].slice(b[n]), on, 1)
+		var c := on.find(1)
+		while c >= 0:
+			if not keep[c] and land[c] == k + 1 and was[c] != k + 1:
+				land[c] = was[c]
+				masks[k][c] = 0
+				area[k] -= 1
+				if was[c]:
+					masks[was[c] - 1][c] = 255
+					area[was[c] - 1] += 1
+			c = on.find(1, c + 1)
+
+## Alle Punkte unter einer Linie
+func _mark(l: PackedInt32Array, on: PackedByteArray, v: int) -> void:
+	for c in l:
+		var x := c % NX
+		for zz in range(maxi(0, c / NX - 1), mini(NZ - 1, c / NX + 1) + 1):
+			for n in range(zz * NX + maxi(0, x - 1), zz * NX + mini(NX - 1, x + 1) + 1):
+				on[n] = v
 
 ## Zeile für Zeile die Lücken im Boden von Seite k suchen. Lücken, die über Nachbarzeilen bis zum Rand reichen, sind außen, alle anderen innen
 func _fill(k: int) -> void:

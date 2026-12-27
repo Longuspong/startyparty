@@ -24,6 +24,8 @@ los aktuell aktualisieren:x stand=http://127.0.0.1:9100/neu/
 los herum herum:x port=60
 # Jedes Minispiel bis hinter das Ergebnis: Die Siegerfanfare kommt einmal und fängt nicht von vorn an
 timeout 120 $G --headless --fixed-fps 30 --path . -- demo=fanfare:x handy=fanfare port=95 > "$T/fanfare.txt" 2>&1 &
+# Schaschlik mit echten Wischern: Der Wurf kommt dort an, wohin gewischt wurde, und der Stich trifft
+timeout 120 $G --headless --fixed-fps 60 --path . -- demo=wisch:x handy=wisch port=99 > "$T/wisch.txt" 2>&1 &
 # Ergebnisse, Bonus-Pokal und Siegerehrung mit den längsten Texten und Namen: Nichts darf aus dem Bild ragen
 los breit breit:x port=70
 [ -d $B ] && { timeout 160 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & SERVER="$SERVER $!"; sleep 1; }
@@ -44,7 +46,7 @@ for k in wlan code; do
 	[ "$n" = 1 ] && echo "Ganze Partie ($k): alle Geräte zeigen denselben Endstand" || echo "FEHLER: ganze Partie ($k), $n verschiedene Endstände"
 done
 # Jedes Programm muss bis zum Schluss gekommen sein
-for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
+for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/wisch.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 # Ein Skriptfehler bricht nur die eine Funktion ab, danach steht trotzdem „alles gut“ da
 for f in $(grep -l "SCRIPT ERROR" "$T"/*.txt); do echo "FEHLER: Skriptfehler in $(basename "$f" .txt)"; done
 [ -n "$LOGS" ] || rm -r "$T"

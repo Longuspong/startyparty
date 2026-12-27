@@ -166,6 +166,9 @@ func _process(dt: float) -> void:
 		msg_t -= dt
 		msg.modulate.a = clampf(msg_t * 5.0, 0.0, 1.0)
 		msg.visible = msg_t > 0
+		# Die Höhe umbrochener Sätze steht erst fest, wenn das Schild seine Breite hat
+		if msg.size.y > msg.get_combined_minimum_size().y + 1:
+			msg.reset_size()
 	if game:
 		var t := -9.0
 		if where in ["play", "practice"]:
@@ -190,16 +193,19 @@ func _count(t: float) -> void:
 	var n := ceili(-t)
 	if n == counted or n > 3:
 		return
+	# Vor dem Start steht kurz da, wer man ist. Beim „Los!“ ist das Bild frei, die Regeln kennen dann alle
+	if n > 0 and (counted > 3 or counted < n) and game.role() != "":
+		say(game.role(), -t)
 	counted = n
 	if n > 0:
 		_big(str(n), Color.WHITE)
 		Sfx.play("count", 0.8)
 	elif n == 0:
+		msg_t = minf(msg_t, 0.2)
 		_big("Los!", Kit.SUN)
 		Sfx.play("go", 0.8)
 		Sfx.buzz(40, 0.6)
 		Meter.begin(title(Net.game) + (" (Übung)" if where == "practice" else ""))
-		game.begin()
 
 func _big(text: String, c: Color) -> void:
 	big.text = text

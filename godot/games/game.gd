@@ -23,8 +23,9 @@ var flock: Schwarm
 ## Aufbauen, sobald die Regeln zu sehen sind. Gespielt wird erst, wenn alle „Bereit“ getippt haben
 func build() -> void:
 	pass
-func begin() -> void:
-	pass
+## Während 3, 2, 1 kurz oben zu lesen: wer man ist, nicht die Regeln. Beim „Los!“ ist es weg
+func role() -> String:
+	return ""
 ## t = Sekunden seit dem Start, davor negativ
 func frame(_dt: float, _t: float) -> void:
 	pass

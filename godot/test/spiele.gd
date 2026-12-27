@@ -239,7 +239,35 @@ static func disco(ok: Callable) -> void:
 		if z.fill[4] >= 0:
 			break
 	ok.call(z.fill[4] >= 0 and z.area[0] > had + 1500, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 1500])
+	# Kein Boden, der als dünner Haken im Nichts endet. Der Partner ist schon weiter gefahren, wenn der andere seine Linie trifft
+	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
+	var mid: int = DiscoSim.NZ / 2 * DiscoSim.NX
+	z._own(mid, mid + DiscoSim.NX * 6, 0)
+	had = z.area[0]
+	var up := range(1, 40).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 60)
+	_lay(z, 1, up)
+	_lay(z, 0, range(1, 16).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 45) + range(46, 60).map(func(x: int) -> int: return mid - 15 * DiscoSim.NX + x))
+	z.f[0].cell = mid - 15 * DiscoSim.NX + 59
+	z._close(0, 1)
+	ok.call(z.land[mid - 8 * DiscoSim.NX + 52] == 1 and z.land[mid - 15 * DiscoSim.NX + 60] == 1, "Rollschuh-Disco: Gemeinsam eingerahmt, aber nicht gefüllt")
+	ok.call(z.land[up[-1]] == 0 and z.land[up[25]] == 0 and z.line[up[25]] == 2 and z.trails[1].size() > 20 and z.trails[1][-1] == up[-1], "Rollschuh-Disco: Hinter dem Treffpunkt muss die Linie des Partners offen bleiben")
+	# Der Boden, auf dem die Linie begann, gehört inzwischen den anderen: Von dort bleibt kein Strich zurück
+	z = DiscoSim.new([[1], [2]], 3, {}, 60000)
+	z._own(mid, mid + DiscoSim.NX * 6, 0)
+	z._own(mid - DiscoSim.NX * 60, mid - DiscoSim.NX * 20, 1)
+	had = z.area[0]
+	var sum_: int = z.area[1]
+	_lay(z, 0, range(50, 0, -1).map(func(n: int) -> int: return mid - n * DiscoSim.NX + 50))
+	z.f[0].cell = mid + 50
+	z._close(0)
+	# Nur wo sie den eigenen Boden berührt, bleibt eine Spur
+	ok.call(z.area[0] <= had + 12 and z.area[1] == sum_, "Rollschuh-Disco: Eine Linie aus dem Nichts hinterlässt einen Haken (%d Punkte)" % (z.area[0] - had))
 	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie. %d-mal nachgesehen: Eingerahmtes ist lückenlos gefüllt" % [cuts, looks])
+
+static func _lay(z: DiscoSim, i: int, cells: Array) -> void:
+	for c: int in cells:
+		z.trails[i].append(c)
+		z._draw_line(i, c)
 
 ## Wie viele Punkte, die nicht Seite k gehören, erreicht man vom Rand aus nicht? Fremde Podeste dürfen das
 static func _holes(z: DiscoSim, k: int) -> int:
@@ -266,28 +294,48 @@ static func _holes(z: DiscoSim, k: int) -> int:
 		out += 1 if not seen[c] and z.land[c] != k + 1 and not z.stage[c] else 0
 	return out
 
-## Schaschlik: Wer ruhig wirft und fängt, bekommt fast volle Punkte. Falsches kostet nur seine Stelle, daneben kostet nur Zeit
+## Schaschlik: Wer den Wind mitrechnet und im richtigen Moment zusticht, bekommt fast volle Punkte. Falsches kostet nur seine Stelle,
+## und wer zu früh, zu spät oder daneben sticht, verliert nur Zeit
 static func skewer(ok: Callable) -> void:
 	for sd in 12:
 		var z := SkewerSim.new([[1, 2], [3, 4]], sd + 1, {1: "easy", 2: "hard", 3: "medium", 4: "easy"}, 60000)
 		ok.call(z.order.size() == 5 and range(4).all(func(k: int) -> bool: return k in z.order), "Schaschlik: Nicht jede Zutat ist bestellt")
 		var o: Dictionary = z.ts[0]
 		var wrong := sd % 5 if sd >= 6 else -1
-		var hold := 0
+		var n := 0
+		var code := 0.0
+		var aim := 0.0
+		var stabs := 0
+		var x := 0.0
+		# Den ersten Wurf verpatzt der Fänger auf jede Art einmal
+		var slip: Array = [[-0.3, 0.0, SkewerSim.EARLY], [0.3, 0.0, SkewerSim.LATE], [0.0, 0.6, SkewerSim.BESIDE]]
+		var last := 0
 		while not z.done():
-			# Team 1 wird genau gespielt: warten, bis der Spieß ruhig steht, dann auf die Spitze zielen und stehen bleiben
-			var inp := {}
-			var n: int = o.spit.size()
-			var kind: int = z.wanted(0) if n != wrong else (z.wanted(0) + 1) % 4
-			var on: bool = o.items.is_empty() and n < 5 and not (o.hold >= 0 and SkewerSim.aim_at(o.hold) >= 1.0)
-			inp[o.thrower] = [(kind + 1) / 10.0, 0.0, on]
-			inp[o.catcher] = [inverse_lerp(SkewerSim.LEFT, SkewerSim.RIGHT, 1.0) * 2 - 1, 0.0, true]
-			z.step(1 / 60.0, inp, {3: true, 4: true})
-			hold += 1
+			# Team 1 wird genau gespielt: auf die Mitte zielen, den Wind abziehen, und zustechen, wenn die Zutat über dem Spieß ist
+			var i: int = o.spit.size()
+			if o.items.is_empty() and o.cool <= 0 and i < 5 and n == o.count:
+				var kind: int = z.wanted(0) if i != wrong else (z.wanted(0) + 1) % 4
+				aim = -z.wind(0) * SkewerSim.BLOW * SkewerSim.LIGHT[kind]
+				code = SkewerSim.code(kind, n)
+				n += 1
+			if o.items.size() and last != o.items[0][6]:
+				var q: Array = o.items[0]
+				var bad: Array = slip[0] if slip.size() else [0.0, 0.0, -1]
+				x = SkewerSim.lands(q[0], q[2], q[3]) + bad[1]
+				if q[4] >= SkewerSim.FLY[q[0]] + bad[0] - 0.01:
+					last = q[6]
+					stabs += 1
+					slip.pop_front()
+			var pins: int = o.spit.size()
+			var was := z.misses
+			z.step(1 / 60.0, {o.thrower: [aim / SkewerSim.AIM, code, true], o.catcher: [x / SkewerSim.WIDE, stabs / 100.0, true]}, {3: true, 4: true})
+			if stabs <= 3 and z.misses > was and z.miss[0] == 0:
+				ok.call(z.miss[1] == [SkewerSim.EARLY, SkewerSim.LATE, SkewerSim.BESIDE][stabs - 1] and o.spit.size() == pins, "Schaschlik: Ein Stich daneben zählt falsch")
 		var most := 100 if wrong < 0 else 90
+		ok.call(stabs == 8 and o.count == 8, "Schaschlik: %d Würfe und %d Stiche statt je 8" % [o.count, stabs])
 		ok.call(z.points_of(0) >= most - 5 and z.points_of(0) <= most, "Schaschlik: Sauber gespielt gibt es %d statt %d Punkte" % [z.points_of(0), most])
-		ok.call(z.ts.all(func(q: Dictionary) -> bool: return q.spit.size() <= 5 and q.spit.all(func(e: Array) -> bool: return absf(e[1]) < SkewerSim.REACH + 0.01)), "Schaschlik: Es steckt etwas, das danebenging")
-	print("Schaschlik: Sauber gespielt gibt es fast volle Punkte, eine falsche Zutat kostet 10")
+		ok.call(z.ts.all(func(q: Dictionary) -> bool: return q.spit.size() <= 5 and q.spit.all(func(e: Array) -> bool: return absf(e[1]) < SkewerSim.REACH + 0.01 and absf(e[2]) < SkewerSim.SOON + 0.01)), "Schaschlik: Es steckt etwas, das danebenging")
+	print("Schaschlik: Sauber gespielt gibt es fast volle Punkte, eine falsche Zutat kostet 10, ein Stich daneben nur Zeit")
 
 ## Sandburg-Schlacht: Steht der Schirm richtig, kommt nichts durch und alles fliegt zurück. Sand wird nie mehr, und steile Krater rutschen nach
 static func sand(ok: Callable) -> void:

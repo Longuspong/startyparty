@@ -47,9 +47,8 @@ func scene() -> void:
 	if plays:
 		main.pad.setup("Sprint")
 
-func begin() -> void:
-	if plays:
-		main.say("Du bist der Fänger!" if me in hunters else "Lauf vor dem Fänger weg!", 2.5)
+func role() -> String:
+	return "" if not plays else "Du bist der Fänger!" if me in hunters else "Du läufst weg!"
 
 func look(snap: bool) -> void:
 	var a := FrostSim.ARENA + 0.6

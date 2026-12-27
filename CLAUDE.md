@@ -8,6 +8,7 @@
   Er hat keine Füße (er schwebt) und je Hand höchstens einen Finger oben (Zeigefinger oder Daumen hoch, sonst Faust). Jedes Minispiel bekommt drei Sprüche; `godot/test/bretter.gd` prüft das.
 - Ein Minispiel startet nie von allein, auch nicht nach langer Zeit oder nach dem Üben: nur wenn alle „Bereit“ getippt haben
   oder der Gastgeber sichtbar drängelt. Tests dazu in `godot/test/regeln.gd` („Bereit“).
+- Über dem laufenden Spiel steht keine Erklärung. Wer man ist, sagt `role()` (`godot/games/game.gd`) während 3, 2, 1; beim „Los!“ ist es weg (`demo=fanfare:x` prüft das).
 - Layout: Platz für die Kamera oben und unten hält jede Seite selbst genau einmal frei (`godot/seiten/seite.gd` mit `main.top_`, `main.low_`, `main.side_`).
 - Bretter: Felder und Wege müssen frei bleiben. Wahrzeichen und Deko prüft `godot/test/bretter.gd`.
 - Was als Nächstes dran ist, was dazu schon entschieden wurde und welche Ideen es gibt, steht in `godot/IDEENWELT.md`. Erledigtes dort streichen, Neues eintragen.

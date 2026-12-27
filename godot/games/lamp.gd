@@ -83,11 +83,8 @@ func scene() -> void:
 	if am_run:
 		main.pad.setup()
 
-func begin() -> void:
-	if am_lamp:
-		main.say("Du hältst die Lampe!", 2.5)
-	elif am_run:
-		main.say("Lauf ins Licht und sammle Sterne!", 2.5)
+func role() -> String:
+	return "Du hältst die Lampe!" if am_lamp else "Du läufst und sammelst!" if am_run else ""
 
 func look(snap: bool) -> void:
 	var tall: bool = main.upright()

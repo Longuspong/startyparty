@@ -84,9 +84,8 @@ func scene() -> void:
 		main.tasten.pressed.connect(func(_i: int) -> void: steer(0, 0, true))
 		main.tasten.released.connect(func(_i: int) -> void: steer(0, 0, false))
 
-func begin() -> void:
-	if plays:
-		main.say("Du bist der Ochs!" if me == boss else "Halten = laufen", 2.5)
+func role() -> String:
+	return "" if not plays else "Du bist der Ochs!" if me == boss else "Du schleichst dich an!"
 
 func look(snap: bool) -> void:
 	var w := pals.size() * 0.8 + 0.1

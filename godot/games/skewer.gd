@@ -1,190 +1,331 @@
 extends RtGame
-## Schaschlik, von der Seite: Einer wirft die Bestellung zu, der andere fängt sie mit dem Spieß. Gerechnet wird in skewer_sim.gd.
+## Schaschlik mit zwei Bildschirmen: Der Werfer steht hinter dem Stand und wischt seinem Partner die Zutaten zu, der Fänger schaut auf den
+## Stand und sticht zu, wenn sie nah genug ist. Wer zuschaut, sieht beide Bahnen nebeneinander. Gerechnet wird in skewer_sim.gd.
 
-const NAMES := ["Fleisch", "Tomate", "Salat", "Paprika"]
-const PICS := ["b_fleisch.webp", "b_tomate.webp", "b_salat.webp", "b_paprika.webp"]
 const JUICE := ["8a4a26", "ef4b34", "6fc23a", "ffc21f"]
 const TEAM: Array[Color] = [Color("ff4f9a"), Color("27b8ff")]
-## Hand am Spieß, und wo die unterste Zutat sitzt
-const GRIP := 0.85
+const FAR := SkewerSim.FAR
+## Hand am Spieß, seine Spitze, und wie weit er beim Zustechen hochschnellt
+const GRIP := 0.8
+const TIP := 3.1
+const STROKE := 0.5
+## Wo die unterste Zutat sitzt, und der Abstand dazwischen
 const FIRST := 0.5
-const EVERY := 0.42
-const DOTS := 11
-## Der Werfer steht auf einer Kiste, sonst verschwindet er hinter den Schüsseln
-const LIFT := 0.24
-## Rand einer Bühne: links, rechts, oben
-const BOX := Vector3(-3.95, 3.75, 5.75)
+const EVERY := 0.4
+## Abstand der beiden Bahnen
+const APART := 5.4
+## So groß liegt eine Zutat in der Hand
+const SMALL := 0.62
+## Kiste unter dem Werfer
+const BOX := 0.72
+enum {THROW, CATCH, WATCH}
 var mine := 0
+var view := WATCH
+var stage: Node3D
 var sides: Array[Dictionary] = []
-var am_throw := false
-var am_catch := false
-var finger := -1
-var last := Vector2.ZERO
-var goal := 0.0
-var upright := true
 var hurry := false
+var finger := -1
+## Die letzten Orte des Fingers: [Zeit, Ort]
+var trail: Array = []
+# Werfer: was in der Hand liegt, wohin geworfen wird, der wievielte Wurf
+var grab := -1
+var hand: Node3D
+var aim := 0.0
+var code := 0.0
+var thrown := 0
+# Fänger: wohin der Spieß soll, der wievielte Stich, und ob der nächste Wisch zählt
+var goal := 0.0
+var stabs := 0
+var ready_ := true
+var _key := false
 
 func make() -> Rt:
 	return SkewerSim.new(Net.teams, Net.game_seed, diffs(), secs() * 1000)
 
 func scene() -> void:
-	upright = main.upright()
-	Kulisse.side(self, "wiese", {back = 5.0, y = -0.3})
 	for k in sim.ts.size():
 		if me in Net.teams[k]:
 			mine = k
-	var o: Dictionary = sim.ts[mine]
-	am_throw = plays and o.thrower == me
-	am_catch = plays and o.catcher == me
+	if plays:
+		view = CATCH if sim.ts[mine].catcher == me else THROW if sim.ts[mine].thrower == me else WATCH
+	Kulisse.side(self, "wiese", {back = 5.0, y = -0.5})
+	main.cam.fov = [46.0, 50.0, 40.0][view]
+	# Die Bahn läuft vom Stand zum Fänger. Der Werfer schaut in die andere Richtung
+	stage = Node3D.new()
+	add_child(stage)
+	if view == THROW:
+		stage.rotation.y = PI
+		stage.position.z = FAR
 	for k in sim.ts.size():
 		sides.append(_side(k))
-	if am_throw and o.catcher != me:
-		main.tasten.setup(range(4).map(func(i: int) -> Dictionary: return {label = NAMES[i], icon = PICS[i], look = "white"}))
-		main.tasten.pressed.connect(func(_i: int) -> void: Sfx.play("tap", 0.6))
-	goal = o.x
+	if view == THROW:
+		hand = _all(stage)
 
-## Bühne eines Teams. Die eigene steht vorn und groß, die andere kleiner dahinter (hochkant oben, quer daneben)
+func _own(k: int) -> bool:
+	return k == mine and view != WATCH
+
+## Alle vier Zutaten an einem Ort, gezeigt wird höchstens eine
+func _all(to: Node3D) -> Node3D:
+	var n := Node3D.new()
+	to.add_child(n)
+	for kind in 4:
+		Zutat.food(kind).node(n).visible = false
+	return n
+
+## Bahn eines Teams
 func _side(k: int) -> Dictionary:
 	var q: Dictionary = sim.ts[k]
-	var own := k == mine
-	var g := Node3D.new()
-	add_child(g)
-	if not own:
-		g.position = Vector3(0.0, 6.35, -1.0) if upright else Vector3(7.9, 0, 0)
-		g.scale = Vector3.ONE * (0.82 if upright else 1.0)
+	var own := _own(k)
 	var c := TEAM[k]
+	var g := Node3D.new()
+	stage.add_child(g)
+	g.position.x = (k * 2 - 1) * 2.0 if view == WATCH else 0.0 if k == mine else APART
 	var b := Bau.new()
-	# Holzdeck mit einer Kante in der Teamfarbe
-	var mid := (BOX.x + BOX.y) / 2
-	var wide := BOX.y - BOX.x
-	b.m(Bau.rbox(wide, 0.24, 2.3, 0.05), "d9a066", mid, -0.12, -0.2).m(Bau.rbox(wide + 0.1, 0.16, 0.12, 0.05), c, mid, -0.1, 0.98, {lit = 0.35})
-	for i in 11:
-		b.m(Bau.box(0.035, 0.02, 2.2), "b27c46", BOX.x + 0.35 + i * 0.7, 0.005, -0.2)
-	for x: float in [BOX.x + 0.5, BOX.y - 0.5]:
-		b.m(Bau.cyl(0.14, 0.16, 7 if not own and upright else 1.2, 10), "a86c34", x, -3.6 if not own and upright else -0.7, -0.9)
-	# Tisch mit den vier Schüsseln
-	b.m(Bau.rbox(1.6, 0.1, 0.8, 0.04), "ffffff", -3.05, 0.55, 0.3).m(Bau.rbox(1.5, 0.5, 0.6, 0.05), c, -3.05, 0.27, 0.25, {lit = 0.2})
-	b.m(Bau.rbox(1.1, LIFT, 0.6, 0.04), "8a5a34", -3.05, LIFT / 2, -0.55)
+	# Steg mit Kanten in der Teamfarbe
+	b.m(Bau.box(3.3, 0.7, FAR + 3.0), "d9a066", 0, -0.3, FAR / 2 - 0.2)
+	for i in 17:
+		b.m(Bau.box(3.3, 0.02, 0.035), "b27c46", 0, 0.055, -1.5 + i * 0.6)
+	for x: float in [-1.7, 1.7]:
+		b.m(Bau.rbox(0.14, 0.7, FAR + 3.0, 0.05), c, x, -0.24, FAR / 2 - 0.2, {lit = 0.35})
+	# Tresen mit den vier Schüsseln
+	b.m(Bau.rbox(2.75, 0.09, 0.78, 0.04), "fffaf0", 0, 0.95, 0).m(Bau.rbox(2.6, 0.86, 0.6, 0.05), c, 0, 0.48, 0, {lit = 0.2})
+	for i in 5:
+		b.m(Bau.rbox(0.26, 0.84, 0.62, 0.03), "fff3dc", -1.04 + i * 0.52, 0.48, 0, {lit = 0.15})
 	for i in 4:
-		var x := -3.6 + i * 0.37
-		b.m(Bau.cyl(0.17, 0.12, 0.12, 16), "fff7e6", x, 0.65, 0.4)
-		b.put(Zutat.food(i), x, 0.76, 0.4, 0.46)
-	# Tafel mit der Bestellung: genauso von unten nach oben wie der Spieß
-	b.m(Bau.rbox(1.5, 3.2, 0.12, 0.08), "8a5a34", -3.05, 3.95, -1.0).m(Bau.rbox(1.3, 3.0, 0.14, 0.05), "2f4a43", -3.05, 3.95, -0.99, {lit = 0.15})
-	b.m(Bau.cyl(0.05, 0.05, 2.6, 8), "8a5a34", -3.6, 1.2, -1.05).m(Bau.cyl(0.05, 0.05, 2.6, 8), "8a5a34", -2.5, 1.2, -1.05)
-	b.put(Zutat.stick(2.8), -2.95, 2.75, -0.75)
-	for i in sim.order.size():
-		b.put(Zutat.food(sim.order[i]), -2.95, 3.0 + i * 0.5, -0.72, 0.95)
+		var x := SkewerSim.bowl(i)
+		b.m(Bau.cyl(0.29, 0.2, 0.16, 20), "ffffff", x, 1.07, 0).m(Bau.torus(0.29, 0.025, 6, 24), c, x, 1.15, 0, {rx = PI / 2, lit = 0.3})
+		for j in 3:
+			b.put(Zutat.food(i), x + [-0.12, 0.12, 0.0][j], [1.17, 1.17, 1.32][j], [0.06, 0.03, -0.05][j], 0.48, j * 1.7 + i)
+	# Dach über dem Stand. Dem Werfer nähme es die Sicht
+	if not own or view != THROW:
+		for x: float in [-1.5, 1.5]:
+			b.m(Bau.cyl(0.05, 0.05, 2.5, 8), "fffaf0", x, 1.25, 0.1).m(Bau.cyl(0.05, 0.05, 2.5, 8), "fffaf0", x, 1.25, -1.15)
+		for i in 8:
+			var x := -1.4 + i * 0.4
+			b.m(Bau.box(0.4, 0.06, 1.6), c if i % 2 else Color("fff3dc"), x, 2.62, -0.45, {rx = 0.24, lit = 0.25})
+			b.m(Bau.cyl(0.2, 0.2, 0.05, 14), c if i % 2 else Color("fff3dc"), x, 2.42, 0.34, {rx = PI / 2, lit = 0.25})
 	b.node(g)
-	var th := fig(q.thrower, 0.86)
-	hang(g, th, Vector3(-3.05, LIFT, -0.55))
-	th.rotation.y = 0.75
-	var spit := Zutat.stick(SkewerSim.TIP - GRIP + 0.12).node(g)
+	var th := fig(q.thrower, 0.9)
+	# Er steht auf einer Kiste, sonst verschwände er hinter den Schüsseln
+	hang(g, th, Vector3(0, BOX, -0.75))
+	hang(g, tag(q.thrower, _size(16)), Vector3(0, 0.45, 0.45))
+	# Spieß mit einer Pfote am Griff
+	var spit := Zutat.stick(TIP - GRIP + 0.12).node(g)
+	Bau.one(Bau.ball(0.17, 14), tint(q.catcher), {sy = 0.85}).node(spit, 0.02, -0.12, 0.02)
 	var ca: Node3D = null
 	if q.catcher != q.thrower:
-		ca = fig(q.catcher, 0.92)
+		ca = fig(q.catcher, 0.95)
 		hang(g, ca)
-		ca.rotation.y = -0.55
-		hang(g, tag(q.catcher, 0.0068 if own else 0.0085))
-	hang(g, tag(q.thrower, 0.0068 if own else 0.0085), Vector3(-3.05, 0.2, 0.75))
-	var bits: Array[Node3D] = []
+		ca.rotation.y = PI
+		hang(g, tag(q.catcher, _size(12)), Vector3(0, 0.1, FAR + (0.9 if view == WATCH else -0.7)))
+	# Man selbst steht hinter der Kamera
+	if own:
+		var f := figs[me] as Node3D
+		f.visible = false
+		signs[me].visible = false
 	var pool: Array[Node3D] = []
-	for i in 6:
-		var n := Node3D.new()
-		g.add_child(n)
-		for kind in 4:
-			Zutat.food(kind).node(n).visible = false
-		n.visible = false
-		pool.append(n)
-	var hand := Node3D.new()
-	g.add_child(hand)
-	for kind in 4:
-		Zutat.food(kind).node(hand).visible = false
-	var dots: Array[Node3D] = []
-	var dot := Kit.ball(0.055, 8)
-	var glow := Kit.glow(Color(1, 1, 1, 0.9))
-	for i in DOTS:
-		var n := Kit.add(g, dot, glow)
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		n.visible = false
-		dots.append(n)
-	var ring := Kit.ring(0.4, 0.05, Kit.glow(Kit.SUN))
-	g.add_child(ring)
-	ring.rotation.x = PI / 2
-	ring.visible = false
-	# Pfeil auf der Tafel, und Haken für das, was schon steckt
-	var arrow := Bau.one(Bau.cone(0.16, 0.3, 3), Bau.SUN, {rz = -PI / 2, lit = 0.8}).node(g, 0, 0, -0.6, false)
-	var marks: Array[Label3D] = []
-	for i in SkewerSim.FULL:
-		var l := name_tag("", 0.0085)
-		l.no_depth_test = false
-		hang(g, l, Vector3(-2.52, 3.0 + i * 0.5, -0.5))
-		marks.append(l)
-	var shade := blot(0.3, 0.28)
-	hang(g, shade)
-	return {g = g, th = th, ca = ca, spit = spit, bits = bits, pool = pool, hand = hand, dots = dots, ring = ring, arrow = arrow, marks = marks, shade = shade, own = own, x = q.x, shown = {}}
+	var shades: Array[Node3D] = []
+	for i in 3:
+		pool.append(_all(g))
+		shades.append(hang(g, blot(0.3, 0.3)))
+	# Zieht sich um die Zutat zusammen: weiß heißt gleich, grün heißt jetzt
+	var rings: Array[Node3D] = []
+	if own and view == CATCH:
+		for col: Color in [Color(1, 1, 1, 0.9), Color("5dff6a")]:
+			var r := Kit.ring(1.0, 0.07, Kit.glow(col))
+			g.add_child(r)
+			r.rotation.x = PI / 2
+			r.visible = false
+			rings.append(r)
+	# Der Wind: so viele Pfeile wie Stärke, sie ziehen in seine Richtung
+	var gusts: Array[Node3D] = []
+	for i in 3 if own and view == THROW else 0:
+		var n := Bau.one(Bau.shape([[-0.2, 0.3], [0.02, 0.3], [0.26, 0], [0.02, -0.3], [-0.2, -0.3], [0.04, 0]], 0.05), "ffffff", {lit = 1.0}).node(g, 0, 0, 0, false)
+		gusts.append(n)
+	return {g = g, th = th, ca = ca, spit = spit, bits = [] as Array[Node3D], pool = pool, shades = shades, rings = rings, gusts = gusts, board = _board(g, k), x = q.x, blow = 0.0}
 
-func begin() -> void:
-	if am_throw:
-		main.say("Halt eine Zutat gedrückt, ziel und lass los!", 3.0)
-	elif am_catch:
-		main.say("Fang alles mit der Spitze, schön gerade!", 3.0)
+## Tafel mit der Bestellung, genauso von unten nach oben wie der Spieß. Sie steht dem gegenüber, der sie lesen soll
+func _board(g: Node3D, k: int) -> Dictionary:
+	var n := Node3D.new()
+	g.add_child(n)
+	var at := Vector3(0, 3.75, FAR + 1.6) if view == THROW else Vector3(0, 3.6, -1.5)
+	n.position = at
+	n.rotation.y = PI if view == THROW else 0.0
+	n.scale = Vector3.ONE * (1.05 if view == THROW else 1.2)
+	var b := Bau.new()
+	b.m(Bau.rbox(1.75, 3.0, 0.12, 0.08), "8a5a34", 0, 1.35, 0).m(Bau.rbox(1.55, 2.8, 0.14, 0.05), "2f4a43", 0, 1.35, 0.01, {lit = 0.15})
+	for x: float in [-0.7, 0.7]:
+		b.m(Bau.cyl(0.05, 0.05, at.y, 8), "8a5a34", x, -at.y / 2 / n.scale.x, -0.03)
+	b.put(Zutat.stick(2.55), 0.0, 0.2, 0.2)
+	for i in sim.order.size():
+		b.put(Zutat.food(sim.order[i]), 0, 0.45 + i * 0.46, 0.24, 0.92)
+	b.node(n)
+	var arrow := Bau.one(Bau.cone(0.15, 0.28, 3), Bau.SUN, {rz = -PI / 2, lit = 0.8}).node(n, 0, 0, 0.2, false)
+	# Haken und Kreuze für das, was schon steckt
+	var marks: Array = []
+	for i in SkewerSim.FULL:
+		var yes := Bau.one(Bau.tube([Vector3(-0.13, 0.01, 0), Vector3(-0.03, -0.1, 0), Vector3(0.16, 0.13, 0)], 0.04, 6), "8df27a", {lit = 0.9}).node(n, 0.58, 0.45 + i * 0.46, 0.2, false)
+		var no := Bau.new().m(Bau.box(0.3, 0.07, 0.05), "ff7a6b", 0, 0, 0, {rz = PI / 4, lit = 0.9}).m(Bau.box(0.3, 0.07, 0.05), "ff7a6b", 0, 0, 0, {rz = -PI / 4, lit = 0.9}).node(n, 0.58, 0.45 + i * 0.46, 0.2, false)
+		marks.append([yes, no])
+	return {arrow = arrow, marks = marks}
+
+## Schriftgröße, die so weit weg gut lesbar ist
+func _size(far: float) -> float:
+	return far * tan(deg_to_rad(main.cam.fov) / 2) * 0.00105
+
+## Alles, was erst im Spiel auftaucht, schon vor dem Start einmal winzig zeigen, sonst hängt das Handy beim ersten Wurf
+func warm(at: Vector3) -> void:
+	super(at)
+	var q := sides[mine]
+	var bits: Array = [q.pool[0], q.board.arrow, q.shades[0]] + q.board.marks[0] + q.rings + q.gusts.slice(0, 1)
+	bits = bits.map(func(n: Node3D) -> Node3D:
+		var c: Node3D = n.duplicate()
+		add_child(c)
+		c.position = at
+		c.scale = Vector3.ONE * 0.004
+		c.visible = true
+		for b in c.get_children():
+			if b is Node3D:
+				b.visible = true
+		return c)
+	await get_tree().create_timer(1.0).timeout
+	for b: Node3D in bits:
+		b.queue_free()
+
+func role() -> String:
+	return ["Du wirfst!", "Du hast den Spieß!", ""][view]
 
 func look(snap: bool) -> void:
-	var low := -0.35
-	var pts := [Vector3(BOX.x, low, 0), Vector3(BOX.y, low, 0)]
-	if upright:
-		pts.append_array([Vector3(BOX.x, 10.95, 0), Vector3(BOX.y, 10.95, 0)])
-	else:
-		pts.append_array([Vector3(BOX.x, BOX.z, 0), Vector3(BOX.y + 7.9, low, 0), Vector3(BOX.y + 7.9, BOX.z, 0)])
-	main.aim(Vector3(0 if upright else 3.85, 3, 0), 3, 0, pts, 0.075 if upright else 0.1, maxf(0.03, main.foot()) if am_throw else 0.08 if upright else 0.03, snap)
+	var pts := []
+	# Quer reichen die Anzeigen weiter ins Bild
+	var top := 0.09 if main.upright() else 0.16
+	match view:
+		THROW:
+			for x: float in [-1, 1]:
+				pts.append_array([Vector3(x * 1.3, 0.8, FAR + 0.1), Vector3(x * 1.5, 0, 0), Vector3(x * 1.5, 4.2, 0), Vector3(x * 1.0, 6.6, -1.6)])
+			main.aim(Vector3(0, 2.4, 2), 13, 0, pts, top, 0.09, snap)
+		CATCH:
+			for x: float in [-1, 1]:
+				pts.append_array([Vector3(x * 1.5, 0.45, FAR), Vector3(x * 1.5, 4.0, FAR), Vector3(x * 1.1, 6.9, -1.5)])
+			main.aim(Vector3(0, 2.6, FAR), 10, 0, pts, top, 0.03, snap)
+		WATCH:
+			for x: float in [-1, 1]:
+				pts.append_array([Vector3(x * 3.6, 0, FAR + 0.6), Vector3(x * 3.6, 4.0, FAR), Vector3(x * 3.0, 6.9, -1.5)])
+			main.aim(Vector3(0, 2.6, FAR), 16, 0, pts, top, 0.03, snap)
 
-## Der Finger zieht den Spieß mit, egal wo er liegt
 func touch(i: int, at: Vector2, down: bool, _t: float) -> void:
-	if am_catch and down and finger < 0:
+	if view == WATCH or _ended:
+		return
+	if down and finger < 0:
 		finger = i
-		last = at
-	elif i == finger and not down:
+		trail = [[time, at]]
+		ready_ = true
+		if view == THROW:
+			grab = _bowl_at(at)
+			_carry(at)
+			Sfx.play("tap", 0.6)
+	elif not down and i == finger:
+		_trace(at)
 		finger = -1
+		if grab >= 0:
+			_flick(at)
+			grab = -1
 
 func drag(i: int, at: Vector2, _t: float) -> void:
-	if i == finger:
-		goal += (at.x - last.x) * _unit() * 1.15
-		goal = clampf(goal, SkewerSim.LEFT, SkewerSim.RIGHT)
-		last = at
+	if i != finger:
+		return
+	var last: Vector2 = trail[-1][1]
+	_trace(at)
+	if view == THROW:
+		_carry(at)
+		# Wer weit genug gewischt hat, muss nicht erst loslassen
+		if grab >= 0 and at.y < main.size().y * 0.45 and _flick(at):
+			grab = -1
+		return
+	var way: Vector2 = at - trail[0][1]
+	var up: float = -way.y / main.size().y
+	if up > 0.034 and -way.y > absf(way.x) * 1.2:
+		if ready_:
+			ready_ = false
+			_stab()
+	else:
+		# Beim Wischen nach oben bleibt der Spieß, wo er ist
+		goal = clampf(goal + (at.x - last.x) * _unit() * 1.25, -SkewerSim.WIDE, SkewerSim.WIDE)
+		if up < 0.008:
+			ready_ = true
 
-## So breit ist ein Bildpunkt in der Szene
+## Merkt sich die letzte Zehntelsekunde des Fingers
+func _trace(at: Vector2) -> void:
+	trail.append([time, at])
+	while trail.size() > 2 and trail[0][0] < time - 0.12:
+		trail.pop_front()
+
+func _stab() -> void:
+	stabs += 1
+	Sfx.play("whoosh", 0.5)
+
+## So breit ist ein Bildpunkt am Spieß
 func _unit() -> float:
-	return 2 * tan(deg_to_rad(main.cam.fov) / 2) * main.cam.position.z / main.size().y
+	return 2 * tan(deg_to_rad(main.cam.fov) / 2) * (main.cam.position.z - FAR) / main.size().y
+
+func _bowl_at(at: Vector2) -> int:
+	var best := 0
+	var near := INF
+	for i in 4:
+		var d := absf(main.cam.unproject_position(sides[mine].g.to_global(Vector3(SkewerSim.bowl(i), 1.1, 0))).x - at.x)
+		if d < near:
+			near = d
+			best = i
+	return best
+
+func _carry(at: Vector2) -> void:
+	if hand:
+		hand.position = stage.to_local(main.wall(at, FAR)) + Vector3(0, 0.12, 0)
+
+## Geworfen wird dorthin, wohin der Wisch zeigt. Zu kurz gewischt: Die Zutat fällt zurück in die Schüssel
+func _flick(at: Vector2) -> bool:
+	var way: Vector2 = at - trail[0][1]
+	if way.y > -main.size().y * 0.03 or absf(way.x) > -way.y * 2.5:
+		return false
+	var to: Vector2 = main.cam.unproject_position(sides[mine].g.to_global(Vector3(0, SkewerSim.HIGH, FAR)))
+	to.x = at.x + way.x / -way.y * maxf(0, at.y - to.y)
+	aim = clampf(sides[mine].g.to_local(main.wall(to, 0.0)).x / SkewerSim.AIM, -1, 1)
+	code = SkewerSim.code(grab, thrown)
+	thrown += 1
+	return true
 
 func frame(dt: float, t: float) -> void:
-	if am_catch:
+	if view == CATCH:
 		for q: Array in [[KEY_LEFT, -1], [KEY_A, -1], [KEY_RIGHT, 1], [KEY_D, 1]]:
 			if Input.is_physical_key_pressed(q[0]):
-				goal = clampf(goal + q[1] * dt * 3.6, SkewerSim.LEFT, SkewerSim.RIGHT)
-		steer(inverse_lerp(SkewerSim.LEFT, SkewerSim.RIGHT, goal) * 2 - 1, 0, true)
-	elif am_throw:
-		var kind := -1
-		for i in main.tasten.list.size():
-			if main.tasten.down(i) and (kind < 0 or i != int(ix * 10 + 0.5) - 1):
-				kind = i
-		steer((kind + 1) / 10.0, 0, kind >= 0)
+				goal = clampf(goal + q[1] * dt * 3.0, -SkewerSim.WIDE, SkewerSim.WIDE)
+		var key := Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_SPACE)
+		if key and not _key and t > 0:
+			_stab()
+		_key = key
+		steer(goal / SkewerSim.WIDE, (stabs % 50) / 100.0, true)
+	elif view == THROW:
+		steer(aim, code, thrown > 0)
 	super(dt, t)
 
 func draw(dt: float, t: float) -> void:
 	for k in sides.size():
 		_team(k, sides[k], dt, t)
+	if hand:
+		_show(hand, grab if t > 0 and not _ended and sim.ts[mine].spit.size() < SkewerSim.FULL else -1)
+		hand.scale = Vector3.ONE * SMALL * 1.15
 	if rose("throws", raw.w[0]):
 		Sfx.play("whoosh", 0.7)
 	if rose("pins", raw.w[1]):
 		_pinned()
 	if rose("drops", raw.w[2]):
 		_splat()
+	if rose("misses", raw.w[4]):
+		_missed()
 	if raw.w[3] >= 0 and not hurry and not _ended and t > 0:
 		hurry = true
-		for k in sim.ts.size():
-			if sim.ts[k].spit.size() < SkewerSim.FULL:
-				main.say("Ein Spieß ist fertig! Noch %d Sekunden." % int(SkewerSim.LAST), 2.0)
+		if sim.ts.any(func(o: Dictionary) -> bool: return o.spit.size() < SkewerSim.FULL):
+			main.say("Ein Spieß ist fertig! Noch %d Sekunden." % int(SkewerSim.LAST), 2.0)
 
 func _show(n: Node3D, kind: int) -> void:
 	for i in 4:
@@ -192,35 +333,45 @@ func _show(n: Node3D, kind: int) -> void:
 
 func _team(k: int, q: Dictionary, dt: float, t: float) -> void:
 	var o: Dictionary = sim.ts[k]
-	var at := 4 + k * 3
+	var own := _own(k)
 	var x: float = s.p[o.catcher][0]
-	var lean: float = raw.w[at + 2]
-	var tilt := -atan(lean / (SkewerSim.TIP - GRIP))
-	q.spit.position = Vector3(x, GRIP, 0.4)
-	q.spit.rotation.z = tilt
-	# Fänger
+	# Zustechen: schnellt hoch und kommt langsamer zurück
+	var since: float = SkewerSim.REST - s.w[7 + k * 3]
+	var up := 0.0 if since >= SkewerSim.REST else minf(1, since / 0.06) * (1 - smoothstep(0.1, SkewerSim.REST, since))
+	q.spit.position = Vector3(x, GRIP + up * STROKE, FAR)
 	if q.ca:
 		var went: float = x - q.x
 		var hop := trot(q.ca, absf(went), 3.4, 0.1) + breathe(q.ca, dt)
-		q.ca.position = Vector3(x + 0.62, hop, -0.12)
-		q.ca.rotation.z = clampf(-went / maxf(dt, 0.001) * 0.03, -0.16, 0.16)
-		signs[o.catcher].position = Vector3(x + 0.62, -0.05 if q.own else 0.3, 1.05)
+		q.ca.position = Vector3(x + 0.62, hop, FAR + 0.25)
 	q.x = x
-	q.th.position.y = LIFT + breathe(q.th, dt)
+	var threw: bool = o.cool > SkewerSim.COOL - 0.18
+	q.th.position.y = BOX + breathe(q.th, dt) + (0.12 if threw else 0.0)
 	# Zutaten in der Luft
 	for i in q.pool.size():
 		var n: Node3D = q.pool[i]
-		n.visible = i < o.items.size()
-		if n.visible:
+		var there: bool = i < o.items.size()
+		_show(n, o.items[i][0] if there else -1)
+		q.shades[i].visible = there
+		if there:
 			var e: Array = o.items[i]
-			var p := SkewerSim.place(e[0], e[1], e[2])
-			_show(n, e[0])
-			n.position = Vector3(p[0], p[1], 0.4)
-			var u: float = e[2] / SkewerSim.FLY[e[0]]
-			n.rotation = Vector3(0, 0, sin(u * TAU * 1.5 + PI / 2) * 0.55 if e[0] == SkewerSim.SALAD else (1 - minf(1, u)) * TAU)
-	q.shade.visible = o.items.size() > 0
-	if q.shade.visible:
-		q.shade.position = Vector3(q.pool[0].position.x, 0.03, 0.4)
+			var u: float = e[4] / SkewerSim.FLY[e[0]]
+			n.position = SkewerSim.place(e, e[4])
+			n.scale = Vector3.ONE * lerpf(SMALL, 1.0, minf(1, u * 2))
+			# Kurz vor dem Spieß liegt sie flach, bereit zum Aufspießen
+			n.rotation = Vector3((1 - minf(1, u)) * TAU, 0, 0) if e[0] != SkewerSim.SALAD else Vector3(0, u * 3, sin(u * TAU * 1.5 + PI / 2) * 0.5 * (1 - minf(1, u)))
+			q.shades[i].position = Vector3(n.position.x, 0.07, n.position.z)
+	for r: Node3D in q.rings:
+		r.visible = false
+	# Sind zwei in der Luft, gilt der Ring der ersten, die noch zu erwischen ist
+	for i in o.items.size() if q.rings.size() and o.spit.size() < SkewerSim.FULL else 0:
+		var e: Array = o.items[i]
+		var left: float = SkewerSim.FLY[e[0]] - e[4]
+		if left < 0.9 and left > -SkewerSim.SOON:
+			var r: Node3D = q.rings[1 if left < SkewerSim.SOON else 0]
+			r.visible = true
+			r.position = q.pool[i].position
+			r.scale = Vector3.ONE * (0.46 + 1.0 * maxf(0, left))
+			break
 	# Was schon steckt, rutscht von der Spitze an seinen Platz
 	while q.bits.size() > o.spit.size():
 		q.bits.pop_back().queue_free()
@@ -228,75 +379,74 @@ func _team(k: int, q: Dictionary, dt: float, t: float) -> void:
 		var e: Array = o.spit[i]
 		if i >= q.bits.size():
 			var n := Zutat.food(e[0]).node(q.spit)
-			n.position = Vector3(0, SkewerSim.TIP - GRIP, 0)
-			n.set_meta("kind", e[0])
+			n.position = Vector3(0, TIP - GRIP, 0)
 			q.bits.append(n)
 		var n: Node3D = q.bits[i]
-		var y: float = FIRST + i * EVERY
-		n.position = Vector3(e[1] * 0.85, move_toward(n.position.y, y, dt * 9), 0)
-		n.rotation.z = -e[1] * 1.5 - e[2] * 0.8
-	# Zielen: Bogen und Ring
-	var hold: float = o.hold
-	var on: bool = hold >= 0 and o.spit.size() < SkewerSim.FULL
-	q.ring.visible = on
-	q.hand.visible = o.spit.size() < SkewerSim.FULL and t > 0 and on
-	if on:
-		var to := SkewerSim.aim_at(hold)
-		_show(q.hand, o.kind)
-		q.hand.position = Vector3(SkewerSim.HX, SkewerSim.HY + sin(time * 12) * 0.03, 0.4)
-		q.ring.position = Vector3(to, SkewerSim.TIP, 0.4)
-		q.ring.scale = Vector3.ONE * (1 + 0.08 * sin(time * 14))
-		for i in DOTS:
-			var p := SkewerSim.place(o.kind, to, SkewerSim.FLY[o.kind] * (i + 1.0) / (DOTS + 1), 0.0)
-			q.dots[i].position = Vector3(p[0], p[1], 0.4)
-	for n: Node3D in q.dots:
-		n.visible = on
+		n.position = Vector3(e[1] * 0.8, move_toward(n.position.y, FIRST + i * EVERY, dt * 7), 0)
+		n.rotation.z = -e[1] * 1.3 - e[2] * 1.8
+	# Wind
+	var full: bool = o.spit.size() >= SkewerSim.FULL
+	var w: int = sim.wind(k)
+	q.blow = fposmod(q.blow + dt * (0.35 + absi(w) * 0.25), 1.0)
+	for i in q.gusts.size():
+		var n: Node3D = q.gusts[i]
+		n.visible = i < absi(w) and not full and t > -3
+		if n.visible:
+			var go: float = (i - (absi(w) - 1) / 2.0) * 0.42 + (q.blow - 0.5) * 0.3
+			n.position = Vector3(go * signi(w), 0.75, FAR * 0.42)
+			n.rotation.y = 0.0 if w > 0 else PI
 	# Tafel
 	var done: int = o.spit.size()
-	q.arrow.visible = done < SkewerSim.FULL
-	q.arrow.position = Vector3(-3.55 + sin(time * 7) * 0.05, 3.0 + done * 0.5, -0.6)
+	q.board.arrow.visible = done < SkewerSim.FULL
+	q.board.arrow.position = Vector3(-0.58 + sin(time * 7) * 0.05, 0.45 + done * 0.46, 0.2)
 	for i in SkewerSim.FULL:
-		var l: Label3D = q.marks[i]
-		l.text = "" if i >= done else "✓" if o.spit[i][4] else "✗"
-		l.modulate = Color("8df27a") if i < done and o.spit[i][4] else Color("ff7a6b")
+		for j in 2:
+			q.board.marks[i][j].visible = i < done and o.spit[i][4] == 1 - j
+
+## Text über der Spitze, in der eigenen Bahn groß genug und nie aus dem Bild
+func _word(k: int, text: String, c: Color) -> void:
+	var q := sides[k]
+	var own := _own(k)
+	var x: float = sim.ts[k].x
+	var at := Vector3(clampf(x, -0.45, 0.45) if own else x, TIP + 0.95, FAR)
+	pop(q.g.to_global(at), text, c, _size(main.cam.position.distance_to(q.g.to_global(at))) * 1.25)
 
 func _pinned() -> void:
 	var k: int = sim.pin[0]
 	if k < 0 or sim.pin[1] >= sim.ts[k].spit.size():
 		return
 	var e: Array = sim.ts[k].spit[sim.pin[1]]
-	var q := sides[k]
 	var straight: int = e[3] - (SkewerSim.RIGHT_POINTS if e[4] else 0)
-	var tip: Vector3 = q.g.to_global(Vector3(sim.ts[k].x + sim.ts[k].lean, SkewerSim.TIP, 0.7))
-	var big: float = q.g.scale.x
-	puff(tip, [JUICE[e[0]], "ffffff"], 10, 2.2, 6, big)
-	var word := "Falsche Zutat!" if not e[4] else "Perfekt gerade!" if straight >= 9 else "Gut!" if straight >= 6 else "Etwas schief" if straight >= 3 else "Ganz schön schief"
-	if q.own:
-		pop(tip + Vector3(0.2, 0.55, 0.4), "%s +%d" % [word, e[3]], Color("ff9d8f") if not e[4] else Kit.SUN if straight >= 9 else Color.WHITE, 0.0085)
-		Sfx.play("bad" if not e[4] else "good" if straight >= 6 else "plus")
-		if am_catch or am_throw:
-			Sfx.buzz(35 if e[4] else 90)
-	else:
-		pop(tip + Vector3(0, 0.3, 0.4), "+%d" % e[3], Color.WHITE, 0.0075)
+	puff(sides[k].g.to_global(Vector3(sim.ts[k].x, TIP + 0.3, FAR)), [JUICE[e[0]], "ffffff"], 10, 2.2, 6, 0.8)
+	if not _own(k):
+		_word(k, "+%d" % e[3], Color.WHITE)
 		Sfx.play("step", 0.6)
+	else:
+		var word := "Falsche Zutat!" if not e[4] else "Perfekt!" if straight >= 9 else "Gut!" if straight >= 7 else "Etwas schief" if straight >= 4 else "Ganz schief"
+		_word(k, "%s +%d" % [word, e[3]], Color("ff9d8f") if not e[4] else Kit.SUN if straight >= 9 else Color.WHITE)
+		Sfx.play("bad" if not e[4] else "good" if straight >= 7 else "plus")
+		Sfx.buzz(35 if e[4] else 90)
 	if sim.ts[k].spit.size() == SkewerSim.FULL:
 		for id: int in [sim.ts[k].thrower, sim.ts[k].catcher]:
 			figs[id].set_meta("joy", 1.4)
+
+func _missed() -> void:
+	var k: int = sim.miss[0]
+	if k >= 0 and _own(k) and sim.miss[1] != SkewerSim.AIR:
+		_word(k, {SkewerSim.EARLY: "Zu früh!", SkewerSim.LATE: "Zu spät!", SkewerSim.BESIDE: "Daneben!"}[sim.miss[1]], Color("ffb3a6"))
 
 func _splat() -> void:
 	var k: int = sim.drop[0]
 	if k < 0:
 		return
-	var q := sides[k]
-	var at: Vector3 = q.g.to_global(Vector3(sim.drop[2], 0.1, 0.4))
-	puff(at, [JUICE[sim.drop[1]], JUICE[sim.drop[1]], "ffffff"], 14, 2.6, 9, q.g.scale.x)
-	Sfx.play("splash" if sim.drop[1] == SkewerSim.TOMATO else "thud", 0.7 if q.own else 0.35)
+	puff(sides[k].g.to_global(Vector3(sim.drop[2], 0.15, sim.drop[3])), [JUICE[sim.drop[1]], JUICE[sim.drop[1]], "ffffff"], 14, 2.6, 9, 0.8)
+	Sfx.play("splash" if sim.drop[1] == SkewerSim.TOMATO else "thud", 0.7 if _own(k) else 0.35)
 
 func points() -> Dictionary:
 	var out := {}
 	for k in sim.ts.size():
 		for id: int in Net.teams[k]:
-			out[id] = "%d" % raw.w[4 + k * 3]
+			out[id] = "%d" % raw.w[5 + k * 3]
 	return out
 
 func hold() -> float:
@@ -307,4 +457,4 @@ func ending() -> void:
 	for id: int in ids:
 		if sc[id] == sc.values().max():
 			figs[id].set_meta("joy", 9.0)
-	Sfx.play("win", 0.8)
+	Sfx.fanfare(0.8)

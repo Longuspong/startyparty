@@ -1,8 +1,9 @@
 class_name SkewerSim
 extends Rt
-## Schaschlik: Einer wirft die Zutaten der Bestellung, der andere fängt sie mit dem Spieß auf. Jede Zutat bringt
-## Punkte, wenn sie an der richtigen Stelle sitzt, und Punkte, wenn sie gerade sitzt. Fünf Stück, dann ist der Spieß voll.
-## Jedes Team rechnet in seinem eigenen Stand: x von links nach rechts, y ist die Höhe
+## Schaschlik: Zwei stehen sich gegenüber. Einer wirft die Zutaten der Bestellung, der Wind schiebt sie zur Seite. Der andere
+## stellt den Spieß darunter und sticht im richtigen Moment zu. Jede Zutat bringt Punkte, wenn sie an der richtigen Stelle sitzt,
+## und Punkte, wenn sie gerade sitzt. Fünf Stück, dann ist der Spieß voll.
+## Jedes Team hat seine eigene Bahn: x nach rechts (aus Sicht des Fängers), y nach oben, z vom Stand (0) zum Spieß (FAR)
 
 const MEAT := 0
 const TOMATO := 1
@@ -10,50 +11,52 @@ const SALAD := 2
 const PEPPER := 3
 ## Zutaten je Spieß
 const FULL := 5
-## Hier fliegen sie los
-const HX := -2.55
-const HY := 1.45
-## Spitze des Spießes, und wie weit er hin und her kann
-const TIP := 3.25
-const LEFT := -1.25
-const RIGHT := 3.05
-const SPEED := 5.2
-const PULL := 11.0
-## So weit daneben geht es gerade noch auf den Spieß
+const FAR := 7.0
+## Hier fliegen sie los, und so hoch sind sie über dem Spieß
+const HY := 1.25
+const HIGH := 3.5
+## So weit kommt der Spieß nach links und rechts, und so weit daneben darf man zielen
+const WIDE := 1.2
+const AIM := 2.4
+const SPEED := 5.0
+const PULL := 14.0
+## So weit daneben und so viel zu früh oder zu spät geht es gerade noch auf den Spieß
 const REACH := 0.38
-## Der lange Spieß schwingt nach, wenn man ihn schnell bewegt, und mit jeder Zutat wird er träger
-const SWING := 7.6
-const HEAVY := 0.45
-const CALM := 0.2
-const KICK := 0.36
-## So lange hält man von ganz nah bis ganz weit. Danach wandert das Ziel zurück
-const SWEEP := 1.25
-const COOL := 0.45
-const G := 9.0
-## Flugzeit je Zutat: Fleisch ist schwer, das Salatblatt segelt
-const FLY := [1.0, 1.15, 1.75, 1.15]
-## So weit schaukelt das Salatblatt
-const SWAY := 0.55
+const SOON := 0.2
+## Pause nach einem Stich und nach einem Wurf
+const REST := 0.4
+const COOL := 0.55
+## Flugzeit, Schwerkraft und Wind je Zutat: Fleisch ist schwer, das Salatblatt segelt
+const FLY := [1.45, 1.55, 2.0, 1.55]
+const FALL := [5.4, 5.4, 3.0, 5.4]
+const LIGHT := [0.75, 1.0, 1.4, 1.0]
+## So weit schiebt eine Windstärke (1 bis 3)
+const BLOW := 0.28
 ## Ist ein Spieß fertig, bleibt den anderen noch so lange
 const LAST := 12.0
 const RIGHT_POINTS := 10
 const STRAIGHT_POINTS := 10
+enum {EARLY, LATE, BESIDE, AIR}
 
 var order: Array = []
-## Je Team: thrower, catcher, x, v (Spieß), lean, lv (wie weit die Spitze ausschwingt), hold (hält seit, -1 = nicht), kind (was in der Hand liegt), cool,
-## items (Zutaten in der Luft), spit (steckt schon: [Zutat, daneben, Neigung, Punkte, richtig]) und die Gedanken der Bots
+## Wind bei der wievielten Zutat, für beide Teams gleich: -3 bis 3
+var winds: Array = []
+## Je Team: thrower, catcher, x, rest (Pause nach dem Stich), cool, items (Zutaten in der Luft: [Zutat, von x, Ziel x, Wind, wie lange
+## schon, weg?, Nummer]), spit (steckt schon: [Zutat, daneben, zu spät, Punkte, richtig]), next (gleich zu werfen) und die Gedanken der Bots
 var ts: Array = []
 ## Wann der erste Spieß voll war (ms)
 var first := -1.0
-## Zähler für Bild und Ton, dazu das Letzte: pin = [Team, Stelle], drop = [Team, Zutat, x]
+## Zähler für Bild und Ton, dazu das Letzte: pin = [Team, Stelle], drop = [Team, Zutat, x, z], miss = [Team, warum]
 var throws := 0
 var pins := 0
 var pin := [-1, 0]
 var drops := 0
-var drop := [-1, 0, 0.0]
+var drop := [-1, 0, 0.0, 0.0]
+var misses := 0
+var miss := [-1, 0]
 
 func fixed() -> Array:
-	return ["order"]
+	return ["order", "winds"]
 
 func start() -> void:
 	# Alle vier kommen vor, eine doppelt, und nie zweimal dasselbe hintereinander
@@ -64,148 +67,167 @@ func start() -> void:
 			var was: int = order[i]
 			order[i] = order[k]
 			order[k] = was
+	# Erst ein Lüftchen, danach dreht der Wind mit jeder Zutat
+	for i in FULL:
+		var w := rng.whole(1, 1 if i == 0 else 3) * (1 if rng.chance(0.5) else -1)
+		winds.append(-w if i and w == winds[-1] else w)
 	for t: Array in teams:
 		var k := rng.whole(0, 1) if t.size() > 1 else 0
-		ts.append({thrower = t[k], catcher = t[1 - k if t.size() > 1 else 0], x = 1.0, v = 0.0, lean = 0.0, lv = 0.0, hold = -1.0, kind = 0, cool = 0.0, items = [], spit = [], full = -1.0,
-			wait = 0.6 + rng.next(), aim = 0.0, plan = -1, off = 0.0, seen = 0, count = 0, dodge = false})
+		ts.append({thrower = t[k], catcher = t[1 - k if t.size() > 1 else 0], x = 0.0, rest = 0.0, cool = 0.0, items = [], spit = [], full = -1.0, next = [], code = 0, seq = 0,
+			wait = 0.6 + rng.next(), count = 0, off = 0.0, when = 0.0, seen = 0, dodge = false})
 
-## Wo das Ziel nach so langem Halten steht
-static func aim_at(hold: float) -> float:
-	var u := fposmod(hold / SWEEP, 2.0)
-	return lerpf(LEFT, RIGHT, u if u <= 1 else 2 - u)
+## Eingabe des Werfers: Ziel und, in einer Zahl, welche Zutat der wievielte Wurf ist (1 bis 11, dann von vorn)
+static func code(kind: int, n: int) -> float:
+	return ((n % 11 + 1) * 4 + kind) / 50.0
 
-## Ort einer Zutat nach t Sekunden. Nach genau FLY Sekunden ist sie an der Spitze über dem Ziel
-static func place(kind: int, to: float, t: float, sway := SWAY) -> Array:
+## Hier steht die Schüssel einer Zutat
+static func bowl(kind: int) -> float:
+	return (kind - 1.5) * 0.62
+
+## Wo eine Zutat ankommt, wenn man so zielt
+static func lands(kind: int, aim: float, wind: int) -> float:
+	return aim + wind * BLOW * LIGHT[kind]
+
+## Ort einer Zutat nach t Sekunden. Nach genau FLY Sekunden ist sie über dem Spieß, dann fällt sie davor zu Boden
+static func place(q: Array, t: float) -> Vector3:
+	var kind: int = q[0]
 	var all: float = FLY[kind]
+	var g: float = FALL[kind]
 	var u := t / all
-	var g := G if kind != SALAD else G * 0.42
-	var x := lerpf(HX, to, u)
-	if kind == SALAD:
-		x += sin(u * TAU * 1.5) * sway * u if u < 1 else 0.0
-	return [x, HY + ((TIP - HY) / all + g * all / 2) * t - g * t * t / 2]
+	var v := u if u < 1 else 1 + (u - 1) * 0.35
+	var x: float = lerpf(q[1], q[2], v) + q[3] * BLOW * LIGHT[kind] * v * v
+	if kind == SALAD and u < 1:
+		x += sin(u * TAU * 1.5) * 0.3 * sin(u * PI)
+	return Vector3(x, HY + ((HIGH - HY) / all + g * all / 2) * t - g * t * t / 2, FAR * v)
 
 func points_of(k: int) -> int:
 	return ts[k].spit.reduce(func(a: int, q: Array) -> int: return a + q[3], 0)
 
 ## Diese Zutat fehlt als Nächstes
-func wanted(k: int, ahead := 0) -> int:
-	var n: int = ts[k].spit.size() + ahead
+func wanted(k: int) -> int:
+	var n: int = ts[k].spit.size()
 	return order[n] if n < FULL else -1
+
+func wind(k: int) -> int:
+	return winds[mini(ts[k].spit.size(), FULL - 1)]
 
 func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 	ms += dt * 1000
 	for k in ts.size():
 		var o: Dictionary = ts[k]
 		var full: bool = o.spit.size() >= FULL
-		# Werfen: Taste halten, das Ziel wandert, loslassen
+		# Werfen. Kommt der nächste Wurf zu schnell, fliegt er gleich danach
 		o.cool = maxf(0, o.cool - dt)
-		var kind := -1
-		if not full:
-			if bots.has(o.thrower):
-				kind = _bot_throw(o, k, dt)
-			elif inp.has(o.thrower) and inp[o.thrower][2]:
-				kind = clampi(int(r(inp[o.thrower][0] * 10)) - 1, 0, 3)
-		if kind >= 0 and o.cool <= 0:
-			o.hold = 0.0 if o.hold < 0 or kind != o.kind else o.hold + dt
-			o.kind = kind
-		elif o.hold >= 0:
-			if not full:
-				_throw(o)
-			o.hold = -1.0
-		# Fangen
+		if bots.has(o.thrower):
+			if o.next.is_empty() and not full:
+				_bot_throw(o, k, dt)
+		elif inp.has(o.thrower):
+			var c := int(r(inp[o.thrower][1] * 50))
+			if c != o.code and c >= 4:
+				o.code = c
+				o.next = [c % 4, inp[o.thrower][0] * AIM]
+		if not o.next.is_empty() and o.cool <= 0 and o.items.size() < 2 and not full:
+			o.cool = COOL
+			o.count += 1
+			throws += 1
+			o.items.append([o.next[0], bowl(o.next[0]), o.next[1], wind(k), 0.0, 0, o.count])
+			o.next = []
+		# Spieß verschieben
 		var to: float = o.x
-		if bots.has(o.catcher):
-			to = _bot_catch(o, k)
-		elif inp.has(o.catcher) and inp[o.catcher][2]:
-			to = lerpf(LEFT, RIGHT, clampf(inp[o.catcher][0] * 0.5 + 0.5, 0, 1))
-		if full:
-			to = 1.0
-		var v: float = clampf((clampf(to, LEFT, RIGHT) - o.x) * PULL, -SPEED, SPEED)
-		var w: float = SWING - HEAVY * o.spit.size()
-		o.lv += -w * w * o.lean * dt - 2 * CALM * w * o.lv * dt - (v - o.v) * KICK
-		o.lean = clampf(o.lean + o.lv * dt, -0.7, 0.7)
-		o.v = v
-		o.x += v * dt
+		var stab := false
+		o.rest = maxf(0, o.rest - dt)
 		for q: Array in o.items:
-			var was: float = q[2]
-			q[2] += dt
-			var all: float = FLY[q[0]]
-			if was < all and q[2] >= all and o.spit.size() < FULL and absf(q[1] - o.x - o.lean) < REACH:
-				_pin(o, k, q)
-			elif place(q[0], q[1], q[2])[1] < 0.12:
-				q[3] = 1
-				drops += 1
-				drop = [k, q[0], q[1] + (q[1] - HX) / all * (q[2] - all)]
-		o.items = o.items.filter(func(q: Array) -> bool: return q[3] == 0)
+			q[4] += dt
+		if bots.has(o.catcher):
+			var b := _bot_catch(o, k)
+			to = b[0]
+			stab = b[1]
+		elif inp.has(o.catcher) and inp[o.catcher][2]:
+			to = inp[o.catcher][0] * WIDE
+			var n := int(r(inp[o.catcher][1] * 100))
+			stab = n != o.seq
+			o.seq = n
+		o.x += clampf((clampf(0.0 if full else to, -WIDE, WIDE) - o.x) * PULL, -SPEED, SPEED) * dt
+		if stab and o.rest <= 0 and not full:
+			_stab(o, k)
+		for q: Array in o.items:
+			if q[5] == 0 and q[4] > FLY[q[0]]:
+				var p := place(q, q[4])
+				if p.y < 0.15:
+					q[5] = 1
+					drops += 1
+					drop = [k, q[0], p.x, p.z]
+		o.items = o.items.filter(func(q: Array) -> bool: return q[5] == 0)
 
-func _throw(o: Dictionary) -> void:
-	o.cool = COOL
-	o.count += 1
-	throws += 1
-	# [Zutat, Ziel, wie lange schon in der Luft, weg?, Nummer]
-	o.items.append([o.kind, aim_at(o.hold), 0.0, 0, o.count])
-
-func _pin(o: Dictionary, k: int, q: Array) -> void:
-	var off: float = q[1] - o.x - o.lean
-	var right: bool = q[0] == order[o.spit.size()]
-	# Gerade heißt: mittig getroffen und den Spieß dabei ruhig gehalten
-	var straight := clampf(1.02 - maxf(0, absf(off) - 0.03) / REACH - absf(o.lean) * 0.9, 0, 1)
-	o.spit.append([q[0], r2(off), r2(o.lean), int(r(straight * STRAIGHT_POINTS)) + (RIGHT_POINTS if right else 0), 1 if right else 0])
-	q[3] = 1
+## Zustechen: Es zählt die Zutat, die dem Spieß gerade am nächsten ist
+func _stab(o: Dictionary, k: int) -> void:
+	o.rest = REST
+	var best: Array = []
+	for q: Array in o.items:
+		if best.is_empty() or absf(q[4] - FLY[q[0]]) < absf(best[4] - FLY[best[0]]):
+			best = q
+	var late: float = 9.0 if best.is_empty() else best[4] - FLY[best[0]]
+	var off: float = 9.0 if best.is_empty() else place(best, best[4]).x - o.x
+	if absf(late) > SOON or absf(off) > REACH:
+		misses += 1
+		miss = [k, AIR if best.is_empty() else BESIDE if absf(late) <= SOON else EARLY if late < 0 else LATE]
+		return
+	var right: bool = best[0] == order[o.spit.size()]
+	# Gerade heißt: mittig und genau im richtigen Moment
+	var straight := clampf(1 - 0.6 * maxf(0, absf(off) - 0.04) / REACH - 0.6 * maxf(0, absf(late) - 0.04) / SOON, 0, 1)
+	o.spit.append([best[0], r2(off), r2(late), int(r(straight * STRAIGHT_POINTS)) + (RIGHT_POINTS if right else 0), 1 if right else 0])
+	best[5] = 1
 	pins += 1
 	pin = [k, o.spit.size() - 1]
 	if o.spit.size() >= FULL:
 		o.full = ms
-		o.items = []
 		if first < 0:
 			first = ms
 
-## Nimmt die nächste Zutat der Bestellung und zielt ungefähr auf den Spieß
-func _bot_throw(o: Dictionary, k: int, dt: float) -> int:
+## Nimmt die nächste Zutat der Bestellung und rechnet den Wind ungefähr mit ein
+func _bot_throw(o: Dictionary, k: int, dt: float) -> void:
 	var id: int = o.thrower
-	if o.plan < 0:
-		if not o.items.is_empty():
-			return -1
-		o.wait -= dt
-		if o.wait > 0:
-			return -1
-		o.plan = wanted(k)
-		if rng.chance(by(id, 0.14, 0.06, 0.015)):
-			o.plan = rng.whole(0, 3)
-		var spread: float = by(id, 1.1, 0.75, 0.45)
-		o.aim = clampf(o.x + (rng.next() + rng.next() - 1) * spread, LEFT + 0.1, RIGHT - 0.1)
-		o.wait = by(id, 1.7, 1.3, 0.95) * (0.7 + rng.next() * 0.6)
-	if o.hold >= 0 and aim_at(o.hold) >= o.aim:
-		o.plan = -1
-		return -1
-	return o.plan
+	if not o.items.is_empty():
+		return
+	o.wait -= dt
+	if o.wait > 0:
+		return
+	var kind := wanted(k)
+	if rng.chance(by(id, 0.2, 0.1, 0.03)):
+		kind = rng.whole(0, 3)
+	var to: float = clampf(o.x, -0.6, 0.6) + (rng.next() + rng.next() - 1) * by(id, 1.0, 0.7, 0.4)
+	o.next = [kind, clampf(to - wind(k) * BLOW * LIGHT[kind], -AIM, AIM)]
+	o.wait = by(id, 2.2, 1.7, 1.2) * (0.7 + rng.next() * 0.6)
 
-## Läuft dorthin, wo er die Zutat erwartet. Erst grob, je näher sie kommt, desto genauer. Falsches lässt er meist fallen
-func _bot_catch(o: Dictionary, k: int) -> float:
+## Läuft dorthin, wo er die Zutat erwartet, je weiter, desto ungenauer, und sticht ungefähr im richtigen Moment zu. Falsches lässt er meist fallen
+func _bot_catch(o: Dictionary, k: int) -> Array:
 	var id: int = o.catcher
 	if o.items.is_empty():
-		return o.x
+		return [o.x, false]
 	var q: Array = o.items[0]
-	if q[4] != o.seen:
-		o.seen = q[4]
-		o.off = (rng.next() + rng.next() - 1) * by(id, 0.62, 0.42, 0.26)
+	var to := lands(q[0], q[2], q[3])
+	if q[6] != o.seen:
+		o.seen = q[6]
+		o.off = (rng.next() + rng.next() - 1) * by(id, 0.7, 0.52, 0.34) * (0.6 + 0.5 * absf(to - o.x))
+		o.when = (rng.next() + rng.next() - 1) * by(id, 0.36, 0.28, 0.18)
 		o.dodge = q[0] != wanted(k) and rng.chance(by(id, 0.35, 0.7, 0.95))
-	var u: float = q[2] / FLY[q[0]]
-	if u < by(id, 0.45, 0.32, 0.2):
-		return o.x
-	if o.dodge:
-		return q[1] + (0.9 if q[1] < 0.9 else -0.9)
-	return q[1] + o.off * (1 + maxf(0, 0.8 - u) * 2)
+	var u: float = q[4] / FLY[q[0]]
+	if u < by(id, 0.4, 0.28, 0.18) or o.dodge:
+		return [o.x, false]
+	var now: bool = o.when < 9 and q[4] >= FLY[q[0]] + o.when
+	if now:
+		o.when = 9.0
+	return [to + o.off * (1 + maxf(0, 0.8 - u) * 2), now]
 
 func snap() -> Dictionary:
 	var p := {}
-	var w := [throws, pins, drops, r(first)]
+	var w := [throws, pins, drops, r(first), misses]
 	for k in ts.size():
 		var o: Dictionary = ts[k]
 		p[o.catcher] = [r(o.x, 1000), 0, 0, 1, o.spit.size()]
 		if o.thrower != o.catcher:
-			p[o.thrower] = [HX, 0, 0, 0, r2(maxf(-1, o.hold))]
-		w.append_array([points_of(k), o.items.size(), r(o.lean, 1000)])
+			p[o.thrower] = [0, 0, 0, 0, o.count]
+		w.append_array([points_of(k), o.items.size(), r(o.rest, 100)])
 	return {p = p, w = w}
 
 func done() -> bool:

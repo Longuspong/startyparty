@@ -56,9 +56,8 @@ func _pillow() -> Node3D:
 	pool.append(g)
 	return g
 
-func begin() -> void:
-	if plays:
-		main.say("Du bist die Kanone!" if me == boss else "Weich den Kissen aus!", 2.5)
+func role() -> String:
+	return "" if not plays else "Du bist die Kanone!" if me == boss else "Du weichst aus!"
 
 func look(snap: bool) -> void:
 	main.aim(Vector3(0, 0.6, 0), 3, 0, [Vector3(-4.7, 0, 0.3), Vector3(5.0, 0, 0.3), Vector3(-4.7, 2.9, 0), Vector3(5.0, 2.9, 0)], 0.34 if main.upright() else 0.1, main.foot() if main.upright() else 0.2, snap)
