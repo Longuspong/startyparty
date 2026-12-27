@@ -9,6 +9,9 @@ var am_lamp := false
 var am_run := false
 var teams: Array = []
 var stars: Array = []
+## Stern -> seit wann er da ist: So lange funkelt er, auch im Dunkeln
+var born := {}
+const GLINT := 1.0
 var night: ShaderMaterial
 var lights := [Vector4(0, 0, 1, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 1, 0), Vector4(0, 0, 1, 0)]
 var spot := Vector2(INF, 0)
@@ -47,7 +50,13 @@ func scene() -> void:
 	Kit.add(self, p, night, Vector3(0, 0.0, 0)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in LampSim.STARS:
 		var h := halo(Bau.SUN, 1.5, 0.5)
-		stars.append({g = Bau.one(Bau.star(0.34, 0.5, 0.12), "ffc928", {lit = 0.5}).node(self), h = h, id = -1, k = 0.0})
+		var shine := Kit.glow(Color(Bau.SUN, 0.0), false, true)
+		shine.render_priority = 9
+		var gl := Bau.one(Bau.star(0.5, 0.36, 0.02), "ffffff").node(self, 0, 0, 0, false, shine)
+		var hl := halo(Bau.SUN, 1.5, 0.0)
+		hl.material_override.render_priority = 8
+		hl.material_override.no_depth_test = true
+		stars.append({gl = gl, hl = hl, g = Bau.one(Bau.star(0.34, 0.5, 0.12), "ffc928", {lit = 0.5}).node(self), h = h, id = -1, k = 0.0})
 	for k in sim.ts.size():
 		var q: Dictionary = sim.ts[k]
 		if me in Net.teams[k]:
@@ -150,6 +159,8 @@ func draw(dt: float, t: float) -> void:
 		if o >= raw.w.size():
 			q.g.visible = false
 			q.h.visible = false
+			q.gl.visible = false
+			q.hl.visible = false
 			continue
 		var x: float = raw.w[o + 1]
 		var z: float = raw.w[o + 2]
@@ -168,6 +179,27 @@ func draw(dt: float, t: float) -> void:
 		q.g.scale = Vector3.ONE * maxf(0.01, q.k)
 		q.h.position = Vector3(x, 0.6, z)
 		q.h.material_override.albedo_color.a = 0.5 * q.k
+		# Neu: funkelt einmal für alle sichtbar auf. Danach heißt es suchen oder gemerkt haben
+		if t > 0.5 and not born.has(q.id):
+			born[q.id] = time
+		var u: float = (time - born.get(q.id, INF)) / GLINT
+		# Vor dem Start einmal winzig, sonst lädt das Handy das Funkeln erst mitten im Spiel
+		var early := t < 0
+		q.gl.visible = early or (u >= 0 and u < 1)
+		q.hl.visible = q.gl.visible
+		if early:
+			for g: Node3D in [q.gl, q.hl]:
+				g.position = Vector3(x, 0.6, z)
+				g.scale = Vector3.ONE * 0.002
+				g.material_override.albedo_color.a = 0.02
+		elif q.gl.visible:
+			q.hl.scale = Vector3.ONE
+			q.gl.position = Vector3(x, 0.6, z)
+			q.gl.rotation = Vector3(-PI / 2 + 0.35, 0.0 if tall else PI / 2, u * 1.6)
+			q.gl.scale = Vector3.ONE * (0.4 + 0.6 * sin(u * PI) + 0.12 * sin(u * 40))
+			q.gl.material_override.albedo_color.a = sin(u * PI)
+			q.hl.position = q.gl.position
+			q.hl.material_override.albedo_color.a = 0.45 * sin(u * PI)
 
 func points() -> Dictionary:
 	var out := {}

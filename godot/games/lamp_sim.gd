@@ -10,7 +10,10 @@ const LIGHT_SPEED := 8.0
 const SPEED := 3.1
 const BODY := 0.36
 const GRAB := 0.62
-const STARS := 5
+const STARS := 4
+## So viele Plätze probiert ein neuer Stern aus, und so weit weg genügt es
+const TRIES := 40
+const NEAR := 4.5
 ## Halbe Kantenlänge der Kisten
 const BOX := 0.5
 ## Kisten für die eine Hälfte des Kellers. Die andere ist gespiegelt, damit es für beide Teams gleich ist
@@ -122,27 +125,35 @@ func start() -> void:
 	for k in STARS:
 		_add()
 
+## Beide Läufer haben es zu einem neuen Stern gleich weit, und er taucht nie direkt neben jemandem auf. Sonst gewinnt, wer zufällig da steht
 func _add() -> void:
 	var reach := _way(home)
+	var to: Array = ts.map(func(k: Dictionary) -> PackedInt32Array: return _way(_cell(k.x, k.z)))
 	var bx := 0.0
 	var bz := 0.0
-	var most := -1.0
-	for k in 24:
+	var most := -INF
+	for k in TRIES:
 		var x := (rng.next() * 2 - 1) * (W - 0.5)
 		var z := (rng.next() * 2 - 1) * (D - 0.5)
 		if not room(x, z, 0.45) or reach[_cell(x, z)] >= FAR:
 			continue
-		# Weit weg von Läufern, Lichtern und anderen Sternen, damit gesucht werden muss
-		var d := INF
-		for o: Dictionary in ts:
-			d = minf(d, minf(hyp(o.x - x, o.z - z), hyp(o.lx - x, o.lz - z)))
+		var c := _cell(x, z)
+		var far: Array = to.map(func(w: PackedInt32Array) -> float: return w[c] * CELL)
+		var d: float = (minf(NEAR, far.min()) - NEAR) * 3 - (far.max() - far.min()) * 2
+		# Abstand zu den anderen Sternen und nicht mitten in einen Lichtkreis
 		for o: Dictionary in stars:
-			d = minf(d, hyp(o.x - x, o.z - z) * 1.3)
+			d -= maxf(0, 2.0 - hyp(o.x - x, o.z - z))
+		for o: Dictionary in ts:
+			d -= maxf(0, LIGHT - hyp(o.lx - x, o.lz - z))
 		if d > most:
 			bx = x
 			bz = z
 			most = d
 	stars.append({x = bx, z = bz, id = next_id})
+	# Jeder Stern funkelt beim Erscheinen kurz auf, auch im Dunkeln: Beide Teams wissen gleich viel. Bots schauen nicht immer hin
+	for k: Dictionary in ts:
+		if rng.chance(by(k.run, 0.45, 0.65, 0.8)):
+			k.seen[next_id] = ms
 	next_id += 1
 
 func _lamp(k: Dictionary, s: Dictionary, dt: float) -> void:
@@ -233,14 +244,16 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 				k.z = qz + (k.z - qz) / l * BODY
 		k.x = clampf(k.x, -W + BODY, W - BODY)
 		k.z = clampf(k.z, -D + BODY, D - BODY)
-		for i in stars.size():
-			if hyp(stars[i].x - k.x, stars[i].z - k.z) < GRAB:
-				if ms < duration:
-					stars.remove_at(i)
-					k.stars += 1
-					k.got = 0.3
-					_add()
-				break
+	# Erst wenn beide gelaufen sind. Kommen beide zugleich an, bekommt ihn der Nähere und nicht, wer hier zuerst dran ist
+	for i in range(stars.size() - 1, -1, -1):
+		var q: Dictionary = stars[i]
+		var far: Array = ts.map(func(k: Dictionary) -> float: return hyp(q.x - k.x, q.z - k.z))
+		if ms < duration and far.min() < GRAB:
+			var k: Dictionary = ts[far.find(far.min())]
+			stars.remove_at(i)
+			k.stars += 1
+			k.got = 0.3
+			_add()
 
 ## p: Lampe [x, z, 0, 0, Sterne], Läufer [x, z, Blick, 0 steht / 1 läuft / 2 hat gerade einen Stern, Sterne]. w: je Team Licht x, z, Sterne, dann je Stern Nummer, x, z
 func snap() -> Dictionary:

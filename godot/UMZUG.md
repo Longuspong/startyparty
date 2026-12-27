@@ -29,7 +29,7 @@ Beschlossen am 25.12.2026, nachdem Luft-Hockey, Eisscholle und Kreiselwurf auf z
 
 ## Offen
 
-Stand 26.12.2026: Version 21 (wie 20 mit eigenen Songs für jedes Brett und jede Minispiel-Welt, dazu passt das Fenster „Aktualisieren“ auf jeden Bildschirm). In dieser Reihenfolge geht es weiter.
+Stand 27.12.2026: Version 21 (wie 20 mit eigenen Songs für jedes Brett und jede Minispiel-Welt, dazu passt das Fenster „Aktualisieren“ auf jeden Bildschirm). In dieser Reihenfolge geht es weiter.
 
 1. **Testrunde mit Version 21**, zuerst dran. Vorher wird nichts Neues gebaut, die Rückmeldungen daraus gehen vor. Darauf achten:
    - Ochs am Berg: Der Gewinner-Ton lief dort laut Rückmeldung ununterbrochen. Gefunden und behoben ist das für Luft-Hockey, Eisscholle und Kreiselwurf (`Game.close()`), dazu die mehrfache Fanfare überall. Bei Ochs am Berg selbst ließ es sich nicht nachstellen
@@ -37,7 +37,12 @@ Stand 26.12.2026: Version 21 (wie 20 mit eigenen Songs für jedes Brett und jede
    - Lädt der Knopf „Aktualisieren“ auf den Handys das Release? Gefunden wird die neue Version (Bild vom Handy mit Version 15), der Knopf zum Laden lag dort nur außerhalb des Bildschirms
    - Läuft das Bild auf dem Fire TV flüssig genug?
    - Songs, noch nicht auf dem Handy gehört: Gefällt jeder, und passt die Lautstärke zu den Geräuschen (`SONGS` in `sfx.gd`, letzte Zahl)? Einzelne Songs ändern: `../music/README.md`. Noch zu entscheiden: Soll auch die Lobby den Reggae-Teil aus „Eine Runde noch!“ als Schleife bekommen?
-2. **Würfeltisch**, erst nach der Freigabe der Testrunde. Wer dran ist, sieht einen Filztisch von oben und wirft den Würfel mit dem Finger. Entschieden: Es bleibt Zufall, aber der Wurf macht einen Unterschied, ähnlich wie bei Mario Party. Kräftig geworfen rollt er weiter und zeigt eher hohe Zahlen, nur kurz angestupst eher niedrige. Niemand schafft jedes Mal eine Sechs, und eine Eins kommt auch nach dem besten Wurf noch vor. Wie stark, wird beim Bauen festgelegt; das Ergebnis würfelt weiter der Gastgeber. Einstieg: Die Wurfstärke kommt schon heute beim Gastgeber an (`_do_roll(power)` in `regeln/partie.gd`), ändert aber nichts am Ergebnis; Knopf und Bild sind in `seiten/tisch.gd` (`_roller()`). Transparente Würfel sind nicht gewünscht, und der Würfel darf am Ende nie von einer Zahl auf eine andere springen
-3. **Großer Würfel**, zusammen mit dem Würfeltisch: neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3), Wurf von 4 bis 6 (so entschieden). Vorbild ist `mini` in `regeln/partie.gd` und `regeln/bots.gd`. Der Preis ist noch offen. Tabelle im README mitpflegen
-4. **Neue Bretter**: Ideen kommen von Ronny. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen
-5. **Kreiselwurf**: mehr und verschiedene Hindernisse (`games/disc_sim.gd`)
+2. **Zwei neue Spiele für 2 gegen 2**: Kullerlift und Wippenflug sind raus, sie waren frustrierend (letzter Stand: `git show 28643cb:godot/games/…`). Lehre daraus: keine gemeinsame Feinsteuerung an einem Ding, nichts, was wieder bei null anfängt, und ein Fehler des Partners darf nie alles verderben. Vorgeschlagen sind Disco-Boden, Sandburgen-Schlacht und Eisdiele, Ronny wählt. Bis dahin hat der Topf fünf Spiele. Erst mit den neuen gibt es Version 22 (Version hochzählen, `neu.txt`, `webexport.sh`). Dann auf dem Handy prüfen: „Licht an!“ (Sterne funkeln beim Erscheinen und liegen für beide Teams gleich weit weg) und Kissen-Kanone (schwerer, das Rohr zielt sichtbar, ducken ist ein Tipp)
+3. **Rückmeldungen aus Version 21** (Notizen von Ronny, 26. und 27.12.2026):
+   - Minigolf: Bahnen mit mehreren Ebenen, eine lange schwierige Bahn, Schläge mit viel Risiko und viel Gewinn. Die Mühle ruckelt manchmal beim Durchschießen, vermutlich weil sie durchsichtig wird (im Bericht Hänger von 1,1 und 1,3 s, fast alles Zeichnen)
+   - Schnick-Schnack: Haben beide gewählt, gleich auflösen statt die Zeit abzuwarten
+   - Nimmersatt: Oft platzen zwei gleichzeitig, obwohl die längere im Vorteil sein müsste. Nachsehen, wie das passiert
+   - Hütchenspieler: Als Mensch viel schneller mischen können
+   - Kreiselwurf: mehr Abwechslung, mehr und verschiedene Hindernisse (`games/disc_sim.gd`). Und wozu ist das Drehen noch gut?
+4. **Großer Würfel**: neuer Gegenstand, das Gegenstück zum Mini-Würfel (1 bis 3), Wurf von 4 bis 6 (so entschieden). Vorbild ist `mini` in `regeln/partie.gd` und `regeln/bots.gd`. Der Preis ist noch offen. Tabelle im README mitpflegen. Das Würfeln selbst bleibt, wie es ist (entschieden am 27.12.2026, der geplante Würfeltisch entfällt)
+5. **Neue Bretter**: Konfetti-Partybörse und Steckis Uhrwerk, der ganze Plan mit Schritten steht in `NEUE_BRETTER.md`. Erst dran, wenn die drei Bretter und alle Minispiele nach der Testrunde sitzen. Schritt 1 dort (Finale: ab 30 Runden die letzten fünf, höhere Duell-Einsätze) betrifft auch die alten Bretter und geht unabhängig davon

@@ -1,6 +1,6 @@
 # StartyParty in Godot 4.8
 
-Das ganze Spiel: drei Bretter, 37 Minispiele, Bots, Mister Konfetti, allein, im WLAN oder per Code, als Android-App und im Browser. Wie es hierher kam, steht in `UMZUG.md`.
+Das ganze Spiel: drei Bretter, 35 Minispiele, Bots, Mister Konfetti, allein, im WLAN oder per Code, als Android-App und im Browser. Wie es hierher kam, steht in `UMZUG.md`.
 
 Dazu der **Stresstest**: erst ein Grafik-Vergleich (dieselbe Szene, jedes Mal eine Sache abgeschaltet), dann Stufe für Stufe mehr Bälle, Figuren und Konfetti.
 

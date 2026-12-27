@@ -10,7 +10,7 @@ mkdirSync(to, { recursive: true });
 
 const safe = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const games = JSON.parse(read('regeln/spiele.json'));
-const show = ['ice', 'pass', 'golf', 'hockey', 'snake', 'cross', 'decoy', 'mole', 'curling', 'seesaw', 'memory', 'tower'].map((id) => games.find((g) => g.id === id));
+const show = ['ice', 'pass', 'golf', 'hockey', 'snake', 'cross', 'decoy', 'mole', 'curling', 'lamp', 'memory', 'tower'].map((id) => games.find((g) => g.id === id));
 const fill = {
   VERSION: read('project.godot').match(/config\/version="(\d+)"/)[1],
   ZAHL: games.length,
