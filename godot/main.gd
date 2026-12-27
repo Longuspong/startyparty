@@ -996,6 +996,10 @@ func say(text: String, sec: float) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.custom_minimum_size.x = room if long else 0.0
+	# Die Höhe richtet sich nach der Breite, die das Schild gerade hat. War sie eben noch schmal, bräche der Text
+	# nach jedem Wort um, und das dunkle Feld füllte den ganzen Bildschirm
+	if long:
+		l.size = Vector2(room, 0)
 	msg_t = sec
 	msg.visible = true
 	msg.modulate.a = 1.0

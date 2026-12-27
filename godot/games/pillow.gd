@@ -9,8 +9,8 @@ var gunner: Node3D
 var pals := {}
 var pool: Array[Node3D] = []
 var seq := 0
+var ducks := 0
 var high := false
-var duck := false
 
 func make() -> Rt:
 	return PillowSim.new(Net.teams, Net.game_seed, diffs(), secs() * 1000)
@@ -49,10 +49,6 @@ func scene() -> void:
 	if plays:
 		main.tasten.setup([{label = "tief" if me == boss else "ducken", icon = "ab", look = "blue"}, {label = "hoch" if me == boss else "springen", icon = "auf"}])
 		main.tasten.pressed.connect(_press)
-		main.tasten.released.connect(func(i: int) -> void:
-			if i == 0 and me != boss:
-				duck = false
-				_tell())
 
 func _pillow() -> Node3D:
 	var g := Bau.new().m(Bau.rbox(0.72, 0.42, 0.72, 0.2), "ffffff", 0, 0, 0, {lit = 0.15}).m(Bau.rbox(0.75, 0.12, 0.75, 0.05), "ff8fb7").node(self)
@@ -76,24 +72,33 @@ func _press(i: int) -> void:
 		seq += 1
 		Sfx.play("step")
 	else:
-		duck = true
+		ducks += 1
+		Sfx.play("tap")
 	_tell()
 
 func _tell() -> void:
 	if me == boss:
 		steer(0.5 if high else -0.5, (seq % 50) / 100.0, true)
 	else:
-		steer((seq % 50) / 100.0, 0, duck)
+		steer((seq % 50) / 100.0, (ducks % 50) / 100.0, false)
 
 func draw(dt: float, _t: float) -> void:
-	if rose("shots", raw.p[boss][2]):
+	var sec := maxf(0, now)
+	var n := int(raw.w[3])
+	# Das Rohr zielt erst sichtbar hoch oder tief, dann knallt es
+	var tilt := 0.0
+	var out: int = raw.p[boss][2]
+	for i in n:
+		if raw.w[4 + i * 3] / 1000 > sec:
+			tilt = -0.3 if raw.w[5 + i * 3] == 1 else 0.26
+			out -= 1
+	gun.rotation.z = lerpf(gun.rotation.z, tilt, minf(1, dt * 16))
+	if rose("shots", out):
 		gun.position.x = PillowSim.CANNON_X + 0.35
 		puff(Vector3(PillowSim.CANNON_X - 0.8, 0.75, 0), ["ffffff", "ffd1e3"], 8, 2, 3)
 		Sfx.play("thud")
 	gun.position.x = lerpf(gun.position.x, PillowSim.CANNON_X, minf(1, dt * 8))
 	gunner.position = Vector3(gun.position.x + 0.3, 1.1 + breathe(gunner, dt), 0)
-	var sec := maxf(0, now)
-	var n := int(raw.w[3])
 	while pool.size() < n:
 		_pillow()
 	for i in pool.size():

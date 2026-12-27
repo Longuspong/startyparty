@@ -49,8 +49,8 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 	var pre := func(at: int, a: String, b: String) -> String: return "%s %d %s" % [a, n % 1000 if at else n, b]
 	# Wer im Ziel ist, bekommt 1000 (oder 300) Punkte und die Restzeit in Zehnteln
 	var need := 300 if m.id == "scratch" else 1000
-	if v >= need and m.id in ["scratch", "cross", "row", "climb", "lift", "disc", "bike"]:
-		return "%s %s s" % [{scratch = "alle frei in", cross = "im Ziel nach", row = "im Ziel nach", climb = "oben nach", lift = "Im Ziel nach", disc = "alle Körbe in", bike = "im Ziel nach"}[m.id], tenth((float(m.duration) - (v - need) * 100) / 1000)]
+	if v >= need and m.id in ["scratch", "cross", "row", "climb", "disc", "bike"]:
+		return "%s %s s" % [{scratch = "alle frei in", cross = "im Ziel nach", row = "im Ziel nach", climb = "oben nach", disc = "alle Körbe in", bike = "im Ziel nach"}[m.id], tenth((float(m.duration) - (v - need) * 100) / 1000)]
 	match m.id:
 		"reaction": return "insgesamt %s ms" % num(v)
 		"stopwatch": return "insgesamt %s ms daneben" % num(v)
@@ -78,9 +78,10 @@ static func text_of(m: Dictionary, x: Variant) -> String:
 			var star := many(k, "Stern", "Sterne") + " getroffen"
 			var ball := many(k, "Kugel", "Kugeln") + " verschluckt"
 			return "Alle Sterne leuchten · selbst " + star if v >= 3000 else "Kipper · gewonnen · " + ball if v >= 2000 else "Kipper · verloren · " + ball if v >= 1000 else "Nicht alle Sterne · selbst " + star
-		"lift": return "%d %% hoch gekommen" % floori(v + 0.5)
 		"flap": return "%s m geflogen" % tenth(v)
 		"snake": return "Länge %s" % num(v)
+		"sand": return "%s %% der Burg stehen noch" % num(v)
+		"disco": return "%s %% des Bodens" % num(v)
 		"paint": return "%s %% bemalt" % num(v)
 		"cups": return many(v, "Stern", "Sterne") + " gefunden"
 		"foam":

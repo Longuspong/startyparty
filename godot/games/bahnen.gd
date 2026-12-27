@@ -14,6 +14,11 @@ const PIPE := 0.26
 const BELT := 6.0
 const FINE := 1.0 / 240
 const ROUGH := 1.0 / 120
+## Hang: So zieht es den Ball hinunter. Fall: So schnell kommt er aus der Luft
+const SLOPE := 7.0
+const FALL := 9.0
+## Höher als das ist es keine Rampe mehr, sondern eine Wand
+const LEDGE := 0.07
 ## So viel stärker bremst Sand als Filz
 const DRAG := 5.5
 enum {NIX, WAND, PILZ, KANTE, BAND, ROHR, WASSER, DRIN}
@@ -74,17 +79,43 @@ const ALL := [
 		sand = [[-1.8, -1.6, -0.45, 1.2], [0.45, -1.6, 1.8, 1.2]], belt = [[-0.45, -1.6, 0.45, 1.2], [0.0, -1.0]],
 		route = [[-1.0, 4.1], [0.0, 1.3], [0.1, -1.6], [1.15, -2.7]]},
 ]
+## Bahnen mit mehreren Ebenen, eine davon kommt immer als letzte dran.
+## hills: Rechteck, Höhe hinten und Höhe vorn (verschieden = Rampe), das Letzte zählt. Von unten ist eine Kante eine Wand, von oben fällt man hinunter.
+## cone: runder Berg, Mitte, Halbmesser oben und unten, Höhe
+const HIGH := [
+	{name = "Terrassen", par = 3, poly = _BIG, tee = [-1.1, 4.0], cup = [-0.3, -3.8],
+		hills = [[-2.0, -5.0, 2.0, 0.9, 0.3, 0.3], [-2.0, 0.9, -0.3, 2.1, 0.3, 0.0], [-2.0, -5.0, 2.0, -2.2, 0.6, 0.6], [0.3, -2.2, 2.0, -1.0, 0.6, 0.3]],
+		walls = [[-0.3, 0.9, 2.0, 0.9]], sand = [[0.6, 1.4, 2.0, 2.4]],
+		route = [[-1.1, 4.0], [-1.1, 1.0], [0.0, -0.2], [1.15, -1.0], [1.1, -2.5], [-0.3, -3.8]]},
+	{name = "Sprungschanze", par = 3, poly = _BIG, tee = [0.4, 4.1], cup = [0.4, -3.5],
+		hills = [[-0.1, 0.9, 0.9, 2.0, 0.42, 0.0]],
+		water = [[-0.9, -1.5, 2.0, 0.6]], sand = [[1.1, -5.0, 2.0, -3.9]],
+		route = [[0.4, 4.1], [-1.45, 1.4], [-1.45, -1.9], [0.4, -3.5]]},
+	{name = "Vulkan", par = 3, poly = _BIG, tee = [0.0, 4.1], cup = [0.0, -1.9],
+		cone = [0.0, -1.9, 0.46, 1.6, 0.48], bumpers = [[-1.0, 1.4, 0.3], [1.0, 1.4, 0.3], [0.0, -4.3, 0.3]],
+		route = [[0.0, 4.1], [0.0, -1.9]]},
+	{name = "Große Reise", par = 5, poly = [[-2.4, 8.4], [2.4, 8.4], [2.4, -8.4], [-2.4, -8.4]], tee = [-0.9, 7.6], cup = [-1.3, -7.0],
+		hills = [[-1.5, 3.4, -0.4, 4.6, 0.42, 0.0], [-2.4, -5.0, 2.4, -1.0, 0.4, 0.4], [-1.9, -1.0, -0.7, 0.3, 0.4, 0.0]],
+		water = [[-2.4, 1.3, 1.1, 3.1]], walls = [[-2.4, -3.2, 0.9, -3.2]],
+		bumpers = [[0.6, 5.6, 0.3], [1.0, -1.9, 0.3], [0.2, -6.4, 0.3]], sand = [[1.1, 1.3, 2.4, 1.9], [0.9, -8.4, 2.4, -6.9]],
+		route = [[-0.9, 7.6], [1.7, 3.4], [1.6, 1.2], [-1.3, 0.4], [-1.3, -1.8], [1.6, -3.0], [1.4, -4.6], [-1.3, -7.0]]},
+]
 
 class Ball:
 	var x := 0.0
 	var z := 0.0
 	var vx := 0.0
 	var vz := 0.0
-	func _init(at: Array) -> void:
+	## Höhe über dem Rasen ganz unten, und wie schnell sie sich ändert
+	var y := 0.0
+	var vy := 0.0
+	var air := false
+	func _init(at: Array, high := 0.0) -> void:
 		x = at[0]
 		z = at[1]
+		y = high
 	func rolls() -> bool:
-		return vx != 0 or vz != 0
+		return vx != 0 or vz != 0 or air
 
 ## Eine Bahn, vorbereitet für schnelles Rechnen: Ein Raster merkt sich, was in der Nähe überhaupt zu treffen ist
 class Hole:
@@ -100,6 +131,9 @@ class Hole:
 	var mill: Array
 	var belt: Array
 	var pipe: Array
+	var hills: Array
+	var cone: Array
+	var hilly := false
 	var _x0 := INF
 	var _z0 := INF
 	var _nx := 0
@@ -121,6 +155,9 @@ class Hole:
 		mill = h.get("mill", [])
 		belt = h.get("belt", [])
 		pipe = h.get("pipe", [])
+		hills = h.get("hills", [])
+		cone = h.get("cone", [])
+		hilly = hills.size() > 0 or cone.size() > 0
 		for i in poly.size():
 			var a: Array = poly[i]
 			var b: Array = poly[(i + 1) % poly.size()]
@@ -139,6 +176,37 @@ class Hole:
 		var f: float = m[1] + m[3] / 2
 		var b: float = m[1] - m[3] / 2
 		return [[x0, f, g0, f], [g0, f, g0, b], [g0, b, x0, b], [g1, f, x1, f], [g1, f, g1, b], [x1, b, g1, b]]
+
+	## Ein Ball, der an dieser Stelle liegt
+	func put(at: Array) -> Ball:
+		return Ball.new(at, level(at[0], at[1]))
+
+	## So hoch ist die Bahn an dieser Stelle
+	func level(x: float, z: float) -> float:
+		if cone.size():
+			var far := sqrt((x - cone[0]) * (x - cone[0]) + (z - cone[1]) * (z - cone[1]))
+			return cone[4] * clampf((cone[3] - far) / (cone[3] - cone[2]), 0, 1)
+		for i in range(hills.size() - 1, -1, -1):
+			var q: Array = hills[i]
+			if x >= q[0] and x <= q[2] and z >= q[1] and z <= q[3]:
+				return q[4] if q[4] == q[5] else q[4] + (q[5] - q[4]) * (z - q[1]) / (q[3] - q[1])
+		return 0.0
+
+	## Und so steil: wie viel höher es je Meter nach rechts und nach vorn wird
+	func steep(x: float, z: float) -> Array:
+		if cone.size():
+			var dx: float = x - cone[0]
+			var dz: float = z - cone[1]
+			var far := sqrt(dx * dx + dz * dz)
+			if far <= cone[2] or far >= cone[3]:
+				return [0.0, 0.0]
+			var k: float = -cone[4] / (cone[3] - cone[2]) / far
+			return [dx * k, dz * k]
+		for i in range(hills.size() - 1, -1, -1):
+			var q: Array = hills[i]
+			if x >= q[0] and x <= q[2] and z >= q[1] and z <= q[3]:
+				return [0.0, (q[5] - q[4]) / (q[3] - q[1])]
+		return [0.0, 0.0]
 
 	func box() -> Rect2:
 		var out := Rect2(poly[0][0], poly[0][1], 0, 0)
@@ -202,28 +270,75 @@ class Hole:
 		var vz := o.vz
 		var cx: float = cup[0]
 		var cz: float = cup[1]
+		var y := o.y
+		var vy := o.vy
+		var air := o.air
+		var slant := false
 		while left > 1e-9:
 			var e := minf(sub, left)
 			left -= sub
 			tt += e
 			var sp := sqrt(vx * vx + vz * vz)
-			if sp < 1e-6:
+			if sp < 1e-6 and not air:
 				continue
 			var lx := x
 			var lz := z
 			x += vx * e
 			z += vz * e
+			if hilly:
+				# Kanten sind von unten eine Wand. Gefragt wird am Rand des Balls, nicht in seiner Mitte
+				if level(x + (BALL if vx > 0 else -BALL), lz) > y + LEDGE:
+					x = lx
+					vx *= -0.75
+					if absf(vx) > 0.6 and ev == NIX:
+						ev = WAND
+				if level(lx, z + (BALL if vz > 0 else -BALL)) > y + LEDGE:
+					z = lz
+					vz *= -0.75
+					if absf(vz) > 0.6 and ev == NIX:
+						ev = WAND
+				var floor_ := level(x, z)
+				if floor_ > y + LEDGE:
+					x = lx
+					z = lz
+					vx *= -0.75
+					vz *= -0.75
+					floor_ = level(x, z)
+				if air or y - floor_ > 0.03:
+					# In der Luft: Von der Schanze nimmt er den Schwung nach oben mit
+					air = true
+					vy -= FALL * e
+					y += vy * e
+					if y <= floor_:
+						y = floor_
+						if vy < -1.4:
+							vy *= -0.3
+						else:
+							vy = 0.0
+							air = false
+				else:
+					vy = clampf((floor_ - y) / e, -3.5, 3.5)
+					y = floor_
+				slant = false
+				if not air:
+					var g := steep(x, z)
+					slant = g[0] != 0 or g[1] != 0
+					if slant:
+						vx -= g[0] * SLOPE * e
+						vz -= g[1] * SLOPE * e
+						sp = maxf(1e-6, sqrt(vx * vx + vz * vz))
 			var cell := clampi(int((z - _z0) / CELL), 0, _nz - 1) * _nx + clampi(int((x - _x0) / CELL), 0, _nx - 1)
 			# Reibung: fester Teil und mit dem Tempo wachsend, im Sand viel stärker
-			var dec := (0.75 + 0.5 * sp) * e
-			if _sandy[cell]:
+			var dec := 0.0 if air else (0.75 + 0.5 * sp) * e
+			if _sandy[cell] and not air:
 				for q: Array in sand:
 					if x >= q[0] and x <= q[2] and z >= q[1] and z <= q[3]:
 						dec = (0.75 + 0.5 * sp) * DRAG * e
 						break
 			var ns := maxf(0, sp - dec)
-			vx *= ns / sp
-			vz *= ns / sp
+			if sp > 0:
+				vx *= ns / sp
+				vz *= ns / sp
 			var near := _near[cell]
 			for i in range(0, near.size(), 4):
 				var ax := near[i]
@@ -303,7 +418,7 @@ class Hole:
 						if ev == NIX:
 							ev = WAND
 					z = gz + BALL
-			if belt.size() and in_rect(belt[0], x, z):
+			if belt.size() and not air and in_rect(belt[0], x, z):
 				var ax: float = belt[1][0]
 				var az: float = belt[1][1]
 				if vx * ax + vz * az < BELT:
@@ -315,7 +430,7 @@ class Hole:
 				vz += ax * side * 5 * e
 				if ev == NIX:
 					ev = BAND
-			if pipe.size() and sqrt((x - pipe[0][0]) * (x - pipe[0][0]) + (z - pipe[0][1]) * (z - pipe[0][1])) < PIPE:
+			if pipe.size() and not air and sqrt((x - pipe[0][0]) * (x - pipe[0][0]) + (z - pipe[0][1]) * (z - pipe[0][1])) < PIPE:
 				var v := clampf(sqrt(vx * vx + vz * vz), 2.4, 4.4)
 				o.x = pipe[1][0]
 				o.z = pipe[1][1]
@@ -328,19 +443,20 @@ class Hole:
 				z = lz
 				vx *= -0.6
 				vz *= -0.6
-			if _wet[cell]:
+			if _wet[cell] and not air:
 				for q: Array in water:
 					if x >= q[0] and x <= q[2] and z >= q[1] and z <= q[3]:
 						o.x = x
 						o.z = z
 						o.vx = 0.0
 						o.vz = 0.0
+						o.y = 0.0
 						return WASSER
 			# Loch: langsam genug = drin, zu schnell = drüber hinweg
 			var hx := cx - x
 			var hz := cz - z
 			var far := hx * hx + hz * hz
-			if far < 0.17:
+			if far < 0.17 and not air:
 				var cd := sqrt(far)
 				var s2 := sqrt(vx * vx + vz * vz)
 				if cd < CUP:
@@ -358,18 +474,21 @@ class Hole:
 					# leichte Mulde ums Loch
 					vx += (hx / cd) * 1.6 * e
 					vz += (hz / cd) * 1.6 * e
-			if sqrt(vx * vx + vz * vz) < 0.05:
+			if not slant and not air and sqrt(vx * vx + vz * vz) < 0.05:
 				vx = 0.0
 				vz = 0.0
 		o.x = x
 		o.z = z
+		o.y = y
+		o.vy = vy
+		o.air = air
 		o.vx = vx
 		o.vz = vz
 		return ev
 
 	## Schlag im Kopf, bis der Ball liegt (gröber gerechnet): [Ereignis, Ball]
 	func imagine(x: float, z: float, ang: float, pw: float, t: float) -> Array:
-		var b := Ball.new([x, z])
+		var b := put([x, z])
 		b.vx = cos(ang) * pw * V_MAX
 		b.vz = sin(ang) * pw * V_MAX
 		for k in 540:
@@ -382,14 +501,14 @@ class Hole:
 		return [NIX, b]
 
 	## Zielhilfe: der Weg bis zum ersten Anstoß und ein kleines Stück danach. Mühlen bewegen sich weiter und zählen nicht mit
-	func preview(x: float, z: float, ang: float, pw: float, most := 4.8, every := 0.3) -> PackedVector2Array:
+	func preview(x: float, z: float, ang: float, pw: float, most := 4.8, every := 0.3) -> PackedVector3Array:
 		var keep := [spinner, mill]
 		spinner = []
 		mill = []
-		var b := Ball.new([x, z])
+		var b := put([x, z])
 		b.vx = cos(ang) * pw * V_MAX
 		b.vz = sin(ang) * pw * V_MAX
-		var out := PackedVector2Array()
+		var out := PackedVector3Array()
 		var long := 0.0
 		var next := every
 		var end := most
@@ -404,7 +523,7 @@ class Hole:
 			if (ev == WAND or ev == PILZ) and end == most:
 				end = minf(most, long + 0.75)
 			while long >= next and next <= end:
-				out.append(Vector2(b.x, b.z))
+				out.append(Vector3(b.x, b.y, b.z))
 				next += every
 			if ev == DRIN:
 				break
@@ -417,6 +536,7 @@ class Hole:
 		var best := INF
 		var after := 0.0
 		var way: Array = d.route
+		var here := level(x, z)
 		for i in range(way.size() - 2, -1, -1):
 			var ax: float = way[i][0]
 			var az: float = way[i][1]
@@ -427,13 +547,18 @@ class Hole:
 			var u := clampf(((x - ax) * dx + (z - az) * dz) / (l2 if l2 else 1e-9), 0, 1)
 			var qx := x - ax - dx * u
 			var qz := z - az - dz * u
-			best = minf(best, sqrt(qx * qx + qz * qz) * 1.6 + (1 - u) * l + after)
+			# Liegt die Linie dort höher, ist es noch ein Umweg
+			var up := 10 * maxf(0, level(ax + dx * u, az + dz * u) - here) if hilly else 0.0
+			best = minf(best, sqrt(qx * qx + qz * qz) * 1.6 + (1 - u) * l + after + up)
 			after += l
 		return best
 
-## Drei Bahnen für eine Partie, für alle gleich
+## Drei Bahnen für eine Partie, für alle gleich: zwei klassische und zum Schluss eine mit mehreren Ebenen
 static func course(sd: int) -> Array:
-	return Rng.new(sd).shuffle(range(ALL.size())).slice(0, HOLES).map(func(i: int) -> Hole: return Hole.new(ALL[i]))
+	var rng := Rng.new(sd)
+	var l: Array = rng.shuffle(range(ALL.size())).slice(0, HOLES - 1).map(func(i: int) -> Hole: return Hole.new(ALL[i]))
+	l.append(Hole.new(rng.pick(HIGH)))
+	return l
 
 ## Schläge gesamt, offene Löcher zählen 7
 static func score(strokes: Array) -> float:
@@ -444,9 +569,9 @@ static func score(strokes: Array) -> float:
 class Spieler:
 	const SHOW := 2.3
 	const WET := 0.9
-	const LONG := 100.0
+	const LONG := 120.0
 	## Ergebnis wie bei den anderen Solo-Spielen, wächst beim Rechnen. fin steht erst fest, wenn er fertig ist
-	var tr := {score = 0.0, fin = INF, steps = [], t = PackedFloat64Array(), h = PackedByteArray(), x = PackedFloat64Array(), z = PackedFloat64Array(), v = PackedByteArray(), done = []}
+	var tr := {score = 0.0, fin = INF, steps = [], t = PackedFloat64Array(), h = PackedByteArray(), x = PackedFloat64Array(), z = PackedFloat64Array(), y = PackedFloat64Array(), v = PackedByteArray(), done = []}
 	var t := 0.0
 	var _diff := ""
 	var _rng: Rng
@@ -472,6 +597,7 @@ class Spieler:
 		tr.h.append(_k)
 		tr.x.append(SoloGame.r(_b.x, 100))
 		tr.z.append(SoloGame.r(_b.z, 100))
+		tr.y.append(SoloGame.r(_b.y, 100))
 		tr.v.append(1 if vis else 0)
 	func _step(s: int) -> void:
 		tr.steps.append([SoloGame.r(t * 1000), float(_strokes.reduce(func(a: int, b: int) -> int: return a + b, 0) + s)])
@@ -481,7 +607,7 @@ class Spieler:
 		return false
 
 	func _tee() -> void:
-		_b = Ball.new(_holes[_k].d.tee)
+		_b = _holes[_k].put(_holes[_k].d.tee)
 		_s = 0
 		_mark(true)
 		_think()
@@ -562,7 +688,7 @@ class Spieler:
 			_s += 1
 			_step(_s)
 			t += WET
-			_b = Ball.new(last)
+			_b = h.put(last)
 			_mark(true)
 		if _s >= MOST:
 			return _next(GIVE_UP)
@@ -583,15 +709,15 @@ class Spieler:
 		_tee()
 		return true
 
-	## Wo der Ball zur Zeit ms ist: [Bahn, x, z, sichtbar]
+	## Wo der Ball zur Zeit ms ist: [Bahn, x, z, sichtbar, Höhe]
 	static func at(q: Dictionary, ms: float) -> Array:
 		var n: int = q.t.size()
 		if ms <= q.t[0]:
-			return [q.h[0], q.x[0], q.z[0], true]
+			return [q.h[0], q.x[0], q.z[0], true, q.y[0]]
 		var i: int = q.t.bsearch(ms, false) - 1
 		if i >= n - 1:
-			return [q.h[n - 1], q.x[n - 1], q.z[n - 1], q.fin == INF and q.v[n - 1] > 0]
+			return [q.h[n - 1], q.x[n - 1], q.z[n - 1], q.fin == INF and q.v[n - 1] > 0, q.y[n - 1]]
 		var f := 0.0
 		if q.h[i] == q.h[i + 1] and q.v[i] and q.v[i + 1] and q.t[i + 1] > q.t[i]:
 			f = (ms - q.t[i]) / (q.t[i + 1] - q.t[i])
-		return [q.h[i], lerpf(q.x[i], q.x[i + 1], f), lerpf(q.z[i], q.z[i + 1], f), q.v[i] > 0]
+		return [q.h[i], lerpf(q.x[i], q.x[i + 1], f), lerpf(q.z[i], q.z[i + 1], f), q.v[i] > 0, lerpf(q.y[i], q.y[i + 1], f)]

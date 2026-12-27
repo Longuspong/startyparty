@@ -297,9 +297,37 @@ func _pretend(bonus: String, names: Array, teams := false) -> void:
 						p._note("reds", str(k + 1), pid, 1)
 						one.stats.reds += 1
 				_:
-					p._note(bonus, "%d|%s" % [k, ["tug", "lift", "hockey", "simon", "stopwatch"][k]], pid, int(hit))
+					p._note(bonus, "%d|%s" % [k, ["tug", "ice", "hockey", "simon", "stopwatch"][k]], pid, int(hit))
 					one.stats[Bonus.ALL[bonus].stat] += int(hit)
 	p._start_final()
+
+## Souvenirladen, volle Tasche und ein Wurf mit dem großen Würfel: tasche:<Ordner>[:Brett]
+func tasche() -> void:
+	Party.solo()
+	Party.act({t = "settings", patch = {board = a[2] if a.size() > 2 else "insel", total = 2}})
+	await wait(0.2)
+	press("Spiel starten")
+	await wait(0.3)
+	var p: Partie = Party.p
+	var id: String = p.s.players.keys().filter(func(q: String) -> bool: return not p.s.players[q].bot)[0]
+	p.s.order = [id] + p.s.order.filter(func(q: String) -> bool: return q != id)
+	p.s.order = p.s.players.keys() if p.s.order.size() < 2 else p.s.order
+	p.s.turnIdx = p.s.order.find(id)
+	p.s.players[id].merge({confetti = 60, items = []}, true)
+	p._set_phase({k = "shop", pid = id, left = 2})
+	await wait(3.0)
+	await shot("laden")
+	p.s.players[id].items = ["mini", "big", "double", "umbrella", "itch", "magnet"]
+	p._set_phase(p._turn_phase())
+	await wait(3.0)
+	await shot("tasche")
+	Party.act({t = "item", item = "big"})
+	await wait(1.5)
+	await shot("gross")
+	Party.act({t = "roll", power = 0.4})
+	await until("Der Wurf liegt", func() -> bool: return p.s.phase.k == "roll" and p.s.phase.value != null)
+	await wait(0.9)
+	await shot("wurf")
 
 ## Der Bonus-Pokal zum Ansehen, Bilder nach so vielen Sekunden: schluss:<Ordner>:<Kategorie>:<Sekunden,…>[:teams]
 func schluss() -> void:
@@ -539,7 +567,7 @@ func seiten3() -> void:
 	for id: int in Net.ids():
 		sc[id] = randi() % 6
 	# In Teamspielen Werte, wie sie wirklich vorkommen
-	var real: Array = {statue = [1002, 3999, 3062, 3083], pinball = [1000, 3004, 3000, 3001], row = [1168, 1168, 83, 83], tug = [38, 23, 32, 11], lift = [72, 72, 1056, 1056], frost = [3, 0, 0, 0]}.get(a[2], [])
+	var real: Array = {statue = [1002, 3999, 3062, 3083], pinball = [1000, 3004, 3000, 3001], row = [1168, 1168, 83, 83], tug = [38, 23, 32, 11], frost = [3, 0, 0, 0]}.get(a[2], [])
 	for i in real.size():
 		sc[Spiele.flat(Net.teams)[i]] = real[i]
 	Net.finish(sc)
@@ -573,7 +601,7 @@ func rules() -> void:
 	await wait(0.75)
 
 ## In welcher Aufstellung ein Spiel zum Prüfen läuft, sonst zu viert
-const FORMS := {tug = "2v2", lift = "2v2", lamp = "2v2", seesaw = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
+const FORMS := {tug = "2v2", lamp = "2v2", skewer = "2v2", sand = "2v2", frost = "1v3", mole = "1v3", pillow = "1v3", decoy = "1v3", statue = "1v3", pinball = "1v3", rps = "2", hockey = "2", row = "2", memory = "2", cups = "2", dig = "2", foam = "2", volley = "2"}
 
 ## Baut eine Szene ohne Partie auf
 func _stage(which: String, form: String, sd: int) -> void:
@@ -651,13 +679,13 @@ const TITEL := {
 	"catcher": {at = 2.0, cut = [0.22, 0.3, 0.65]}, "chests": {at = 5.0, cut = [0.18, 0.06, 0.66]}, "climb": {at = 1.6, cut = [0.28, 0.0, 0.64]},
 	"cookie": {at = 2.0, cut = [0.12, 0.09, 0.84]}, "cross": {at = 2.0, cut = [0.22, 0.3, 0.58]}, "cups": {at = 2.0, cut = [0.12, 0.17, 0.78]},
 	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
-	"disc": {at = 9.0, cut = [0.17, 0.28, 0.68]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
-	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 5.0, cut = [0.14, 0.17, 0.75]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
-	"ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]}, "lift": {at = 9.0, cut = [0.11, 0.17, 0.78]},
+	"disc": {at = 2.0, cut = [0.15, 0.16, 0.7]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
+	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 2.72, sd = 4712, cut = [0.2, 0.09, 0.6]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
+	"sand": {at = 6.0, cut = [0.02, 0.21, 0.54]}, "skewer": {at = 10.0, cut = [0.0, 0.33, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
 	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
-	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.07, 0.03, 0.87]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
+	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.02, 0.01, 0.96]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
 	"reaction": {at = 1.5, cut = [0.12, 0.08, 0.76]}, "row": {at = 5.0, cut = [0.17, 0.16, 0.6]}, "rps": {at = -0.4, cut = [0.21, 0.395, 0.56]},
-	"scratch": {at = 2.0, cut = [0.14, 0.11, 0.73]}, "seesaw": {at = 9.0, cut = [0.1, 0.16, 0.82]}, "simon": {at = 1.5, cut = [0.08, 0.1, 0.84]},
+	"scratch": {at = 2.0, cut = [0.14, 0.11, 0.73]}, "simon": {at = 1.5, cut = [0.08, 0.1, 0.84]},
 	"snake": {at = 16.0, cut = [0.05, 0.04, 0.9]}, "statue": {at = 4.0, form = "3v1", cut = [0.235, 0.325, 0.56]}, "stopwatch": {at = 1.5, cut = [0.05, 0.07, 0.66], signs = true},
 	"tower": {at = 4.0, cut = [0.15, 0.25, 0.7]}, "trail": {at = 5.0, cut = [0.08, 0.04, 0.86]}, "tug": {at = 1.5, cut = [0.0, 0.0, 1.0]}, "volley": {at = 2.72, sd = 11, cut = [0.05, 0.03, 0.9]},
 }
@@ -734,11 +762,28 @@ func _pose(which: String, g: Game, t: float) -> void:
 			if g.cleared == 0:
 				for i in 60:
 					g._rub_at(Vector2(40 + 150 * i / 60.0 , 80 + sin(i * 0.9) * 46))
+		"disc":
+			# Die Bahn mit den Schafen
+			g.landed = 1
+			g.view = 1.0
+			for p: Dictionary in g.people.values():
+				p.lane = 1
+				p.at = 1.0
+		"golf":
+			# Mitten im Sprung über den Teich
+			if g.h == 0:
+				g.h = 2
+				g.ball = g.holes[2].put(g.holes[2].d.tee)
+			elif t > 2 and g.s == 0:
+				g.ball.vz = -0.82 * Bahnen.V_MAX
+				g.sim_t = t
+				g.s = 1
 		"rps":
 			g.choose(1)
 			for m: Dictionary in g.men:
 				if m.id != Net.me():
 					g.picks[m.id] = [2]
+					g.when[m.id] = [0.0]
 
 ## Mister Konfetti zieht ein Minispiel aus dem Hut: hut:<Ordner>:<Sekunden,…>. Mit „bonus“ dahinter der Bonus-Pokal am Anfang
 func hut() -> void:
@@ -773,6 +818,7 @@ func schnick() -> void:
 	for m: Dictionary in g.men:
 		if m.id != Net.me():
 			g.picks[m.id] = [int(a[2][1])]
+			g.when[m.id] = [0.0]
 	while k < times.size():
 		await get_tree().process_frame
 		Net.fake += get_process_delta_time()

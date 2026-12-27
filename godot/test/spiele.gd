@@ -3,7 +3,9 @@ class_name SpieleTest
 
 ## Runden zum Nachrechnen. only: ein Spiel, oder „1/4“ = das zweite Viertel der Spiele
 static func _list(file: String, only: String) -> Array:
-	var all: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
+	return _some(JSON.parse_string(FileAccess.get_file_as_string(file)), only)
+
+static func _some(all: Array, only: String) -> Array:
 	if only == "":
 		return all
 	if not only.contains("/"):
@@ -16,7 +18,8 @@ static func _list(file: String, only: String) -> Array:
 
 static func run(ok: Callable, only := "", file := "res://test/spiele.json", fresh := false) -> void:
 	var seen := {}
-	var all := _list(file, only)
+	var whole: Array = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var all := _some(whole, only)
 	for g: Dictionary in all:
 		if not (load("res://games/%s_sim.gd" % g.game) as GDScript).can_instantiate():
 			ok.call(false, "%s lädt nicht" % g.game)
@@ -81,7 +84,7 @@ static func run(ok: Callable, only := "", file := "res://test/spiele.json", fres
 	for k: String in seen:
 		print("%s: %d Runden wie festgehalten, Stand %d Byte, %.2f ms je Schritt" % [k, seen[k][1], seen[k][0], seen[k][2] / maxf(1, seen[k][1])])
 	if fresh:
-		preload("res://test/sims.gd").save(file, all)
+		preload("res://test/sims.gd").save(file, whole, only)
 
 ## Nimmersatt: Der gefährliche Körper ist nie länger als der sichtbare, und wer platzt, hat sichtbar jemanden berührt
 static func schlange(ok: Callable) -> void:
@@ -123,7 +126,194 @@ static func schlange(ok: Callable) -> void:
 		ok.call(long < SnakeSim.GAP * 1.01, "Nimmersatt: Wegpunkte %.2f auseinander, der Körper wäre unsichtbar länger" % long)
 		ok.call(air == 0, "Nimmersatt: %d-mal geplatzt ohne sichtbare Berührung" % air)
 		ok.call(z.big > 1.1, "Nimmersatt: Der Tisch ist nicht gewachsen")
-	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung" % bursts)
+	# Kopf gegen Kopf aus jedem Winkel, dünn und dick: Es platzt nur der Kürzere, beide nur bei gleicher Länge
+	for much: Array in [[9.0, 30.0], [30.0, 9.0], [60.0, 90.0], [90.0, 60.0], [40.0, 41.0], [20.0, 20.0]]:
+		for q in 9:
+			var z := SnakeSim.new([[1], [2]], 5, {}, 60000)
+			var h := PI - 1.2 + q * 0.3
+			for k in 2:
+				var w: Dictionary = z.worms[k]
+				w.len = much[k]
+				w.st = SnakeSim.GO
+				w.h = 0.0 if k == 0 else h
+				w.want = w.h
+				w.x = 0.0 if k == 0 else -sin(h) * 2.2
+				w.z = -2.2 if k == 0 else -cos(h) * 2.2
+				z._lay(w)
+			for i in 40:
+				if z.bursts == 0:
+					z.step(1 / 30.0, {1: [0.0, 0.0, false], 2: [0.0, 0.0, false]}, {})
+			var out: Array = z.worms.map(func(w: Dictionary) -> bool: return w.st == SnakeSim.OUT)
+			ok.call(out == [much[0] <= much[1], much[1] <= much[0]], "Nimmersatt: Kopf an Kopf mit %s aus Winkel %.1f platzten %s" % [much, h, out])
+	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung. Kopf an Kopf platzt nur der Kürzere" % bursts)
+
+## Minigolf mit Ebenen: Jeder Schlag kommt zur Ruhe, und zwar auf der Bahn und nie in einer Kante. Bergauf geht es nur über die Rampe,
+## und über die Schanze kommt man trocken ans andere Ufer
+static func golf(ok: Callable) -> void:
+	var rng := Rng.new(9)
+	var shots := 0
+	for d: Dictionary in Bahnen.HIGH:
+		var h := Bahnen.Hole.new(d)
+		var b := h.put(d.tee)
+		for n in 90:
+			var from := [b.x, b.z]
+			var ang := rng.next() * TAU
+			var pw := 0.3 + rng.next() * 0.7
+			b.vx = cos(ang) * pw * Bahnen.V_MAX
+			b.vz = sin(ang) * pw * Bahnen.V_MAX
+			var ev := Bahnen.NIX
+			var k := 0
+			while b.rolls() and k < 1200 and ev != Bahnen.DRIN and ev != Bahnen.WASSER:
+				k += 1
+				ev = h.roll(b, 1 / 60.0, k / 60.0)
+				ok.call(b.y >= h.level(b.x, b.z) - 0.02 or ev == Bahnen.WASSER, "Minigolf, %s: Ball steckt im Boden (%.2f, %.2f)" % [d.name, b.x, b.z])
+			shots += 1
+			ok.call(k < 1200, "Minigolf, %s: Ball rollt ewig" % d.name)
+			ok.call(h.inside(b.x, b.z), "Minigolf, %s: Ball neben der Bahn" % d.name)
+			if ev == Bahnen.DRIN or n % 6 == 5:
+				b = h.put(d.tee)
+			elif ev == Bahnen.WASSER:
+				b = h.put(from)
+	var jump := Bahnen.Hole.new(Bahnen.HIGH[1])
+	var wet := jump.imagine(jump.d.tee[0], jump.d.tee[1], -PI / 2, 0.6, 0)
+	var dry := jump.imagine(jump.d.tee[0], jump.d.tee[1], -PI / 2, 0.8, 0)
+	ok.call(wet[0] == Bahnen.WASSER and dry[0] != Bahnen.WASSER and dry[1].z < -1.5, "Minigolf: Die Schanze trägt nicht, wie sie soll (%s, %s)" % [wet[0], dry[0]])
+	var step := Bahnen.Hole.new(Bahnen.HIGH[0])
+	ok.call(step.imagine(-1.1, 4.0, -PI / 2, 0.6, 0)[1].y > 0.2 and step.imagine(1.2, 1.2, -PI / 2, 1.0, 0)[1].y == 0.0, "Minigolf: Auf die Terrasse geht es nur über die Rampe")
+	print("Minigolf: %d Schläge auf Bahnen mit Ebenen, alle ordentlich liegen geblieben" % shots)
+
+## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und eingerahmt ist genau,
+## was man von außen nicht mehr erreicht. Treffen sich zwei aus einem Team, zählen beide Linien zusammen
+static func disco(ok: Callable) -> void:
+	var cuts := 0
+	var looks := 0
+	for q in 6:
+		var teams: Array = [[[1], [2], [3], [4]], [[1, 2], [3, 4]], [[1], [2], [3]]][q % 3]
+		var z := DiscoSim.new(teams, 400 + q, {1: "hard", 2: "medium", 3: "easy", 4: "hard"}, 60000)
+		var all := {1: true, 2: true, 3: true, 4: true}
+		var last := 0
+		var full := 0
+		while not z.done():
+			var was := z.line.duplicate()
+			z.step(1 / 30.0, {}, all)
+			if z.cuts > last:
+				cuts += z.cuts - last
+				last = z.cuts
+				ok.call(was[z.f[z.cut[1]].cell] == z.cut[0] + 1 and z.side[z.cut[0]] != z.side[z.cut[1]], "Rollschuh-Disco: gerissen, ohne dass dort eine fremde Linie lag")
+			for i in z.f.size():
+				ok.call(z.f[i].st != DiscoSim.OUT or z.trails[i].is_empty(), "Rollschuh-Disco: Nach dem Riss bleibt keine Linie liegen")
+			if z.fills > full + 24:
+				full = z.fills
+				looks += 1
+				var k: int = z.side[z.fill[0]]
+				ok.call(_holes(z, k) == 0, "Rollschuh-Disco: Eingerahmter Boden blieb übrig")
+		var sums: Array = z.area.map(func(_n: int) -> int: return 0)
+		for c in z.land.size():
+			if z.stage[c] and z.land[c] != z.stage[c]:
+				ok.call(false, "Rollschuh-Disco: Ein Podest wurde weggenommen")
+			if z.land[c]:
+				sums[z.land[c] - 1] += 1
+			for k in z.masks.size():
+				if (z.masks[k][c] == 255) != (z.land[c] == k + 1):
+					ok.call(false, "Rollschuh-Disco: Bild und Boden sind verschieden")
+		ok.call(sums == z.area, "Rollschuh-Disco: Die Flächen stimmen nicht mit dem Boden überein")
+	# Allein eine Runde fahren: Danach muss auch die Mitte der Schleife der eigenen Seite gehören
+	var z := DiscoSim.new([[1], [2]], 3, {}, 60000)
+	var had: int = z.area[0]
+	var way := signf(-z.f[0].z)
+	for leg: Array in [[0.0, way, 1.2], [1.0, 0.0, 0.8], [0.0, -way, 1.3], [-1.0, 0.0, 1.0]]:
+		for k in int(leg[2] * 30):
+			z.step(1 / 30.0, {1: [leg[0], -leg[1], false], 2: [0.0, -way, false]}, {})
+	ok.call(z.fills > 0 and z.area[0] > had * 1.4, "Rollschuh-Disco: Die Schleife hat nichts eingebracht (%d statt mehr als %d)" % [z.area[0], had * 1.4])
+	# Zwei aus einem Team treffen sich draußen, der Boden zwischen ihren Podesten hängt schon zusammen
+	z = DiscoSim.new([[1, 2], [3, 4]], 3, {}, 60000)
+	var row := DiscoSim.cell_of(0, z.spots[0][1]) / DiscoSim.NX * DiscoSim.NX
+	z._own(row + DiscoSim.cell_of(z.spots[0][0], 0) % DiscoSim.NX, row + DiscoSim.cell_of(z.spots[1][0], 0) % DiscoSim.NX, 0)
+	had = z.area[0]
+	for k in 200:
+		var inp := {3: [0.0, 1.0, false], 4: [0.0, 1.0, false]}
+		for i in 2:
+			var out := absf(z.f[i].z - z.spots[i][1]) > 4
+			inp[z.ids[i]] = [signf(-z.f[i].x), 0.0, false] if out else [0.0, 1.0, false]
+		z.step(1 / 30.0, inp, {})
+		if z.fill[4] >= 0:
+			break
+	ok.call(z.fill[4] >= 0 and z.area[0] > had + 1500, "Rollschuh-Disco: Das Team hat gemeinsam nichts eingerahmt (%d statt mehr als %d)" % [z.area[0], had + 1500])
+	print("Rollschuh-Disco: %d Risse, immer auf einer fremden Linie. %d-mal nachgesehen: Eingerahmtes ist lückenlos gefüllt" % [cuts, looks])
+
+## Wie viele Punkte, die nicht Seite k gehören, erreicht man vom Rand aus nicht? Fremde Podeste dürfen das
+static func _holes(z: DiscoSim, k: int) -> int:
+	const X := DiscoSim.NX
+	const Z := DiscoSim.NZ
+	var seen := PackedByteArray()
+	seen.resize(X * Z)
+	var todo := PackedInt32Array()
+	for x in X:
+		todo.append_array([x, (Z - 1) * X + x])
+	for y in Z:
+		todo.append_array([y * X, y * X + X - 1])
+	while todo.size():
+		var c := todo[-1]
+		todo.resize(todo.size() - 1)
+		if seen[c] or z.land[c] == k + 1:
+			continue
+		seen[c] = 1
+		for n: int in [c - 1 if c % X else c, c + 1 if c % X < X - 1 else c, c - X if c >= X else c, c + X if c < X * (Z - 1) else c]:
+			if not seen[n]:
+				todo.append(n)
+	var out := 0
+	for c in seen.size():
+		out += 1 if not seen[c] and z.land[c] != k + 1 and not z.stage[c] else 0
+	return out
+
+## Schaschlik: Wer ruhig wirft und fängt, bekommt fast volle Punkte. Falsches kostet nur seine Stelle, daneben kostet nur Zeit
+static func skewer(ok: Callable) -> void:
+	for sd in 12:
+		var z := SkewerSim.new([[1, 2], [3, 4]], sd + 1, {1: "easy", 2: "hard", 3: "medium", 4: "easy"}, 60000)
+		ok.call(z.order.size() == 5 and range(4).all(func(k: int) -> bool: return k in z.order), "Schaschlik: Nicht jede Zutat ist bestellt")
+		var o: Dictionary = z.ts[0]
+		var wrong := sd % 5 if sd >= 6 else -1
+		var hold := 0
+		while not z.done():
+			# Team 1 wird genau gespielt: warten, bis der Spieß ruhig steht, dann auf die Spitze zielen und stehen bleiben
+			var inp := {}
+			var n: int = o.spit.size()
+			var kind: int = z.wanted(0) if n != wrong else (z.wanted(0) + 1) % 4
+			var on: bool = o.items.is_empty() and n < 5 and not (o.hold >= 0 and SkewerSim.aim_at(o.hold) >= 1.0)
+			inp[o.thrower] = [(kind + 1) / 10.0, 0.0, on]
+			inp[o.catcher] = [inverse_lerp(SkewerSim.LEFT, SkewerSim.RIGHT, 1.0) * 2 - 1, 0.0, true]
+			z.step(1 / 60.0, inp, {3: true, 4: true})
+			hold += 1
+		var most := 100 if wrong < 0 else 90
+		ok.call(z.points_of(0) >= most - 5 and z.points_of(0) <= most, "Schaschlik: Sauber gespielt gibt es %d statt %d Punkte" % [z.points_of(0), most])
+		ok.call(z.ts.all(func(q: Dictionary) -> bool: return q.spit.size() <= 5 and q.spit.all(func(e: Array) -> bool: return absf(e[1]) < SkewerSim.REACH + 0.01)), "Schaschlik: Es steckt etwas, das danebenging")
+	print("Schaschlik: Sauber gespielt gibt es fast volle Punkte, eine falsche Zutat kostet 10")
+
+## Sandburg-Schlacht: Steht der Schirm richtig, kommt nichts durch und alles fliegt zurück. Sand wird nie mehr, und steile Krater rutschen nach
+static func sand(ok: Callable) -> void:
+	var z := SandSim.new([[1, 2], [3, 4]], 5, {}, 50000)
+	var last := [100.0, 100.0]
+	while not z.done():
+		var inp := {}
+		for k in 2:
+			var o: Dictionary = z.ts[k]
+			# Team 0 schützt perfekt, Team 1 gar nicht. Geworfen wird reihum auf die ganze Breite
+			var x := 0.0
+			var soon := INF
+			for b: Array in z.bombs:
+				var u: float = (SandSim.side(k) * SandSim.FRONT - b[2]) / (b[4] - b[2])
+				if b[0] != k and u * b[6] > b[5] and u * b[6] - b[5] < soon:
+					soon = u * b[6] - b[5]
+					x = lerpf(b[1], b[3], u)
+			inp[o.thrower] = [sin(z.ms / 900) * 0.8, cos(z.ms / 1700) * 0.6, true]
+			inp[o.holder] = [x / SandSim.W if k == 0 else 1.0, 0.0, true]
+		z.step(1 / 30.0, inp, {})
+		for k in 2:
+			ok.call(z.ts[k].left <= last[k] + 0.05, "Sandburg-Schlacht: Die Burg ist gewachsen")
+			last[k] = z.ts[k].left
+	ok.call(z.saves > 20 and z.ts[0].left == 100.0, "Sandburg-Schlacht: Trotz Schirm kam etwas durch (%d %% stehen, %d abgewehrt)" % [z.ts[0].left, z.saves])
+	ok.call(z.hits > 20 and z.ts[1].left < 60, "Sandburg-Schlacht: Ohne Schirm steht noch zu viel (%d %%)" % z.ts[1].left)
+	print("Sandburg-Schlacht: %d-mal abgewehrt, nichts kam durch. Ohne Schirm stehen am Ende %d %%" % [z.saves, z.ts[1].left])
 
 ## Strandball: Ein Schmetterball geht von überall über das Netz und landet im Feld, und eine Partie dauert nie ewig
 static func strand(ok: Callable) -> void:

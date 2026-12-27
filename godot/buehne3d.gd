@@ -216,7 +216,7 @@ func foot() -> float:
 	if tasten.list.is_empty() and not pad.auto:
 		return 0.03
 	var v := size()
-	return (v.y - tasten.rect(0).position.y + 14) / v.y if tasten.list.size() and upright() else 0.2 if upright() else 0.05
+	return (v.y - tasten.rect(0).position.y + 14) / v.y if tasten.list.size() and (upright() or tasten.list.size() > 3) else 0.2 if upright() else 0.05
 
 func _look() -> void:
 	shake = maxf(0.0, shake - get_process_delta_time() * 0.9)

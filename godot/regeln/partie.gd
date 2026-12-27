@@ -13,11 +13,12 @@ const START_CONFETTI := 10
 const MAX_ITEMS := 6
 ## Angebot im Souvenirladen: jedes Teil höchstens einmal pro Besuch
 const SHOP: Array[Dictionary] = [
-	{item = "mini", price = 10}, {item = "double", price = 15}, {item = "whoopee", price = 8},
+	{item = "mini", price = 10}, {item = "big", price = 10}, {item = "double", price = 15}, {item = "whoopee", price = 8},
 	{item = "gum", price = 6}, {item = "itch", price = 8}, {item = "umbrella", price = 8}]
 const ITEMS := {
 	double = {name = "Doppelwürfel", text = "Würfle mit zwei Würfeln (2–12)."},
 	mini = {name = "Mini-Würfel", text = "Würfle nur 1–3, perfekt zum Zielen."},
+	big = {name = "Großer Würfel", text = "Würfle nur 4–6, damit kommst du sicher voran."},
 	magnet = {name = "Konfetti-Magnet", text = "Klaut dem reichsten Gegner 5 Konfetti."},
 	whoopee = {name = "Pupskissen", text = "Leg es heimlich auf dein Feld. Wer darauf landet, zahlt dir 10 Konfetti."},
 	gum = {name = "Kaugummi", text = "Leg ihn heimlich auf dein Feld. Wer darüber läuft, bleibt kleben."},
@@ -26,7 +27,7 @@ const ITEMS := {
 	gift = {name = "Päckchen", text = "Was da wohl drin ist?"},
 }
 ## Was auf einem Item-Feld liegen kann
-const FINDS := ["double", "mini", "magnet", "whoopee", "gum", "itch", "umbrella"]
+const FINDS := ["double", "mini", "big", "magnet", "whoopee", "gum", "itch", "umbrella"]
 ## Souvenirs sind geheim: Die anderen sehen nur ein Päckchen
 const SECRET := ["whoopee", "gum", "itch", "umbrella"]
 const WHOOPEE_FINE := 10
@@ -688,7 +689,7 @@ func _start_turn() -> void:
 ## Zug von vorn: Mit Juckpulver im Fell zählt der Würfel nur bis 3
 func _turn_phase() -> Dictionary:
 	var pid: String = s.order[s.turnIdx]
-	return {k = "turn", pid = pid, usedItem = false, dice = 1, max = 3 if s.players[pid].get("itch", false) else 6}
+	return {k = "turn", pid = pid, usedItem = false, dice = 1, min = 1, max = 3 if s.players[pid].get("itch", false) else 6}
 
 func _use_item(item: String, target: String) -> void:
 	var ph: Dictionary = s.phase
@@ -711,6 +712,15 @@ func _use_item(item: String, target: String) -> void:
 		"mini":
 			ph.max = 3
 			_fx("item", p.id, 0, "Mini-Würfel!")
+		"big":
+			# Gegen Juckpulver hebt es sich auf: ein ganz gewöhnlicher Wurf
+			if p.get("itch", false):
+				p.itch = false
+				_fx("item", p.id, 0, "Großer Würfel gegen Juckpulver: 1 bis 6!")
+			else:
+				ph.min = 4
+				_fx("item", p.id, 0, "Großer Würfel!")
+			ph.max = 6
 		"whoopee", "gum":
 			# Fallen liegen heimlich: keine Meldung an die anderen
 			_traps()[p.pos] = {kind = item, by = p.id}
@@ -788,11 +798,11 @@ func _do_roll(power := 0.4) -> void:
 	if ph.k != "turn":
 		return
 	s.players[ph.pid].itch = false
-	_set_phase({k = "roll", pid = ph.pid, value = null, dice = ph.dice, max = ph.max, power = clampf(power, 0.0, 1.0)})
+	_set_phase({k = "roll", pid = ph.pid, value = null, dice = ph.dice, min = ph.min, max = ph.max, power = clampf(power, 0.0, 1.0)})
 	_after(T.roll_spin, func() -> void:
 		var v := 0
 		for i: int in ph.dice:
-			v += rng.whole(1, ph.max)
+			v += rng.whole(ph.min, ph.max)
 		# Zwei Würfel zeigen die Summe so verteilt wie auf dem Brett
 		for f: int in split(v, ph.dice):
 			_note("steps", str(f), ph.pid, f)

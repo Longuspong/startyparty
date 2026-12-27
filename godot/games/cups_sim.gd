@@ -10,7 +10,10 @@ const PICK := 6.0
 const REVEAL := 2.1
 ## So lange dauert ein Tausch, je Runde
 const SWAP := [0.33, 0.26, 0.21, 0.18, 0.16]
-const QUEUE := 3
+## Tippt der Mischer schneller, werden es die Hüte auch: so schnell höchstens, je Runde
+const FAST := [0.17, 0.15, 0.135, 0.12, 0.11]
+const RUSH := 0.68
+const QUEUE := 5
 const IDLE := 0.7
 const PAIRS := [[0, 1], [1, 2], [0, 2]]
 enum {SHOWS, MIXES, PICKS, REVEALS, OVER}
@@ -124,12 +127,13 @@ func _mix(dt: float, m: int, g: int, inp: Dictionary, bots: Dictionary) -> void:
 		order[b] = x
 		# Ein Bot verliert den Hut beim Kreuzen auch mal aus den Augen, bei schnellen Hüten öfter
 		var two := [order[a], order[b]]
-		if eye in two and rng.chance(by(ids[g], 0.08, 0.045, 0.018) * pow(0.33 / d, 1.3)):
+		if eye in two and rng.chance(by(ids[g], 0.08, 0.045, 0.018) * pow(330.0 / swap[2], 1.0)):
 			eye = rng.pick(two)
 		last = swap[0]
 		swap = []
 	if swap.is_empty() and queue.size() and pt < MIX:
-		swap = [queue.pop_front(), ms, d * 1000]
+		# Je mehr Tipps schon warten, desto flotter
+		swap = [queue.pop_front(), ms, maxf(minf(d, FAST[mini(half / 2, 4)]), d * pow(RUSH, queue.size())) * 1000]
 		count += 1
 	if swap.is_empty() and pt >= MIX:
 		queue = []

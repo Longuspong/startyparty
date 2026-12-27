@@ -8,10 +8,16 @@ const LEAD := 0.9
 const CHOOSE := 8.0
 const CHANT := 1.5
 const SHOW := 2.0
+## Haben beide gewählt, geht es so viel später los
+const WAIT := 0.35
 const NAMES := ["Stein", "Schere", "Papier"]
 var men: Array = []
 ## Spieler -> seine Zeichen, soweit bekannt
 var picks := {}
+## Spieler -> wann er in jeder Runde gewählt hat
+var when := {}
+## Bots: wie lange sie in jeder Runde überlegen
+var think := {}
 var mine := -1
 var cur := -1
 var locked := -1
@@ -21,10 +27,22 @@ var _at := 0.0
 var ready_ := false
 var word := ""
 
-## Wann Runde k beginnt, das Zeichen feststeht, beide zeigen und wann sie vorbei ist
-static func times(k: int) -> Array:
-	var open := LEAD + k * (CHOOSE + CHANT + SHOW)
-	return [open, open + CHOOSE, open + CHOOSE + CHANT, open + CHOOSE + CHANT + SHOW]
+## Wann Runde k beginnt, das Zeichen feststeht, beide zeigen und wann sie vorbei ist.
+## Fest steht es, sobald beide gewählt haben, spätestens nach CHOOSE Sekunden
+func times(k: int) -> Array:
+	var open := LEAD
+	for i in k:
+		open = _lock(i, open) + CHANT + SHOW
+	var shut := _lock(k, open)
+	return [open, shut, shut + CHANT, shut + CHANT + SHOW, open + CHOOSE]
+
+func _lock(k: int, open: float) -> float:
+	var last := open - WAIT
+	for id: int in when:
+		if when[id].size() <= k:
+			return open + CHOOSE
+		last = maxf(last, when[id][k])
+	return minf(open + CHOOSE, last + WAIT)
 
 static func beats(a: int, b: int) -> bool:
 	return a >= 0 and b >= 0 and (b - a + 3) % 3 == 1
@@ -49,6 +67,10 @@ static func trace(_d: String, sd: int, id: String) -> Dictionary:
 	return {score = 0.0, fin = 0.0, steps = range(ROUNDS).map(func(k: int) -> Array: return [k, plan(sd, id)[k]])}
 func bot(id: int) -> Dictionary:
 	picks[id] = plan(Net.game_seed, str(id))
+	# So lange überlegt er in jeder Runde
+	var rng := sim_rng(Net.game_seed, "wann%d" % id)
+	when[id] = []
+	think[id] = range(ROUNDS).map(func(_k: int) -> float: return 0.8 + rng.next() * 1.8)
 	return {score = 0.0, fin = INF, steps = []}
 
 ## Was ein Spieler über dem Kopf hat: erst eine Kiste, in der noch alles stecken kann, dann Stein, Schere oder Papier
@@ -159,6 +181,8 @@ func scene() -> void:
 		men.append({id = id, f = f, side = side, ding = d, word = l})
 		if not picks.has(id):
 			picks[id] = []
+		if not when.has(id):
+			when[id] = []
 	if plays:
 		main.tasten.setup([{label = "Stein", icon = "b_stein.svg", look = "white"}, {label = "Schere", icon = "b_schere.svg", look = "white"}, {label = "Papier", icon = "b_papier.svg", look = "white"}])
 		main.tasten.pressed.connect(choose)
@@ -167,12 +191,28 @@ func look(snap: bool) -> void:
 	main.aim(Vector3(0, 2.3, 0), 9, 0, [Vector3(-2.2, 0, 0), Vector3(2.2, 0, 0), Vector3(0, 5.2, -1), Vector3(0, -0.2, 0.8)], 0.16 if main.upright() else 0.26, main.foot() if main.upright() else 0.05, snap)
 
 func choose(s: int) -> void:
-	# Die Tasten gehen kurz vor dem Rundenstart an. Bis der Balken leer ist, darf man wechseln
-	if cur < 0 or locked >= cur or ready_ or clock() >= times(cur)[1]:
+	# Die Tasten gehen kurz vor dem Rundenstart an. Wer tippt, hat gewählt
+	if cur < 0 or locked >= cur or ready_ or clock() >= times(cur)[4]:
 		return
 	mine = s
 	Sfx.play("tap")
+	_give(clock())
+
+## Mein Zeichen geht an alle. Zu sehen ist es erst, wenn beide zeigen
+func _give(t: float) -> void:
+	locked = cur
+	_got(me, cur, mine, t)
+	Net.tell("pick", [cur, mine, t])
 	_buttons()
+
+func _got(id: int, k: int, s: int, t: float) -> void:
+	while picks[id].size() < k:
+		picks[id].append(-1)
+		when[id].append(INF)
+	if picks[id].size() == k:
+		picks[id].append(s)
+		when[id].append(t)
+
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.pressed and e.physical_keycode in [KEY_1, KEY_2, KEY_3]:
 		choose(e.physical_keycode - KEY_1)
@@ -187,10 +227,7 @@ func _buttons() -> void:
 func heard(id: int, what: String, d: Array) -> void:
 	super(id, what, d)
 	if what == "pick" and picks.has(id):
-		while picks[id].size() < d[0]:
-			picks[id].append(-1)
-		if picks[id].size() == d[0]:
-			picks[id].append(d[1])
+		_got(id, d[0], d[1], d[2])
 
 ## Zeichen in Runde k, oder null = (noch) unbekannt. Erst wenn beide zeigen, sonst verrät der Punktestand den Sieger
 func _pick(id: int, k: int) -> Variant:
@@ -228,7 +265,7 @@ func settle(_sc: Dictionary) -> Dictionary:
 	var w := _tally()
 	return {men[0].id: 2 if w[0] > w[1] else 1 if w[0] == w[1] else 0, men[1].id: 2 if w[1] > w[0] else 1 if w[0] == w[1] else 0}
 func seconds_left(t: float) -> float:
-	return clampf(times(cur)[1] - t, 0, CHOOSE) if cur >= 0 and not ready_ and t < times(cur)[1] else -1.0
+	return clampf(times(cur)[4] - t, 0, CHOOSE) if cur >= 0 and not ready_ and t < times(cur)[1] else -1.0
 
 func draw(dt: float, t: float) -> void:
 	var w := _tally()
@@ -251,7 +288,7 @@ func draw(dt: float, t: float) -> void:
 		_buttons()
 		main.say("Unentschieden" if w[0] == w[1] else "Du gewinnst %d:%d" % [w[0], w[1]] if w[0] > w[1] and plays else "%s gewinnt %d:%d" % [Net.animal(men[0 if w[0] > w[1] else 1].id)[1], maxi(w[0], w[1]), mini(w[0], w[1])], 2.5)
 	if t > 0:
-		main.info(word, clampf((times(cur)[1] - t) / CHOOSE, 0, 1) if cur >= 0 and not ready_ and t < times(cur)[1] else -1.0)
+		main.info(word, clampf((times(cur)[4] - t) / CHOOSE, 0, 1) if cur >= 0 and not ready_ and t < times(cur)[1] else -1.0)
 	for m: Dictionary in men:
 		m.f.position.y = breathe(m.f, dt)
 	_stage_(t)
@@ -390,20 +427,25 @@ func _once(e: float, from: float, no := 0) -> bool:
 	return true
 
 func _round(t: float) -> void:
+	for id: int in think:
+		if when[id].size() == cur and t >= times(cur)[0] + think[id][cur]:
+			when[id].append(times(cur)[0] + think[id][cur])
 	var q := times(cur)
 	if t < q[1]:
-		word = "Runde %d  ·  Wähle dein Zeichen!" % (cur + 1) if plays else "Runde %d" % (cur + 1)
+		word = "Runde %d" % (cur + 1) if not plays else "Runde %d  ·  %s" % [cur + 1, "Wähle dein Zeichen!" if locked < cur else "%s überlegt noch …" % Net.animal(men[1].id)[1]]
+		for m: Dictionary in men:
+			if when[m.id].size() > cur and m.word.text == "":
+				m.word.text = "fertig!"
+				m.word.modulate = Color.WHITE
+				m.f.set_meta("joy", 0.5)
 	elif t < q[2]:
 		var k := int((t - q[1]) / (CHANT / 3))
 		word = ["Schnick …", "Schnack …", "Schnuck!"][clampi(k, 0, 2)]
 		if turned_(k):
 			Sfx.play("count")
-	if plays and locked < cur and t >= q[1]:
-		# Zeichen steht fest, jetzt erst erfahren es die anderen
-		locked = cur
-		picks[me].append(mine)
-		Net.tell("pick", [cur, mine])
-		_buttons()
+	if plays and locked < cur and t >= q[4]:
+		mine = -1
+		_give(q[4])
 	if t < q[2]:
 		return
 	var a: Variant = _pick(men[0].id, cur)

@@ -11,7 +11,8 @@ const GOLD := Color("ff9f1c")
 ## So viele Punkte zeigen den Flug voraus
 const AHEAD := 14
 const START_X := [0.0, -2.1, 2.1, -4.0]
-const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Gerade hochziehen, mitten hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: ganz gerade hindurch!" }
+const HINTS := { frei = "Wirf die Scheibe in den Korb!", baum = "Bäume im Weg: im Bogen außen herum!", schneise = "Gerade hochziehen, mitten hindurch!", aussen = "Nur eine Seite ist frei!", versteckt = "Gut versteckt: im weiten Bogen dahinter!", nadel = "Nadelöhr: ganz gerade hindurch!",
+	schafe = "Schafe unterwegs: Warte auf die Lücke!", ballen = "Strohballen im Weg: im Bogen vorbei!", karussell = "Triff zwischen den Ballons hindurch!", wald = "Such dir einen Weg durch den Wald!" }
 
 var lanes: Array = []
 var stage: Array = []
@@ -168,11 +169,50 @@ func _lane(k: int, leaf: ShaderMaterial, rng: RandomNumberGenerator) -> Dictiona
 	g.add_child(num)
 	Kit.add(root, Kit.cyl(0.95, 1.0, 0.08, 40), Kit.mat(Color("f7f1e6"), 0.6), Vector3(0, 0.04, DiscSim.Z0 + 0.5))
 	var trees: Array[Node3D] = []
-	var mesh := [Kit.tree(rng), Kit.tree(rng)]
+	var mesh := [Kit.tree(rng), Kit.tree(rng)] if L.trees.size() else []
 	for i in L.trees.size():
+		if L.kind == "ballen":
+			trees.append(_bale().node(root, L.trees[i][0], 0, L.trees[i][1]))
+			trees[-1].rotation.y = i * 1.3
+			continue
 		var t := Kit.add(root, mesh[i % 2], leaf, Vector3(L.trees[i][0], 0, L.trees[i][1]), Vector3(0, i * 1.7, 0), Vector3.ONE * 1.22)
 		trees.append(t)
-	return { root = root, g = g, chains = chains, trees = trees, shake = 0.0, spot = spot }
+	var movers: Array[Node3D] = []
+	for i in L.movers.size():
+		movers.append((_sheep() if L.kind == "schafe" else _balloons(i)).node(root))
+	return { root = root, g = g, chains = chains, trees = trees, movers = movers, shake = 0.0, spot = spot }
+
+## Zwei Strohballen übereinander
+static func _bale() -> Bau:
+	var b := Bau.new()
+	for y: float in [0.45, 1.25]:
+		var r := 0.62 if y < 1 else 0.54
+		b.m(Bau.cyl(r, r, 0.8, 22), "e9bd55", 0, y, 0, {lit = 0.1}).m(Bau.cyl(r * 0.8, r * 0.8, 0.02, 20), "f7dc8c", 0, y + 0.41, 0, {lit = 0.15}).m(Bau.cyl(r * 0.45, r * 0.45, 0.03, 16), "d9a441", 0, y + 0.415, 0)
+		for k: float in [-0.2, 0.2]:
+			b.m(Bau.torus(r, 0.025, 6, 24), "b5792f", 0, y + k, 0, {rx = PI / 2})
+	return b
+
+## Schaut nach +z
+static func _sheep() -> Bau:
+	var b := Bau.new().m(Bau.ball(0.6, 16), "fffaf0", 0, 0.88, 0, {sx = 0.85, sy = 0.8, sz = 1.1, lit = 0.15})
+	for i in 9:
+		var a := i * TAU / 9
+		b.m(Bau.ball(0.25, 10), "ffffff", sin(a) * 0.42, 1.05 + 0.1 * cos(i * 2.1), cos(a) * 0.52, {lit = 0.15})
+	for q: Array in [[-0.25, 0.32], [0.25, 0.32], [-0.25, -0.32], [0.25, -0.32]]:
+		b.m(Bau.cyl(0.07, 0.07, 0.5, 8), "4b4458", q[0], 0.25, q[1])
+	b.m(Bau.ball(0.27, 14), "4b4458", 0, 1.2, 0.78, {sy = 1.1}).m(Bau.ball(0.2, 10), "ffffff", 0, 1.46, 0.66, {lit = 0.15})
+	for k: float in [-1, 1]:
+		b.m(Bau.ball(0.12, 8), "4b4458", k * 0.3, 1.28, 0.7, {sy = 0.55, sx = 1.4}).m(Bau.ball(0.06, 8), "ffffff", k * 0.12, 1.27, 1.0, {lit = 0.4}).m(Bau.ball(0.03, 6), "1d1b26", k * 0.12, 1.27, 1.055)
+	return b
+
+## Drei Luftballons an einem Gewicht
+static func _balloons(i: int) -> Bau:
+	var b := Bau.new().m(Bau.rbox(0.3, 0.2, 0.3, 0.05), "5d566b", 0, 0.1, 0)
+	for k in 3:
+		var a := k * TAU / 3 + 0.4
+		var c: Color = Bau.CONF[(i * 2 + k) % 6]
+		b.m(Bau.ball(0.36, 16), c, sin(a) * 0.3, 1.35 + k * 0.16, cos(a) * 0.3, {sy = 1.15, lit = 0.25}).m(Bau.cyl(0.015, 0.015, 0.9, 5), "ffffff", sin(a) * 0.14, 0.6, cos(a) * 0.14, {rx = cos(a) * 0.2, rz = -sin(a) * 0.2})
+	return b
 
 func _disc(c: Color) -> Node3D:
 	var g := Node3D.new()
@@ -250,7 +290,7 @@ func _throw() -> void:
 	trail = { path = f.path, from = now, sec = f.sec, c = LOOK[1 if w.s else 0], lane = landed }
 
 func launch(id: int, t: float, lane: int, w: Dictionary, from := Vector3.INF) -> Dictionary:
-	var f := DiscSim.fly(lanes[lane], w)
+	var f := DiscSim.fly(lanes[lane], w, t)
 	var p: Dictionary = people[id]
 	if from == Vector3.INF:
 		from = Vector3(p.x, HIGH, DiscSim.Z0)
@@ -326,6 +366,21 @@ func frame(dt: float, t: float) -> void:
 			var q: float = maxf(0, tr.get_meta("shake", 0.0) - dt)
 			tr.set_meta("shake", q)
 			tr.rotation.z = sin(time * 34) * 0.09 * q
+		for i in s.movers.size():
+			var m: Array = lanes[k].movers[i]
+			var o: Node3D = s.movers[i]
+			var a := DiscSim.spot(m, maxf(0, t))
+			var b := DiscSim.spot(m, maxf(0, t) + 0.1)
+			var hop: float = maxf(0, o.get_meta("shake", 0.0) - dt)
+			o.set_meta("shake", hop)
+			o.position = Vector3(a[0], sin(hop / 0.6 * PI) * 0.8, a[1])
+			if lanes[k].kind == "schafe":
+				o.position.y += absf(sin(time * 7 + i)) * 0.08
+				# An den Enden dreht es sich gemütlich um
+				o.rotation.y = lerp_angle(o.rotation.y, atan2(b[0] - a[0], b[1] - a[1]), minf(1, dt * 5))
+				o.rotation.z = sin(time * 7 + i) * 0.05
+			else:
+				o.rotation = Vector3(sin(time * 2 + i) * 0.05, time * 0.6, sin(time * 34) * 0.12 * hop)
 	for id: int in figs:
 		var f: Node3D = figs[id]
 		var p: Dictionary = people[id]
@@ -450,7 +505,14 @@ func _flights(dt: float, t: float) -> void:
 				Net.tell("won", [q.id, t])
 		else:
 			q.v = Vector3(e[0] - e0[0], 0, e[1] - e0[1]) * (0.4 if not f.tree else -1.6)
-			if f.tree and near:
+			if f.by >= 0 and near:
+				var sheep: bool = lanes[q.lane].kind == "schafe"
+				stage[q.lane].movers[f.by].set_meta("shake", 0.6)
+				burst(Vector3(e[0], 1.3, e[1] + z), [Color.WHITE, Color("ffe9c9")] if sheep else [Color("ffd166"), Color("ef476f"), Color("3a86ff")], 14, 2.6, 0.14, 4.0, 80.0, 1.3)
+				Sfx.play("bonk" if sheep else "bump", 0.9 if q.id == me else 0.3)
+				if q.id == me:
+					pop(Vector3(e[0], 2.4, e[1] + z), "Mäh!" if sheep else "Boing!", Color.WHITE, 0.011)
+			elif f.tree and near:
 				var best := 0
 				for i in lanes[q.lane].trees.size():
 					var a: Array = lanes[q.lane].trees[i]
@@ -458,7 +520,8 @@ func _flights(dt: float, t: float) -> void:
 					if Vector2(a[0] - e[0], a[1] - e[1]).length() < Vector2(b[0] - e[0], b[1] - e[1]).length():
 						best = i
 				stage[q.lane].trees[best].set_meta("shake", 0.6)
-				burst(Vector3(e[0], 1.3, e[1] + z), [Color("4fb35f"), Color("7fd07a")], 14, 2.6, 0.14, 4.0, 80.0, 1.3)
+				var straw: bool = lanes[q.lane].kind == "ballen"
+				burst(Vector3(e[0], 1.3, e[1] + z), [Color("e9bd55"), Color("f7dc8c")] if straw else [Color("4fb35f"), Color("7fd07a")], 14, 2.6, 0.14, 4.0, 80.0, 1.3)
 				Sfx.play("grass", 0.9 if q.id == me else 0.3, 0.8)
 			elif q.id == me:
 				Sfx.play("grass", 0.6)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://drdpd11gluuua"
-path="res://.godot/imported/game_lift.webp-fef4949922c1f6e32482e596886bc534.ctex"
+uid="uid://b6tnn3owi53u5"
+path="res://.godot/imported/game_skewer.webp-ac7c3e41d8c0ba566af3c9c11c0b7a65.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/bild/game_lift.webp"
-dest_files=["res://.godot/imported/game_lift.webp-fef4949922c1f6e32482e596886bc534.ctex"]
+source_file="res://art/bild/game_skewer.webp"
+dest_files=["res://.godot/imported/game_skewer.webp-ac7c3e41d8c0ba566af3c9c11c0b7a65.ctex"]
 
 [params]
 

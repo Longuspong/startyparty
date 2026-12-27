@@ -25,8 +25,8 @@ const STAR := 5
 const STAR_PAUSE := 5.0
 const BACK := 1.7
 const SAFE := 1.6
-const HEADS := 0.95
-const EVEN := 1.0
+## So viel weiter auseinander zählt es noch als Kopf gegen Kopf
+const HEADS := 0.12
 ## Der Kopf ist etwas dicker als der Körper
 const HEAD := 1.2
 ## So tief dürfen sich Kopf und fremder Körper überlappen, bevor es zählt
@@ -255,9 +255,6 @@ func _glide(k: int, dash: bool, dt: float) -> void:
 			if i == 0:
 				star_at = t + STAR_PAUSE
 
-static func _into(a: Dictionary, b: Dictionary) -> bool:
-	return (b.x - a.x) * sin(a.h) + (b.z - a.z) * cos(a.h) > 0.25 * hyp(b.x - a.x, b.z - a.z)
-
 func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 	if t * 1000 >= duration:
 		return
@@ -278,28 +275,24 @@ func step(dt: float, inp: Dictionary, bots: Dictionary) -> void:
 			if hyp(i[0], i[1]) > DEAD:
 				w.want = atan2(i[0], -i[1])
 			_glide(k, i[2], dt)
-	# Fahren zwei Köpfe aufeinander zu, trifft es den Kürzeren
+	var into := []
+	for k in worms.size():
+		into.append(_touch(k, worms[k].x, worms[k].z, 0) if _solid(worms[k]) else -1)
+	# Stoßen zwei Köpfe zusammen oder treffen sich beide zugleich, platzt nur der Kürzere. Beide platzen nur, wenn sie gleich lang sind
 	var hit := []
 	for k in worms.size():
-		var w: Dictionary = worms[k]
-		if not _solid(w):
-			continue
-		var j := _touch(k, w.x, w.z, 0)
+		var j: int = into[k]
 		if j < 0:
 			continue
+		var w: Dictionary = worms[k]
 		var o: Dictionary = worms[j]
-		var mine := true
-		var other := false
-		if hyp(o.x - w.x, o.z - w.z) < HEADS:
-			mine = _into(w, o)
-			other = _into(o, w)
-			if mine == other:
-				mine = w.len < o.len + EVEN
-				other = o.len < w.len + EVEN
-		if mine:
+		if into[j] == k or hyp(o.x - w.x, o.z - w.z) < (thick(w.len) + thick(o.len)) * HEAD - SLACK + HEADS:
+			if r(w.len, 10) <= r(o.len, 10):
+				hit.append([k, j])
+			if r(o.len, 10) <= r(w.len, 10):
+				hit.append([j, k])
+		else:
 			hit.append([k, j])
-		if other:
-			hit.append([j, k])
 	for q: Array in hit:
 		if _solid(worms[q[0]]):
 			_burst(q[0], q[1])
