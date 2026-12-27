@@ -680,7 +680,7 @@ const TITEL := {
 	"cookie": {at = 2.0, cut = [0.12, 0.09, 0.84]}, "cross": {at = 2.0, cut = [0.22, 0.3, 0.58]}, "cups": {at = 2.0, cut = [0.12, 0.17, 0.78]},
 	"curling": {at = 18.0, cut = [0.24, 0.02, 0.54]}, "decoy": {at = 5.0, cut = [0.02, 0.02, 0.96]}, "dig": {at = 6.0, cut = [0.1, 0.1, 0.82], signs = true},
 	"disc": {at = 2.0, cut = [0.15, 0.16, 0.7]}, "disco": {at = 25.0, cut = [0.5, 0.2, 0.46]}, "flap": {at = 4.0, cut = [0.08, 0.14, 0.62]}, "foam": {at = 1.5, cut = [0.1, 0.13, 0.82]},
-	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 5.0, cut = [0.14, 0.17, 0.75]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
+	"frost": {at = 5.0, cut = [0.1, 0.05, 0.8]}, "golf": {at = 2.72, sd = 4712, cut = [0.2, 0.09, 0.6]}, "hockey": {at = 1.5, cut = [0.09, 0.04, 0.83]},
 	"sand": {at = 6.0, cut = [0.02, 0.21, 0.54]}, "skewer": {at = 10.0, cut = [0.0, 0.33, 0.5]}, "ice": {at = 9.0, cut = [0.17, 0.12, 0.68]}, "lamp": {at = 1.5, cut = [0.12, 0.27, 0.65]},
 	"memory": {at = 24.0, cut = [0.04, 0.08, 0.92]}, "mole": {at = 9.0, cut = [0.12, 0.02, 0.82]}, "paint": {at = 12.0, cut = [0.14, 0.1, 0.74]},
 	"pass": {at = 9.0, cut = [0.16, 0.13, 0.72]}, "pillow": {at = 5.0, cut = [0.02, 0.01, 0.96]}, "pinball": {at = 9.0, cut = [0.2, 0.28, 0.6]},
@@ -769,6 +769,15 @@ func _pose(which: String, g: Game, t: float) -> void:
 			for p: Dictionary in g.people.values():
 				p.lane = 1
 				p.at = 1.0
+		"golf":
+			# Mitten im Sprung über den Teich
+			if g.h == 0:
+				g.h = 2
+				g.ball = g.holes[2].put(g.holes[2].d.tee)
+			elif t > 2 and g.s == 0:
+				g.ball.vz = -0.82 * Bahnen.V_MAX
+				g.sim_t = t
+				g.s = 1
 		"rps":
 			g.choose(1)
 			for m: Dictionary in g.men:

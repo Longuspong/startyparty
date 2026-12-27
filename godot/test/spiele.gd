@@ -147,6 +147,41 @@ static func schlange(ok: Callable) -> void:
 			ok.call(out == [much[0] <= much[1], much[1] <= much[0]], "Nimmersatt: Kopf an Kopf mit %s aus Winkel %.1f platzten %s" % [much, h, out])
 	print("Nimmersatt: %d-mal geplatzt, immer mit sichtbarer Berührung. Kopf an Kopf platzt nur der Kürzere" % bursts)
 
+## Minigolf mit Ebenen: Jeder Schlag kommt zur Ruhe, und zwar auf der Bahn und nie in einer Kante. Bergauf geht es nur über die Rampe,
+## und über die Schanze kommt man trocken ans andere Ufer
+static func golf(ok: Callable) -> void:
+	var rng := Rng.new(9)
+	var shots := 0
+	for d: Dictionary in Bahnen.HIGH:
+		var h := Bahnen.Hole.new(d)
+		var b := h.put(d.tee)
+		for n in 90:
+			var from := [b.x, b.z]
+			var ang := rng.next() * TAU
+			var pw := 0.3 + rng.next() * 0.7
+			b.vx = cos(ang) * pw * Bahnen.V_MAX
+			b.vz = sin(ang) * pw * Bahnen.V_MAX
+			var ev := Bahnen.NIX
+			var k := 0
+			while b.rolls() and k < 1200 and ev != Bahnen.DRIN and ev != Bahnen.WASSER:
+				k += 1
+				ev = h.roll(b, 1 / 60.0, k / 60.0)
+				ok.call(b.y >= h.level(b.x, b.z) - 0.02 or ev == Bahnen.WASSER, "Minigolf, %s: Ball steckt im Boden (%.2f, %.2f)" % [d.name, b.x, b.z])
+			shots += 1
+			ok.call(k < 1200, "Minigolf, %s: Ball rollt ewig" % d.name)
+			ok.call(h.inside(b.x, b.z), "Minigolf, %s: Ball neben der Bahn" % d.name)
+			if ev == Bahnen.DRIN or n % 6 == 5:
+				b = h.put(d.tee)
+			elif ev == Bahnen.WASSER:
+				b = h.put(from)
+	var jump := Bahnen.Hole.new(Bahnen.HIGH[1])
+	var wet := jump.imagine(jump.d.tee[0], jump.d.tee[1], -PI / 2, 0.6, 0)
+	var dry := jump.imagine(jump.d.tee[0], jump.d.tee[1], -PI / 2, 0.8, 0)
+	ok.call(wet[0] == Bahnen.WASSER and dry[0] != Bahnen.WASSER and dry[1].z < -1.5, "Minigolf: Die Schanze trägt nicht, wie sie soll (%s, %s)" % [wet[0], dry[0]])
+	var step := Bahnen.Hole.new(Bahnen.HIGH[0])
+	ok.call(step.imagine(-1.1, 4.0, -PI / 2, 0.6, 0)[1].y > 0.2 and step.imagine(1.2, 1.2, -PI / 2, 1.0, 0)[1].y == 0.0, "Minigolf: Auf die Terrasse geht es nur über die Rampe")
+	print("Minigolf: %d Schläge auf Bahnen mit Ebenen, alle ordentlich liegen geblieben" % shots)
+
 ## Rollschuh-Disco: Podeste bleiben ihrem Besitzer, jeder Riss hat eine sichtbare Linie getroffen, und eingerahmt ist genau,
 ## was man von außen nicht mehr erreicht. Treffen sich zwei aus einem Team, zählen beide Linien zusammen
 static func disco(ok: Callable) -> void:

@@ -44,6 +44,7 @@ func _ready() -> void:
 		SpieleTest.disco(ok)
 		SpieleTest.skewer(ok)
 		SpieleTest.sand(ok)
+		SpieleTest.golf(ok)
 	if what in ["disc", "alle"]:
 		_disc("")
 	if what in ["bretter", "alle"]:
@@ -56,6 +57,8 @@ func _ready() -> void:
 		RegelTest.replay(ok, 0, 1, "", true)
 	elif what == "neu" and a.size() > 1 and a[1] == "disc":
 		_disc("neu")
+	elif what == "neu" and a.size() > 1 and a[1] == "bots":
+		BotsTest.run(ok, "", true)
 	elif what == "neu" and a.size() > 2 and a[1] == "spiele":
 		# Nur ein Spiel: neu spiele <Spiel>
 		SpieleTest.run(ok, a[2], "res://test/spiele.json", true)
