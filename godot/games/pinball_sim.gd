@@ -14,6 +14,8 @@ const DOWN := 0.45
 const UP := -0.5
 const SPIN := 15.0
 const FALL := 8.0
+## So lange (s) bleibt ein gedrückter Arm höchstens oben: Festhalten kann die Kugel niemand
+const HOLD := 0.6
 const BUMPS := [[-1.3, -1.9, 0.52], [1.2, -2.4, 0.52], [-0.1, -0.5, 0.45]]
 const STARS := [[-2.1, -4.0], [-1.1, -4.75], [0.0, -5.05], [1.1, -4.75], [2.1, -4.0]]
 const STAR_R := 0.5
@@ -29,7 +31,7 @@ const WALLS := [[-W, TOP, -W, 7.0], [W, TOP, W, 7.0], [-W, TOP, W, TOP], [-W, -4
 var solo := 0
 var crew: Array = []
 var arms: Array = []
-var ball := {x = 0.0, z = 0.0, vx = 0.0, vz = 0.0, wait = DROP, slow = 0.0, by = -1}
+var ball := {x = 0.0, z = 0.0, vx = 0.0, vz = 0.0, wait = DROP, slow = 0.0, by = -1, at = -1, row = 0, x0 = 0.0, z0 = 0.0, near = 0.0}
 ## Je Stern: wer ihn angezündet hat (Arm), -1 = aus
 var lit: Array = [-1, -1, -1, -1, -1]
 var lost := 0
@@ -50,7 +52,7 @@ func start() -> void:
 	solo = teams[0][0]
 	crew = ids.slice(1)
 	for i in 3:
-		arms.append({a = DOWN, w = 0.0, on = false, bot = 0.0, cool = 0.0, hits = 0})
+		arms.append({a = DOWN, w = 0.0, on = false, bot = 0.0, cool = 0.0, hits = 0, up = 0.0, row = 0})
 	_launch()
 
 ## Welcher Mitspieler hat welchen Arm? Zu zweit übernimmt der Erste auch den Seitenarm
@@ -66,6 +68,11 @@ func _launch() -> void:
 	ball.vx = (1 if rng.chance(0.5) else -1) * (0.8 + rng.next() * 1.4)
 	ball.vz = 0.0
 	ball.by = -1
+	ball.at = -1
+	ball.row = 0
+	ball.near = 0.0
+	for s: Dictionary in arms:
+		s.row = 0
 
 ## Kugel an einer Strecke mit Dicke thick abprallen lassen. spin: Drehtempo eines Arms um den Anfang der Strecke
 func _wall(x1: float, z1: float, x2: float, z2: float, thick: float, rest: float, spin := 0.0) -> bool:
@@ -107,15 +114,21 @@ func _bot(i: int, dt: float) -> void:
 	var z: float = ball.z + ball.vz * ahead + 0.5 * G * ahead * ahead
 	var u: float = (x - a[0]) * a[2] / a[3]
 	var line: float = a[1] + tan(DOWN) * u * a[3]
+	# Der Seitenarm schlägt höchstens zweimal nacheinander, dann lässt er die Kugel zu den anderen hinunter
+	if i == 2 and s.row >= 2:
+		return
 	if u > 0.3 and u < 1.08 and z > line - 0.55 and z < line + 0.25 and ball.vz > -1:
 		s.cool = 0.35
 		if rng.chance(by(id, 0.8, 0.88, 0.96)):
 			s.bot = 0.2
+			s.row += 1
 
 func _sub(dt: float) -> void:
 	for s: Dictionary in arms:
-		var v: float = (SPIN if s.on else FALL) * dt
-		var d := clampf((UP if s.on else DOWN) - s.a, -v, v)
+		s.up = s.up + dt if s.on else 0.0
+		var on: bool = s.on and s.up < HOLD
+		var v: float = (SPIN if on else FALL) * dt
+		var d := clampf((UP if on else DOWN) - s.a, -v, v)
 		s.a += d
 		s.w = d / dt
 	if ball.wait > 0:
@@ -128,6 +141,11 @@ func _sub(dt: float) -> void:
 		ball.vz *= FAST / sp
 	ball.x += ball.vx * dt
 	ball.z += ball.vz * dt
+	ball.near += dt
+	if hyp(ball.x - ball.x0, ball.z - ball.z0) > 1.3:
+		ball.x0 = ball.x
+		ball.z0 = ball.z
+		ball.near = 0.0
 	for q: Array in WALLS:
 		_wall(q[0], q[1], q[2], q[3], 0.12, 0.45)
 	for i in 3:
@@ -136,6 +154,9 @@ func _sub(dt: float) -> void:
 		if _wall(a[0], a[1], a[0] + a[2] * cos(s.a) * a[3], a[1] + sin(s.a) * a[3], 0.17, 0.12, s.w * a[2]) and s.w < -2:
 			s.hits += 1
 			ball.by = i
+			ball.row = 0
+			if i < 2:
+				arms[2].row = 0
 	for i in 3:
 		var b: Array = BUMPS[i]
 		var dx: float = ball.x - b[0]
@@ -147,8 +168,20 @@ func _sub(dt: float) -> void:
 		ball.x = b[0] + dx / l * (b[2] + R)
 		ball.z = b[1] + dz / l * (b[2] + R)
 		var v := maxf(3.6, hyp(ball.vx, ball.vz) * 0.85)
-		ball.vx = dx / l * v
-		ball.vz = dz / l * v
+		# Nie zweimal genau gleich, sonst pendelt die Kugel ewig zwischen Puffer und Bande.
+		# Immer wieder derselbe Puffer oder schon lange an einer Stelle: Er schleudert sie zur Mitte hinunter
+		ball.row = ball.row + 1 if ball.at == i else 1
+		ball.at = i
+		var way := atan2(dz, dx) + rng.gauss(0, 0.12)
+		if ball.row > 3 or ball.near > 3:
+			ball.row = 0
+			ball.near = 0.0
+			way = atan2(2.0 - ball.z, -ball.x)
+			v = 5.0
+			ball.x = b[0] + cos(way) * (b[2] + R)
+			ball.z = b[1] + sin(way) * (b[2] + R)
+		ball.vx = cos(way) * v
+		ball.vz = sin(way) * v
 		bump = i + 1 + (bump / 10 + 1) * 10
 	for i in 5:
 		if lit[i] < 0 and hyp(ball.x - STARS[i][0], ball.z - STARS[i][1]) < STAR_R:

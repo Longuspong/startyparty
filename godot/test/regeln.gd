@@ -302,6 +302,57 @@ static func modes(ok: Callable) -> void:
 		ok.call(orders.size() == {4: 20, 3: 10, 2: 1}[q[0]], "Modus-Rad zu %d: nur %d Reihenfolgen" % [q[0], orders.size()])
 	print("Modus-Rad geprüft")
 
+## Pokal, Fähre und Sahnetupfer fragen erst, wenn die Figur auf dem Feld steht. So lange hüpft sie (brett/spielbrett.gd)
+static func arrive(ok: Callable) -> void:
+	var seen := {}
+	for which: String in Brett.all():
+		var b := Brett.by_id(which)
+		for from: Dictionary in b.spaces:
+			for way: int in from.next.size():
+				var to: int = from.next[way]
+				var sp: Dictionary = b.spaces[to]
+				for want: String in ["trophy"] + (["ferry"] if sp.has("ferry") else []) + (["plant"] if sp.type == "cream" else []):
+					var p := Partie.new("TEST", "tv", 7)
+					for n: String in ["h1", "h2"]:
+						p.dispatch(n, {t = "join", name = n, char = "fox" if n == "h1" else "frog"})
+					p.dispatch("", {t = "settings", patch = {total = 2, board = which}}, true)
+					p.dispatch("", {t = "start"}, true)
+					p.s.erase("trophyBack")
+					p.s.trophyAt = to if want == "trophy" else -1
+					p.s.players.h1.merge({pos = int(from.id), confetti = 99}, true)
+					p._advance_to("h1", to, 3)
+					var hops: int = (from.via[way].size() if from.has("via") and from.via.size() > way and from.via[way] != null else 0) + 1
+					var walk := 560.0 if hops == 1 else hops * Spielbrett.HOP * 1000
+					p.advance(walk)
+					ok.call(p.s.phase.k == "move" and p.s.phase.left == 2, "%s, Feld %d: Die Frage (%s) kommt, bevor die Figur da ist" % [which, to, want])
+					p.advance(200 + hops * 30)
+					ok.call(p.s.phase.k == want and p.s.phase.pid == "h1" and p.s.phase.left == 2, "%s, Feld %d: Es kommt %s statt %s" % [which, to, p.s.phase.k, want])
+					seen[want] = seen.get(want, 0) + 1
+					p.close()
+	ok.call(seen.size() == 3, "Ankommen: nicht jede Frage kam vor: %s" % seen)
+	print("Erst ankommen, dann fragen: ", seen)
+
+## Juckpulver: Die Meldung nennt, wen es trifft und wer es war (danach richtet sich die Animation), mit und ohne Regenschirm.
+## Setzt es ein Bot ein, würfelt er erst, wenn alle es gesehen haben
+static func itch(ok: Callable) -> void:
+	for shield: bool in [false, true]:
+		var p := Partie.new("TEST", "tv", 7)
+		for n: String in ["h1", "h2"]:
+			p.dispatch(n, {t = "join", name = n, char = "fox" if n == "h1" else "frog"})
+		p.dispatch("", {t = "settings", patch = {total = 2}}, true)
+		p.dispatch("", {t = "start"}, true)
+		p.s.order = ["h1", "h2"]
+		p.s.turnIdx = 0
+		p.s.players.h1.items = ["itch"]
+		p.s.players.h2.items = ["umbrella"] if shield else []
+		p._set_phase(p._turn_phase())
+		p.dispatch("h1", {t = "item", item = "itch", pid = "h2"})
+		var f: Dictionary = p.s.fx[-1]
+		ok.call(f.kind == "itch" and f.pid == "h2" and f.from == "h1" and f.get("shield", false) == shield and f.text.length() < 16, "Juckpulver: Meldung %s" % f)
+		ok.call(p.s.players.h2.get("itch", false) != shield and p.s.players.h2.items.is_empty() and p.s.phase.k == "turn" and p.s.phase.pid == "h1", "Juckpulver mit Schirm %s: danach %s" % [shield, p.s.players.h2])
+		p.close()
+	ok.call(Partie.T.itch / 1000.0 >= Spielbrett.TIN_UP + Spielbrett.TIN_FLY + Spielbrett.TIN_POUR + 1.0, "Juckpulver: Ein Bot würfelt, bevor es zu Ende gestreut ist")
+
 ## Würfel aus der Tasche: Jeder trifft genau seine Zahlen, und Juckpulver hebt sich mit dem großen Würfel auf
 static func dice(ok: Callable) -> void:
 	for q: Array in [["", false, 1, 6], ["mini", false, 1, 3], ["big", false, 4, 6], ["double", false, 2, 12], ["", true, 1, 3], ["big", true, 1, 6], ["mini", true, 1, 3]]:

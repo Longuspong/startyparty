@@ -28,6 +28,8 @@ timeout 120 $G --headless --fixed-fps 30 --path . -- demo=fanfare:x handy=fanfar
 timeout 120 $G --headless --fixed-fps 60 --path . -- demo=wisch:x handy=wisch port=99 > "$T/wisch.txt" 2>&1 &
 # Ergebnisse, Bonus-Pokal und Siegerehrung mit den längsten Texten und Namen: Nichts darf aus dem Bild ragen
 los breit breit:x port=70
+# Eine unterbrochene Partie öffnet sich aus jedem Moment wieder
+los weiter weiter:x port=100
 [ -d $B ] && { timeout 160 node test/vermittler.mjs > "$T/vermittler.txt" 2>&1 & SERVER="$SERVER $!"; sleep 1; }
 # Im WLAN: zwei Handys in einem Minispiel (Spiel und künstliche Netzqualität), und ein Fernseher mit zwei Handys durch eine ganze Partie
 for r in host join; do los lan-hockey-$r lan:$r:hockey:0 $W port=10; los lan-ice-$r lan:$r:ice:2 $W port=20; done
@@ -37,6 +39,8 @@ if [ -d $B ]; then
 	for r in host join; do los code-disc-$r lan:$r:disc:1 $C code=QRST port=40; done
 	for r in host eins; do los runde-code-$r runde:$r:konfetti:2 $C code=ABCD port=50; done
 	los absage absage:x $C port=80
+	# App mitten im Minispiel hart beendet und neu geöffnet, allein und als Gastgeber mit Code
+	for r in allein host; do (for w in weg da; do timeout 80 $G --headless --path . -- demo=wieder:x:$r:$w handy=wieder-$r $C code=WEI$([ $r = host ] && echo H || echo A) port=11$([ $r = host ] && echo 0 || echo 5) > "$T/wieder-$r-$w.txt" 2>&1; done) 2> /dev/null & done
 fi
 wait $(jobs -p | grep -vxF "$(tr ' ' '\n' <<< "$SERVER")"); kill $SERVER 2>/dev/null
 for f in "$T"/sim-*.txt "$T"/spiele-*.txt "$T"/lauf-*.txt "$T"/regeln-*.txt; do grep -q "alles gut\|FEHLER" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
@@ -46,7 +50,7 @@ for k in wlan code; do
 	[ "$n" = 1 ] && echo "Ganze Partie ($k): alle Geräte zeigen denselben Endstand" || echo "FEHLER: ganze Partie ($k), $n verschiedene Endstände"
 done
 # Jedes Programm muss bis zum Schluss gekommen sein
-for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/wisch.txt "$T"/breit.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
+for f in "$T"/partie-*.txt "$T"/runde-*.txt "$T"/lan-*.txt "$T"/code-*.txt "$T"/aktuell.txt "$T"/herum.txt "$T"/fanfare.txt "$T"/wisch.txt "$T"/breit.txt "$T"/weiter.txt "$T"/wieder-*-da.txt; do grep -q "alles gut" "$f" || echo "FEHLER: $(basename "$f" .txt) wurde nicht fertig"; done
 # Ein Skriptfehler bricht nur die eine Funktion ab, danach steht trotzdem „alles gut“ da
 for f in $(grep -l "SCRIPT ERROR" "$T"/*.txt); do echo "FEHLER: Skriptfehler in $(basename "$f" .txt)"; done
 [ -n "$LOGS" ] || rm -r "$T"

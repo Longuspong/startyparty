@@ -45,6 +45,7 @@ func _ready() -> void:
 		SpieleTest.skewer(ok)
 		SpieleTest.sand(ok)
 		SpieleTest.golf(ok)
+		SpieleTest.flipper(ok)
 	if what in ["disc", "alle"]:
 		_disc("")
 	if what in ["bretter", "alle"]:
@@ -74,6 +75,8 @@ func _ready() -> void:
 		RegelTest.dice(ok)
 		RegelTest.variety(ok)
 		RegelTest.modes(ok)
+		RegelTest.arrive(ok)
+		RegelTest.itch(ok)
 		RegelTest.replay(ok, int(a[1]) if a.size() > 1 else 0, int(a[2]) if a.size() > 2 else 1, a[3] if a.size() > 3 else "")
 	if what in ["spiele", "alle"]:
 		SpieleTest.run(ok, a[1] if a.size() > 1 else "", a[2] if a.size() > 2 else "res://test/spiele.json")

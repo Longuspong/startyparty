@@ -393,6 +393,31 @@ static func strand(ok: Callable) -> void:
 	ok.call(most < 60, "Strandball: Eine Partie dauert %.0f s" % most)
 	print("Strandball: Schmetterbälle gehen von überall übers Netz, längste Partie %.0f s" % most)
 
+## Flipper-Trio: Die Kugel pendelt nirgends lange hin und her, und niemand kann sie auf seinem Arm festhalten.
+## Mal spielen nur Bots, mal hält jemand seinen Arm die ganze Zeit gedrückt
+static func flipper(ok: Callable) -> void:
+	var most := 0.0
+	for q in 36:
+		var d: String = ["easy", "medium", "hard"][q % 3]
+		var z := PinballSim.new([[1], [2, 3, 4]], 900 + q * 17, {1: d, 2: d, 3: d, 4: d}, 60000)
+		var inp := {}
+		var bots := {1: true, 2: true, 3: true, 4: true}
+		if q % 4:
+			bots.erase(1 + q % 4)
+		for id in 4:
+			inp[id + 1] = [0.0, 0.0, true]
+		var at := Vector2()
+		var since := 0.0
+		while not z.done():
+			z.step(1 / 60.0, inp, bots)
+			var p := Vector2(z.ball.x, z.ball.z)
+			if z.ball.wait > 0 or p.distance_to(at) > 1.3:
+				at = p
+				since = z.ms / 1000
+			most = maxf(most, z.ms / 1000 - since)
+	ok.call(most < 8, "Flipper-Trio: Die Kugel bleibt %.1f s an einer Stelle" % most)
+	print("Flipper-Trio: Die Kugel bleibt höchstens %.1f s an einer Stelle" % most)
+
 ## Dieselben Eingaben noch einmal spielen und festhalten, was herauskommt
 static func _record(g: Dictionary, sim: Rt, inp: Dictionary, bots: Dictionary) -> void:
 	var keep := func() -> Array:

@@ -20,6 +20,7 @@ const TOP_EL := 1.5
 const FOV := 40.0
 ## Nach so vielen Sekunden ohne Berührung kehrt die freie Kamera zum Spiel zurück
 const FREE_BACK := 4.0
+const POWDER: Array[Color] = [Color("ef3b5d"), Color("1fa35b"), Color("ffd84d")]
 const WALK := ["move", "branch", "trophy", "shop", "bee", "ferry", "plant"]
 
 class Tok:
@@ -44,6 +45,8 @@ class Tok:
 	var space := 0
 	var at_shop := false
 	var look: Variant = null
+	## Hat Juckpulver im Fell, bis zum nächsten Wurf
+	var itch := false
 
 var welt: Welt
 var cam: Camera3D
@@ -93,6 +96,8 @@ var _loot_done := ""
 var _ev := {}
 var _ev_key := ""
 var _gift_hold: Variant = null
+## Juckpulver unterwegs: from, to, start, tin (Streudose), umbrella
+var _itch := {}
 # Kamera
 var _look := Vector3()
 var _az := 0.0
@@ -256,6 +261,9 @@ func update(s: Dictionary, me_: String) -> void:
 		else:
 			_tro = {mode = "collect", from = _trophy.position, via = toks[who].obj.position if toks.has(who) else to, start = t, dur = 2.4}
 		_tro_to = to
+	# Wer würfelt, hat die Kamera wieder für sich
+	if _itch.size() and (ph.k != "turn" or ph.get("shake", false)):
+		_itch.see = false
 	_tro_shake = ph.k == "event" and ph.get("kind", "") == "trophy" and ph.get("stage", "") == "announce"
 	_update_bee(ph)
 	_update_ferry(ph, t)
@@ -309,6 +317,7 @@ func _update_tokens(s: Dictionary, ph: Dictionary, t: float) -> void:
 				goal = _stand(stall)
 			elif lineup.has(id):
 				goal = lineup[id]
+			_token(id, s).itch = s.players[id].get("itch", false)
 			_move(_token(id, s), id, goal, at, here, stall, walking and ph.pid == id, ph, t)
 	# Hielt ein Ereignis jemanden fest, ohne dass er das Feld wechselt: sanft absetzen
 	if _ev.size() and _ev.result > 0 and _ev.kind != "cannon":
@@ -786,7 +795,7 @@ func frame(dt: float) -> void:
 			act.body.scale *= Vector3(1 + (1 - q) * 0.6, q, 1 + (1 - q) * 0.6)
 		if dice.close():
 			act.obj.position.y = act.to.y
-		act.body.rotation.z = sin(t * 32) * 0.07 * dice.wiggle
+		act.body.rotation.z += sin(t * 32) * 0.07 * dice.wiggle
 	_anim_order(t, dt)
 	for at: int in _traps:
 		_traps[at].mark.position.y = 1.0 + sin(time * 3) * 0.07
@@ -803,12 +812,15 @@ func frame(dt: float) -> void:
 	_anim_ferries(t)
 	_anim_keeper()
 	var loot: Variant = _anim_cherries(t, dt)
+	var powder: Variant = _anim_itch(t, dt)
 	# Wohin schauen alle?
 	var see: Variant = null
 	if _order.size():
 		see = spot(b.start)
 	elif _tro_shake or _tro.get("mode", "") in ["fly", "grow"]:
 		see = _trophy.position
+	elif powder != null:
+		see = powder
 	elif _ev.get("kind", "") == "donate" and _ev.has("gift") and _ev.thing.visible:
 		see = _ev.thing.position
 	elif _gift_hold != null:
@@ -819,11 +831,14 @@ func frame(dt: float) -> void:
 		see = loot
 	_camera(dt, act, see, t)
 	welt.fields(_size_k, _az)
+	signs.quiet = powder != null
 	signs.frame(dt)
 
 func _anim_token(k: Tok, id: String, t: float, dt: float) -> void:
 	var held: Variant = k.hold.call(t) if k.hold.is_valid() else null
 	var sc := 0.85 * _size_k
+	var itch := _itches(k, id, t)
+	k.body.rotation.z = sin(t * 36) * 0.2 * itch
 	if held == null and k.t >= 1 and k.queue.size():
 		k.from = k.to
 		k.to = k.queue.pop_front()
@@ -868,7 +883,9 @@ func _anim_token(k: Tok, id: String, t: float, dt: float) -> void:
 	else:
 		# Zwischen den Hüpfern wartet man nicht still, sondern wippt
 		var bob := absf(sin(time * 6)) * 0.08 if k.hopping else absf(sin(time * 4)) * 0.12 if id == _active else 0.0
-		k.obj.position = Vector3(k.to.x, k.to.y + bob, k.to.z)
+		k.obj.position = Vector3(k.to.x, k.to.y + maxf(bob, absf(sin(t * 12)) * 0.22 * itch), k.to.z)
+		if itch > 0 and randf() < dt * 14 * itch:
+			fx.burst(k.obj.position + Vector3(0, 1.0, 0), [POWDER[randi() % 3]], 1, 1.6, 6, 0.8)
 		var breath := sin(time * 2.4 + k.space) * 0.015
 		k.body.scale = Vector3(1 - breath, 1 + breath, 1 - breath) * sc
 		k.body.rotation.x = 0
@@ -884,6 +901,87 @@ func _anim_token(k: Tok, id: String, t: float, dt: float) -> void:
 	elif to_cam:
 		want = atan2(cam.position.x - k.obj.position.x, cam.position.z - k.obj.position.z)
 	k.obj.rotation.y = turn_to(k.obj.rotation.y, want, dt * (4 if to_cam else 10))
+
+# ---------- Juckpulver ----------
+
+const TIN_UP := 0.3
+const TIN_FLY := 0.9
+const TIN_POUR := 1.2
+
+## Die Streudose fliegt von from zu to und streut dort. Mit Regenschirm (shield) prallt alles ab
+func itch(from: String, to: String, text: String, shield: bool) -> void:
+	if not toks.has(from) or not toks.has(to):
+		return
+	_end_itch()
+	_itch = {from = from, to = to, start = now(), text = text, tin = _picture("item_itch"), umbrella = _picture("item_umbrella") if shield else null, see = true, shaken = 0, hit = false}
+	Sfx.play("item", 0.6)
+
+func _picture(name_: String) -> Sprite3D:
+	var o := Sprite3D.new()
+	o.texture = load("res://art/bild/%s.webp" % name_)
+	o.pixel_size = 1.35 / o.texture.get_height()
+	o.scale = Vector3.ONE * 0.01
+	add_child(o)
+	return o
+
+func _end_itch() -> void:
+	for q: String in ["tin", "umbrella"]:
+		if _itch.get(q):
+			_itch[q].queue_free()
+	_itch = {}
+
+## Wie heftig kratzt sich diese Figur gerade? Erst, wenn das Pulver da ist, später immer mal wieder
+func _itches(k: Tok, id: String, t: float) -> float:
+	if not k.itch or k.t < 1:
+		return 0.0
+	if _itch.size() and _itch.to == id:
+		return clampf((t - _itch.start - TIN_UP - TIN_FLY - 0.25) / 0.2, 0, 1)
+	return 0.6 if fmod(t + k.to.x * 0.7, 3.0) < 0.75 else 0.0
+
+## Gibt den Ort zurück, auf den alle schauen sollen
+func _anim_itch(t: float, dt: float) -> Variant:
+	if not _itch.size():
+		return null
+	var a: Tok = toks.get(_itch.from)
+	var z: Tok = toks.get(_itch.to)
+	var e: float = t - _itch.start
+	var there := TIN_UP + TIN_FLY
+	if not a or not z or e > there + TIN_POUR + 1.0:
+		_end_itch()
+		return null
+	var high := Vector3(0, 2.75 if _itch.umbrella else 2.3, 0)
+	var u := smoothstep(0.0, 1.0, (e - TIN_UP) / TIN_FLY)
+	var tin: Sprite3D = _itch.tin
+	# Das Bild streut nach rechts unten: Die Dose steht links über dem Kopf
+	var side := -cam.global_basis.x * 0.42
+	var p := (a.to + Vector3(0, 2.2, 0)).lerp(z.to + high + side, u) + Vector3(0, sin(PI * u) * 1.5, 0)
+	var pours := e > there and e < there + TIN_POUR
+	var size_ := out_back(clampf(e / TIN_UP, 0, 1)) * clampf((there + TIN_POUR + 0.3 - e) / 0.3, 0, 1)
+	tin.position = p + (Vector3(0, sin(t * 30) * 0.09, 0) if pours else Vector3())
+	tin.basis = (cam.global_basis.orthonormalized() * Basis(Vector3.BACK, sin(t * 30) * 0.16 if pours else -u * TAU)).scaled_local(Vector3.ONE * maxf(0.01, size_ * _size_k))
+	if e > TIN_UP and not _itch.has("off"):
+		_itch.off = true
+		Sfx.play("whoosh", 0.7)
+	if pours:
+		var n := int((e - there) / 0.13)
+		if n >= _itch.shaken:
+			_itch.shaken = n + 1
+			Sfx.play("rattle", 0.5, 1.3 + (n % 2) * 0.25)
+			# Rieselt nach unten, am Schirm prallt es zur Seite weg
+			if _itch.umbrella:
+				fx.burst(z.to + Vector3(0, 2.3, 0), POWDER, 6, 3.4, 9)
+			else:
+				fx.burst(p - side * 0.6 - Vector3(0, 0.3, 0), POWDER, 9, 0.8, 8)
+	if _itch.umbrella:
+		var o: Sprite3D = _itch.umbrella
+		o.position = z.obj.position + Vector3(0, 1.75, 0)
+		o.basis = cam.global_basis.orthonormalized().scaled_local(Vector3.ONE * maxf(0.01, 1.25 * _size_k * out_back(clampf((e - TIN_UP - 0.35) / 0.3, 0, 1)) * clampf((there + TIN_POUR + 0.9 - e) / 0.3, 0, 1)))
+	if e > there + 0.3 and not _itch.hit:
+		_itch.hit = true
+		signs.say(_itch.text, z.to + Vector3(0, 3.1, 0), Color("8dffb8") if _itch.umbrella else Color("ffd84d"))
+		if _itch.to == me:
+			Sfx.buzz(180, 0.7)
+	return p.lerp(z.obj.position, clampf((e - there) / 0.4 + 0.35 * u, 0, 1)) if _itch.see else null
 
 func _anim_order(t: float, dt: float) -> void:
 	for id: String in _order:
@@ -1221,7 +1319,8 @@ func _camera(dt: float, act: Tok, see: Variant, t: float) -> void:
 		dist = minf(_top_dist(), 44)
 	elif see != null:
 		goal = pos
-		dist = 13.5 * narrow
+		# Beim Juckpulver näher heran: Man soll sehen, wen es trifft
+		dist = (9.0 if _itch.size() and _itch.see else 13.5) * narrow
 		az = _az_of(pos)
 	elif dice.close() and focus:
 		# Der Wurf: ganz nah ran

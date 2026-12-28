@@ -2,7 +2,7 @@
 
 Was als Nächstes kommt, was dazu schon entschieden ist und welche Ideen warten. Erledigtes wird gestrichen, Neues eingetragen. Wie das Spiel gebaut ist, steht in `LIESMICH.md`.
 
-Stand 28.12.2026: Version 23 (Schaschlik mit zwei Bildschirmen, Rollschuh-Disco ohne Haken) ist veröffentlicht. Version 24 (mehr „Jeder gegen jeden“, Mister Konfetti redet bei der Hut-Ziehung erst beim Umdrehen) liegt im Pull Request und kommt mit dem Zusammenführen.
+Stand 28.12.2026: Version 23 (Schaschlik mit zwei Bildschirmen, Rollschuh-Disco ohne Haken) ist veröffentlicht. Version 24 (mehr „Jeder gegen jeden“, Mister Konfetti redet bei der Hut-Ziehung erst beim Umdrehen, Juckpulver mit Animation, Pokalfrage erst am Pokal, Flipper-Trio ohne hängende Kugel, unterbrochene Partie öffnet aus jedem Moment wieder) liegt im Pull Request und kommt mit dem Zusammenführen.
 
 ## Auf dem Handy ausprobieren
 
@@ -15,6 +15,7 @@ Neu in Version 22 und 23, bisher nur mit Bots und am Rechner geprüft:
 - **Minigolf**: Schanze, Terrassen, Vulkan und „Große Reise“. Zu leicht, zu schwer? Stockt die Windmühle noch?
 - **Kreiselwurf** mit Schafen, Strohballen, Ballons und Wald. **Hütchenspieler**: Ist das Trommeln schnell genug? **Schnick-Schnack** löst sofort auf. **Nimmersatt**: Kopf an Kopf platzt nur der Kürzere
 - **Großer Würfel** beim Würfeln
+- **Flipper-Trio** (Version 24): Läuft die Kugel jetzt immer weiter, und stört es, dass ein festgehaltener Arm nach 0,6 Sekunden fällt (`HOLD` in `games/pinball_sim.gd`)?
 
 Aus Version 21 noch nicht bestätigt:
 
@@ -32,6 +33,7 @@ Aus Version 21 noch nicht bestätigt:
 
 - Wer die Regeln gesehen hat, braucht im Spiel keine Erklärung mehr (27.12.2026): Während 3, 2, 1 steht nur kurz da, wer man ist (`role()` in `games/game.gd`), beim „Los!“ ist das Bild frei.
 - Modus-Rad (28.12.2026): 60 % „Jeder gegen jeden“, zu viert je 20 % für 2 gegen 2 und 1 gegen 3. Gezogen in Blöcken aus fünf Minispielen, damit sich Teamspiele nicht häufen (`modesLeft` in `regeln/partie.gd`).
+- Auf dem Brett wird erst gefragt, wenn die Figur auf dem Feld steht (28.12.2026): Pokal, Fähre, Sahnetupfer (`ask` in `regeln/partie.gd`).
 - Das Würfeln bleibt, wie es ist (27.12.2026). Der geplante Würfeltisch entfällt.
 - 2 gegen 2: keine gemeinsame Feinsteuerung an einem Ding, nichts, was wieder bei null anfängt, und ein Fehler des Partners darf nie alles verderben. Daran sind Kullerlift und Wippenflug gescheitert. Kein Rollentausch mitten im Spiel.
 

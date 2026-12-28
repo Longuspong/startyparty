@@ -345,9 +345,10 @@ func _drop_table() -> void:
 
 func _minigame(ph: Dictionary) -> void:
 	var mg := Party.mg
-	if mg.is_empty() or mg.game != ph.game:
+	# Das Ergebnis steht im Spielstand. Wird die Partie genau dort wieder geöffnet, weiß niemand mehr etwas vom Minispiel davor
+	if ph.k != "mgResult" and (mg.is_empty() or mg.game != ph.game):
 		return
-	var key := "%s %s" % [mg.key, mg.ids]
+	var key := "%s %s" % [mg.get("key", ""), mg.get("ids", {})]
 	match ph.k:
 		"mgIntro":
 			if where == "practice":

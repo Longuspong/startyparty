@@ -26,6 +26,12 @@ func _draw(on: bool) -> void:
 	RenderingServer.viewport_set_active(get_viewport().get_viewport_rid(), on)
 	Mister.still = not on
 
+## Die Uhr des Bretts zählt die Bilder mit, sobald fake gesetzt ist: Mit --fixed-fps laufen Regeln und Figuren gleich schnell,
+## auch während einer Aufnahme
+func _process(dt: float) -> void:
+	if Spielbrett.fake >= 0:
+		Spielbrett.fake += dt
+
 func wait(sec: float) -> void:
 	await get_tree().create_timer(sec).timeout
 
@@ -167,6 +173,7 @@ func partie() -> void:
 
 ## Spielt bis zum Ende mit und macht von jeder neuen Lage ein Bild. Minispiele sind nach kurzer Zeit entschieden
 func play_through(tag: String, until := "over") -> void:
+	Spielbrett.fake = maxf(0, Spielbrett.fake)
 	var seen := {}
 	var last := ""
 	var since := 0.0
@@ -176,9 +183,6 @@ func play_through(tag: String, until := "over") -> void:
 	while true:
 		await get_tree().process_frame
 		var dt := get_process_delta_time()
-		# Mit --fixed-fps läuft die Zeit so schnell, wie der Rechner kann, auch auf dem Brett
-		if OS.get_cmdline_args().has("--fixed-fps"):
-			Spielbrett.fake = maxf(0, Spielbrett.fake) + dt
 		since += dt
 		stuck += dt
 		beat += dt
@@ -193,6 +197,11 @@ func play_through(tag: String, until := "over") -> void:
 			name_ += "-regeln" if main.page._btns else "-ziehung"
 		var key := name_ + str(ph.get("pid", "")) + str(Party.s.round)
 		if key != last:
+			# Gefragt wird erst, wenn die Figur auf dem Feld steht. Partien übers Netz laufen hier mit schnelleren Regeln
+			if ph.k in ["trophy", "ferry", "plant"] and main.tisch and not Net.online and not ph.get("ride", false):
+				var k: Spielbrett.Tok = main.tisch.brett.toks[ph.pid]
+				if k.queue.size() or k.t < 0.9:
+					print("FEHLER %s: Frage %s, aber die Figur ist noch unterwegs (%d Hüpfer übrig, %.2f) nach %s" % [tag, name_, k.queue.size(), k.t, last])
 			last = key
 			since = 0
 			stuck = 0
@@ -328,6 +337,32 @@ func tasche() -> void:
 	await until("Der Wurf liegt", func() -> bool: return p.s.phase.k == "roll" and p.s.phase.value != null)
 	await wait(0.9)
 	await shot("wurf")
+
+## Juckpulver fliegt zu einem Mitspieler: jucken:<Ordner>:<Sekunden,…>[:schirm]. Mit „schirm“ hat der einen Regenschirm
+func jucken() -> void:
+	Party.solo()
+	Party.act({t = "settings", patch = {board = "insel", total = 4}})
+	await wait(0.2)
+	press("Spiel starten")
+	await wait(0.3)
+	var p: Partie = Party.p
+	var id: String = p.s.players.keys().filter(func(q: String) -> bool: return not p.s.players[q].bot)[0]
+	p.s.turnIdx = p.s.order.find(id)
+	var foe: String = Bots.foes(p.s, id)[0]
+	p.s.players[id].merge({confetti = 30, items = ["itch"], pos = 4}, true)
+	p.s.players[foe].merge({pos = 9, items = ["umbrella"] if a.size() > 3 else []}, true)
+	p._set_phase(p._turn_phase())
+	Spielbrett.fake = maxf(0, Spielbrett.fake)
+	var t := -3.0
+	for x in ["0"] + Array(a[2].split(",")):
+		while t < float(x):
+			await get_tree().process_frame
+			t += get_process_delta_time()
+		if x == "0":
+			Party.act({t = "item", item = "itch", pid = foe})
+			continue
+		await shot("jucken-%s" % x)
+	print("jucken: alles gut")
 
 ## Der Bonus-Pokal zum Ansehen, Bilder nach so vielen Sekunden: schluss:<Ordner>:<Kategorie>:<Sekunden,…>[:teams]
 func schluss() -> void:
@@ -1421,6 +1456,89 @@ func tv() -> void:
 		if times.size() > 2 and await until("Ergebnis", func() -> bool: return main.where == "result", 40):
 			await wait(1.0)
 			await shot("%s-tv-9" % a[2])
+
+## App mitten im Minispiel hart beendet, dann neu geöffnet: wieder:x:<allein oder host>:<weg oder da>. Erst „weg“, dann „da“ mit demselben handy=
+func wieder() -> void:
+	role = a[2]
+	# Die Taste nimmt erst kurz nach dem Erscheinen etwas an
+	var starts := func() -> bool:
+		press("Bereit!", true)
+		return main.where == "play"
+	if a[3] == "weg":
+		press("Allein gegen Bots" if a[2] == "allein" else "Partie eröffnen")
+		if not await until("Warteraum", func() -> bool: return main.where == "lobby", 15):
+			return
+		press("Spiel starten")
+		await until("Partie", func() -> bool: return main.where != "lobby", 5)
+		Party.p.s.merge({order = Party.p.s.players.keys(), round = 2}, true)
+		Party.p._start_mg_intro()
+		if await until("Minispiel", starts, 30):
+			await wait(5.0)
+			out("mitten in %s, Runde %d, Code %s" % [Net.game, Party.s.round, Net.code])
+		OS.kill(OS.get_process_id())
+		return
+	var old := Party.last()
+	if not press("Letzte Partie fortsetzen"):
+		out("FEHLER: lässt sich nicht fortsetzen")
+		return
+	if await until("fortgesetzte Partie", func() -> bool: return main.where == "intro", 14) and await until("Minispiel", starts, 14):
+		out("%s wieder geöffnet: alles gut, Code %s, vorher %s" % [Net.game, Net.code, old.s.code])
+
+## Eine Partie lässt sich aus jedem Moment heraus wieder öffnen: jede Phase, die in ganzen Partien vorkommt, und mitten in jedem Minispiel
+func weiter() -> void:
+	role = "-"
+	for m: Dictionary in Spiele.all():
+		m.rt = true
+	var saves := {}
+	for k in 6:
+		var p := Partie.new("", "player", 100 + k)
+		p.add_local(Party.my_id, "Ich", "fox")
+		p.dispatch(Party.my_id, {t = "settings", patch = {total = [4, 3, 2][k % 3], mode = "teams" if k == 3 else "ffa", rounds = 10, board = ["insel", "vulkan", "torte"][k % 3]}}, true)
+		p.dispatch(Party.my_id, {t = "start"}, true)
+		p.set_connected(Party.my_id, false)
+		var n := 0
+		while p.s.phase.k != "over" and n < 60000:
+			n += 1
+			var ph: Dictionary = p.s.phase
+			var name_: String = ph.k
+			for q: String in ["stage", "step", "spun", "ride", "ask", "ranking", "duel"]:
+				if ph.get(q):
+					name_ += " " + (str(ph[q]) if q in ["stage", "step"] else q)
+			if ph.has("game") and ph.k == "mgPlay":
+				name_ += " " + ph.game
+				var got := {}
+				for id: String in Spiele.flat(ph.teams):
+					got[id] = float(got.size())
+				p.rt_done(got)
+			if not saves.has(name_) and ph.k != "lobby":
+				saves[name_] = p.s.duplicate(true)
+			p.advance(100)
+		p.close()
+	var bad := 0
+	for name_: String in saves:
+		var st: Dictionary = saves[name_]
+		st.hostPid = Party.my_id
+		st.players[Party.my_id].connected = true
+		var f := FileAccess.open(Buch.dir + Party.SAVE, FileAccess.WRITE)
+		f.store_var({v = Party.V, tv = false, solo = true, at = Time.get_unix_time_from_system(), s = st})
+		f.close()
+		main.menu()
+		if not press("Letzte Partie fortsetzen"):
+			out("FEHLER: %s lässt sich nicht fortsetzen" % name_)
+			bad += 1
+			continue
+		bad += int(not await until("Wieder öffnen aus „%s“" % name_, func() -> bool: return main.where not in ["wait", "menu"], 1.0))
+		if name_.begins_with("mgResult"):
+			await wait(0.5)
+			await shot("weiter-" + name_.replace(" ", "-"))
+			# Die Knöpfe kommen erst, wenn alles ausgezählt ist: erst zum Zwischenstand, dann weiter
+			bad += int(not await until("Weiter nach „%s“" % name_, func() -> bool:
+				if not press("Zum ", true) and not press("Zurück", true):
+					press("Nächstes", true)
+				return main.where != "result", 20.0))
+		main.quit()
+		await get_tree().process_frame
+	out("Wieder öffnen: %d Momente probiert, %s: %s" % [saves.size(), "alles gut" if not bad else "%d Fehler" % bad, ", ".join(saves.keys())])
 
 ## Kein Internet, falscher Code, und eine angefangene Partie fortsetzen
 func absage() -> void:
