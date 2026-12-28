@@ -2,7 +2,7 @@
 
 Was als Nächstes kommt, was dazu schon entschieden ist und welche Ideen warten. Erledigtes wird gestrichen, Neues eingetragen. Wie das Spiel gebaut ist, steht in `LIESMICH.md`.
 
-Stand 28.12.2026: Version 23 (Schaschlik mit zwei Bildschirmen, Rollschuh-Disco ohne Haken) ist veröffentlicht. Version 24 (mehr „Jeder gegen jeden“) liegt im Pull Request und kommt mit dem Zusammenführen.
+Stand 28.12.2026: Version 23 (Schaschlik mit zwei Bildschirmen, Rollschuh-Disco ohne Haken) ist veröffentlicht. Version 24 (mehr „Jeder gegen jeden“, Mister Konfetti redet bei der Hut-Ziehung erst beim Umdrehen) liegt im Pull Request und kommt mit dem Zusammenführen.
 
 ## Auf dem Handy ausprobieren
 

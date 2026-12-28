@@ -70,8 +70,8 @@ const T := {
 	afk_read = 90000,
 	# So lange wartet der Start eines Minispiels auf jemanden, dessen Verbindung gerade abgerissen ist
 	mg_away = 15000,
-	# Slot-Räder: nur das Spiel-Rad oder erst Modus, dann Spiel; Einsatz-Rad beim Duell
-	wheel = 4400, wheel2 = 7400, duel_wheel = 4000,
+	# Mister Konfetti zieht das Spiel aus dem Hut (seiten/hutzug.gd), davor bei wheel2 noch das Modus-Rad; Einsatz-Rad beim Duell
+	wheel = 6800, wheel2 = 9800, duel_wheel = 4000,
 	mg_grace = 9000, mg_done_hold = 1600, mg_result = 15000, final = 50000, live_tick = 200,
 	# Pause nach dem Ende eines Spiels, das der Gastgeber rechnet
 	rt_hold = 1200,
