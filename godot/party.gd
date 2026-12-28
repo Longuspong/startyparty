@@ -11,7 +11,9 @@ signal closed(why: String)
 signal link
 
 ## Nur Geräte mit derselben Zahl verstehen sich
-const V := 15
+const V := 16
+## Gespeicherte Partien ab dieser Zahl lassen sich noch öffnen
+const V_SAVE := 15
 const SAVE := "partie.dat"
 const TRIES := 25
 
@@ -365,7 +367,7 @@ func last() -> Dictionary:
 		return {}
 	var f := FileAccess.open(Buch.dir + SAVE, FileAccess.READ)
 	var d: Variant = f.get_var() if f else null
-	if d is Dictionary and d.get("v", 0) == V and d.get("s") is Dictionary and Time.get_unix_time_from_system() - d.at < 86400:
+	if d is Dictionary and d.get("v", 0) >= V_SAVE and d.v <= V and d.get("s") is Dictionary and Time.get_unix_time_from_system() - d.at < 86400:
 		return d
 	return {}
 

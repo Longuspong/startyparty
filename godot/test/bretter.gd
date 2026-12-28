@@ -154,6 +154,11 @@ static func lines(ok: Callable) -> void:
 		ok.call(magic.search(t) == null, "Zauberspruch: „%s“" % t)
 		ok.call(not had.has(t), "Doppelt: „%s“" % t)
 		had[t] = true
+	# Bots sind sofort bereit: Die Partie wartet, bis das Spiel aus dem Hut ist, sonst startet ein Duell unter Bots mitten im Satz.
+	# Vorher läuft beim Duell nur eine kurze Pause, sonst auch das Modus-Rad (seiten/ansage.gd)
+	for o: String in ["draw", "duel"]:
+		for t: String in d.lines[o].t:
+			ok.call(0.6 + Hutzug.out(3, t) + 0.4 < Partie.T.wheel / 1000.0 and 2.4 + 0.15 + 0.5 + Hutzug.out(3, t) + 0.4 < Partie.T.wheel2 / 1000.0, "Die Ziehung dauert länger, als die Partie wartet: „%s“" % t)
 	for m: Dictionary in Spiele.all():
 		ok.call(ResourceLoader.exists("res://art/bild/game_%s.webp" % m.id), "%s hat kein Titelbild (werkzeug/titel.sh %s)" % [m.name, m.id])
 		ok.call(d.quips.get(m.id, []).size() == 3, "%s braucht drei Sprüche" % m.name)

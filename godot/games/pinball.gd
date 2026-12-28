@@ -59,7 +59,7 @@ func scene() -> void:
 		var h := halo(c, 2.6, 0.55)
 		hang(table, h, Vector3(a[0] + a[3] / 2 * a[2], 0.3, a[1]))
 		h.visible = plays and id == me
-		arms.append({d = a[2], g = g, f = f, y = f.position.y, id = id, mine = h.visible, halo = h, a = PinballSim.DOWN})
+		arms.append({d = a[2], g = g, f = f, y = f.position.y, id = id, mine = h.visible, up = 0.0, halo = h, a = PinballSim.DOWN})
 	for i in 3:
 		var q: Array = PinballSim.BUMPS[i]
 		var c: Color = [Bau.PINK, Bau.BLUE, Bau.SUN][i]
@@ -124,8 +124,10 @@ func draw(dt: float, t: float) -> void:
 	for i in 3:
 		var a: Dictionary = arms[i]
 		# Der eigene Arm schlägt sofort
-		var want: float = (PinballSim.UP if ib else PinballSim.DOWN) if a.mine and not over else s.w[ARM + i]
-		a.a = move_toward(a.a, want, (PinballSim.SPIN if ib else PinballSim.FALL) * dt if a.mine and not over else 9.0)
+		a.up = a.up + dt if ib else 0.0
+		var on: bool = ib and a.up < PinballSim.HOLD
+		var want: float = (PinballSim.UP if on else PinballSim.DOWN) if a.mine and not over else s.w[ARM + i]
+		a.a = move_toward(a.a, want, (PinballSim.SPIN if on else PinballSim.FALL) * dt if a.mine and not over else 9.0)
 		a.g.rotation.y = -a.d * a.a
 		a.f.position.y = a.y + (0.18 if a.a < 0 else 0.0) + (breathe(a.f, dt) if figs.get(a.id) == a.f else 0.0)
 		a.halo.material_override.albedo_color.a = 0.35 + sin(time * 4) * 0.15

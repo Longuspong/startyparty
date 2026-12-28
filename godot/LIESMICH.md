@@ -79,6 +79,8 @@ Bis zum 26.12.2026 lief StartyParty als Web-Version. Sie ist gelöscht, ihr letz
     godot --path . --fixed-fps 30 -- demo=partie:/tmp/bilder:torte:4   # ganze Partie im Zeitraffer, ein Bild je neuer Lage
     godot --path . --fixed-fps 30 -- demo=seiten3:/tmp/bilder:pillow:4:ueben   # Regeln (nach dem Üben), Spiel und Ergebnis eines Minispiels
     godot --path . --fixed-fps 30 -- demo=szene:/tmp/bilder:row:2v2:5,20   # Szene ohne Partie, Bilder nach so vielen Sekunden
+    godot --path . --fixed-fps 30 -- demo=jucken:/tmp/bilder:0.9,1.9,2.6    # Juckpulver fliegt zu einem Mitspieler, mit :schirm dahinter prallt es ab
+    godot --path . --headless -- demo=weiter:x handy=weiter    # eine unterbrochene Partie aus jedem Moment wieder öffnen
     godot --path . --fixed-fps 30 -- demo=hut:/tmp/bilder:3,4,6    # Mister Konfetti zieht das Spiel aus dem Hut, mit :bonus dahinter der Bonus-Pokal
     godot --path . --fixed-fps 30 -- demo=schnick:/tmp/bilder:01:0.4,1.2   # Schnick-Schnack mit festen Zeichen: Stein gegen Schere
 

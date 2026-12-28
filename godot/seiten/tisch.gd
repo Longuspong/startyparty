@@ -303,6 +303,13 @@ func _sounds() -> void:
 	for f: Dictionary in s.fx:
 		if f.id <= _fx:
 			continue
+		if f.kind == "itch":
+			brett.itch(f.from, f.pid, f.text, f.get("shield", false))
+			var you: bool = f.pid == me
+			var hit: String = "dich" if you else who(f.pid)
+			mk.fact({title = "Juckpulver für %s!" % hit, text = "Dein nächster Wurf zählt nur 1 bis 3." if you else "Der nächste Wurf zählt nur 1 bis 3.", mood = "sly", pose = "point", tone = "red"} if not f.get("shield", false) else
+				{title = "Juckpulver für %s!" % hit, text = "Alles prallt ab. Nur der Regenschirm ist hin.", mood = "wow", pose = "shrug", tone = "blue"}, "itch%d" % f.id)
+			continue
 		var c := CUP if f.kind == "trophy" else Color("d3b5ff") if f.kind == "item" else Color("ff6b8b") if f.amount < 0 else Color("8dffb8")
 		brett.float_text(f.pid, f.text, c)
 		if f.kind == "trophy":

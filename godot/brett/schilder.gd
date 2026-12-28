@@ -9,6 +9,8 @@ var cam: Camera3D
 var _all := {}
 var _float: Array[Dictionary] = []
 var _boxes := {}
+## Nur Schwebetexte zeigen: Gerade geht es um eine Figur, da stören die Zahlen über den Feldern
+var quiet := false
 var _t := 0.0
 
 func _init() -> void:
@@ -58,7 +60,7 @@ func _draw() -> void:
 	var one := cam.unproject_position(o + fwd * 10 + cam.global_basis.y) - cam.unproject_position(o + fwd * 10)
 	# So viele Punkte ist eine Einheit in Entfernung 1 hoch
 	var unit := one.length() * 10
-	for s: Dictionary in _all.values():
+	for s: Dictionary in _all.values() if not quiet else []:
 		var z: float = (s.at - o).dot(fwd)
 		if z < 0.6 or s.k < 0.02:
 			continue
@@ -81,6 +83,12 @@ func _draw() -> void:
 		var k := 1.05 * minf(1, q.t / 0.14) * (1 + 0.25 * maxf(0, 1 - q.t / 0.3))
 		var a := clampf((1 - u) * 3, 0, 1)
 		var w := f.get_string_size(q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x
+		# Nie breiter als der Bildschirm und nie über den Rand hinaus
+		k *= minf(1, (size.x - 60) / (w * 1.3))
+		if p.x > 0 and p.x < size.x:
+			p.x = clampf(p.x, w * k / 2 + 20, size.x - w * k / 2 - 20)
+			if p.y > -SIZE and p.y < size.y:
+				p.y = maxf(p.y, SIZE * 1.6)
 		draw_set_transform(p, 0, Vector2(k, k))
 		draw_string_outline(f, Vector2(-w / 2, 0), q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, 18, Color(Kit.INK, a))
 		draw_string(f, Vector2(-w / 2, 0), q.text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, Color(q.c, a))

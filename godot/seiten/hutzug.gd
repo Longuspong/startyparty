@@ -1,15 +1,19 @@
 class_name Hutzug
 extends Control
 ## Mister Konfetti zieht ein Minispiel aus dem Hut: Er dreht sich um, wühlt, wirft falsche Spiele über die Schulter
-## und kommt mit dem richtigen wieder herum. go() startet, drawn kommt, wenn das Spiel zu sehen ist.
+## und kommt mit dem richtigen wieder herum. Erst dann redet er, und das Spiel springt aus dem Hut (die Karte landet dort,
+## wo die Blase stand). go() startet, drawn kommt, wenn das Spiel zu sehen ist.
 
 signal drawn
 const TURN := 0.55
 const THROW := 0.5
 const FLY := 1.05
+## Nach dem letzten Wort bleibt noch Zeit zum Lesen
+const READ := 0.7
 var mk: Mister
 var bub: Ui.Bubble
 var _def := {}
+var _line := ""
 var _wrong: Array = []
 var _cards: Array[Karte] = []
 var _prize: Karte
@@ -18,6 +22,7 @@ var _step := 0
 
 func _init(def: Dictionary, wrong: Array, line: String) -> void:
 	_def = def
+	_line = line
 	_wrong = wrong.slice(0, 3)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mk = Mister.new(Vector2(500, 565))
@@ -34,7 +39,9 @@ func _init(def: Dictionary, wrong: Array, line: String) -> void:
 	_prize = Karte.new("game_" + def.id, def.name, 440)
 	_prize.visible = false
 	add_child(_prize)
-	mk.say(bub.text, line)
+	# Der Platz ist von Anfang an da
+	bub.text.text = line
+	bub.modulate.a = 0
 	resized.connect(_fit)
 
 func _fit() -> void:
@@ -50,15 +57,20 @@ func _fit() -> void:
 func go(delay: float) -> void:
 	_t = -delay
 
-## Wie lange er wühlt
-func _dig() -> float:
-	return 0.5 + _wrong.size() * THROW
+## Ab go(): wann er fertig gewühlt hat
+static func _found(wrong: int) -> float:
+	return TURN + 0.5 + wrong * THROW
+
+## Ab go(): wann das Spiel aus dem Hut springt. So lange muss die Partie mindestens warten (Partie.T.wheel)
+static func out(wrong: int, line: String) -> float:
+	return _found(wrong) + 0.6 + line.length() * Mister.TEMPO + READ
 
 func _process(dt: float) -> void:
 	if _t == -INF:
 		return
 	_t += dt
-	var back := TURN + _dig()
+	var back := _found(_wrong.size())
+	var show_ := out(_wrong.size(), _line)
 	match _step:
 		0:
 			if _t > 0:
@@ -83,24 +95,31 @@ func _process(dt: float) -> void:
 			if _t > back + 0.35:
 				_next()
 				mk.away = false
-				mk.set_mood("laugh", "hat")
+				mk.set_mood("sly", "hat")
 				Sfx.play("whoosh", 0.7)
 		4:
-			if _t > back + 0.8:
+			if _t > back + 0.6:
+				# Jetzt sieht er uns wieder an
+				_next()
+				bub.modulate.a = 1
+				mk.say(bub.text, _line)
+		5:
+			if _t > show_:
 				_next()
 				mk.finish()
+				mk.set_mood("laugh", "hat")
 				bub.visible = false
 				_prize.visible = true
 				Sfx.play("go", 0.6)
 				Ui.confetti(self, _mouth(), 46, 700)
-		5:
-			if _t > back + 1.3:
+		6:
+			if _t > show_ + 0.5:
 				_next()
 				drawn.emit()
 	for i in _cards.size():
 		_throw(_cards[i], _t - TURN - 0.25 - i * THROW, i)
 	if _prize.visible:
-		var u := clampf((_t - back - 0.8) / 0.5, 0, 1)
+		var u := clampf((_t - show_) / 0.5, 0, 1)
 		var up := Tween.interpolate_value(0.0, 1.0, u, 1.0, Tween.TRANS_BACK, Tween.EASE_OUT) as float
 		# Am Ende steht das Spiel groß über ihm
 		var top := Vector2(size.x / 2, maxf(_prize.size.y / 2 + 8, mk.position.y - _prize.size.y / 2 + mk.size.y * 0.26))

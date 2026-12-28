@@ -64,14 +64,16 @@ const T := {
 	bee_steal = 2600, ferry_ride = 4600, cherry_snap = 2600, whoopee = 2600, gum = 2800,
 	# Einfache Meldungen (blaues oder rotes Feld) schließen sich selbst
 	quick_info = 2200, bot_think = 2000,
+	# Nach dem Juckpulver eines Bots: bis die Dose gestreut hat und alle gesehen haben, wen es juckt
+	itch = 3600,
 	# Menschen haben kein Zeitlimit: Erst danach darf der Gastgeber drängeln, dann bleibt noch der Countdown
 	hurry = 15000, rush = 10000,
 	# Notbremse, falls bei Textboxen niemand tippt
 	afk_read = 90000,
 	# So lange wartet der Start eines Minispiels auf jemanden, dessen Verbindung gerade abgerissen ist
 	mg_away = 15000,
-	# Slot-Räder: nur das Spiel-Rad oder erst Modus, dann Spiel; Einsatz-Rad beim Duell
-	wheel = 4400, wheel2 = 7400, duel_wheel = 4000,
+	# Mister Konfetti zieht das Spiel aus dem Hut (seiten/hutzug.gd), davor bei wheel2 noch das Modus-Rad; Einsatz-Rad beim Duell
+	wheel = 6800, wheel2 = 9800, duel_wheel = 4000,
 	mg_grace = 9000, mg_done_hold = 1600, mg_result = 15000, final = 50000, live_tick = 200,
 	# Pause nach dem Ende eines Spiels, das der Gastgeber rechnet
 	rt_hold = 1200,
@@ -178,8 +180,8 @@ func _unpause() -> void:
 
 # ---------- Kleine Helfer ----------
 
-func _fx(kind: String, pid: Variant, amount: int, text: String) -> void:
-	s.fx.append({id = (s.fx[-1].id if s.fx.size() else 0) + 1, kind = kind, pid = pid, amount = amount, text = text})
+func _fx(kind: String, pid: Variant, amount: int, text: String, more := {}) -> void:
+	s.fx.append(_with({id = (s.fx[-1].id if s.fx.size() else 0) + 1, kind = kind, pid = pid, amount = amount, text = text}, more))
 	if s.fx.size() > 12:
 		s.fx.pop_front()
 
@@ -527,6 +529,7 @@ func _start_game() -> void:
 	s.erase("trophyBack")
 	s.cherries = {}
 	s.traps = {}
+	s.modesLeft = []
 	# Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
 	s.bonus = "mgWins" if s.settings.mgOnly else rng.pick(Bonus.pool(board))
 	s.tale = {}
@@ -595,7 +598,9 @@ func _drive() -> void:
 			# Auf langen Wegen hüpft die Figur mehrmals: so lange warten
 			var extra: int = (_hops - 1) * T.hop
 			_hops = 1
-			if ph.left <= 0:
+			if ph.has("ask"):
+				_after(T.step + extra, func() -> void: _set_phase(ph.ask))
+			elif ph.left <= 0:
 				_after(T.land_pause + extra, func() -> void: _land(ph.pid))
 			else:
 				_after(T.step + extra, _step)
@@ -716,7 +721,7 @@ func _use_item(item: String, target: String) -> void:
 			# Gegen Juckpulver hebt es sich auf: ein ganz gewöhnlicher Wurf
 			if p.get("itch", false):
 				p.itch = false
-				_fx("item", p.id, 0, "Großer Würfel gegen Juckpulver: 1 bis 6!")
+				_fx("item", p.id, 0, "Wieder 1 bis 6!")
 			else:
 				ph.min = 4
 				_fx("item", p.id, 0, "Großer Würfel!")
@@ -725,18 +730,19 @@ func _use_item(item: String, target: String) -> void:
 			# Fallen liegen heimlich: keine Meldung an die anderen
 			_traps()[p.pos] = {kind = item, by = p.id}
 		"itch":
+			# Die Streudose fliegt von from zu pid (brett/spielbrett.gd), wen es trifft, sagt Mister Konfetti (seiten/tisch.gd)
 			var o: Dictionary = s.players[target]
-			if _shielded(o):
-				_fx("info", p.id, 0, "%s hat einen Regenschirm. Nichts juckt!" % o.name)
+			if _shielded(o, false):
+				_fx("itch", o.id, 0, "Nichts juckt!", {from = p.id, shield = true})
 			else:
 				o.itch = true
-				_fx("info", p.id, 0, "Juckpulver für %s!" % o.name)
+				_fx("itch", o.id, 0, "Juckt!", {from = p.id})
 		"magnet":
 			var foes := Bots.sorted(Bots.foes(s, p.id), func(a: String, b: String) -> int: return s.players[b].confetti - s.players[a].confetti)
 			if foes.size():
 				var o: Dictionary = s.players[foes[0]]
 				if _shielded(o):
-					_fx("info", p.id, 0, "%s hat einen Regenschirm. Der Magnet greift ins Leere." % o.name)
+					_fx("info", p.id, 0, "Magnet abgewehrt!")
 				else:
 					var got := -_gain(o, -5)
 					_gain(p, got, "steal")
@@ -744,11 +750,12 @@ func _use_item(item: String, target: String) -> void:
 	_emit()
 
 ## Regenschirm dabei? Dann fängt er den Streich ab und ist verbraucht
-func _shielded(p: Dictionary) -> bool:
+func _shielded(p: Dictionary, tell := true) -> bool:
 	if "umbrella" not in p.items:
 		return false
 	p.items.remove_at(p.items.find("umbrella"))
-	_fx("info", p.id, 0, "Regenschirm auf!")
+	if tell:
+		_fx("info", p.id, 0, "Regenschirm auf!")
 	return true
 
 ## Startwürfeln: Wer die höchste Zahl hat, beginnt. Bei Gleichstand würfeln die Betroffenen nach
@@ -780,7 +787,7 @@ func _bot_turn() -> void:
 	var it := Bots.item(s, board, ph.pid, rng)
 	if it.size() and not ph.usedItem:
 		_use_item(it.item, it.pid)
-		_after(T.bot_think, _bot_roll)
+		_after(T.itch if it.item == "itch" else T.bot_think, _bot_roll)
 	else:
 		_bot_roll()
 
@@ -855,19 +862,20 @@ func _advance_to(pid: String, to: int, left: int) -> void:
 			return
 	_arrive(pid, to, left)
 
-## Auf einem Feld angekommen: Pokal, Fähre oder Sahnetupfer, sonst weiter
+## Ein Schritt auf ein Feld: Pokal, Fähre oder Sahnetupfer, sonst weiter.
+## Gefragt wird erst, wenn die Figur dort steht: Bis dahin hüpft sie noch (ask = was danach kommt)
 func _arrive(pid: String, to: int, left: int) -> void:
 	var p: Dictionary = s.players[pid]
 	var sp: Dictionary = board.spaces[to]
+	var ask: Variant = null
 	if to == s.trophyAt and not s.has("trophyBack"):
-		_set_phase({k = "trophy", pid = pid, left = left, canBuy = p.confetti >= TROPHY_PRICE})
+		ask = {k = "trophy", pid = pid, left = left, canBuy = p.confetti >= TROPHY_PRICE}
 	elif sp.has("ferry") and p.confetti >= FERRY_PRICE:
-		_set_phase({k = "ferry", pid = pid, left = maxi(0, left), from = to, to = sp.ferry})
+		ask = {k = "ferry", pid = pid, left = maxi(0, left), from = to, to = sp.ferry}
 	elif left > 0 and _can_plant(p, to):
 		# Beim Vorbeilaufen an einem freien Sahnetupfer: Kirsche pflanzen? (Beim Landen fragt _land())
-		_set_phase({k = "plant", pid = pid, left = left})
-	else:
-		_set_phase({k = "move", pid = pid, left = maxi(0, left)})
+		ask = {k = "plant", pid = pid, left = left}
+	_set_phase(_with({k = "move", pid = pid, left = maxi(0, left)}, {ask = ask}))
 
 # ---------- Heimliche Fallen ----------
 
@@ -1326,14 +1334,20 @@ func _start_mg_intro() -> void:
 		mode = "Team gegen Team"
 		modes = [mode]
 	else:
-		# Erstes Slot-Rad: der Modus. Was öfter auf dem Rad steht, kommt auch öfter:
-		# zu viert ist die Hälfte „Jeder gegen jeden“, zu dritt 60 %
+		# Erstes Slot-Rad: der Modus. Je fünf Minispiele bilden einen Block, in dem jedes Feld des Rads genau einmal
+		# drankommt, die Reihenfolge ist Zufall: 60 % „Jeder gegen jeden“, und Teamspiele häufen sich nicht
 		var cats := ["ffa"]
 		if n >= 4:
-			cats = ["ffa", "ffa", "2v2", "1v3"]
+			cats = ["ffa", "ffa", "ffa", "2v2", "1v3"]
 		elif n == 3:
 			cats = ["ffa", "ffa", "ffa", "1v3", "1v3"]
-		var cat: String = rng.pick(cats)
+		# Was im Block noch fehlt. Partien von vor Version 24 haben das noch nicht gespeichert
+		var left: Array = s.get("modesLeft", [])
+		if left.is_empty():
+			left = cats.duplicate()
+		var cat: String = rng.pick(left)
+		left.erase(cat)
+		s.modesLeft = left
 		teams = _split_teams(cat)
 		pool = Spiele.pool(teams)
 		def = Spiele.choose(pool, s.lastGames, rng)

@@ -6,6 +6,8 @@ extends TextureRect
 
 const CY := 0.86
 const RY := 0.68
+## Sekunden je Buchstabe
+const TEMPO := 0.03
 ## Handschuh: Ort, Drehung, Handform
 const POSE := {
 	hello = {l = [Vector3(-0.96, 0.56, 0.3), 0.3, "fist"], r = [Vector3(1.04, 1.3, 0.3), -0.05, "thumb"], lean = 0.0},
@@ -281,7 +283,7 @@ func _talk() -> void:
 		hush()
 		return
 	_next += get_process_delta_time()
-	var n := mini(int(_next / 0.03), _text.length())
+	var n := mini(int(_next / TEMPO), _text.length())
 	while _said < n:
 		var ch := _text[_said]
 		_said += 1
