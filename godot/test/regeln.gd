@@ -266,6 +266,42 @@ static func variety(ok: Callable) -> void:
 		came[i] = id
 	ok.call(last.size() == Spiele.all().size(), "Jedes Minispiel kommt dran (%d von %d)" % [last.size(), Spiele.all().size()])
 
+## Modus-Rad: In jedem Block aus fünf Minispielen kommt „Jeder gegen jeden“ dreimal, auch über einen Neustart hinweg.
+## Zu viert dazu je einmal 2 gegen 2 und 1 gegen 3, zu dritt zweimal 1 gegen 2. In welcher Reihenfolge, ist offen
+static func modes(ok: Callable) -> void:
+	for q: Array in [[4, {"ffa": 3, "2v2": 1, "1v3": 1}], [3, {"ffa": 3, "1v3": 2}], [2, {"ffa": 5}]]:
+		var orders := {}
+		for sd in 60:
+			var p := Partie.new("TEST", "tv", sd + 1)
+			for i: int in q[0]:
+				p.dispatch("h%d" % i, {t = "join", name = "h%d" % i, char = Partie.CHARS[i].id})
+			p.dispatch("", {t = "settings", patch = {total = q[0]}}, true)
+			p.dispatch("", {t = "start"}, true)
+			for block in 3:
+				var got := {}
+				var order := ""
+				for i in 5:
+					p._start_mg_intro()
+					var ph: Dictionary = p.s.phase
+					var cat := Spiele.cat_of(ph.teams, Spiele.count(ph.teams))
+					got[cat] = got.get(cat, 0) + 1
+					order += cat + " "
+					ok.call(Spiele.count(ph.teams) == q[0] and ph.mode in ph.modes, "Modus-Rad zu %d: %s passt nicht zu %s" % [q[0], ph.mode, ph.modes])
+					if i == block:
+						var old := p
+						p = Partie.new("TEST", "tv", sd + 99, bytes_to_var(var_to_bytes(old.s)))
+						old.close()
+				ok.call(got == q[1], "Modus-Rad zu %d: Block %s statt %s" % [q[0], got, q[1]])
+				orders[order] = true
+			# Eine Partie, die vor Version 24 gespeichert wurde
+			p.s.erase("modesLeft")
+			p._start_mg_intro()
+			ok.call(p.s.phase.k == "mgIntro" and p.s.modesLeft.size() == (4 if q[0] > 2 else 0), "Modus-Rad zu %d: Alte Partie geht nicht weiter" % q[0])
+			p.close()
+		# Zu viert gibt es 20 Reihenfolgen, zu dritt 10
+		ok.call(orders.size() == {4: 20, 3: 10, 2: 1}[q[0]], "Modus-Rad zu %d: nur %d Reihenfolgen" % [q[0], orders.size()])
+	print("Modus-Rad geprüft")
+
 ## Würfel aus der Tasche: Jeder trifft genau seine Zahlen, und Juckpulver hebt sich mit dem großen Würfel auf
 static func dice(ok: Callable) -> void:
 	for q: Array in [["", false, 1, 6], ["mini", false, 1, 3], ["big", false, 4, 6], ["double", false, 2, 12], ["", true, 1, 3], ["big", true, 1, 6], ["mini", true, 1, 3]]:

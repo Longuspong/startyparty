@@ -527,6 +527,7 @@ func _start_game() -> void:
 	s.erase("trophyBack")
 	s.cherries = {}
 	s.traps = {}
+	s.modesLeft = []
 	# Ohne Brett gibt es keine Rundenansage: dann zählen einfach die Minispiel-Siege
 	s.bonus = "mgWins" if s.settings.mgOnly else rng.pick(Bonus.pool(board))
 	s.tale = {}
@@ -1326,14 +1327,20 @@ func _start_mg_intro() -> void:
 		mode = "Team gegen Team"
 		modes = [mode]
 	else:
-		# Erstes Slot-Rad: der Modus. Was öfter auf dem Rad steht, kommt auch öfter:
-		# zu viert ist die Hälfte „Jeder gegen jeden“, zu dritt 60 %
+		# Erstes Slot-Rad: der Modus. Je fünf Minispiele bilden einen Block, in dem jedes Feld des Rads genau einmal
+		# drankommt, die Reihenfolge ist Zufall: 60 % „Jeder gegen jeden“, und Teamspiele häufen sich nicht
 		var cats := ["ffa"]
 		if n >= 4:
-			cats = ["ffa", "ffa", "2v2", "1v3"]
+			cats = ["ffa", "ffa", "ffa", "2v2", "1v3"]
 		elif n == 3:
 			cats = ["ffa", "ffa", "ffa", "1v3", "1v3"]
-		var cat: String = rng.pick(cats)
+		# Was im Block noch fehlt. Partien von vor Version 24 haben das noch nicht gespeichert
+		var left: Array = s.get("modesLeft", [])
+		if left.is_empty():
+			left = cats.duplicate()
+		var cat: String = rng.pick(left)
+		left.erase(cat)
+		s.modesLeft = left
 		teams = _split_teams(cat)
 		pool = Spiele.pool(teams)
 		def = Spiele.choose(pool, s.lastGames, rng)
