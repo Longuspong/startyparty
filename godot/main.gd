@@ -1086,13 +1086,13 @@ func _page(c: Control) -> void:
 		ui.move_child(msg, -1)
 		ui.move_child(_note, -1)
 
-## Hinter den Menüs: die Eisscholle mit allen Figuren, ohne dass etwas gespielt wird
+## Hinter den Menüs: die Festwiese mit allen Figuren, ohne dass etwas gespielt wird
 func _backdrop() -> void:
 	_clear()
 	cam.current = true
 	Meter.fresh()
 	_settle()
-	var g := Backdrop.new()
+	var g := Festwiese.new()
 	g.main = self
 	game = g
 	add_child(g)
@@ -1167,50 +1167,3 @@ func report() -> void:
 		say("Kopiert! Jetzt in den Chat einfügen.", 2.5), 30), _twice("Löschen", "Wirklich?", func() -> void:
 		Buch.clear()
 		report()), Ui.button("Zurück", Kit.CREAM, menu, 30)], 12, true))
-
-## Ruhige Kulisse hinter den Menüs
-class Backdrop extends Game:
-	var water: MeshInstance3D
-	func build() -> void:
-		main.mood("wiese")
-		var ground := PlaneMesh.new()
-		ground.size = Vector2(220, 160)
-		var lawn := Kit.shader("lawn")
-		lawn.set_shader_parameter("wide", 4.5)
-		Kit.add(self, ground, lawn)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 8
-		var leaf := Kit.shader("leaf")
-		for key: String in ["tree", "pine", "bush", "f"]:
-			var l := []
-			for i in (20 if key != "f" else 60):
-				var x := rng.randf_range(-9, 9)
-				var z := rng.randf_range(-13, -4) if absf(x) < 5.5 else rng.randf_range(-13, 5)
-				if key == "f":
-					z = rng.randf_range(-4, 4)
-				var s := rng.randf_range(0.9, 1.5)
-				l.append(Kit.at(Vector3(x, 0, z), Vector3(s, s, s), Vector3(0, rng.randf() * 6, 0)))
-			var mesh: Mesh = { tree = Kit.tree(rng), pine = Kit.pine(rng), bush = Kit.bush(rng), f = Kit.flower(Color.WHITE) }[key]
-			Kit.multi(self, mesh, leaf, l, key != "f")
-		for k in 6:
-			var g := Node3D.new()
-			add_child(g)
-			for act: String in ["idle", "cheer"]:
-				var m := Kit.figure("%s_%s" % [Net.ANIMALS[k][0], act])
-				m.scale = Vector3.ONE * 1.15
-				m.name = act
-				m.visible = act == "idle"
-				g.add_child(m)
-			g.position = Vector3((k - 2.5) * 1.35, 0, -1.6 + absf(k - 2.5) * 0.3)
-			g.rotation.y = (2.5 - k) * 0.1
-			g.set_meta("joy", 0.0)
-			g.set_meta("off", k * 1.3)
-			figs[k] = g
-	func look(snap: bool) -> void:
-		main.aim(Vector3(0, 0.4, 0), 24.0, sin(time * 0.2) * 0.12, [Vector3(-4.15, 0, -1.2), Vector3(4.15, 0, -1.2), Vector3(0, 1.6, -1.2)], 0.24, 0.6, snap or true)
-	func frame(dt: float, _t: float) -> void:
-		time += dt
-		if randf() < dt * 0.5:
-			figs[randi() % 6].set_meta("joy", 1.2)
-		for k: int in figs:
-			figs[k].position.y = breathe(figs[k], dt)
